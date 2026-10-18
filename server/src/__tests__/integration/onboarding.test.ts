@@ -479,7 +479,7 @@ describe('the invited admin signs in and sets the school up', () => {
     const replaced = lastLink(h, 'anil.k@pilotone.in')!.split('#token=')[1]!
     const b = new Browser(h.app, 'pilot-one')
     await b.open()
-    const res = await b.post('/api/v1/auth/invites/accept', { token: replaced, password: 'pilot one password' })
+    const res = await b.post('/api/v1/auth/invites/accept', { token: replaced, password: 'harbour lights 2026' })
     expect(res.status).toBe(401)
   })
 
@@ -487,7 +487,7 @@ describe('the invited admin signs in and sets the school up', () => {
     const token = pilotToken
     admin = new Browser(h.app, 'pilot-one')
     await admin.open()
-    const accepted = await admin.post('/api/v1/auth/invites/accept', { token, password: 'pilot one password' })
+    const accepted = await admin.post('/api/v1/auth/invites/accept', { token, password: 'harbour lights 2026' })
     expect(accepted.status).toBe(200)
     expect(accepted.body).toMatchObject({ status: 'signed_in', activeRole: 'admin' })
     // And can sign in again with the password.
@@ -495,7 +495,7 @@ describe('the invited admin signs in and sets the school up', () => {
     await again.open()
     const signIn = await again.post('/api/v1/auth/password/sign-in', {
       identifier: 'anil@pilotone.in',
-      password: 'pilot one password',
+      password: 'harbour lights 2026',
     })
     expect(signIn.status).toBe(200)
   })

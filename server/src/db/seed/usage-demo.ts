@@ -133,10 +133,15 @@ async function goLive(
                                                     ${at}::timestamptz)`)
     }
   })
-  await withSchool(app, schoolId, ({ tx }) =>
-    tx.execute(
-      sql`SELECT * FROM sign_off_handover(${schoolId}, ${adminUserId}, 'seed:usage-demo', ${at}::timestamptz)`,
-    ),
+  // As the admin themselves: sign_off_handover signs only as the transaction's actor (migration 0036).
+  await withSchool(
+    app,
+    schoolId,
+    ({ tx }) =>
+      tx.execute(
+        sql`SELECT * FROM sign_off_handover(${schoolId}, ${adminUserId}, 'seed:usage-demo', ${at}::timestamptz)`,
+      ),
+    { userId: adminUserId, role: 'admin' },
   )
   return true
 }

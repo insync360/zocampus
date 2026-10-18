@@ -38,6 +38,7 @@ import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { orderedUuidv7, uuidv7 } from '../lib/uuid'
 import { DOWNLOAD_LINK_SECONDS, safeFileName, UPLOAD_LINK_SECONDS, type FileStore } from '../storage/files'
+import { assertUploadedType } from '../storage/sniff'
 
 // ── Attachments ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -92,6 +93,7 @@ async function verifiedAttachment(
   if (stored.sizeBytes !== input.sizeBytes || (stored.contentType && stored.contentType !== input.contentType)) {
     throw new AppError('bad_request', 'The uploaded file does not match what was described.')
   }
+  await assertUploadedType(files, key, input.contentType)
   const { rows } = await scope.tx.execute(sql`SELECT 1 FROM support_ticket_messages WHERE attachment_key = ${key}`)
   if (rows.length) {
     throw new AppError('conflict', 'This file is already attached to a message.', {

@@ -6,6 +6,7 @@
 //   validateStudentRows / …Staff…   every row: its own checks, duplicates inside the file, and matches against the
 //                                   school's records (passed in as plain lists, so these functions need no database)
 //   reportCsv                       the downloadable validation report, safe to open in Excel
+import { startsLikeFormula } from './csv'
 import { toE164, type GuardianRelation, type StaffType, type EmploymentTypeName, type StudentGender } from './people'
 import {
   IMPORT_KIND_DEFS,
@@ -935,7 +936,7 @@ export function validateStaffRows(
  */
 export function csvCell(value: string): string {
   // Also behind leading spaces, and the full-width signs some spreadsheets treat as formula starts.
-  const safe = /^\s*[=+\-@＝＋－＠]|^[\t\r]/.test(value) ? `'${value}` : value
+  const safe = startsLikeFormula(value) ? `'${value}` : value
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 

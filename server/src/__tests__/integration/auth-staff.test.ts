@@ -175,7 +175,26 @@ describe('sessions that stop being entitled', () => {
     const browser = new Browser(h.app, 'auth-a')
     for (let i = 0; i < 3; i++) await signIn(browser, officeEmail, 'wrong password!')
     for (let i = 0; i < 2; i++) await signIn(browser, rows[0].phone, 'wrong password!')
-    expect((await signIn(browser, rows[0].phone)).body).toMatchObject({ error: { code: 'account_locked' } })
+    // The account is locked now: even the right password through the phone doesn't sign in. It is answered like a
+    // wrong password (Prompt 36), not "locked", so nobody can lock one sign-in name and then learn which other names
+    // belong to the same person.
+    const locked = await signIn(browser, rows[0].phone)
+    expect(locked.status).toBe(401)
+    expect(locked.body).toMatchObject({ error: { code: 'invalid_credentials' } })
+  })
+
+  it('a locked account answers its other sign-in names exactly like a name nobody has (Prompt 36)', async () => {
+    const { rows } = await h.db.pool.query('SELECT phone FROM users WHERE email = $1', [principalEmail])
+    const browser = new Browser(h.app, 'auth-a')
+    await browser.open()
+    // Five wrong through the email lock it; one more through the phone uses up the account's five tries.
+    for (let i = 0; i < 5; i++) await signIn(browser, principalEmail, 'wrong password!')
+    await signIn(browser, rows[0].phone, 'wrong password!')
+    const known = await signIn(browser, rows[0].phone, 'wrong password!')
+    const unknown = await signIn(browser, '+919000000017', 'wrong password!')
+    expect(known.status).toBe(unknown.status)
+    expect(known.body).toEqual(unknown.body)
+    expect(known.headers.get('retry-after')).toBe(unknown.headers.get('retry-after'))
   })
 
   it('a disabled person, or one whose role was removed, is signed out on the next request', async () => {
@@ -283,6 +302,15 @@ describe('invites', () => {
       hasPassword: false,
     })
     expect((await teacher.post('/api/v1/auth/invites/accept', { token, password: 'short' })).status).toBe(400)
+    // A new password built on a common word or on the person's own name is refused on the password field (Prompt 36),
+    // and leaves the link usable.
+    for (const weak of ['Password@2026', 'TeacherTwo2026!']) {
+      const refused = await teacher.post('/api/v1/auth/invites/accept', { token, password: weak })
+      expect(refused.status, weak).toBe(400)
+      expect(refused.body, weak).toMatchObject({
+        error: { code: 'validation_failed', details: [{ path: 'password' }] },
+      })
+    }
     const accepted = await teacher.post('/api/v1/auth/invites/accept', { token, password: 'a brand new password' })
     expect(accepted.body).toEqual({ status: 'signed_in', activeRole: 'teacher' })
     expect((await teacher.get<MeResponse>('/api/v1/me')).body.staff).toMatchObject({ id: staffId })

@@ -36,6 +36,7 @@ import {
   type UserRow,
 } from './users'
 import { users } from '../db/auth-schema'
+import { assertNewPassword } from './password'
 
 export const INVITE_TTL_MS = 7 * 24 * 3600 * 1000
 /**
@@ -253,6 +254,8 @@ export async function acceptInvite(
     }
     await clearFailures(db, account)
   } else {
+    // A new password: also not built on the person's or the school's own names (Prompt 36).
+    assertNewPassword(input.password, [row.staff.name, ...Object.values(address), school.name, school.subdomain])
     if (!user) {
       await db
         .insert(users)

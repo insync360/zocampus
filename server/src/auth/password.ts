@@ -10,6 +10,8 @@
 //   whether an account exists.
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { AppError } from '../lib/errors'
+import { z } from 'zod'
+import { CONTEXT_REASON, weakPasswordReason } from './weak-passwords'
 
 export interface ScryptParams {
   /** log2 of N */
@@ -24,6 +26,42 @@ const SALT_LENGTH = 16
 
 export const MIN_PASSWORD_LENGTH = 10
 export const MAX_PASSWORD_LENGTH = 200
+
+/**
+ * A new password checked against what is known about the account as well (the person's name and address, the
+ * school's name and subdomain): 400 validation_failed on the password field, which the sign-in screens show as
+ * "too easy to guess". For the routes whose schema can't know that context (an invite: whether the person already
+ * has a password decides whether this is a NEW password at all).
+ */
+export function assertNewPassword(password: string, context: readonly (string | null | undefined)[]): void {
+  const problem =
+    password.length < MIN_PASSWORD_LENGTH
+      ? `Use at least ${MIN_PASSWORD_LENGTH} characters.`
+      : password.length > MAX_PASSWORD_LENGTH
+        ? `Use at most ${MAX_PASSWORD_LENGTH} characters.`
+        : weakPasswordReason(password, context)
+  if (problem) {
+    throw new AppError('validation_failed', 'Some fields are missing or invalid.', {
+      // Its own code when it is about the person's or the school's name, so the screen can say so.
+      details: [
+        { path: 'password', message: problem, code: problem === CONTEXT_REASON ? 'context_password' : 'weak_password' },
+      ],
+    })
+  }
+}
+
+/**
+ * A password someone is SETTING (an invite, a reset, platform enrolment): the length rules and, since Prompt 36, not
+ * one of the passwords attackers try first (auth/weak-passwords.ts). Sign-in takes any stored password.
+ */
+export const newPasswordSchema = z
+  .string()
+  .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters.`)
+  .max(MAX_PASSWORD_LENGTH)
+  .superRefine((value, ctx) => {
+    const reason = weakPasswordReason(value)
+    if (reason) ctx.addIssue({ code: 'custom', message: reason })
+  })
 
 const HASH = /^\$scrypt\$ln=(\d{1,2}),r=(\d{1,2}),p=(\d{1,2})\$([A-Za-z0-9_-]+)\$([A-Za-z0-9_-]+)$/
 

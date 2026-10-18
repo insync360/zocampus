@@ -48,6 +48,8 @@ export interface FileStore {
    * Refuses (FileTooLargeError) a file over maxBytes without reading more than that.
    */
   getBytes(key: string, maxBytes: number): Promise<Uint8Array | null>
+  /** The file's first `count` bytes (fewer for a shorter file), or null when nothing is stored there (storage/sniff.ts). */
+  firstBytes(key: string, count: number): Promise<Uint8Array | null>
   /**
    * Stores a file the server itself made (a data export, Prompt 35) from its own disk, replacing anything under the
    * key. Everything people upload still goes through presignPut.

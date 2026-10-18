@@ -27,7 +27,7 @@ import { acceptInvite, createInvite, previewInvite } from '../auth/invites'
 import { endSessionCookie, setSessionCookie, signedIn } from '../auth/middleware'
 import { myPermissions, principalOf } from '../auth/principal'
 import { chooseSchool, requestParentCode, verifyParentCode } from '../auth/parent'
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../auth/password'
+import { MAX_PASSWORD_LENGTH, newPasswordSchema } from '../auth/password'
 import { normalizePhone } from '../auth/phone'
 import { schoolOfRequest } from '../auth/school-context'
 import { revokeSession, rotateSession } from '../auth/sessions'
@@ -62,10 +62,7 @@ const phone = z
   })
 const code = z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.')
 const device = z.enum(['phone', 'desktop']).optional()
-const password = z
-  .string()
-  .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters.`)
-  .max(MAX_PASSWORD_LENGTH)
+const password = newPasswordSchema
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'This link is not valid.')
 const identifier = z.string().trim().min(3).max(254)
 
@@ -145,7 +142,17 @@ export function schoolAuthRoutes() {
   r.post(
     '/invites/accept',
     permission('public'),
-    validate('json', z.object({ token, password, remember: z.boolean().default(false), device })),
+    // For someone who already has an account this is their CURRENT password (any stored one), so the new-password
+    // rules are checked by acceptInvite, on the new-account branch only.
+    validate(
+      'json',
+      z.object({
+        token,
+        password: z.string().min(1).max(MAX_PASSWORD_LENGTH),
+        remember: z.boolean().default(false),
+        device,
+      }),
+    ),
     async (c) => c.json(await acceptInvite(c, c.req.valid('json'))),
   )
 

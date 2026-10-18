@@ -660,7 +660,8 @@ describe('school isolation', () => {
     const b = await p.as('adminB')
     const hw = (await childList(await p.asParent(), roster.own[0]!))[0]!
     expect((await b.get<HomeworkList>(`/api/v1/homework?sectionId=${p.sections.own}`)).body.homework).toEqual([])
-    expect((await b.get<HomeworkList>(`/api/v1/homework/child/${roster.own[0]}`)).body.homework).toEqual([])
+    // Another school's child is no child of this school: 404 (Prompt 36), not an empty list.
+    expect((await b.get<HomeworkList>(`/api/v1/homework/child/${roster.own[0]}`)).status).toBe(404)
     expect((await b.get(`/api/v1/homework/${hw.id}/attachment`)).status).toBe(404)
     const list = await plans(b)
     expect(list.plans).toEqual([])

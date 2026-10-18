@@ -2,6 +2,28 @@ import { describe, expect, it } from 'vitest'
 import { REDACTED, REDACTION_PATTERNS, redact, redactText } from '../lib/redact'
 import { fastestMs } from './timing'
 
+describe('secrets in logs (Prompt 36)', () => {
+  it('drops tickets, links, URLs and signatures by key', () => {
+    expect(
+      redact({ ticket: 't', link: 'https://x/#token=y', url: 'https://s3/k?X-Amz-Signature=z', signature: 's' }),
+    ).toEqual({ ticket: REDACTED, link: REDACTED, url: REDACTED, signature: REDACTED })
+  })
+
+  it('masks our 43-character tokens and S3 signatures in free text, but keeps ids', () => {
+    const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE'
+    expect(token).toHaveLength(43)
+    expect(redactText(`invite link /invite#token=${token} opened`)).toBe('invite link /invite#token=[token] opened')
+    expect(redactText(`GET https://b.s3.amazonaws.com/k?X-Amz-Signature=${'a1'.repeat(32)}&x=1`)).toBe(
+      'GET https://b.s3.amazonaws.com/k?X-Amz-Signature=[redacted]&x=1',
+    )
+    expect(redactText('school 019d4657-0000-7acc-99ce-775e68e7f901')).toBe(
+      'school 019d4657-0000-7acc-99ce-775e68e7f901',
+    )
+    // One character more or less is not our token's shape.
+    expect(redactText(`x ${token}A y`)).toBe(`x ${token}A y`)
+  })
+})
+
 describe('redactText', () => {
   it('masks Indian mobile numbers in their usual spellings', () => {
     for (const phone of [

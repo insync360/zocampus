@@ -138,6 +138,45 @@ export class S3FileStore implements FileStore {
     }
   }
 
+  /** A signed ranged GET of the first bytes (an upload's type check on completion: storage/sniff.ts). */
+  async firstBytes(key: string, count: number): Promise<Uint8Array | null> {
+    const range = { range: `bytes=0-${Math.max(0, count - 1)}` }
+    const signed = await this.signer.sign(this.request('GET', key, range), { signingDate: this.options.clock.now() })
+    const headers = Object.fromEntries(Object.entries(signed.headers).filter(([name]) => name !== 'host'))
+    const response = await (this.options.fetch ?? fetch)(`https://${this.hostname}/${key}`, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (response.status === 404 || response.status === 403) {
+      await response.body?.cancel().catch(() => undefined)
+      return null
+    }
+    // 416: the file is empty, so no byte is in range.
+    if (response.status === 416) {
+      await response.body?.cancel().catch(() => undefined)
+      return new Uint8Array(0)
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      throw new Error(`S3 GET answered ${response.status}`)
+    }
+    // A store that ignored the range sends the whole file: keep only what was asked for, and stop reading there.
+    const reader = response.body?.getReader()
+    if (!reader) return new Uint8Array(0)
+    const bytes = new Uint8Array(count)
+    let at = 0
+    while (at < count) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const take = value.subarray(0, count - at)
+      bytes.set(take, at)
+      at += take.byteLength
+    }
+    await reader.cancel().catch(() => undefined)
+    return bytes.subarray(0, at)
+  }
+
   /** A signed GET by the server itself (imports read the uploaded sheet), refusing a body over maxBytes. */
   async getBytes(key: string, maxBytes: number): Promise<Uint8Array | null> {
     const signed = await this.signer.sign(this.request('GET', key, {}), { signingDate: this.options.clock.now() })

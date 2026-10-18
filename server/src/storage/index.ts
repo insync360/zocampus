@@ -35,6 +35,7 @@ export const unavailableFileStore: FileStore = {
   presignGet: unavailable,
   head: unavailable,
   getBytes: unavailable,
+  firstBytes: unavailable,
   putFile: unavailable,
   delete: unavailable,
   list: () => ({

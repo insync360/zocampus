@@ -246,6 +246,8 @@ describe('consent stops the processing that depends on it, and nothing else', { 
 
   it('a photograph of the child is shown to nobody once a parent says no; other documents are untouched', async () => {
     const admin = await p.as('admin')
+    // A PNG's signature and then the test's own bytes (uploads are checked by their bytes: Prompt 36).
+    const png = (...tail: number[]) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...tail])
     const upload = async (docType: string, bytes: Uint8Array) => {
       const file = { docType, fileName: `${docType}.png`, contentType: 'image/png', sizeBytes: bytes.byteLength }
       const ticket = await p.write<{
@@ -266,8 +268,8 @@ describe('consent stops the processing that depends on it, and nothing else', { 
       expect(done.status, JSON.stringify(done.body)).toBe(200)
       return ticket.body.document.id
     }
-    const photo = await upload('Photo', new Uint8Array([1, 2, 3, 4]))
-    const certificate = await upload('Birth certificate', new Uint8Array([5, 6, 7]))
+    const photo = await upload('Photo', png(1, 2, 3, 4))
+    const certificate = await upload('Birth certificate', png(5, 6, 7))
     const link = (who: Awaited<ReturnType<typeof p.as>>, doc: string) =>
       who.get<{ url?: string; error?: { message: string } }>(
         `/api/v1/students/${p.kumar.studentId}/documents/${doc}/download`,
@@ -346,7 +348,11 @@ describe('consent stops the processing that depends on it, and nothing else', { 
       form,
     )
     expect(ticket.status).toBe(201)
+    // Five bytes that are no PDF: refused on their bytes (Prompt 36); then a real PDF's first bytes go up instead.
     expect(await p.put(ticket.body.url, ticket.body.headers, new Uint8Array([9, 9, 9, 9, 9]))).toBe(200)
+    const junk = await p.write(admin, 'POST', '/api/v1/privacy/consents/paper', body(ticket.body.uploadId))
+    expect(junk.status).toBe(400)
+    expect(await p.put(ticket.body.url, ticket.body.headers, new TextEncoder().encode('%PDF-'))).toBe(200)
     const future = await p.write(
       admin,
       'POST',

@@ -45,7 +45,8 @@ export function csrfProtection(): MiddlewareHandler<AppEnv> {
       const hasSession = Boolean(
         readCookie(c, auth, 'session') || readCookie(c, auth, 'platform') || readCookie(c, auth, 'support'),
       )
-      if (hasSession || /\/auth\//.test(c.req.path)) {
+      // Sign-in and the platform team's enrolment (/auth/, /enrol/) need it before any session exists: login CSRF.
+      if (hasSession || /\/(auth|enrol)\//.test(c.req.path)) {
         const header = c.req.header('x-csrf-token')
         if (!cookie || !header || !sameHash(cookie, header)) {
           throw new AppError('csrf_failed', 'Your session needs refreshing. Reload the page and try again.')

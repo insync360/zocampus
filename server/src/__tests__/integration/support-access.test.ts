@@ -113,6 +113,19 @@ const count = async (query: string, values: unknown[] = []) =>
   (await p.h.db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${query}`, values)).rows[0]!.n
 
 describe('consent: a team member asks, the school admin decides', { timeout: 120_000 }, () => {
+  it('the hand-off link is never built from a request header that names another site (Prompt 36)', async () => {
+    await endAll()
+    const asked = await ask(pp.support, p.h.a.id, 30)
+    expect((await decide('admin', 'grant', asked.body.id, 30)).status).toBe(200)
+    // sec-fetch-site lets the request past the Origin check, as if a browser said so; the Origin itself is foreign.
+    const link = await pp.support.post<SupportEnterTicket>(`${GRANTS}/${asked.body.id}/enter`, undefined, {
+      headers: { origin: 'https://evil.example', 'sec-fetch-site': 'same-origin' },
+    })
+    expect(link.status, JSON.stringify(link.body)).toBe(201)
+    expect(link.body.url).not.toContain('evil.example')
+    await endAll()
+  })
+
   it('asking gives nothing by itself: the school sees who and why, and the request is in both audit logs', async () => {
     await endAll()
     const asked = await ask(pp.support, p.h.a.id, 30)

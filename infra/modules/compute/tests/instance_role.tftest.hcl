@@ -189,3 +189,43 @@ run "files_grant_is_unchanged_without_documents" {
     error_message = "files_documents_only = false must keep the earlier files-bucket statements"
   }
 }
+
+run "school_deletion_adds_delete_and_list_on_schools_only" {
+  command = plan
+
+  variables {
+    files_documents_only  = true
+    files_school_deletion = true
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "FilesBucketSchoolDeletion"][0]
+      == "arn:aws:s3:::school-os-staging-files-111122223333/schools/*"
+      && toset(flatten([[for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Action if s.Sid == "FilesBucketSchoolDeletion"][0]]))
+      == toset(["s3:DeleteObject"])
+    )
+    error_message = "offboarding: s3:DeleteObject on schools/* only"
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Condition.StringLike["s3:prefix"] if s.Sid == "FilesBucketListSchools"][0]
+      == "schools/*"
+    )
+    error_message = "offboarding: listing only under schools/"
+  }
+}
+
+run "school_deletion_is_off_by_default" {
+  command = plan
+
+  variables {
+    files_documents_only = true
+  }
+
+  assert {
+    condition     = length([for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s if contains(["FilesBucketSchoolDeletion", "FilesBucketListSchools"], s.Sid)]) == 0
+    error_message = "no delete or listing unless files_school_deletion is set"
+  }
+}

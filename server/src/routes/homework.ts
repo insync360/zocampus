@@ -41,6 +41,7 @@ import {
   markSeen,
   sectionHomework,
   setDone,
+  studentExists,
   studentSection,
   toApiHomework,
   type HomeworkRow,
@@ -148,6 +149,10 @@ export function homeworkRoutes() {
         // Own children only for a parent: 403 for anyone else's child, whether or not the id exists.
         await authorize(c, 'academics.view', { studentId })
         const sectionId = await studentSection(scope, studentId)
+        // A whole-school role asking for a student who isn't this school's gets 404, not an empty list (Prompt 36:
+        // the IDOR matrix refuses every id that isn't the caller's to read). A child with no class this year still
+        // gets an empty list.
+        if (!sectionId && !(await studentExists(scope, studentId))) throw new AppError('not_found', 'No such student.')
         const { homework, nextCursor } = sectionId
           ? await childHomework(scope, studentId, sectionId, page)
           : { homework: [], nextCursor: null }

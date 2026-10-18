@@ -118,6 +118,15 @@ export async function platformSignIn(c: Context<AppEnv>, input: { email: string;
   const token = newToken()
   const life = LIFETIMES.platformMfaPending
   const row = await withPlatform(db, async (tx) => {
+    // Signing in again replaces this browser's previous console session rather than leaving it alive behind the new
+    // cookie (as school sign-in does: auth/middleware.ts startSession).
+    const previous = c.var.platformSession
+    if (previous) {
+      await tx
+        .update(platformSessions)
+        .set({ revokedAt: now })
+        .where(and(eq(platformSessions.id, previous.id), isNull(platformSessions.revokedAt)))
+    }
     const [inserted] = await tx
       .insert(platformSessions)
       .values({

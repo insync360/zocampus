@@ -133,6 +133,12 @@ export async function studentSection({ tx }: SchoolScope, studentId: string): Pr
   return rows[0]?.section_id ?? null
 }
 
+/** Whether the student is this school's (row-level security hides every other school's). */
+export async function studentExists({ tx }: SchoolScope, studentId: string): Promise<boolean> {
+  const { rows } = await tx.execute(sql`SELECT 1 FROM students WHERE id = ${studentId}`)
+  return rows.length > 0
+}
+
 /** A child's homework (their section's), newest first, each with whether the child's parents ticked it done. */
 export async function childHomework(
   scope: SchoolScope,

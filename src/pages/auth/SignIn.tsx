@@ -189,7 +189,8 @@ function ParentSignIn({ t }: { t: TFunction<'auth'> }) {
           rememberSchool(result.schools[0]!.subdomain)
           window.location.assign(schoolAddress(result.schools[0]!.subdomain, result.ticket))
         } else {
-          setChoices({ ticket: result.ticket, schools: result.schools })
+          // Only real school labels (schoolAddress refuses anything else; Prompt 36).
+          setChoices({ ticket: result.ticket, schools: result.schools.filter((s) => isSchoolLabel(s.subdomain)) })
           setStep('pick')
         }
       } else await finish(t, navigate)

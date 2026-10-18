@@ -80,6 +80,7 @@ import { timetableRoutes } from './routes/timetable'
 import { schoolRoutes } from './routes/school'
 import { readOnlyWhenSuspended } from './http/read-only'
 import { viewYear } from './http/view-year'
+import { costlyRequests } from './http/costly'
 import { rolloverRoutes } from './routes/rollover'
 import { studentLifecycleRoutes } from './routes/student-lifecycle'
 import { settingsRoutes } from './routes/settings'
@@ -156,6 +157,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.use('*', reviewedMiddleware('readOnlyWhenSuspended', readOnlyWhenSuspended()))
   // Prompt 34: X-Academic-Year reads another of the school's years (an archived one read-only; src/http/view-year.ts).
   v1.use('*', reviewedMiddleware('viewYear', viewYear()))
+  // Prompt 36: per-person limits on the expensive routes (exports, estimates, reports, imports, searches, upload
+  // links): src/http/costly.ts. It only ever refuses (429), never answers in a route's place.
+  v1.use('*', reviewedMiddleware('costlyRequests', costlyRequests()))
   platform.use('*', reviewedMiddleware('authenticatePlatform', authenticatePlatform()))
   // Prompt 27: the dashboards' figures are kept per school for 60 seconds; a successful write by the school to a
   // module they are made of drops them (src/dashboards/cache.ts).

@@ -306,6 +306,25 @@ describe('who may change what', () => {
     }
   })
 
+  it('signing in again in the same browser ends the session it had (Prompt 36)', async () => {
+    const secret3 = newTotpSecret()
+    await seedPlatformUser(
+      h.platformDb,
+      { email: 'again@schoolos.test', name: 'Again', role: 'owner', password: PASSWORD, totpSecret: secret3 },
+      { hasher: h.runtime.deps.auth.hasher, secrets: h.runtime.deps.auth.secrets },
+    )
+    const first = await signInPlatform('again@schoolos.test', secret3)
+    const old = new Browser(h.app)
+    for (const [k, v] of first.cookies) old.cookies.set(k, v)
+    expect((await old.get('/api/platform/schools')).status).toBe(200)
+    // The same browser signs in again (the next authenticator step, so the code isn't a replay).
+    h.runtime.clock.advance(30_000)
+    expect(
+      (await first.post('/api/platform/auth/sign-in', { email: 'again@schoolos.test', password: PASSWORD })).status,
+    ).toBe(200)
+    expect((await old.get('/api/platform/schools')).status).toBe(401)
+  })
+
   it('a disabled platform user’s open session stops working at once', async () => {
     const secret2 = newTotpSecret()
     const id = await seedPlatformUser(

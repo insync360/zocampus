@@ -33,6 +33,11 @@ const PG_INPUT_VALUE =
   /((?:for (?:type|enum) [\w." ]{1,63}|literal|out of range|invalid input syntax|invalid input value)): "[^\n]*/g
 // value "99999999999" is out of range for type integer (the value never contains a quote).
 const PG_RANGE_VALUE = /value "[^"\n]{0,256}" is out of range/g
+// Our session, invite, enrolment and ticket tokens: exactly 43 base64url characters (32 random bytes), standing alone
+// (Prompt 36). Fixed length, so linear.
+const TOKEN = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
+// A presigned S3 link's signature (a link in an error message works for minutes after it is logged).
+const AMZ_SIGNATURE = /(X-Amz-Signature=)[0-9a-fA-F]{1,128}/g
 
 export function redactText(input: string): string {
   const text = input.length > MAX_TEXT ? `${input.slice(0, MAX_TEXT)}...[truncated]` : input
@@ -44,6 +49,8 @@ export function redactText(input: string): string {
     .replace(PG_FAILING_ROW, '$1[redacted]')
     .replace(PG_INPUT_VALUE, '$1: "[redacted]"')
     .replace(PG_RANGE_VALUE, 'value "[redacted]" is out of range')
+    .replace(AMZ_SIGNATURE, '$1[redacted]')
+    .replace(TOKEN, '[token]')
 }
 
 /** The patterns, for the timing tests. */
@@ -55,6 +62,8 @@ export const REDACTION_PATTERNS = {
   PG_FAILING_ROW,
   PG_INPUT_VALUE,
   PG_RANGE_VALUE,
+  TOKEN,
+  AMZ_SIGNATURE,
   get DRIZZLE_PARAMS() {
     return DRIZZLE_PARAMS
   },
@@ -76,6 +85,11 @@ const SENSITIVE_EXACT = new Set([
   'dateofbirth',
   'apikey',
   'xapikey',
+  // Sign-in hand-offs and signed links (Prompt 36): a school-choice ticket, an invite or reset link, a presigned URL.
+  'ticket',
+  'link',
+  'url',
+  'signature',
 ])
 const SENSITIVE_PARTS = ['phone', 'mobile', 'email', 'password', 'passwd', 'secret', 'aadhaar']
 const SENSITIVE_SUFFIXES = ['name', 'token', 'address']

@@ -71,3 +71,20 @@ variable "dns_zone_name" {
     error_message = "domain_name must be dns_zone_name itself or a name under it."
   }
 }
+
+variable "app_csp_files_origin" {
+  description = <<-EOT
+    Prompt 36 (needs the owner's OK to apply): the files bucket's origin (https://<bucket>.s3.<region>.amazonaws.com),
+    to which the app uploads. When set, the app's pages (the default S3 behaviour) get their own response headers
+    policy: the full Content-Security-Policy, Permissions-Policy and Cross-Origin-Opener-Policy as well as the headers
+    they get today (scripts/security/csp.ts is the source; scripts/security/__tests__/infra-csp.test.ts keeps them
+    equal). null (the default) changes nothing: the pages keep the shared policy with frame-ancestors only.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.app_csp_files_origin == null || can(regex("^https://[a-z0-9.-]+[.]s3[.][a-z0-9-]+[.]amazonaws[.]com$", var.app_csp_files_origin))
+    error_message = "app_csp_files_origin is https://<bucket>.s3.<region>.amazonaws.com, or null."
+  }
+}

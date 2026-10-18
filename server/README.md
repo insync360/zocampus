@@ -3117,6 +3117,47 @@ year's account); `student_lifecycle_events`, `student_certificates`, `rollover_r
 around the deletes and the five tables' deletes). The seed's `--reset` and the demo reset delete them under
 `app.year_purge`; a plain re-seed of a rolled-over school is refused with "seed it with --reset".
 
+## Security hardening (Prompt 36)
+
+The threat model, the OWASP ASVS L2 self-assessment, the local DAST run and the brief for the external test (VAPT)
+are in `docs/security/`. What the code adds, and the test that keeps each part honest:
+
+- **Every route validates its input with zod.** `validate()` handlers are tagged with their target.
+  `route-inventory.test.ts` fails when a route has a `:param` with no `validate('param')`, or a POST, PUT or PATCH
+  with no body schema (unless it is on the reviewed body-less list). Its source scan fails on any raw `c.req.query()`,
+  `.json()` or `.text()` outside the reviewed places (webhooks, the dev file store). `validate()` also refuses a NUL
+  character anywhere in the input with 400: Postgres text can't hold one.
+- **The IDOR matrix** (`integration/idor-matrix.test.ts`) calls every `/api/v1` route that has a record id in its
+  path, over HTTP, in three ways:
+  - school A's people with school B's ids, where school B's rows are hashed before and after;
+  - a parent with another family's ids;
+  - a teacher with another section's ids.
+
+  Writes get a body generated from their own zod schema. Only a 404 counts as proof of the record check. GET routes get a positive control on the caller's own record; in the scoped classes, a write counts only when the caller's own record gets past the role. The counts are a ratchet. A new `:id` route fails the first test until its
+  table is added to `ID_TABLES`.
+
+- **Enumeration** (`integration/enumeration.test.ts`): every pre-sign-in path answers a person who exists exactly
+  like one who doesn't (status, body, headers, cookies). An account locked through one of its sign-in names answers
+  its other names like a wrong password.
+- **Uploads are checked by their bytes** (`src/storage/sniff.ts`). Completing an upload reads the file's first 16
+  bytes (a ranged GET on S3) and refuses it when they don't match the declared type's signature. Imports keep their
+  own reader.
+- **Expensive routes have per-person limits** (`src/http/costly.ts`): exports, estimates, heavy reports, imports,
+  searches and upload links, one table, counted per kind. `costly-routes.test.ts` checks every entry is a real route
+  and that every export, estimate and import route is listed.
+- **New passwords** (invite, reset, platform enrolment) may not be a common password, a common word with digits
+  around it, a repeat, or a keyboard or digit run (`src/auth/weak-passwords.ts`). Sign-in takes any stored password.
+- **CSV exports** all use one formula guard (`shared/csv.ts`).
+- **Logs** drop `ticket`, `link`, `url` and `signature` keys, and mask 43-character tokens and S3 link signatures in
+  free text.
+- **The app's CSP** is in `scripts/security/csp.ts`. Every production build carries it as a meta tag. `vite preview`
+  sends it as a header together with the other security headers, and proxies `/api` (set `API_PORT`), so a local scan
+  sees what production will. The CloudFront header version (`infra/modules/edge`, `enable_app_csp_header`) needs the
+  owner's OK, and `infra-csp.test.ts` keeps it equal to the build's.
+- **Migration 0036**: `sign_off_handover` signs only as the transaction's own actor. The leak suite's
+  `SECURITY_DEFINER_CALLERS` names who may call each allowlisted function, and the check requires
+  `search_path = pg_catalog, <schema>, pg_temp` exactly.
+
 ## Seed: the demo school
 
 `npm run db:seed` loads **Aarambh Public School** (subdomain `aarambh`, `live`): 160 students, 299 guardians,

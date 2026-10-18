@@ -90,12 +90,14 @@ beforeAll(async () => {
     [uuidv7(), A(), target.studentId],
   )
   const admin = await p.as('admin')
-  const file = { docType: 'Photo', fileName: 'photo.png', contentType: 'image/png', sizeBytes: 3 }
+  // A PNG's signature and three bytes (uploads are checked by their bytes: Prompt 36).
+  const photo = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+  const file = { docType: 'Photo', fileName: 'photo.png', contentType: 'image/png', sizeBytes: photo.byteLength }
   const ticket = await p.write<{
     document: { id: string }
     upload: { url: string; headers: Record<string, string>; uploadId: string }
   }>(admin, 'POST', `/api/v1/students/${target.studentId}/documents`, file)
-  await p.put(ticket.body.upload.url, ticket.body.upload.headers, new Uint8Array([1, 2, 3]))
+  await p.put(ticket.body.upload.url, ticket.body.upload.headers, photo)
   await p.write(admin, 'POST', `/api/v1/students/${target.studentId}/documents/${ticket.body.document.id}/complete`, {
     ...file,
     uploadId: ticket.body.upload.uploadId,

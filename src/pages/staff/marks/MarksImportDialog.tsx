@@ -9,6 +9,7 @@ import { useDataSource } from '@/data/source'
 import { useExamsActions } from '@/data/exams/actions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { downloadText } from '@/data/imports/api'
+import { csvCell } from '@shared/import-rules'
 
 interface MarksImportDialogProps {
   open: boolean
@@ -85,9 +86,9 @@ export function MarksImportDialog({ open, onOpenChange, examId, sectionId, subje
 
   function downloadTemplate() {
     if (fromApi) {
-      const quote = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
       const lines = [['Roll no', 'Student name', `Marks (out of ${max})`], ...roster.map((s) => [String(s.rollNo), fullName(s), ''])] // i18n-ignore
-      downloadText(`Marks-${sectionLabel(sectionId)}.csv`, lines.map((l) => l.map(quote).join(',')).join('\r\n') + '\r\n')
+      // csvCell quotes and keeps a name that looks like a formula ("=HYPERLINK(...)") as text (Prompt 36).
+      downloadText(`Marks-${sectionLabel(sectionId)}.csv`, lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n')
     }
     toast.success(t('import.templateToast'), { description: t('import.templateDesc') })
   }

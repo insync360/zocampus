@@ -35,6 +35,8 @@ import {
   policyGaps,
   NOT_SCHOOL_TABLES,
   rlsBypasses,
+  SECURITY_DEFINER_ALLOWLIST,
+  SECURITY_DEFINER_CALLERS,
   schoolTables,
   type LeakContext,
 } from './leak-checks'
@@ -557,6 +559,10 @@ describe('the leak suite', { timeout: 30_000 }, () => {
 
   it('nothing the app roles can reach bypasses RLS (views, materialized views, SECURITY DEFINER), jobs schema included', async () => {
     expect(await rlsBypasses(db.pool, [db.schema, db.jobsSchema])).toEqual([])
+  })
+
+  it('every allowlisted SECURITY DEFINER function names who may call it (Prompt 36)', () => {
+    expect(Object.keys(SECURITY_DEFINER_CALLERS).sort()).toEqual([...SECURITY_DEFINER_ALLOWLIST].sort())
   })
 
   it('school A cannot select, insert, update or delete school B rows in any table', async () => {

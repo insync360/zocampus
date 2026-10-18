@@ -18,6 +18,7 @@ import { AppError } from '../lib/errors'
 import { orderedUuidv7, uuidv7 } from '../lib/uuid'
 import { documentKey, DOWNLOAD_LINK_SECONDS, UPLOAD_LINK_SECONDS, type FileStore } from '../storage/files'
 import { lockSeries } from './common'
+import { assertUploadedType } from '../storage/sniff'
 
 export interface DocumentOwner {
   table: 'student_documents' | 'staff_documents'
@@ -149,6 +150,7 @@ export async function completeUpload(
   if (stored.sizeBytes !== body.sizeBytes || (stored.contentType && stored.contentType !== body.contentType)) {
     throw new AppError('bad_request', 'The uploaded file does not match what was described.')
   }
+  await assertUploadedType(deps.files, key, body.contentType)
   const { rows } = await scope.tx.execute<DocumentRow>(
     sql`UPDATE ${sql.identifier(owner.table)}
            SET file_name = ${body.fileName}, file_key = ${key}, content_type = ${body.contentType},
