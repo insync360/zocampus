@@ -91,12 +91,18 @@ const KNOWN = new Set([
   'school_unavailable',
 ])
 
+function passwordProblem(details: unknown): boolean {
+  return Array.isArray(details) && details.some((d) => (d as { path?: unknown } | null)?.path === 'password')
+}
+
 /** A sign-in failure in the person's language. Server wording is never shown raw. */
 export function authErrorText(t: TFunction<'auth'>, error: unknown): string {
   if (error instanceof ApiError) {
     if (KNOWN.has(error.code)) return t(`error.${error.code}` as Parameters<TFunction<'auth'>>[0])
     if (error.code === 'network_error' || error.code === 'timeout') return t('error.network')
     if (error.code === 'school_required') return t('staff.needSchool')
+    // A new password the server refused as too easy to guess (Prompt 36).
+    if (error.code === 'validation_failed' && passwordProblem(error.details)) return t('error.weakPassword')
   }
   return t('error.generic')
 }

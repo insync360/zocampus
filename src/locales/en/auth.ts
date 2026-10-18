@@ -94,6 +94,7 @@ export default {
   'error.school_unavailable': 'Sign-in is not available for this school right now.',
   'error.network': 'Could not reach School OS. Check your connection.',
   'error.generic': 'Something went wrong. Please try again.',
+  'error.weakPassword': 'That password is too easy to guess. Choose a longer one that isn’t a common word or a run of keys.',
   'error.phone': 'Enter a 10-digit mobile number.',
   'error.code': 'Enter the 6-digit code.',
   'error.passwordShort': 'Use at least 10 characters.',

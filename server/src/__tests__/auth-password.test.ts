@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AppError } from '../lib/errors'
-import { PasswordHasher, SCRYPT_PARAMS, parseHash } from '../auth/password'
+import { newPasswordSchema, PasswordHasher, SCRYPT_PARAMS, parseHash } from '../auth/password'
+import { weakPasswordReason } from '../auth/weak-passwords'
 
 // Small parameters keep the unit tests fast; the production parameters are checked separately.
 const fast = () =>
@@ -58,5 +59,48 @@ describe('password hashing (scrypt)', () => {
     const second = await hasher.hash('a-long-password-2').catch((e: unknown) => e)
     expect((second as AppError).code).toBe('service_unavailable')
     await first
+  })
+})
+
+describe('new passwords that are too easy to guess (Prompt 36)', () => {
+  it('refuses the common ones, with digits and symbols around them, in any case', () => {
+    for (const weak of [
+      'Password@123',
+      'password1234',
+      'P@ssw0rd2026',
+      'welcome2026',
+      'Qwerty!!12345',
+      'zocampus123',
+      'India@12345',
+      'iloveyou12',
+      'Admin@12345',
+    ]) {
+      expect(weakPasswordReason(weak), weak).toMatch(/too common/)
+    }
+  })
+
+  it('refuses runs and repeats', () => {
+    for (const weak of ['1234567890', '0987654321', 'qwertyuiop', 'aaaaaaaaaaaa', 'ababababab', 'asdfghjkl;']) {
+      expect(weakPasswordReason(weak), weak).not.toBeNull()
+    }
+  })
+
+  it('accepts ordinary long passwords, including the ones our tests and demo use', () => {
+    for (const fine of [
+      'correct horse battery',
+      'a long enough password',
+      'a brand new password',
+      'demo-staff-local-only',
+      'Meera teaches 10-A maths',
+      'tiger-lily-42-river',
+    ]) {
+      expect(weakPasswordReason(fine), fine).toBeNull()
+    }
+  })
+
+  it('is part of the schema for setting a password, not of sign-in', () => {
+    expect(newPasswordSchema.safeParse('Password@123').success).toBe(false)
+    expect(newPasswordSchema.safeParse('short').success).toBe(false)
+    expect(newPasswordSchema.safeParse('correct horse battery').success).toBe(true)
   })
 })

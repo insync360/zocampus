@@ -13,7 +13,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { platformMe, platformSignIn, platformSignOut, platformVerifyTotp } from '../auth/platform'
 import { enrolTotpConfirm, enrolTotpSetup, previewEnrolment, startEnrolment } from '../auth/platform-enrolment'
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../auth/password'
+import { MAX_PASSWORD_LENGTH, newPasswordSchema } from '../auth/password'
 import { permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
@@ -50,10 +50,7 @@ export function platformAuthRoutes() {
       'json',
       z.object({
         token,
-        password: z
-          .string()
-          .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters.`)
-          .max(MAX_PASSWORD_LENGTH),
+        password: newPasswordSchema,
       }),
     ),
     async (c) => c.json(await startEnrolment(c, c.req.valid('json'))),
