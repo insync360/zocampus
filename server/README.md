@@ -3135,6 +3135,7 @@ are in `docs/security/`. What the code adds, and the test that keeps each part h
 
   GET routes get a positive control on the caller's own record. A new `:id` route fails the first test until its
   table is added to `ID_TABLES`.
+
 - **Enumeration** (`integration/enumeration.test.ts`): every pre-sign-in path answers a person who exists exactly
   like one who doesn't (status, body, headers, cookies). An account locked through one of its sign-in names answers
   its other names like a wrong password.
