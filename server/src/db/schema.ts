@@ -11,6 +11,7 @@ import { feesSchema } from './fees-schema'
 import { hrSchema } from './hr-schema'
 import { payrollSchema } from './payroll-schema'
 import { paymentsSchema } from './payments-schema'
+import { privacySchema } from './privacy-schema'
 import { importsSchema } from './imports-schema'
 import { learningSchema } from './learning-schema'
 import { lifecycleSchema } from './lifecycle-schema'
@@ -76,5 +77,6 @@ export const schema = {
   ...payrollSchema,
   ...examsSchema,
   ...paymentsSchema,
+  ...privacySchema,
   ...lifecycleSchema,
 }

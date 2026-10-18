@@ -155,6 +155,15 @@ export const FIXED_ACTIONS = {
   'payroll.lock': ['admin', 'accountant'],
   'payroll.export': ['admin', 'accountant'],
   'payroll.payslips.own': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  // Privacy (Prompt 35, CMP-1..3). A parent answers the consent questions, raises requests about their own children's
+  // data and downloads their own family's export (privacy.own; the routes check each child against the parent's own).
+  // The school's leaders see consents, record paper forms, handle requests, set the retention schedule and the
+  // grievance contact, and export data (privacy.manage). Erasing a student's data is two steps by two people: one
+  // reviews what will be deleted and kept (privacy.manage), another runs it (privacy.erase). Neither is in the Settings
+  // table, so no edit there can hand them to a teacher or take them from the school's leaders.
+  'privacy.own': ['parent'],
+  'privacy.manage': ['admin', 'principal'],
+  'privacy.erase': ['admin', 'principal'],
   // The student lifecycle and the year rollover (Prompt 34, CORE-5, CORE-6). The office (the admin) withdraws and
   // reinstates students and issues transfer certificates from the school's gapless series; the principal and the
   // front office read a certificate. The rollover is the admin's: making the next year ready, deciding who is detained

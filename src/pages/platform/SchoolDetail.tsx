@@ -31,9 +31,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatDay, formatInstant, StatePill } from './platformUi'
 import { SchoolSettingsTab } from './SchoolSettingsTab'
 import { SchoolGoLiveTab } from './SchoolGoLiveTab'
+import { SchoolOffboardingTab } from './SchoolOffboardingTab'
 import type { PlatformOutletContext } from './PlatformShell'
 
-type Tab = 'overview' | 'golive' | 'timeline' | 'users' | 'settings'
+type Tab = 'overview' | 'golive' | 'timeline' | 'users' | 'settings' | 'offboarding'
 
 /** /platform/schools/:id (PLAT-3): overview, lifecycle timeline, users, and a button for each allowed transition. */
 export default function SchoolDetail() {
@@ -159,6 +160,7 @@ export default function SchoolDetail() {
             Users
           </TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
+          {!school.isDemo && <TabsTrigger value="offboarding">Offboarding</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="overview" className="mt-6 space-y-6">
@@ -229,6 +231,10 @@ export default function SchoolDetail() {
 
         <TabsContent value="golive" className="mt-6">
           <SchoolGoLiveTab data={data} canEdit={canMove} onChanged={() => void load()} />
+        </TabsContent>
+
+        <TabsContent value="offboarding" className="mt-6">
+          {tab === 'offboarding' && <SchoolOffboardingTab key={`${school.id}:${school.lifecycleState}`} schoolId={school.id} canEdit={canMove} />}
         </TabsContent>
 
         <TabsContent value="timeline" className="mt-6">
@@ -369,7 +375,7 @@ function ConfirmTransition({
       title={`${option.label} ${schoolName}?`}
       description={
         offboard
-          ? 'Nobody at the school can sign in once it is offboarded, and it can never come back. Its data is exported and deleted later (Prompt 35).'
+          ? 'Nobody at the school can sign in once it is offboarded, and it can never come back. Its data is then exported for the school and deleted on a date agreed with it, from the Offboarding tab.'
           : 'Everyone at the school keeps read access, but nothing can be saved until it is resumed.'
       }
       footer={

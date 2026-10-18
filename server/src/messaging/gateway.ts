@@ -13,6 +13,10 @@
 //   2. the UAT guard: a school in test mode (UAT, Handover, any training sandbox) delivers only to its whitelist;
 //      everyone else is suppressed_uat and never reaches a transport. For SMS, WhatsApp and email it checks the address
 //      the message really goes to; for push, the person behind the device (outcome.ts guardedRecipient);
+//   2a. consent (Prompt 35, CMP-1): a paid school message (SMS or WhatsApp; never a code or an invite) to a guardian
+//      goes only if that guardian has agreed to the channel (src/privacy/consents.ts: no answer, declined and
+//      withdrawn all mean no). Otherwise it is suppressed_consent, before the cap, so it reserves no spend. Push and
+//      in-app notices are the app itself and always go. A phone that is no guardian's is not held to it;
 //   3. the staging guard (Prompt 21): on staging, a LIVE transport (a wired SMS, WhatsApp or email adapter; not the
 //      logging stub) delivers only to the deployment's OUTBOUND_ALLOWLIST; anyone else is suppressed_staging, whatever
 //      the school's state. Push is not held to it: it reaches only devices that subscribed while signed in to staging
@@ -77,6 +81,7 @@ import type { Database } from '../db/pool'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import type { Logger } from '../lib/logger'
 import { uuidv7 } from '../lib/uuid'
+import { paidChannelsWithoutConsent } from '../privacy/consents'
 import { holdSpend, paidSpendThisMonth, releaseHold, warnCapReached } from './costs'
 import { maskAddress, maskForLog, maskPushAddress, recipientHash } from './mask'
 import {
@@ -190,6 +195,19 @@ interface Outcome {
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
+const NO_PHONES: ReadonlySet<string> = new Set()
+
+/** The phones a batch's paid school messages go to (the address, and the person's phone when it differs). */
+function paidPhones(messages: readonly OutboundMessage[]): string[] {
+  const phones = new Set<string>()
+  for (const m of messages) {
+    if (isSystemMessage(m.purpose) || !isPaidChannel(m.channel)) continue
+    phones.add(m.to)
+    if (m.recipient.phone) phones.add(m.recipient.phone)
+  }
+  return [...phones]
+}
+
 /** Pushes in flight at once in one dispatch: each push service call may take up to its timeout. */
 const PUSH_CONCURRENCY = 8
 
@@ -283,7 +301,7 @@ export class MessageGateway {
 
     const paid = school !== null && messages.some((m) => !isSystemMessage(m.purpose) && isPaidChannel(m.channel))
     if (!paid || !school) {
-      const plan = this.plan(messages, policies, school, 0, resolve)
+      const plan = this.plan(messages, policies, school, 0, resolve, NO_PHONES)
       const { result, outcomes } = await this.handOver(plan, policies)
       for (const policy of policies) {
         await withSchool(this.deps.db, policy.schoolId, (s) =>
@@ -296,7 +314,8 @@ export class MessageGateway {
     const { plan, holdId } = await withSchool(this.deps.db, school.schoolId, async (s) => {
       await this.lockSpend(s)
       const spentBefore = await paidSpendThisMonth(s, now)
-      const planned = this.plan(messages, policies, school, spentBefore, resolve)
+      const noConsent = await paidChannelsWithoutConsent(s, paidPhones(messages))
+      const planned = this.plan(messages, policies, school, spentBefore, resolve, noConsent)
       const estimate = planned.reduce((n, p) => n + (p.status === 'send' ? (p.estimatePaise ?? 0) : 0), 0)
       // Sequential hand-overs, plus pushes PUSH_CONCURRENCY at a time: the longest the dispatch can take.
       const toSend = planned.filter((p) => p.status === 'send')
@@ -380,8 +399,11 @@ export class MessageGateway {
     const resolve = (m: OutboundMessage) =>
       m.template ? resolveTemplate(templates, m.template.key, m.language, m.template.vars) : undefined
     const now = this.deps.now()
-    const spent = await withSchool(this.deps.db, schoolId, (s) => paidSpendThisMonth(s, now))
-    const plan = this.plan(messages, [school], school, spent, resolve, true)
+    const { spent, noConsent } = await withSchool(this.deps.db, schoolId, async (s) => ({
+      spent: await paidSpendThisMonth(s, now),
+      noConsent: await paidChannelsWithoutConsent(s, paidPhones(messages)),
+    }))
+    const plan = this.plan(messages, [school], school, spent, resolve, noConsent, true)
     const sending = Object.fromEntries(['sms', 'whatsapp', 'email', 'push'].map((c) => [c, 0])) as Record<
       MessageChannel,
       number
@@ -428,6 +450,8 @@ export class MessageGateway {
     school: SchoolPolicy | null,
     spentBefore: number,
     resolve: (m: OutboundMessage) => ResolvedTemplate | undefined,
+    /** "<channel>:<phone>" for each guardian phone without consent to that paid channel (paidChannelsWithoutConsent). */
+    noConsent: ReadonlySet<string>,
     /** An estimate: nothing is sent, so suppressions aren't logged. */
     quiet = false,
   ): Planned[] {
@@ -473,6 +497,16 @@ export class MessageGateway {
       if (school && !isSystemMessage(original.purpose) && routedTo.has(key)) continue
       routedTo.add(key)
       const message: OutboundMessage = { ...original, channel: routed.channel, to: routed.to }
+      // 2a. Consent: a paid school message to a guardian who has not agreed to the channel never goes.
+      if (
+        school &&
+        !isSystemMessage(message.purpose) &&
+        isPaidChannel(message.channel) &&
+        noConsent.has(`${message.channel}:${message.to}`)
+      ) {
+        suppress(message, 'suppressed_consent', 'the guardian has not agreed to messages on this channel', template)
+        continue
+      }
       const transport = this.transportFor(message.channel)
       const guarded = guardedRecipient(message)
       // 2. The UAT whitelist, on the address actually used. Unscoped (a root-address reset, checked above): delivered.

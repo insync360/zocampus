@@ -150,12 +150,20 @@ const reminders = (day: string) =>
     [p.h.a.id, day],
   )
 
-const logged = (purpose = 'fee_reminder') =>
+/** School A's message_log rows for a purpose; with `since` (from loggedIds), only those written after it was taken. */
+const logged = (purpose = 'fee_reminder', since: ReadonlySet<string> = new Set()) =>
   q<{ channel: string; status: string; billed: number }>(
-    `SELECT channel, status, billed_paise::int AS billed FROM message_log WHERE school_id = $1 AND purpose = $2
-      ORDER BY created_at, id`,
-    [p.h.a.id, purpose],
+    `SELECT channel, status, billed_paise::int AS billed FROM message_log
+      WHERE school_id = $1 AND purpose = $2 AND NOT (id = ANY($3::uuid[])) ORDER BY created_at, id`,
+    [p.h.a.id, purpose, [...since]],
   )
+
+/**
+ * The ids of school A's message_log rows so far. What a send logged is read by id, never by position: rows written at
+ * the same test instant tie on created_at and their UUID v7 ids sort randomly (see messageLog in platform-harness).
+ */
+const loggedIds = async () =>
+  new Set((await q<{ id: string }>('SELECT id FROM message_log WHERE school_id = $1', [p.h.a.id])).map((r) => r.id))
 
 const bell = () =>
   q<{ user_id: string; vars: Record<string, string>; link: string; pushed: boolean }>(
@@ -1080,7 +1088,7 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
     })
 
     // The cap is reached between the plan and the send (the plan still had the paid message): the gateway holds it.
-    const before = await logged()
+    const before = await loggedIds()
     const sent: string[] = []
     const deps = pricedDeps(sent)
     const { run } = await withSchool(p.h.appDb, p.h.a.id, (scope) =>
@@ -1104,7 +1112,7 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
     ])
     const result = await dispatchReminders(deps, p.h.a.id, run.id!)
     expect(result).toMatchObject({ messages: 1, delivered: 0, billedPaise: 0, pushed: 1, unreached: 0 })
-    const after = (await logged()).slice(before.length)
+    const after = await logged('fee_reminder', before)
     expect(after.sort((a, b) => a.channel.localeCompare(b.channel))).toEqual([
       { channel: 'push', status: 'delivered', billed: 0 },
       { channel: 'whatsapp', status: 'suppressed_cap', billed: 0 },
@@ -1236,7 +1244,7 @@ describe('a family nobody can reach', { timeout: 60_000 }, () => {
       200,
     )
     const audits = (await auditOf('fee_reminders.sent')).length
-    const logs = (await logged()).length
+    const logs = await loggedIds()
 
     const estimate = await post<ApiReminderEstimate>('accountant', '/fees/reminders/estimate', {
       studentIds: [students.bharat],
@@ -1259,7 +1267,7 @@ describe('a family nobody can reach', { timeout: 60_000 }, () => {
     })
     // Nothing was recorded, sent or audited as a reminder.
     expect((await reminders('2026-10-14')).filter((r) => r.student === 'Bharat')).toEqual([])
-    expect(await logged()).toHaveLength(logs)
+    expect(await logged('fee_reminder', logs)).toEqual([])
     expect(await auditOf('fee_reminders.sent')).toHaveLength(audits)
     const listed = async () =>
       (await ok<ApiDefaultersPage>('accountant', '/fees/defaulters')).items.find(
@@ -1275,7 +1283,7 @@ describe('a family nobody can reach', { timeout: 60_000 }, () => {
       paid: true,
     })
     expect(reached.body).toMatchObject({ accounts: 1, inApp: 0, paidFamilies: 1, skipped: { not_reachable: 0 } })
-    expect((await logged()).slice(logs)).toEqual([{ channel: 'whatsapp', status: 'delivered', billed: 0 }])
+    expect(await logged('fee_reminder', logs)).toEqual([{ channel: 'whatsapp', status: 'delivered', billed: 0 }])
     expect(await listed()).toMatchObject({
       lastReminder: { sentOn: '2026-10-14', channel: 'whatsapp' },
       reachable: true,
@@ -1286,7 +1294,7 @@ describe('a family nobody can reach', { timeout: 60_000 }, () => {
       paid: true,
     })
     expect(again.body).toMatchObject({ id: null, accounts: 0, skipped: { already_today: 1, not_reachable: 0 } })
-    expect((await logged()).slice(logs)).toHaveLength(1)
+    expect(await logged('fee_reminder', logs)).toHaveLength(1)
   })
 
   it('a paid message that does not go to a family without the app leaves them unreminded', async () => {
@@ -1361,9 +1369,10 @@ describe('a family nobody can reach', { timeout: 60_000 }, () => {
         },
       ),
     )
+    const before = await loggedIds()
     const result = await dispatchReminders(failing, p.h.a.id, run.id!)
     expect(result).toMatchObject({ messages: 1, delivered: 0, unreached: 0 })
-    expect((await logged()).at(-1)).toMatchObject({ channel: 'whatsapp', status: 'failed' })
+    expect(await logged('fee_reminder', before)).toEqual([{ channel: 'whatsapp', status: 'failed', billed: 0 }])
     // The rows stay (never a second message on a guess): a second send today sends nothing.
     expect(await reminders('2026-10-16')).toHaveLength(3)
     const again = await post<ApiReminderRun>('accountant', '/fees/reminders', {

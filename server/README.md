@@ -2618,6 +2618,264 @@ Locally every school shares one host, and cookies are per host: to try a support
 the school admin at `http://localhost:<port>` and the platform console at `http://127.0.0.1:<port>` (list both in
 `APP_ORIGINS`).
 
+## Privacy: consent, requests, exports, retention and offboarding (Prompt 35; PRD CMP-1..CMP-4)
+
+Migration `0034_dpdp.sql`; rules and contracts in `shared/privacy.ts`; the notice text in `shared/privacy-notice.ts`;
+code in `src/privacy/`, `src/platform/offboarding.ts`, `src/auth/erase-account.ts` and the routes named below. No new
+dependency (the zip writer is `src/privacy/zip.ts`) and no outside service. Runbooks: `docs/runbooks/breach-notification.md`
+and `docs/runbooks/offboarding.md`.
+
+**Nothing here states the law.** Where the prompt and the PRD are silent, the code keeps data and says so; every
+legal question is in "For the lawyer" at the end. The notice shown to parents is version `draft-1` and carries
+"Draft: needs lawyer review" in all three languages, from that one file.
+
+### Consent (CMP-1)
+
+Four purposes. Two are about a child and are answered per guardian per child: `photographs`, `location`. Two are
+about the guardian's own phone and are answered per person: `sms`, `whatsapp` (one answer covers every guardian row
+with that phone). `consent_events` is append-only: every answer is a new row with who, when, the notice version, the
+method (`app` or `paper`), a keyed hash of the IP for an in-app answer (`ipHashOf`, never the address) and, for paper,
+the staff member and the uploaded form. The latest row by `seq` is the answer.
+
+- **No answer means no.** A child purpose is allowed only when at least one guardian has agreed and none has declined
+  or withdrawn (`childConsentAllows`).
+- **Asked at first sign-in:** `GET /api/v1/privacy/me` reports `pending` until every applicable purpose has an answer;
+  the parent app shows the notice and the questions before anything else. Declining everything is a valid answer and
+  the app works the same otherwise.
+- **Withdrawable** at any time from "My data and privacy" (`PUT /api/v1/privacy/me/consents`).
+- **On paper:** the office uploads the signed form (`POST /api/v1/privacy/paper-forms`, PDF or image) and records the
+  answers against it (`POST /api/v1/privacy/consents/paper`).
+- **Enforced on the server:**
+  - _Paid messages._ The gateway refuses an SMS or WhatsApp school message to a guardian's phone without that
+    guardian's consent to the channel: status `suppressed_consent`, decided before the spending cap so it costs
+    nothing. Sign-in codes and invitations are not school messages and still go. Push and in-app notices are the app
+    itself and always go. A phone that belongs to no guardian (staff) is not held to it.
+  - _Photographs._ A student document that is a photograph (the only real photograph the product stores) can't be
+    opened while photograph consent is missing: the download link is refused for everyone (`people/documents.ts`);
+    the document still shows in the list. Documents are named by the office in free text, so a photograph is
+    recognised by its name (`isPhotographDocument`: photo, photograph, picture, portrait; not a photo copy or a
+    photo ID); one filed under another name is not caught (known gap). The parent gallery has no real photos yet (placeholders); the app hides it for
+    a child without that parent's consent, and while the answer is not known, so the rule is in place when it does.
+  - _A paper form can't undo a newer answer:_ a form signed before the day of the answer already on record for that
+    person, purpose and child is refused (compared with the earlier form's signing day, or the in-app answer's day).
+  - _The first sign-in questions can wait:_ if saving fails (the school is read-only, the network is down) the
+    parent may choose "Answer later" and use the app; no answer still means no.
+  - _Location._ Recorded only. Nothing in v1 processes a child's location (transport tracking is v1.1).
+- Everything else the school does with a student's record (attendance, marks, fees, messages in the app) is **not**
+  gated on consent. LAWYER: confirm the basis for that processing.
+- The school sees every student's answers at `GET /api/v1/privacy/consents` (filters: waiting, refused).
+
+### Requests (CMP-2)
+
+`data_requests`: `access`, `correction`, `erasure`, `grievance`. A parent raises one for one of **their own**
+children (`POST /api/v1/privacy/me/requests`; the guardian is the signed-in session, never a field in the request);
+the office can log one that arrived on paper or by phone. Status: `open → in_progress → completed | rejected`, or
+`withdrawn` by the parent while open. Every move is audited. A request shows a "respond by" date from the school's
+own target (Settings → Privacy → Contact, default 30 days): **a target the school sets, not a legal time limit**.
+
+| Kind       | What the office does                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| access     | The family export is prepared automatically; the parent downloads it from the app. The office can prepare it again                                                  |
+| correction | Changes the record on the usual screens, then completes the request saying what was changed                                                                         |
+| erasure    | Reviews the plan (what goes, what stays and why), then a **different** leader runs it (below)                                                                       |
+| grievance  | Answers in writing. The officer's contact (`GET /api/v1/privacy/contact`): staff see it in Help, parents on "My data and privacy" (the parent app has no Help page) |
+
+### Exports (CMP-2, CMP-3)
+
+Zip files of CSV (UTF-8, header row; a leading `= + - @` is escaped) plus the stored files. Built in the background
+(`privacy-export` job), stored under `schools/<school>/exports/`, downloaded through a **five-minute** presigned
+link, each link written to the audit log, files removed after **seven days**. Never emailed.
+
+| Export                 | Who                                                    | Holds                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Family (access)        | The parent who asked, or the office for that request   | That guardian's own record and their children at the school: profile, attendance, leave, homework, marks and report cards as published, fees and receipts, documents, consents, their own messages and the staff's replies, queries, PTM bookings. No other guardian's contact details, no classmates, no staff details beyond a name, no office notes |
+| One student            | `privacy.manage` (admin, principal)                    | The same shape, built for the student                                                                                                                                                                                                                                                                                                                  |
+| Whole school           | `privacy.manage` **and** may see salaries and fee dues | Every table with a `school_id`, one CSV each, and every stored file. Left out and named in the README: sessions and codes, secret columns, the platform's records about the school                                                                                                                                                                     |
+| Offboarding (platform) | Platform owner                                         | The same as the whole-school export, read as the platform (so without the raw gateway payloads the platform may not read)                                                                                                                                                                                                                              |
+
+A support view (Prompt 33) reaches **none** of this: no privacy route is on the support-readable allowlist, and
+`consent_events`, `data_requests` and `privacy_exports` are hidden from it by RESTRICTIVE policies.
+
+### Erasure
+
+Two steps by two people (`POST …/erasure/review`, then `POST …/erasure/run` with the admission number typed; the
+database refuses the same person for both). Only for a student who is no longer `active`. Files are deleted first,
+then rows, in the school's own scope (it cannot reach another school). It sets **no purge flag**: the append-only
+triggers on money, results and audit are untouched, so what they protect stays, and the answer to the parent lists
+what was deleted and what was kept with the reason.
+
+- **What runs is what was reviewed.** The run compares the plan as it stands with the reviewed one (the same
+  guardians with the same fate, the same kinds of record kept); if they differ it goes back for review.
+- **Once it has begun it can't be withdrawn.** Before the first file is removed the request is marked
+  (`erasure_started_at`, committed): from then the parent can't withdraw it and nobody can reject it. If the rows
+  then fail, running it again carries on.
+- An export still being built for the student when the erasure runs removes its own files when it finishes.
+- A member of staff who is also the parent keeps their staff sign-in, devices and bell: only the parent role goes.
+- If the file store refuses and every file is still there, the started mark comes off again. The nightly retention
+  job leaves a student with an open erasure request to the office.
+
+- **Deleted:** health record, documents and their files, office notes and remarks, attendance marks, leave requests,
+  homework ticks, messages and queries, PTM bookings, report-card remarks, last year's imported marks, marks still
+  being entered, consent answers (a summary is kept with the request), earlier requests and exports, the import
+  spreadsheets the student came in on, notifications about the student, the links to guardians.
+- **Kept:** fee accounts, ledger, payments, receipts, concessions, refunds (PRD FEE-2, FEE-4); marks on submitted
+  papers and published report cards (ACA-3, ACA-4); the audit log (AUTH-8); the request itself. Because those refer to
+  the student, a shell of the student row stays: name, admission number, date of birth, gender, class history; house
+  and APAAR id cleared; `erased_at` set. If nothing refers to the student, the row goes too.
+- **Guardians** with no other child at the school: deleted with their sign-in (the account itself only if it belongs
+  to no other school: `delete_unlinked_account`). A guardian named as payer on a receipt stays as a shell: name
+  "Erased guardian", phone and email replaced. A guardian with another child here is kept unchanged.
+- Nothing is pseudonymised beyond that: the prompt does not ask for it. LAWYER: is keeping the student's name on fee
+  and exam records after an erasure request acceptable, or must those be pseudonymised?
+
+### Retention (CMP-2)
+
+The schedule is data: `retention_rules` per school, read with the fixed categories in `shared/privacy.ts`
+(`GET/PUT /api/v1/privacy/retention`). **The default for every category is keep.** The school may set a period in
+months for three categories only, the ones the product can delete; the rest say why they are kept. The nightly job
+(`privacy-retention`, 2:30 AM IST) deletes what is older, records a `retention_runs` row (and an audit entry
+when it removed something) per school, and removes export files past seven days. `GET /api/v1/privacy/retention/preview` is the dry run: the same
+counting, nothing deleted. The job never sets a purge flag, so it cannot touch fees, payroll, results or audit.
+
+**A period for "students who have left" takes two people**, like a single erasure: the leader who sets it and a
+second who confirms it (`POST /api/v1/privacy/retention/confirm`, `privacy.erase`; the database refuses the same
+person). Until then the job leaves that category alone and the dry run says so. Changing the period clears the
+confirmation. One student that can't be erased is logged and tried again the next night; the rest of the run goes on.
+
+### Offboarding (CMP-3)
+
+Platform owner only; steps and the kept list are in `docs/runbooks/offboarding.md`. Routes under
+`/api/platform/schools/:id/offboarding`: `GET` (the view), `POST /export`, `POST /export-link`, `PUT /schedule`,
+`POST /dry-run`, `POST /delete` (`confirm` = the subdomain, idempotency key required; answers 202).
+
+The deletion runs after the request has answered (it outlasts any request); the console polls the view
+(`deletion.status`: running, failed with the reason, done). In order: a **rehearsal** (the row deletion runs in full
+and is rolled back, so a record that can't be deleted stops everything before a single file goes), the files, then
+the rows and the certificate. From the moment it starts (`status = 'deleting'`) no export can start and the date
+can't move. A deletion that stopped before anything went
+puts the school back at `scheduled` (export still downloadable); one that stopped after files went stays `deleting`
+and is run again. The certificate's time is when the records went.
+
+The deletion is the one place that deletes protected records, and only through one window:
+`offboarding_purge_allowed(school)` is true only when the transaction-local flag `app.offboarding_purge` names the
+school **and** the school is Offboarded **and** is not the demo school **and** its `school_offboardings` row has an
+export, files deleted, no deletion yet, and an agreed date that has arrived by the database's own clock. The existing
+guards (`fee_records_guard_delete`, `exam_purge_allowed`, `payroll_purge_allowed`, `hr_records_guard_delete`,
+`support_records_are_kept`) were replaced with their previous text plus `OR offboarding_purge_allowed(...)`; no
+trigger was dropped or weakened for any other path. `audit_log`, `platform_audit`, `billing_invoices` (and the
+billing tables that hang off it, which have no `school_id`) and `usage_daily` are kept; `billing_invoice_drafts`
+(unissued drafts) goes with the school. A test (`offboarding.test.ts`) scans every table with a `school_id` after a deletion:
+each is either empty for the school or on the kept list, and a second school is untouched.
+
+### SECURITY DEFINER functions added (all on the leak suite's allowlist with a reason)
+
+| Function                                           | Why it must be definer                                                         | Why it is safe                                                                                                                                                                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `offboarding_dry_run(school, platform_user)`       | Counts rows in tables the platform role cannot read (e.g. gateway payloads)    | EXECUTE for `platform_app` only; checks the caller is an enabled platform user (support may count; only an owner deletes); returns counts, never rows; fixed `search_path`                                                |
+| `offboard_delete_school(school, platform_user, …)` | Deletes from every school table, including ones the platform role cannot write | EXECUTE for `platform_app` only; re-checks owner, Offboarded, not demo, export ready, files deleted, date arrived (OF001–OF007); sets the flag for that one school; identifiers come from the catalogue, never from input |
+| `retention_schools()`                              | The nightly job must list the working schools, across schools                  | Returns ids only, of schools in setup, UAT, handover or live; the job then works each school inside its own scope                                                                                                         |
+| `delete_unlinked_account(user)`                    | `users` is global; the school role may not delete from it                      | Deletes the account only if it has no role, guardian or staff link in **any** school, checked inside the function                                                                                                         |
+
+### Personal data: what is held, where, for how long, and what erasure does
+
+"Kept" in the period column means there is no automatic deletion and no period has been chosen: the prompt and the
+PRD give none, so the product keeps the data until the school sets a period (where it can) or leaves.
+
+| Category                                         | Where (tables; files)                                                                                                                                                                                 | Kept for                                            | Basis recorded in the product                                      | Erasure of one student                                                          | Offboarding                                                                            |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Student identity and class history               | `students`, `enrolments`                                                                                                                                                                              | Kept                                                | Running the school; none stated in the PRD                         | Shell kept if fee or exam records refer to it, else deleted                     | Deleted                                                                                |
+| Guardian identity and contact                    | `guardians`, `student_guardians`                                                                                                                                                                      | Kept                                                | Same                                                               | Deleted; payer on a receipt anonymised; shared with a sibling kept              | Deleted                                                                                |
+| Health record                                    | `student_health`                                                                                                                                                                                      | Kept; "students who have left" period if set        | Same                                                               | Deleted                                                                         | Deleted                                                                                |
+| Documents, photograph                            | `student_documents`; files under `schools/<id>/students/`                                                                                                                                             | Same                                                | Same; photograph shown only with consent                           | Deleted with the files                                                          | Deleted                                                                                |
+| Office notes, remarks                            | `student_notes`, `report_card_notes`                                                                                                                                                                  | Same                                                | Same                                                               | Deleted                                                                         | Deleted                                                                                |
+| Attendance and leave                             | `attendance_marks`, `student_leave_requests`                                                                                                                                                          | Same                                                | Same                                                               | Deleted                                                                         | Deleted                                                                                |
+| Homework activity                                | `homework_reads`, `homework_done`                                                                                                                                                                     | Same                                                | Same                                                               | Deleted                                                                         | Deleted                                                                                |
+| Messages, queries, PTM                           | `message_threads`, `thread_messages`, `parent_queries`, `query_messages`, `ptm_bookings`                                                                                                              | Same                                                | Same                                                               | Deleted                                                                         | Deleted                                                                                |
+| Marks and report cards                           | `marks`, moderation trail, published report cards, `past_marks`                                                                                                                                       | Kept (submitted and published are frozen)           | PRD ACA-3, ACA-4                                                   | Kept; drafts and imported past marks deleted                                    | Deleted                                                                                |
+| Fees                                             | fee accounts, ledger, `fee_payments`, receipts, concessions, refunds, day closings, `gateway_*`                                                                                                       | Kept                                                | PRD FEE-2, FEE-4                                                   | Kept                                                                            | Deleted                                                                                |
+| Staff identity, documents, bank details (sealed) | `staff`, staff documents; files under `schools/<id>/staff/`                                                                                                                                           | Kept                                                | Employment; none stated in the PRD                                 | Not applicable (no staff erasure flow)                                          | Deleted                                                                                |
+| Payroll, leave, claims                           | payroll runs, payslips, salary structures, loans, leave ledger, claims                                                                                                                                | Kept                                                | PRD HR-4                                                           | Not applicable                                                                  | Deleted                                                                                |
+| Statutory and tax records (Prompt 30)            | `staff_statutory_ids` (PAN, UAN, ESI number: sealed, last four in clear, keyed hash), `staff_tds_entries`, `payslip_statutory`, `school_statutory_settings` (TAN, PT registration), `statutory_rules` | Kept                                                | Statutory deductions and filings; frozen with a locked payroll run | Not applicable: staff records, and never erased on request                      | Deleted (the export carries the last four digits, never the sealed number or its hash) |
+| Sign-in accounts                                 | `users` (global), `user_roles`, `sessions`, `otp_challenges`, `push_subscriptions`                                                                                                                    | Sessions and codes expire; accounts kept            | Signing in                                                         | Parent sign-in removed; account deleted if in no other school                   | Deleted; accounts in no other school deleted                                           |
+| Notifications                                    | `notifications`                                                                                                                                                                                       | Kept; own period if set                             | None stated                                                        | Those about the student deleted                                                 | Deleted                                                                                |
+| Message log                                      | `message_log` (recipient masked and hashed, cost, status)                                                                                                                                             | Kept                                                | Billing the school for messages                                    | Kept (no name or full number in it)                                             | Deleted                                                                                |
+| Consent answers, paper forms                     | `consent_events`; files under `schools/<id>/consents/`                                                                                                                                                | Kept                                                | The school's record of consent                                     | Deleted; a summary stays with the request                                       | Deleted                                                                                |
+| Privacy requests                                 | `data_requests`                                                                                                                                                                                       | Kept                                                | The school's record of what it did                                 | This request kept, earlier ones deleted                                         | Deleted                                                                                |
+| Data exports                                     | `privacy_exports`; files under `schools/<id>/exports/`                                                                                                                                                | 7 days (fixed)                                      | So copies do not pile up                                           | Deleted                                                                         | Deleted                                                                                |
+| Import spreadsheets                              | import batches and staged rows; files                                                                                                                                                                 | Kept; own period if set                             | None stated                                                        | The spreadsheets the student was in, and the student's staged rows, are deleted | Deleted                                                                                |
+| Audit log                                        | `audit_log` (names, phones and emails masked; record ids kept)                                                                                                                                        | Kept                                                | PRD AUTH-8                                                         | Kept                                                                            | **Kept**                                                                               |
+| Support access and tickets (Prompt 33)           | `support_grants`, `support_sessions`, `support_tickets`, `support_ticket_messages`; ticket attachments                                                                                                | Kept                                                | Support for the school                                             | Not touched: a ticket's text may mention a student (gap, below)                 | Deleted                                                                                |
+| Platform notices naming a school                 | `platform_notice_schools`                                                                                                                                                                             | Kept                                                | Telling schools about incidents                                    | Not applicable (no personal data)                                               | Deleted                                                                                |
+| Platform billing and usage                       | `billing_*`, `usage_daily`, `schools` (name, address, GSTIN)                                                                                                                                          | Kept                                                | PRD BILL-3 (GST documents)                                         | Not applicable                                                                  | **Kept**                                                                               |
+| Platform audit, offboarding record               | `platform_audit`, `school_offboardings`                                                                                                                                                               | Kept                                                | Proof of what the platform did                                     | Not applicable                                                                  | **Kept**                                                                               |
+| Backups, old file versions, logs                 | RDS backups, S3 noncurrent versions, CloudWatch                                                                                                                                                       | Their own schedule (`docs/runbooks/offboarding.md`) | Recovery                                                           | Not reached; they expire                                                        | Not reached; they expire                                                               |
+
+### No tracking, no advertising
+
+Checked on 11 Oct 2026 by searching the app and `index.html`: there is no analytics, advertising or behavioural
+tracking script, pixel or SDK, and no code that profiles a child. The only third-party requests the app makes are
+Google Fonts (the stylesheet and font files, loaded in `index.html`) and Razorpay's checkout script, loaded only
+when a parent starts an online payment. LAWYER: Google Fonts sends the visitor's IP address to Google; decide
+whether to self-host the fonts.
+
+### Known gaps
+
+- On AWS the API's role cannot yet delete or list files (`docs/runbooks/offboarding.md`, last section): erasure,
+  expired exports and offboarding fail safe (nothing deleted) until the owner approves the IAM change.
+- A support ticket's text or attachment may mention a student; erasure does not search tickets.
+- No notification is sent when a request is raised or answered: the office sees it in Settings → Privacy, the parent
+  in "My data and privacy".
+- The erasure outcome's labels and the request answers are English.
+- There is no "end this person's sessions" button (used in the breach runbook).
+- **One platform owner can offboard, export, record today's date and delete on the same day.** The date is whatever
+  the owner records as agreed. A second owner's confirmation, a minimum wait and proof that the school received the
+  export are owner and legal decisions (For the lawyer, 12), not built.
+- A photograph filed under a name without the word photo (or picture, portrait) is not recognised as one. A typed
+  "this is a photograph" flag on the document is the follow-up.
+- Receipts keep the payer's name as written (`fee_payments.payer_name`, immutable); attendance corrections and
+  circular recipient lists keep the erased student's record number. The erasure's "kept" list says so.
+- The retention dry run plans each former student one by one: slow for a school with thousands of leavers.
+- Exports deflate each file in memory in the API or worker process (files over 64 MB are listed, not copied); the
+  offboarding export runs in the API process and is lost on a restart (it can be started again after an hour; a deletion after 45 minutes without a sign of life).
+  A normal shutdown waits for both.
+- The sign-in lookup does not skip anonymised guardian shells (they share one unroutable number and have no
+  children, so nothing can be reached through them).
+- The deletion certificate does not count accounts kept because another school still uses them.
+- `delete_unlinked_account` may be called by the school's database role for any user id; it removes only an account
+  with no role, staff record or guardian phone anywhere.
+- No breach register, no nomination, no DPO record: the prompt lists none.
+
+### For the lawyer
+
+1. The whole notice text (`shared/privacy-notice.ts`, three languages), and whether a translated notice needs
+   separate review. Hindi and Kannada were machine-written.
+2. Who is the Data Fiduciary and who the Data Processor for student, staff and billing data; what the school's
+   contract with us must say.
+3. Whether consent is the right basis for photographs, SMS, WhatsApp and location, and the basis for everything not
+   gated on consent (attendance, marks, fees, in-app messages).
+4. Verifiable parental consent for a child: is a signed-in guardian (phone OTP, phone number given by the school)
+   enough? Is a paper form uploaded by the office enough? What must be kept as proof?
+5. When two guardians disagree, the product treats the purpose as not allowed. Confirm.
+6. Whether an older student may or must consent for themselves, and at what age (the product asks guardians only).
+7. Time limits for answering access, correction, erasure and grievance requests (the product has only the school's
+   own target, default 30 days).
+8. What an access request must contain, and whether excluding the other guardian's contact details, office notes
+   and staff details is right.
+9. Erasure: whether fee, exam and audit records may be kept after a request, for how long, and whether they must be
+   pseudonymised; whether erasure may be refused while the student is enrolled (the product requires the student to
+   have left).
+10. Retention periods for every category in the table above (the product suggests none), including the audit log
+    after a school leaves.
+11. Breach notification: who must be told, in what form, by when (`docs/runbooks/breach-notification.md`, every
+    `LAWYER:` mark).
+12. Offboarding: the waiting period before deletion, what the certificate must say, how backups must be handled,
+    and whether the kept list is right.
+13. Whether a grievance officer named by the school is sufficient, whether we must name our own, and whether a Data
+    Protection Officer or a nomination facility is required.
+14. Cross-border transfer: data is stored in AWS Mumbai; Google Fonts and Razorpay are the only third parties
+    reached from the browser; SMS, WhatsApp and email vendors are not chosen yet.
+15. The status of the DPDP Rules and their commencement dates at the time of launch.
+
 ## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
 
 Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 h pills, PTM slots). Code:

@@ -107,6 +107,8 @@ export function syntheticSchool({
 
   return {
     school: { key, name, subdomain, lifecycleState, board: 'CBSE', city: 'Mysuru', state: 'Karnataka' },
+    // Prompt 35: synthetic guardians have agreed to the optional uses (a test that needs otherwise records a refusal).
+    privacy: { consent: { mode: 'granted', unanswered: [] } },
     academicYears: [{ label: '2026-27', startsOn: '2026-04-01', endsOn: '2027-03-31', current: true }],
     bellSchedule: [
       { period: 1, startTime: '09:00', endTime: '09:45' },

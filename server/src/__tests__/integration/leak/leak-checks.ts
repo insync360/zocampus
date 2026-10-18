@@ -54,6 +54,11 @@ export const NOT_SCHOOL_TABLES: Record<string, string> = {
     'lines and the tax; no personal data. school_id says which school was invoiced. app_user has no grant and no ' +
     'policy on it or on any other billing_* table, so no school session reads or writes a row; only platform_app ' +
     'does (leak.test.ts, billing.test.ts)',
+  school_offboardings:
+    "the platform's own record of an offboarded school's export, agreed deletion date, dry run and certificate of " +
+    'deletion (0034). school_id says which school it is about. app_user has no grant and no policy on it, so no ' +
+    'school session reads or writes a row; only platform_app does, and the certificate is written only by ' +
+    'offboard_delete_school (leak.test.ts, offboarding.test.ts)',
 }
 
 export async function schoolTables(admin: pg.Pool, schema: string): Promise<string[]> {
@@ -468,6 +473,22 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  * - gateway_schools(): app_user only. The ids of the billing schools (setup to live) with a gateway account switched
  *   on for the mode they are in, for the nightly reconciliation, which then works each in its own withSchool
  *   (Prompt 19); ids only, no argument (leak.test.ts).
+ * - retention_schools(): app_user only. The ids of the schools that take writes (setup to live), for the nightly
+ *   retention job, which then works each in its own withSchool (Prompt 35); ids only, no argument (privacy.test.ts).
+ * - delete_unlinked_account(uuid): app_user only. Removes ONE sign-in account, and only one tied to nothing: no role
+ *   at any school, no staff record, and no guardian record with its phone anywhere (such an account can sign in to
+ *   nothing). An erasure calls it for a guardian whose record just went; it returns whether the account was removed
+ *   and nothing about it. An account with any tie is refused (privacy-erasure.test.ts tests both).
+ * - offboarding_dry_run(uuid,uuid): platform_app only (an enabled platform user). Counts of one school's rows per
+ *   table, of the accounts that belong to no other school, and of what is kept; counts only, changes nothing
+ *   (offboarding.test.ts).
+ * - offboard_delete_school(uuid,uuid,text,text,timestamp with time zone): platform_app only (an enabled owner).
+ *   Deletes ONE school's rows, and only when all hold: the school is offboarded and not the demo school; its
+ *   offboarding record has a finished export, an agreed date that has come by the caller's clock AND the database's,
+ *   and its files already deleted; the school's subdomain is typed; it was not already deleted. It is the only thing
+ *   that sets app.offboarding_purge, the one window in which an offboarded school's fee, exam, payroll and leave
+ *   records may be deleted. Writes the certificate and a platform_audit row; returns the certificate
+ *   (offboarding.test.ts tests each refusal and the completeness of the deletion).
  */
 export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_by_subdomain(text)',
@@ -488,6 +509,11 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'gateway_schools()',
   // Prompt 21: a provider's signed delivery callback moves one message's delivery_status forward (no school named).
   'record_message_delivery(text,text,text,timestamp with time zone)',
+  // Prompt 35: the retention job's schools, an erased guardian's account, and an offboarded school's deletion.
+  'retention_schools()',
+  'delete_unlinked_account(uuid)',
+  'offboarding_dry_run(uuid,uuid)',
+  'offboard_delete_school(uuid,uuid,text,text,timestamp with time zone)',
 ])
 
 /**

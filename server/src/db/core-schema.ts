@@ -184,6 +184,8 @@ export const students = pgTable('students', {
     .notNull()
     .default('active'),
   ...audit,
+  /** Set when an erasure left this row as a shell (migration 0034): fee or exam records still refer to it. */
+  erasedAt: timestamptz('erased_at'),
 })
 
 export const guardians = pgTable('guardians', {
@@ -195,6 +197,8 @@ export const guardians = pgTable('guardians', {
   language: text('language').notNull().default('en'),
   hasWhatsapp: boolean('has_whatsapp').notNull().default(false),
   ...audit,
+  /** Set when an erasure replaced this guardian's details (migration 0034): a fee payment still names the row. */
+  erasedAt: timestamptz('erased_at'),
 })
 
 export const studentGuardians = pgTable(
