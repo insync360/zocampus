@@ -23,6 +23,8 @@ export const ENDPOINTS = {
   'GET /fees/accounts/:studentId': 500,
   'GET /timetable/sections/:id': 500,
   'GET /dashboard/school': 1000,
+  'GET /dashboard/school (X-Academic-Year)': 1000,
+  'GET /academic-years': 500,
   'GET /attendance/overview': 1000,
   'GET /auth/school': 500,
   'POST /auth/password/sign-in': 1500,

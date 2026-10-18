@@ -46,6 +46,8 @@ export const options = {
     'GET /fees/accounts/:studentId',
     'GET /timetable/sections/:id',
     'GET /dashboard/school',
+    'GET /dashboard/school (X-Academic-Year)',
+    'GET /academic-years',
     'GET /attendance/overview',
   ]),
 }

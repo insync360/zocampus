@@ -136,8 +136,8 @@ export function client(user, index, { sharedAddress } = {}) {
   // A fresh, empty jar per person: nothing one person was sent is ever replayed for the next one on the same VU.
   const jar = new http.CookieJar()
   return {
-    get(path, name) {
-      return remember(http.get(`${base}/api/v1${path}`, { headers: headers(), jar, tags: { name } }))
+    get(path, name, extra) {
+      return remember(http.get(`${base}/api/v1${path}`, { headers: headers(extra), jar, tags: { name } }))
     },
     post(path, body, name, extra) {
       const h = headers(

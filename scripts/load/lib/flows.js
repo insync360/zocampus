@@ -120,12 +120,25 @@ export function parentVisit(api, parent) {
   }
 }
 
-/** The office and the principal: the dashboard and the attendance overview, refreshed through the morning. */
+/**
+ * The office and the principal: the dashboard and the attendance overview, refreshed through the morning. The shell's
+ * year select reads GET /academic-years, and the office reads with the year named in X-Academic-Year (Prompt 34's
+ * header: the current year here, as the synthetic schools have only one), which goes through the year middleware.
+ */
 export function officeRefresh(api, person) {
   ok(api.get('/me', 'GET /me'), 'me')
+  const years = api.get('/academic-years', 'GET /academic-years')
+  ok(years, 'academic years')
+  const year = years.status === 200 ? years.json('current') : null
   if (person.role !== 'accountant') {
     ok(api.get('/dashboard/school', 'GET /dashboard/school'), 'school dashboard')
     ok(api.get(`/attendance/overview?date=${TODAY}`, 'GET /attendance/overview'), 'attendance overview')
+    if (year && Math.random() < 0.3) {
+      ok(
+        api.get('/dashboard/school', 'GET /dashboard/school (X-Academic-Year)', { 'x-academic-year': year }),
+        'school dashboard for a named year',
+      )
+    }
   } else {
     ok(api.get('/school', 'GET /school'), 'school')
   }
