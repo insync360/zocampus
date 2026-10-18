@@ -25,11 +25,13 @@ export function toValidationIssues(error: z.ZodError): ValidationIssue[] {
   }))
 }
 
+const VALIDATES = Symbol.for('school-os.route-validation')
+
 export function validate<Target extends keyof ValidationTargets, Schema extends z.ZodType>(
   target: Target,
   schema: Schema,
 ) {
-  return validator(target, async (value): Promise<z.output<Schema>> => {
+  const handler = validator(target, async (value): Promise<z.output<Schema>> => {
     const result = await schema.safeParseAsync(value)
     if (!result.success) {
       throw new AppError('validation_failed', 'Some fields are missing or invalid.', {
@@ -38,4 +40,11 @@ export function validate<Target extends keyof ValidationTargets, Schema extends 
     }
     return result.data
   })
+  // Tagged with what it validates, so route-inventory.test.ts can check every route's params and body (Prompt 36).
+  return Object.assign(handler, { [VALIDATES]: target })
+}
+
+/** The target a validate() handler checks ('json', 'param', 'query', ...), if the handler is one. */
+export function validatedTarget(handler: unknown): keyof ValidationTargets | undefined {
+  return (handler as Record<symbol, keyof ValidationTargets | undefined> | null)?.[VALIDATES]
 }
