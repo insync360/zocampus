@@ -24,6 +24,8 @@ export interface TargetFacts {
   target: LoadTarget
   /** The app_user connection the tooling will use. */
   app: DbSettings
+  /** The platform_app connection (the schools rows and the synthetic flag go through it). Same server and database. */
+  platform: DbSettings
   /** True when seed-settings resolved an AWS database through the tunnel (SEED_DB_AUTH=password). */
   remote: boolean
   /** True when the server has the rds_iam role: it is an RDS instance. */
@@ -45,9 +47,18 @@ function urlParts(url: string): { host: string; database: string } {
  * Throws unless the connection is one the load tooling may write to. Production is refused whatever is passed: there
  * is no flag for it. Anything that merely looks like production (a name containing "prod") is refused too.
  */
-export function assertTargetAllowed({ target, app, remote, onRds, env }: TargetFacts): void {
+export function assertTargetAllowed({ target, app, platform, remote, onRds, env }: TargetFacts): void {
   const appEnv = (env.APP_ENV ?? '').toLowerCase()
-  const described = app.kind === 'url' ? urlParts(app.url) : { host: app.host.toLowerCase(), database: app.database }
+  const describe = (s: DbSettings) =>
+    s.kind === 'url' ? urlParts(s.url) : { host: s.host.toLowerCase(), database: s.database }
+  const described = describe(app)
+  const other = describe(platform)
+  if (other.host !== described.host || other.database !== described.database || platform.kind !== app.kind) {
+    throw new LoadGuardError(
+      'Refusing: the app_user and platform_app connections must name the same server and database ' +
+        `(${described.host}/${described.database} and ${other.host}/${other.database}).`,
+    )
+  }
   const looksLikeProduction = [appEnv, described.host, described.database].some((value) => value.includes('prod'))
   if (looksLikeProduction) {
     throw new LoadGuardError('Refusing: this looks like production. The load tooling never runs against production.')

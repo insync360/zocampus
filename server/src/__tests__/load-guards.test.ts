@@ -31,6 +31,7 @@ const PRODUCTION = 'school-os-production.cabc123xyz.ap-south-1.rds.amazonaws.com
 const local = (over: Partial<TargetFacts> = {}): TargetFacts => ({
   target: 'local',
   app: url('school_os_p37_load'),
+  platform: url('school_os_p37_load'),
   remote: false,
   onRds: false,
   env: {},
@@ -39,6 +40,7 @@ const local = (over: Partial<TargetFacts> = {}): TargetFacts => ({
 const staging = (over: Partial<TargetFacts> = {}): TargetFacts => ({
   target: 'staging',
   app: rds(STAGING),
+  platform: rds(STAGING),
   remote: true,
   onRds: true,
   env: { APP_ENV: 'staging', LOAD_TEST_CONFIRM: 'staging' },
@@ -48,24 +50,48 @@ const staging = (over: Partial<TargetFacts> = {}): TargetFacts => ({
 describe('assertTargetAllowed: local', () => {
   it('allows a local database named for load tests', () => {
     expect(() => assertTargetAllowed(local())).not.toThrow()
-    expect(() => assertTargetAllowed(local({ app: url('school_os_load', '127.0.0.1') }))).not.toThrow()
+    expect(() =>
+      assertTargetAllowed(
+        local({ app: url('school_os_load', '127.0.0.1'), platform: url('school_os_load', '127.0.0.1') }),
+      ),
+    ).not.toThrow()
   })
 
   it("refuses a developer's working database, the test database and any other name", () => {
     for (const name of ['school_os', 'school_os_p37', 'school_os_test', 'school_os_p37_test', 'load', 'x_load']) {
-      expect(() => assertTargetAllowed(local({ app: url(name) }))).toThrow(/must be named school_os_..._load/)
+      expect(() => assertTargetAllowed(local({ app: url(name), platform: url(name) }))).toThrow(
+        /must be named school_os_..._load/,
+      )
     }
   })
 
   it('refuses a database that is not on this machine', () => {
-    expect(() => assertTargetAllowed(local({ app: url('school_os_load', 'db.example.com') }))).toThrow(/localhost/)
-    expect(() => assertTargetAllowed(local({ app: url('school_os_load', STAGING) }))).toThrow(/localhost/)
+    expect(() =>
+      assertTargetAllowed(
+        local({ app: url('school_os_load', 'db.example.com'), platform: url('school_os_load', 'db.example.com') }),
+      ),
+    ).toThrow(/localhost/)
+    expect(() =>
+      assertTargetAllowed(local({ app: url('school_os_load', STAGING), platform: url('school_os_load', STAGING) })),
+    ).toThrow(/localhost/)
   })
 
   it('refuses RDS and the tunnel even when the name fits', () => {
     expect(() => assertTargetAllowed(local({ onRds: true }))).toThrow(/RDS/)
     expect(() => assertTargetAllowed(local({ remote: true }))).toThrow(/not a tunnel/)
-    expect(() => assertTargetAllowed(local({ app: rds(STAGING), remote: true }))).toThrow(/not a tunnel/)
+    expect(() => assertTargetAllowed(local({ app: rds(STAGING), platform: rds(STAGING), remote: true }))).toThrow(
+      /not a tunnel/,
+    )
+  })
+})
+
+describe('assertTargetAllowed: both connections', () => {
+  it("refuses a platform connection to another database (a developer's own, say)", () => {
+    expect(() => assertTargetAllowed(local({ platform: url('school_os_p37') }))).toThrow(/same server and database/)
+    expect(() => assertTargetAllowed(local({ platform: url('school_os_p37_load', 'db.example.com') }))).toThrow(
+      /same server and database/,
+    )
+    expect(() => assertTargetAllowed(staging({ platform: rds(PRODUCTION) }))).toThrow(/same server and database/)
   })
 })
 
@@ -82,8 +108,12 @@ describe('assertTargetAllowed: staging', () => {
   })
 
   it("refuses a URL connection and a host that is not staging's", () => {
-    expect(() => assertTargetAllowed(staging({ app: url('school_os_load'), remote: false }))).toThrow(/tunnel/)
-    expect(() => assertTargetAllowed(staging({ app: rds('db.example.com') }))).toThrow(/not the staging database host/)
+    expect(() =>
+      assertTargetAllowed(staging({ app: url('school_os_load'), platform: url('school_os_load'), remote: false })),
+    ).toThrow(/tunnel/)
+    expect(() => assertTargetAllowed(staging({ app: rds('db.example.com'), platform: rds('db.example.com') }))).toThrow(
+      /not the staging database host/,
+    )
     expect(() => assertTargetAllowed(staging({ env: { LOAD_TEST_CONFIRM: 'staging' } }))).toThrow(/APP_ENV=staging/)
   })
 })
@@ -91,14 +121,18 @@ describe('assertTargetAllowed: staging', () => {
 describe('assertTargetAllowed: production', () => {
   it('is refused under every target and every flag', () => {
     const attempts: TargetFacts[] = [
-      staging({ app: rds(PRODUCTION) }),
-      staging({ app: rds(PRODUCTION), env: { APP_ENV: 'production', LOAD_TEST_CONFIRM: 'staging' } }),
+      staging({ app: rds(PRODUCTION), platform: rds(PRODUCTION) }),
+      staging({
+        app: rds(PRODUCTION),
+        platform: rds(PRODUCTION),
+        env: { APP_ENV: 'production', LOAD_TEST_CONFIRM: 'staging' },
+      }),
       staging({ env: { APP_ENV: 'production', LOAD_TEST_CONFIRM: 'staging' } }),
       staging({ env: { APP_ENV: 'Production', LOAD_TEST_CONFIRM: 'production' } }),
-      local({ app: rds(PRODUCTION), remote: true }),
+      local({ app: rds(PRODUCTION), platform: rds(PRODUCTION), remote: true }),
       local({ env: { APP_ENV: 'production' } }),
-      local({ app: url('school_os_prod_load') }),
-      local({ app: url('school_os_load', 'prod-db.internal') }),
+      local({ app: url('school_os_prod_load'), platform: url('school_os_prod_load') }),
+      local({ app: url('school_os_load', 'prod-db.internal'), platform: url('school_os_load', 'prod-db.internal') }),
     ]
     for (const facts of attempts) {
       expect(() => assertTargetAllowed(facts)).toThrow(/production/)

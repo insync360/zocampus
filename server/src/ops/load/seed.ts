@@ -37,6 +37,7 @@ import { loadSchool, resetSchool, schoolIdFor } from '../../db/seed/load'
 import { seedSettings } from '../../db/seed/seed-settings'
 import { seedSchoolUsers, type SeedUser } from '../../db/seed/users'
 import { systemClock } from '../../lib/clock'
+import { pgCodeOf } from '../../lib/errors'
 import { createLogger } from '../../lib/logger'
 import {
   assertMayDelete,
@@ -64,6 +65,8 @@ export interface LoadSeedOptions {
   date: string
   manifest: string | undefined
   withFees: boolean
+  /** Tests only: smaller schools of the same shape. */
+  size?: Parameters<typeof loadTestSchool>[0]['size']
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -138,15 +141,19 @@ export interface Manifest {
   users: ManifestUser[]
 }
 
-interface Io {
+export interface Io {
   out: (line: string) => void
   env: Record<string, string | undefined>
 }
 
-async function schoolFacts(platform: PlatformDatabase, subdomain: string): Promise<SchoolFacts | undefined> {
+async function schoolFacts(
+  platform: PlatformDatabase,
+  subdomain: string,
+): Promise<(SchoolFacts & { id: string }) | undefined> {
   const [row] = await withPlatform(platform, (tx) =>
     tx
       .select({
+        id: schools.id,
         name: schools.name,
         subdomain: schools.subdomain,
         isDemo: schools.isDemo,
@@ -157,6 +164,10 @@ async function schoolFacts(platform: PlatformDatabase, subdomain: string): Promi
       .from(schools)
       .where(eq(schools.subdomain, subdomain)),
   )
+  // The tooling acts on the id the seed derives from the address: the row found must be that one.
+  if (row && row.id !== schoolIdFor(subdomain)) {
+    throw new LoadGuardError(`Refusing: the school at ${subdomain} is not the one this tool made (another id).`)
+  }
   return row
 }
 
@@ -269,6 +280,7 @@ export async function runLoadSeed({
     assertTargetAllowed({
       target: options.target,
       app: settings.app,
+      platform: settings.platform,
       remote: settings.remote,
       onRds: rows.length > 0,
       env,
@@ -290,7 +302,12 @@ export async function runLoadSeed({
   }
 }
 
-async function seed(app: Database, platform: PlatformDatabase, options: LoadSeedOptions, io: Io): Promise<number> {
+export async function seed(
+  app: Database,
+  platform: PlatformDatabase,
+  options: LoadSeedOptions,
+  io: Io,
+): Promise<number> {
   if (!options.manifest) throw new LoadGuardError('seed needs --manifest <file> (outside the repository)')
   const hasher = new PasswordHasher()
   const staffPassword = randomBytes(18).toString('base64url')
@@ -309,16 +326,24 @@ async function seed(app: Database, platform: PlatformDatabase, options: LoadSeed
   }
   for (let n = 1; n <= options.schools; n++) {
     const started = Date.now()
-    const school = loadTestSchool({ number: n, today: options.today, withFees: options.withFees })
+    const school = loadTestSchool({ number: n, today: options.today, withFees: options.withFees, size: options.size })
     const key = school.data.school.key
-    const result = await loadSchool(app, platform, school.data)
-    // The third mark of a synthetic school (./guards.ts), kept beside whatever else its settings hold.
+    // The school's row is written flagged synthetic before anything else of it, so a run that stops half-way leaves
+    // a school this tool still recognises (and can finish or clean up); the loader then keeps the settings it finds.
     await withPlatform(platform, (tx) =>
       tx
-        .update(schools)
-        .set({ settings: sql`${schools.settings} || ${JSON.stringify({ synthetic: SYNTHETIC_SETTING })}::jsonb` })
-        .where(eq(schools.id, result.schoolId)),
+        .insert(schools)
+        .values({
+          id: schoolIdFor(key),
+          name: school.data.school.name,
+          subdomain: key,
+          lifecycleState: school.data.school.lifecycleState,
+          board: school.data.school.board,
+          settings: { synthetic: SYNTHETIC_SETTING },
+        })
+        .onConflictDoNothing({ target: schools.id }),
     )
+    const result = await loadSchool(app, platform, school.data)
     const parents = loadParents(school, options.parents)
     const people = [...school.people, ...parents]
     const { userIds } = await seedSchoolUsers(app, result.schoolId, usersOf(school, parents, staffPassword), { hasher })
@@ -355,7 +380,7 @@ async function reopenSessions(
   for (let n = 1; n <= options.schools; n++) {
     const key = schoolKeyOf(n)
     assertMayDelete(await schoolFacts(platform, key), key)
-    const school = loadTestSchool({ number: n, today: options.today, withFees: false })
+    const school = loadTestSchool({ number: n, today: options.today, withFees: false, size: options.size })
     const people = [...school.people, ...loadParents(school, options.parents)]
     const userIds = await existingUserIds(app, people)
     manifest.schools.push({ subdomain: key, id: schoolIdFor(key), name: school.data.school.name })
@@ -374,12 +399,12 @@ async function syntheticSchools(platform: PlatformDatabase): Promise<{ key: stri
     const facts = await schoolFacts(platform, key)
     if (!facts) continue
     assertMayDelete(facts, key)
-    found.push({ key, id: schoolIdFor(key) })
+    found.push({ key, id: facts.id })
   }
   return found
 }
 
-async function resetRegisters(
+export async function resetRegisters(
   app: Database,
   platform: PlatformDatabase,
   options: LoadSeedOptions,
@@ -403,14 +428,32 @@ async function resetRegisters(
   return 0
 }
 
-async function cleanup(app: Database, platform: PlatformDatabase, options: LoadSeedOptions, io: Io): Promise<number> {
+export async function cleanup(
+  app: Database,
+  platform: PlatformDatabase,
+  options: LoadSeedOptions,
+  io: Io,
+): Promise<number> {
   const found = await syntheticSchools(platform)
   if (!found.length) {
     io.out('No synthetic schools: nothing to clean up.')
     return 0
   }
   for (const school of found) {
-    const deleted = await resetSchool(app, school.id)
+    let deleted: Record<string, number>
+    try {
+      deleted = await resetSchool(app, school.id)
+    } catch (error) {
+      // 23001 restrict_violation: a fee record, which can never be deleted from a school in setup (the ledger's
+      // guard, migration 0017). Only a local run loads fees; the local database can simply be dropped.
+      if (pgCodeOf(error) === '23001') {
+        throw new LoadGuardError(
+          `${school.key} has fee records, which can never be deleted from a school in setup. Locally, drop the ` +
+            'load database instead (DROP DATABASE ..._load); staging is always seeded with --no-fees.',
+        )
+      }
+      throw error
+    }
     const rows = Object.values(deleted).reduce((sum, n) => sum + n, 0)
     // Sessions are platform-level rows that name the school: end them, so no token of the run works afterwards.
     const ended = await app
@@ -428,7 +471,12 @@ async function cleanup(app: Database, platform: PlatformDatabase, options: LoadS
   let parentsOff = 0
   for (const school of found) {
     const number = Number(school.key.slice(-2))
-    const phones = loadTestSchool({ number, today: options.today, withFees: false }).data.guardians.map((g) => g.phone)
+    const phones = loadTestSchool({
+      number,
+      today: options.today,
+      withFees: false,
+      size: options.size,
+    }).data.guardians.map((g) => g.phone)
     for (let i = 0; i < phones.length; i += 500) {
       const result = await app
         .update(users)
@@ -444,7 +492,7 @@ async function cleanup(app: Database, platform: PlatformDatabase, options: LoadS
   return 0
 }
 
-async function status(app: Database, platform: PlatformDatabase, io: Io): Promise<number> {
+export async function status(app: Database, platform: PlatformDatabase, io: Io): Promise<number> {
   const found = await syntheticSchools(platform)
   if (!found.length) io.out('No synthetic schools.')
   for (const school of found) {

@@ -128,7 +128,7 @@ for ((i = 1; i <= instances; i++)); do
   name="school-os-load-api-$i"
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker run -d --name "$name" --network "$network" --cpus "${API_CPUS:-2}" --memory "${API_MEMORY:-2g}" \
-    -v "$(native "$repo"):/repo:ro" -w /repo/server \
+    -v "$(native "$repo"):/repo:ro" ${dist_mount[@]+"${dist_mount[@]}"} -w /repo/server \
     -e NODE_ENV=production -e APP_ENV=staging -e PORT=3000 -e LOG_LEVEL="${LOG_LEVEL:-warn}" -e RELEASE_SHA="$release" \
     -e DATABASE_URL="$app_url" -e PLATFORM_DATABASE_URL="$platform_url" \
     -e TRUSTED_PROXY_HOPS=2 -e TRUST_FORWARDED_HOST=true -e SCHOOL_RESOLUTION=subdomain \

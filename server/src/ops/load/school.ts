@@ -39,6 +39,8 @@ export interface LoadSchoolOptions {
   today: string
   /** Fee structures, accounts and first-instalment payments. Off where the school must be deletable afterwards. */
   withFees: boolean
+  /** Tests only: a smaller school of the same shape. */
+  size?: { classes: number; studentsPerSection: number; historyDays: number }
 }
 
 export interface LoadPerson {
@@ -104,13 +106,16 @@ function random(seed: number): () => number {
   }
 }
 
-export function loadTestSchool({ number, today, withFees }: LoadSchoolOptions): LoadSchool {
+export function loadTestSchool({ number, today, withFees, size }: LoadSchoolOptions): LoadSchool {
+  const classes = size?.classes ?? CLASSES
+  const perSection = size?.studentsPerSection ?? STUDENTS_PER_SECTION
+  const historyDays = size?.historyDays ?? HISTORY_SCHOOL_DAYS
   const key = schoolKeyOf(number)
   const year = academicYearOf(today)
   const email = (local: string) => `${local}.${key}@${SYNTHETIC_EMAIL_DOMAIN}`
   const teacherKey = (i: number) => `stf-t${pad(i + 1, 2)}`
 
-  const sections = Array.from({ length: CLASSES }, (_, c) =>
+  const sections = Array.from({ length: classes }, (_, c) =>
     SECTION_NAMES.slice(0, SECTIONS_PER_CLASS).map((name, s) => ({
       key: sectionKeyOf(c + 1, name),
       className: String(c + 1),
@@ -178,8 +183,8 @@ export function loadTestSchool({ number, today, withFees }: LoadSchoolOptions): 
   }))
 
   const students = sections.flatMap((section, sIndex) =>
-    Array.from({ length: STUDENTS_PER_SECTION }, (_, r) => {
-      const n = sIndex * STUDENTS_PER_SECTION + r
+    Array.from({ length: perSection }, (_, r) => {
+      const n = sIndex * perSection + r
       return {
         key: `stu-${pad(n + 1, 4)}`,
         admissionNo: `LT${pad(number, 2)}-${pad(n + 1, 4)}`,
@@ -238,7 +243,7 @@ export function loadTestSchool({ number, today, withFees }: LoadSchoolOptions): 
   const rand = random(number * 7919)
   const bySection = new Map<string, string[]>()
   for (const s of students) bySection.set(s.sectionKey, [...(bySection.get(s.sectionKey) ?? []), s.key])
-  const attendanceRegisters = schoolDaysBefore(today, HISTORY_SCHOOL_DAYS)
+  const attendanceRegisters = schoolDaysBefore(today, historyDays)
     // Only days inside the academic year (a run in early April has a short history).
     .filter((day) => day >= year.startsOn)
     .flatMap((date) =>
@@ -264,7 +269,7 @@ export function loadTestSchool({ number, today, withFees }: LoadSchoolOptions): 
   const fees: SeedData['fees'] = withFees
     ? {
         accountsRaisedOn: year.startsOn,
-        structures: Array.from({ length: CLASSES }, (_, c) => ({
+        structures: Array.from({ length: classes }, (_, c) => ({
           year: year.label,
           className: String(c + 1),
           heads: [
