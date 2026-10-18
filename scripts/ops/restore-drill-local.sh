@@ -10,7 +10,10 @@
 #   --keep      leave the drill container running (its teardown command is printed either way)
 #
 # Environment: DB_CONTAINER (default zocampus-db-1), PG_IMAGE (default postgres:16-bookworm),
-#              NODE_IMAGE (default node:22.19.0-bookworm-slim), OUT_DIR (default: a new temporary directory).
+#              NODE_IMAGE (default node:22.19.0-bookworm-slim), OUT_DIR (default: a new temporary directory),
+#              RESTORED_DB (the copy's name, default restored), PUBLISH_PORT (also publish the copy on
+#              127.0.0.1:<port>; with --keep this makes a db.t4g.small-sized database for the load test:
+#              docs/runbooks/load-test.md). With --keep, OUT_DIR/connection.env holds the copy's URLs (local only).
 # Needs: docker, and `npm run server:build` (for dist/restore-verify.js).
 # Exit codes: 0 restored and verified (and every damage caught), 1 a step or a check failed, 2 bad usage.
 set -euo pipefail
@@ -62,6 +65,20 @@ docker exec "$db_container" psql -U "$src_user" -d postgres -Atc "SELECT 1 FROM 
 }
 
 drill="school-os-restore-drill-$(date +%Y%m%d%H%M%S)"
+restored_db="${RESTORED_DB:-restored}"
+[[ "$restored_db" =~ ^[a-z_][a-z0-9_]{0,62}$ && "$restored_db" != damaged ]] || {
+  echo "RESTORED_DB must be a plain database name" >&2
+  exit 2
+}
+publish=()
+if [[ -n "${PUBLISH_PORT:-}" ]]; then
+  [[ "$PUBLISH_PORT" =~ ^[0-9]{4,5}$ ]] || {
+    echo "PUBLISH_PORT must be a port number" >&2
+    exit 2
+  }
+  publish=(-p "127.0.0.1:$PUBLISH_PORT:5432")
+fi
+platform_password="$(node -e 'process.stdout.write(require("crypto").randomBytes(24).toString("hex"))')"
 drill_password="$(node -e 'process.stdout.write(require("crypto").randomBytes(24).toString("hex"))')"
 app_password="$(node -e 'process.stdout.write(require("crypto").randomBytes(24).toString("hex"))')"
 teardown="docker rm -f $drill"
@@ -88,7 +105,7 @@ echo "Restore drill: $source_db from $db_container into a new container $drill"
 echo "Teardown, if this script is interrupted: $teardown"
 
 step "1. new Postgres 16 (2 CPUs, 2 GiB, RDS-like settings)"
-docker run -d --name "$drill" --network "$network" --cpus 2 --memory 2g \
+docker run -d --name "$drill" --network "$network" --cpus 2 --memory 2g ${publish[@]+"${publish[@]}"} \
   --label school-os.purpose=restore-drill --label "school-os.source=$source_db" \
   -e POSTGRES_USER=drill -e POSTGRES_PASSWORD="$drill_password" -e POSTGRES_DB=postgres \
   "$pg_image" postgres -c shared_buffers=512MB -c max_connections=225 -c effective_cache_size=1536MB \
@@ -117,11 +134,12 @@ step "3. roles (no passwords copied), then passwords for this copy"
 from_source pg_dumpall -h "$db_container" -U "$src_user" --roles-only --no-role-passwords -f /tmp/roles.sql
 in_drill psql -q -U drill -d postgres -f /tmp/roles.sql >/dev/null 2>"$out_dir/roles.log" || true
 in_drill psql -q -U drill -d postgres -v ON_ERROR_STOP=1 \
-  -c "ALTER ROLE app_user PASSWORD '$app_password'" -c "CREATE DATABASE restored" >/dev/null
+  -c "ALTER ROLE app_user PASSWORD '$app_password'" -c "ALTER ROLE platform_app PASSWORD '$platform_password'"   -c "CREATE DATABASE $restored_db" >/dev/null
 done_step
 
 step "4. restore (pg_restore -j 4)"
-in_drill pg_restore -U drill -d restored -j 4 --exit-on-error /tmp/drill.dump
+in_drill pg_restore -U drill -d "$restored_db" -j 4 --exit-on-error /tmp/drill.dump
+in_drill rm -f /tmp/drill.dump /tmp/roles.sql
 done_step
 restored_at="$(now)"
 
@@ -138,7 +156,7 @@ verify() {
 step "5. verify the restored copy"
 echo
 status=0
-verify restored verify-restored.json | sed 's/^/     /' || status=$?
+verify "$restored_db" verify-restored.json | sed 's/^/     /' || status=$?
 printf '%-58s' ''
 done_step
 verified_at="$(now)"
@@ -160,7 +178,7 @@ fi
 if [[ "$corrupt" == true ]]; then
   echo
   echo "Damage demonstration: a copy of the restored database, damaged four ways, must fail verification."
-  in_drill psql -q -U drill -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE damaged TEMPLATE restored" >/dev/null
+  in_drill psql -q -U drill -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE damaged TEMPLATE $restored_db" >/dev/null
   in_drill_stdin psql -q -U drill -d damaged -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
 -- 1. Ledger rows lost from the middle of the append-only ledger (its delete guard switched off to do it).
 ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_no_delete;
@@ -190,5 +208,20 @@ SQL
     console.log("Caught by: " + expected.join(", "))
   ' "$(native "$out_dir/verify-damaged.json")"
   echo "The damaged copy failed verification, as it must (report: $out_dir/verify-damaged.json)."
+fi
+if [[ "$keep" == true && -n "${PUBLISH_PORT:-}" ]]; then
+  # Local throwaway credentials of the kept copy (never a real environment's), for the load test's run-local.sh.
+  (
+    umask 077
+    printf 'LOAD_DATABASE_URL=postgres://app_user:%s@localhost:%s/%s
+' "$app_password" "$PUBLISH_PORT" "$restored_db"
+    printf 'LOAD_PLATFORM_DATABASE_URL=postgres://platform_app:%s@localhost:%s/%s
+' "$platform_password" "$PUBLISH_PORT" "$restored_db"
+    printf 'MIGRATION_DATABASE_URL=postgres://drill:%s@localhost:%s/%s
+' "$drill_password" "$PUBLISH_PORT" "$restored_db"
+    printf 'DB_CONTAINER=%s
+' "$drill"
+  ) >"$out_dir/connection.env"
+  echo "The kept copy's URLs: $out_dir/connection.env"
 fi
 echo "Reports and timings: $out_dir"

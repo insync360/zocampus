@@ -28,6 +28,7 @@
 #   INSTANCES       API containers (default 2, as production; staging runs 1)
 #   API_CPUS, API_MEMORY  each API container's limits (default 2 and 2g: a t4g.small)
 #   OUT_DIR         where the API logs and the k6 summary go (default: a new temporary directory)
+#   API_DIST_DIR    run this build instead of server/dist (a before/after comparison of two builds)
 #   K6_IMAGE        default grafana/k6:1.3.0 · NODE_IMAGE default node:22.19.0-bookworm-slim (this machine's own
 #                   architecture: an emulated arm64 image runs several times slower)
 #   WINDOW, VISITS, THINK_SCALE, RATES, STEP, RATE, DURATION, SHARED_IP are passed to k6 (see each script's header)
@@ -97,6 +98,12 @@ instances="${INSTANCES:-2}"
 out_dir="${OUT_DIR:-$(mktemp -d)}"
 mkdir -p "$out_dir"
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+
+dist_mount=()
+if [[ -n "${API_DIST_DIR:-}" ]]; then
+  [[ -f "$API_DIST_DIR/index.js" ]] || fail "API_DIST_DIR has no index.js"
+  dist_mount=(-v "$(native "$API_DIST_DIR"):/repo/server/dist:ro")
+fi
 
 names=()
 # shellcheck disable=SC2329 # run by the EXIT trap
