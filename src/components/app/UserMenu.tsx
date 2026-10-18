@@ -1,7 +1,9 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Download, Languages, LifeBuoy, LogOut, Repeat } from 'lucide-react'
 import { isDevMode } from '@/lib/dev'
-import { isStandalone, promptInstall, useCanInstall } from '@/lib/pwa'
+import { APP_IDENTITY, playStoreUrl } from '@shared/appIdentity'
+import { installRoute } from '@/lib/install'
+import { installPlatform, isStandalone, promptInstall, useCanInstall } from '@/lib/pwa'
 import { getChildrenOf, sectionLabel } from '@/mock'
 import type { SchoolRole } from '@shared/auth'
 import { helpPath } from '@shared/support'
@@ -90,11 +92,17 @@ export function UserMenu() {
         {!isStandalone() && (
           <DropdownMenuItem
             onSelect={async () => {
-              if (!canInstall) {
-                toast.info(t('installApp'), { description: t('installHint') })
-                return
-              }
-              if (await promptInstall()) toast.success(t('installed'))
+              // Prompt 38: the same routes as the banner (src/lib/install.ts), without its timing.
+              const route = installRoute({
+                platform: installPlatform(),
+                installed: false,
+                canPrompt: canInstall,
+                playStoreLive: APP_IDENTITY.playStoreLive,
+              })
+              if (route === 'play') window.open(playStoreUrl(), '_blank', 'noopener')
+              else if (route === 'browser') {
+                if (await promptInstall()) toast.success(t('installed'))
+              } else toast.info(t('installApp'), { description: route === 'ios' ? t('install.iosHint') : t('installHint') })
             }}
           >
             <Download />

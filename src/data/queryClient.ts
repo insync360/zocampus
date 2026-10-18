@@ -3,6 +3,7 @@
 // people cache and the attendance cache are cleared, so nobody sees the previous session's records.
 import { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
+import { clearPersonalData } from '@/lib/personalData'
 import { usePeopleCache } from '@/store/peopleCache'
 import { useAttendanceCache } from '@/store/attendanceCache'
 import { useAttendanceOfficeCache } from '@/store/attendanceOfficeCache'
@@ -60,6 +61,9 @@ export function clearCachesOnSessionChange(): void {
     // Loads still in flight are cancelled; one that answers anyway can't write (the cache's generation moved on).
     void queryClient.cancelQueries()
     queryClient.clear()
+    // Prompt 38: and what the device itself holds of that person (shown notifications, the icon's count, any cache
+    // entry that isn't a static build file).
+    void clearPersonalData()
     usePeopleCache.getState().reset()
     useAttendanceCache.getState().reset()
     useAttendanceOfficeCache.getState().reset()

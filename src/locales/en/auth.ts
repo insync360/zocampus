@@ -26,6 +26,12 @@ export default {
   'picker.title': 'Choose a school',
   'picker.subtitle': 'Your number is registered at more than one school. Pick the one to open.',
   'picker.continue': 'Continue',
+  // Prompt 38: in the Play app, which opens the root address: a staff member names their school once.
+  'school.label': 'Your school’s address',
+  'school.hint': 'The first part of the link your school sent you, such as “aarambh”.',
+  'school.continue': 'Continue',
+  'school.invalid': 'Enter the school’s address name: letters, numbers and hyphens only.',
+  'school.another': 'Not your school? Choose another',
 
   'staff.identifierLabel': 'Email or mobile number',
   'staff.passwordLabel': 'Password',
