@@ -102,6 +102,47 @@ export interface MappedError {
   headers?: Record<string, string>
   /** True for unexpected errors: log them with the stack and report them to Sentry. */
   internal: boolean
+  /** True when the database could not be reached or had no free connection in time (503; logged as that). */
+  unavailable?: true
+}
+
+/** What a client is told to wait before retrying when the database is unreachable or the pool is full. */
+export const DB_RETRY_AFTER_SECONDS = 2
+
+const UNAVAILABLE_MESSAGE = 'The service is busy right now. Please try again in a moment.'
+
+// node-postgres' own messages (they carry no code): the pool had no free connection, or could not open one, within
+// connectionTimeoutMillis (src/db/pool.ts: 2 s), and a connection that died under a query.
+const PG_CLIENT_UNAVAILABLE = new Set([
+  'timeout exceeded when trying to connect',
+  'Connection terminated due to connection timeout',
+  'Connection terminated unexpectedly',
+])
+// The socket never opened, or closed under us.
+const NETWORK_UNAVAILABLE = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENOTFOUND', 'EPIPE'])
+// Postgres saying it can't take us now: too_many_connections, admin_shutdown, crash_shutdown, cannot_connect_now.
+// (Not 57014: a statement that hit its timeout is a slow query to fix, and stays a 500.)
+const SQLSTATE_UNAVAILABLE = new Set(['53300', '57P01', '57P02', '57P03'])
+
+/**
+ * True when `error`, or an error in its `cause` chain (drizzle wraps the driver's), says the database could not be
+ * reached or had no connection to give: a stopped or restarting database, a failover, a network drop, a full pool on
+ * a busy morning. These are worth retrying, so the API answers 503 with Retry-After instead of 500 (Prompt 37).
+ */
+export function isDatabaseUnavailable(error: unknown): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const { code, message, cause } = current as { code?: unknown; message?: unknown; cause?: unknown }
+    if (typeof code === 'string') {
+      // 08xxx: Postgres' connection-exception class.
+      if (NETWORK_UNAVAILABLE.has(code) || SQLSTATE_UNAVAILABLE.has(code) || /^08[0-9A-Z]{3}$/.test(code)) return true
+    } else if (typeof message === 'string' && PG_CLIENT_UNAVAILABLE.has(message)) {
+      return true
+    }
+    if (cause === current) return false
+    current = cause
+  }
+  return false
 }
 
 export function toErrorResponse(error: unknown): MappedError {
@@ -132,6 +173,16 @@ export function toErrorResponse(error: unknown): MappedError {
           details: { reason: 'payroll_guard' },
         },
       },
+    }
+  }
+  if (isDatabaseUnavailable(error)) {
+    return {
+      status: 503,
+      body: { error: { code: 'service_unavailable', message: UNAVAILABLE_MESSAGE } },
+      headers: { 'retry-after': String(DB_RETRY_AFTER_SECONDS) },
+      // Still logged and reported: an outage must be seen. handleError logs it under its own message.
+      internal: true,
+      unavailable: true,
     }
   }
   return { status: 500, body: { error: { code: 'internal_error', message: GENERIC_MESSAGE } }, internal: true }
