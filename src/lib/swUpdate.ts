@@ -145,7 +145,11 @@ export function watchForUpdates(
     if (!waiting || !container.controller) return
     const decision = decideWaiting(pageEntryOf(env.document), await askBuild(waiting))
     if (registration.waiting !== waiting) return
-    if (decision === 'activate') waiting.postMessage({ type: 'SKIP_WAITING' })
+    if (decision === 'activate') {
+      waiting.postMessage({ type: 'SKIP_WAITING' })
+      // An offer made for an older worker is moot now: this page already runs the build taking over.
+      if (state === 'available') setState('none', null)
+    }
     // A newer worker replaces an offer made for an older one, so "Update" never talks to a worker that is gone.
     else if (state === 'none' || state === 'available') {
       setState('available', () => {

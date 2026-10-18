@@ -119,7 +119,7 @@ export default {
   'push.blocked': 'Notifications are blocked for this site. You can allow them in your browser settings.',
   'push.failed': 'Couldn’t turn on notifications. Try again later.',
   'install.title': 'Install the app for alerts',
-  'install.body': 'Get absence alerts and notices on your phone, even when the app is closed.',
+  'install.body': 'Get absence alerts and notices on this device, even when the app is closed.',
   'install.button': 'Install app',
   'install.iosBody': 'On iPhone: tap Share, then “Add to Home Screen”. Then open the app from your home screen to get alerts.',
   'install.dismiss': 'Dismiss',

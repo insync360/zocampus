@@ -36,7 +36,7 @@
   "isChromeOSOnly": false,
   "isMetaQuest": false,
   "fullScopeUrl": "https://app.zocampus.in/",
-  "minSdkVersion": 23,
+  "minSdkVersion": 24,
   "fingerprints": [],
   "additionalTrustedOrigins": [
     "aarambh.zocampus.in"

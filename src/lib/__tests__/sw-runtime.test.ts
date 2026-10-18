@@ -9,7 +9,9 @@ import source from '../../../public/sw.js?raw'
 const ORIGIN = 'https://aarambh.zocampus.in'
 const ENTRY = ['/assets/index-new.js', '/assets/index-new.css']
 const BUILD = { version: 'v2', entry: ENTRY, precache: ['/offline.html', '/logo.svg', ...ENTRY], appName: 'Zocampus' }
-const SHELL_V2 = '<div id="root"></div><script type="module" src="/assets/index-new.js"></script><link href="/assets/index-new.css">'
+// As Vite writes it (crossorigin included).
+const SHELL_V2 =
+  '<div id="root"></div><script type="module" crossorigin src="/assets/index-new.js"></script><link rel="stylesheet" crossorigin href="/assets/index-new.css">'
 const SHELL_V1 = '<div id="root"></div><script type="module" src="/assets/index-old.js"></script>'
 
 class FakeResponse {
@@ -23,10 +25,15 @@ class FakeResponse {
   ) {
     this.headers = new Headers({ 'content-type': contentType })
   }
+  /** Like a real body, it can be read once, and a used response can't be cloned. */
+  private used = false
   clone() {
+    if (this.used) throw new TypeError('Response body is already used')
     return new FakeResponse(this.body, this.status, this.headers.get('content-type') ?? '', this.type, this.redirected)
   }
   async text() {
+    if (this.used) throw new TypeError('Response body is already used')
+    this.used = true
     return this.body
   }
   static error() {

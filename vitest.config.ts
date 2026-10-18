@@ -45,6 +45,7 @@ export default defineConfig({
             'src/lib/__tests__/install.test.ts',
             'src/lib/__tests__/personal-data.test.ts',
             'src/lib/__tests__/app-home.test.ts',
+            'src/lib/__tests__/app-launch.test.ts',
           ],
           exclude: ['**/node_modules/**', '**/dist/**', INTEGRATION],
           sequence: { groupOrder: 0 },

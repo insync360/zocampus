@@ -240,9 +240,9 @@ export function buildTwaManifest(
     isChromeOSOnly: false,
     isMetaQuest: false,
     fullScopeUrl: at('/'),
-    // Android 6 and up can install it. Phones on old Android keep an old Chrome (current Chrome needs a newer
-    // Android), but a Trusted Web Activity still runs there; raise this if Play's target-API rules or testing say so.
-    minSdkVersion: 23,
+    // Android 7: its Chrome reaches version 119. The app's CSS (Tailwind v4: oklch, color-mix) needs Chrome 111 or
+    // later, and Android 6 stops at Chrome 106, where the screens would render unstyled.
+    minSdkVersion: 24,
     // Filled by the owner from Play Console (README.md); the website's copy is apps/android-twa/signing-fingerprints.json.
     fingerprints: [],
     additionalTrustedOrigins: schools.map((s) => `${s}.${identity.baseDomain}`),

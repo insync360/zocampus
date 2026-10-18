@@ -126,7 +126,18 @@ export function rememberSchool(school: string): void {
 
 /** Whether this tab was opened from the Play app's launch (the root address passed it on, or the app opened it). */
 export function openedFromApp(): boolean {
-  return read('sessionStorage', VIA_APP_KEY) === '1' || read('localStorage', IN_APP_KEY) === '1'
+  if (read('sessionStorage', VIA_APP_KEY) === '1') return true
+  // The Play app shares Chrome's storage: the kept flag counts only in a standalone window (the app's own), never in
+  // an ordinary Chrome tab on the same phone, nor after the app is uninstalled.
+  return read('localStorage', IN_APP_KEY) === '1' && standalone()
+}
+
+function standalone(): boolean {
+  try {
+    return window.matchMedia?.('(display-mode: standalone)').matches === true
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -138,7 +149,7 @@ export function runLaunch(): boolean {
   const params = new URLSearchParams(search)
   if (params.get('source') === APP_SOURCE || document.referrer.startsWith(`android-app://${APP_IDENTITY.packageId}`)) {
     write('sessionStorage', VIA_APP_KEY, '1')
-    if (window.matchMedia?.('(display-mode: standalone)').matches) write('localStorage', IN_APP_KEY, '1')
+    if (standalone()) write('localStorage', IN_APP_KEY, '1')
   }
   const action = launchAction({
     hostname,

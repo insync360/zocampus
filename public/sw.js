@@ -70,7 +70,7 @@ function isShellResponse(status, type, redirected, contentType) {
  * answer such as an edge maintenance page, which must never become the kept shell.
  */
 function isAppShellHtml(html) {
-  return typeof html === 'string' && html.indexOf('<div id="root">') !== -1 && /<script[^>]+src="\/assets\//.test(html)
+  return typeof html === 'string' && /<div id="root"[\s>]/.test(html) && /<script[^>]+src="\/assets\//.test(html)
 }
 
 /** index.html belongs to this build when it loads this build's entry files (their names carry content hashes). */

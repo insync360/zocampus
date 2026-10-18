@@ -75,18 +75,21 @@ last path segment has a dot. **No Terraform change is needed.**
 6. **Build** the bundle (`bubblewrap build`) and upload it to **Internal testing** first. Install it on a test phone
    from the internal-testing link, then check: it opens without an address bar, a parent signs in and lands on their
    school, the next launch goes straight to the school, a staff member can type their school's address, Turn on
-   notifications shows Android's permission dialog, marking a test child absent (at the production demo school, or
-   staging with a staging build of the app: `apps/android-twa/README.md`) brings a push within a minute, and tapping
+   notifications shows Android's permission dialog, marking a test child absent (at the demo school once it is seeded in
+   production, or on staging with a staging build of the app: `apps/android-twa/README.md`) brings a push within a minute, and tapping
    it opens that child's attendance in the app.
 7. **Fill in the listing** from `apps/android-twa/store/listing.json` (English, Hindi, Kannada), upload
    `store/icon-512.png`, `store/feature-graphic-1024x500.png` and the phone screenshots in `store/screenshots/`
    (taken from the demo school, invented people). Have a native speaker check the Hindi and Kannada.
 8. **App content**: privacy policy URL; ads: **No**; app access: **all functionality is behind a sign-in** — give the
    reviewers working credentials **in production**, because the app only opens `app.zocampus.in` (it cannot reach
-   staging). Parents sign in with a one-time code to their phone, which a reviewer can't receive, so give a **staff**
-   account with a password at a demo school that exists in production (create a "demo" school through the platform
-   console, with invented people, and a teacher login), plus the steps: open the app → Staff → school address "demo" →
-   email and password. Never give a real school's account. A reviewer parent login would need a fixed code for one
+   staging). Parents sign in with a one-time code to their phone, which a reviewer can't receive, so give a **teacher**
+   account with a password at the demo school (Aarambh, invented people; the only demo school the schema allows, and
+   already in `apps/android-twa/schools.json`). In production it must first be seeded (`npm run db:seed --
+   --demo-school-only`, run with your OK); the seed refuses demo passwords in production, so create the reviewer
+   teacher through the normal staff invite, with a password only you hold (teachers have no TOTP step). Steps for the
+   reviewer: open the app → Staff → school address "aarambh" → email and password. This is the one sanctioned
+   production sign-in at the demo school; never give a real school's account. A reviewer parent login would need a fixed code for one
    number at the demo school, which the server does not offer today: a separate decision;
    data safety (section 5); content rating questionnaire (section 6); target audience (section 7); news app: No;
    government app: No; financial features: none of the listed ones (the app shows school fees and passes payment to the
@@ -110,11 +113,11 @@ in India (AWS Mumbai)):
 | Personal info | Phone number | Sign-in codes (parents), contact | `guardians.phone`, `staff.phone`, `otp_challenges` (hashed codes) |
 | Personal info | Email address | Staff sign-in; parents' contact where the school has it | `staff.email`, `guardians.email`, `users.email` |
 | Personal info | Other info (date of birth, gender, admission number, APAAR id; staff PAN, UAN and ESI insurance number, stored sealed) | App functionality (school records, statutory filings) | `students`, `staff_statutory_ids` |
-| Financial info | Other financial info (fees due and paid, receipts; staff salary, payslips, bank account) | App functionality | `fee_*`, `payslips`, `staff_bank_accounts` |
+| Financial info | Other financial info (fees due and paid, receipts; staff salary, payslips, bank account, loans, reimbursement claims, TDS) | App functionality | `fee_*`, `payslips`, `staff_bank_accounts`, `staff_loans`, `staff_claims`, `staff_tds_entries` |
 | Financial info | Purchase history | Fee payments made online through the school's gateway (no card or UPI details are seen or stored by the app) | `gateway_payments`, `fee_receipts` |
 | Health and fitness | Health info (student blood group, allergies, emergency contact) | App functionality (school nurse, emergencies) | `student_health` |
 | Messages | Other in-app messages (parent–teacher messages, queries) | App functionality | `thread_messages`, `query_messages` |
-| Photos and videos / Files and docs | Documents uploaded by the school (certificates, staff documents) | App functionality | `student_documents`, `staff_documents` (private S3, signed links) |
+| Photos and videos / Files and docs | Files people pick to upload: claim receipts (photos), support-ticket attachments, homework and circular attachments; documents the school uploads (certificates, staff documents) | App functionality | `staff_claims`, support attachments, homework and circular files, `student_documents`, `staff_documents` (private S3, signed links) |
 | App activity | Other user-generated content (leave requests, homework done, remarks) | App functionality | various |
 | App info and performance | Diagnostics | Support tickets carry the browser's user agent, screen size, page, language and app release; server-side error reports (Sentry on the API when configured; no SDK in the app) | `support_tickets`, server |
 | Messages | Other in-app messages (support tickets) | Help from the school or the platform team | `support_ticket_messages` |

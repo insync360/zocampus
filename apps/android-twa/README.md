@@ -27,8 +27,8 @@ opens one fixed address. So:
 2. The root address remembers, on the phone, the school the person uses (`src/lib/appHome.ts`): a parent signs in
    with their number there and is sent to their school (one school straight away, several through the picker); a staff
    member types their school's address once. At the next launch the root address sends them straight on to
-   `https://<school>.zocampus.in/`, where their session already is. This happens only in a launch from the app
-   (`?source=twa`); in a browser the root address always shows the sign-in and picker, so a mistyped address can
+   `https://<school>.zocampus.in/`, where their session already is. This happens only in a window of the app (a launch with `?source=twa`, or a standalone app window on a phone
+   that has launched the app before); in a Chrome tab the root address always shows the sign-in and picker, so a mistyped address can
    never keep anyone from it. A staff member's typed address is not checked before it is remembered; a wrong one
    shows "There is no school at this address" with "Not your school? Choose another" right under it.
 3. Every school's address is in `additionalTrustedOrigins` (from `schools.json`), and every address serves the same
@@ -103,7 +103,7 @@ device in `push_subscriptions`.
 | ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `packageId`                  | `in.zocampus.app`                 | The reverse of zocampus.in. Permanent once published.                                                         |
 | `host` / `startUrl`          | `app.zocampus.in`, `/?source=twa` | The root address; see above. `source=twa` tells the web app it runs inside the app (no install offers there). |
-| `minSdkVersion`              | 23 (Android 6)                    | Wide reach. Old Android keeps an old Chrome, which still runs TWAs; raise it if testing says so.              |
+| `minSdkVersion`              | 24 (Android 7)                    | The screens need Chrome 111+ (Tailwind v4 CSS); Android 6 stops at Chrome 106, Android 7 reaches 119.         |
 | `display`                    | `standalone`                      | Android's status bar stays; the app looks like an app.                                                        |
 | `orientation`                | `default`                         | Phones held either way, tablets too.                                                                          |
 | `fallbackType`               | `customtabs`                      | A phone without a TWA-capable browser still opens the app, with a small address bar.                          |
