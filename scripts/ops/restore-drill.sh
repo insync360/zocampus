@@ -27,7 +27,8 @@
 # Environment (all optional): AWS_REGION (ap-south-1), WAIT_MINUTES (90), LOCAL_PORT, TUNNEL_WAIT_SECONDS (60).
 # Needs: bash, the AWS CLI v2, node 22 (timings); with --verify also tar and session-manager-plugin.
 # Exit codes: 0 done (dry run printed, or restored and verified), 1 a step failed, 2 bad usage or refused,
-#             3 the copy failed verification.
+#             3 no running app server to tunnel through (staging is off 21:00-09:00 IST), 4 the copy failed
+#             verification. Whenever the copy was created and not torn down, the teardown command is printed.
 set -euo pipefail
 lib_dir="${BASH_SOURCE[0]//\\//}"
 lib_dir="$(dirname "$lib_dir")/../deploy/lib"
@@ -44,6 +45,7 @@ env_name="${1:-}"
 shift
 restore_time=""
 latest=true
+latest_given=false
 verify_archive=""
 teardown_after=false
 confirm=false
@@ -52,20 +54,23 @@ teardown_id=""
 while (($#)); do
   case "$1" in
     --restore-time)
-      restore_time="${2:-}"
+      (($# >= 2)) || usage
+      restore_time="$2"
       latest=false
       shift
       ;;
-    --latest) latest=true ;;
+    --latest) latest_given=true ;;
     --verify)
-      verify_archive="${2:-}"
+      (($# >= 2)) || usage
+      verify_archive="$2"
       shift
       ;;
     --teardown-after) teardown_after=true ;;
     --confirm) confirm=true ;;
     --production-drill) production_drill=true ;;
     --teardown)
-      teardown_id="${2:-}"
+      (($# >= 2)) || usage
+      teardown_id="$2"
       shift
       ;;
     *) usage ;;
@@ -73,6 +78,10 @@ while (($#)); do
   shift
 done
 
+if [[ "$latest_given" == true && -n "$restore_time" ]]; then
+  echo "--latest and --restore-time can't both be given" >&2
+  exit 2
+fi
 if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
   echo "restore-drill.sh is an operator's tool, run with the operator's own AWS credentials, never from CI." >&2
   exit 2
@@ -189,7 +198,7 @@ Restore drill for $env_name: $mode
   source           $source_id ($instance_class), never modified
   restore point    $point
   new instance     $drill_id (same class, subnet group, security group and parameter group; single-AZ, not
-                   public, no deletion protection, no backups of its own)
+                   public, no deletion protection; its automated backups go with it at teardown)
   tags             Purpose=restore-drill DrillId=$drill_id Environment=$env_name CreatedBy=restore-drill.sh
                    DeleteAfter=$delete_after
   verify           ${verify_archive:-not asked for (--verify <server-sha.tgz>)}
@@ -202,15 +211,53 @@ if [[ "$confirm" != true ]]; then
   exit 0
 fi
 
-on_failure() {
-  echo "The drill stopped early. If the instance was created, tear it down with:" >&2
-  echo "  $teardown_cmd" >&2
+# --- From here on an instance may exist: whatever happens (an error, an exit inside tunnel.sh, Ctrl-C), the exit
+# handler stops this script's tunnels and token refresher and, unless the copy was torn down, prints the teardown.
+created=false
+torn_down=false
+drill_tunnel_pid=""
+drill_log=""
+drill_refresher_pid=""
+stop_drill_tunnel() {
+  if [[ -n "$drill_tunnel_pid" ]] && kill -0 "$drill_tunnel_pid" 2>/dev/null; then
+    # As tunnel.sh's stop_tunnel: under Git Bash, kill the native aws.exe and its plugin by their Windows PID.
+    if [[ -r "/proc/$drill_tunnel_pid/winpid" ]] && command -v taskkill >/dev/null; then
+      taskkill /F /T /PID "$(cat "/proc/$drill_tunnel_pid/winpid")" >/dev/null 2>&1 || true
+    elif command -v pkill >/dev/null; then
+      pkill -TERM -P "$drill_tunnel_pid" 2>/dev/null || true
+    fi
+    kill "$drill_tunnel_pid" 2>/dev/null || true
+    wait "$drill_tunnel_pid" 2>/dev/null || true
+  fi
+  drill_tunnel_pid=""
+  local session
+  if [[ -n "$drill_log" && -f "$drill_log" ]]; then
+    session="$(tr -d '\015' <"$drill_log" | sed -n 's/.*SessionId: \([A-Za-z0-9._:-]*\).*/\1/p' | head -n 1)"
+    if [[ -n "$session" ]]; then
+      aws ssm terminate-session --region "$region" --session-id "$session" >/dev/null 2>&1 || true
+    fi
+  fi
 }
-trap 'on_failure; tunnel_cleanup' ERR
+# shellcheck disable=SC2329 # run by the EXIT trap
+drill_exit() {
+  local code=$?
+  if [[ -n "$drill_refresher_pid" ]]; then kill "$drill_refresher_pid" 2>/dev/null || true; fi
+  stop_drill_tunnel
+  if [[ -n "${work:-}" ]]; then tunnel_cleanup; fi
+  if [[ "$created" == true && "$torn_down" != true ]]; then
+    echo "The drill copy $drill_id may still be running (it costs money). Tear it down with:" >&2
+    echo "  $teardown_cmd" >&2
+  fi
+  exit "$code"
+}
+trap drill_exit EXIT
 
-# --- 1. Restore.
+# --- 1. Restore. T, the point the checks compare up to: the time asked for, or the latest restorable time read just
+# before the restore (the copy holds at least everything up to it).
+if [[ "$latest" == true ]]; then restore_point="$latest_restorable"; else restore_point="$restore_time"; fi
 started="$(now_ms)"
 echo "Restoring (started $(date -u +%H:%M:%SZ))..."
+created=true
 aws "${restore_args[@]}" >/dev/null
 deadline=$(($(date +%s) + ${WAIT_MINUTES:-90} * 60))
 state=""
@@ -218,9 +265,14 @@ while :; do
   state="$(aws_out rds describe-db-instances --region "$region" --db-instance-identifier "$drill_id" \
     --query 'DBInstances[0].DBInstanceStatus' --output text 2>/dev/null || echo unknown)"
   [[ "$state" == "available" ]] && break
+  case "$state" in
+    failed | incompatible-* | storage-full | inaccessible-encryption-credentials*)
+      echo "the restore ended in state $state: the copy will not become available" >&2
+      exit 1
+      ;;
+  esac
   if (($(date +%s) > deadline)); then
     echo "the copy was not available after ${WAIT_MINUTES:-90} minutes (last state: $state)" >&2
-    on_failure
     exit 1
   fi
   sleep "${POLL_SECONDS:-30}"
@@ -236,11 +288,11 @@ verify_minutes="-"
 if [[ -n "$verify_archive" ]]; then
   [[ -f "$verify_archive" ]] || {
     echo "no such archive: $verify_archive" >&2
-    on_failure
     exit 2
   }
   require_tools
   tunnel_init
+  trap drill_exit EXIT # tunnel_init set its own; ours calls it
   extract_release "$verify_archive" dist/restore-verify.js certs/rds-global-bundle.pem package.json
   read_db_params
   find_instance
@@ -248,14 +300,15 @@ if [[ -n "$verify_archive" ]]; then
   open_tunnel
   source_port="$port"
   # The copy has its own endpoint, which that tunnel cannot reach (its destination is fixed): an operator-only
-  # session through the same app server to the copy's endpoint. The app servers' security group reaches it on 5432
+  # session through the same app server to the copy's endpoint (AWS-StartPortForwardingSessionToRemoteHost, which
+  # only an operator's role may start: docs/runbooks/restore.md). The app servers' security group reaches the copy
   # because the copy has the database's security group.
   drill_log="$work/drill-tunnel.log"
   drill_port="$((source_port + 1))"
   while ! port_free "$drill_port"; do drill_port=$((drill_port + 1)); done
   aws ssm start-session --region "$region" --target "$instance" \
     --document-name AWS-StartPortForwardingSessionToRemoteHost \
-    --parameters "host=$drill_host,portNumber=5432,localPortNumber=$drill_port" >"$drill_log" 2>&1 &
+    --parameters "host=$drill_host,portNumber=$db_port,localPortNumber=$drill_port" >"$drill_log" 2>&1 &
   drill_tunnel_pid=$!
   for _ in $(seq 1 "$wait_seconds"); do
     if port_open "$drill_port"; then break; fi
@@ -264,20 +317,27 @@ if [[ -n "$verify_archive" ]]; then
   port_open "$drill_port" || {
     echo "the tunnel to the copy did not open:" >&2
     cat "$drill_log" >&2
-    on_failure
     exit 1
   }
-  mint_for() { aws_out rds generate-db-auth-token --region "$region" --hostname "$1" --port 5432 --username "$2"; }
-  for pair in "owner:$drill_host:migrator" "app:$drill_host:app_user" "source:$db_host:migrator"; do
-    IFS=: read -r role host user <<<"$pair"
-    token="$(mint_for "$host" "$user")" || {
-      echo "could not mint a token for $user at $host" >&2
-      on_failure
-      exit 1
-    }
-    write_token "$work/token/$role" "$token"
-  done
-  unset token
+  mint_for() { aws_out rds generate-db-auth-token --region "$region" --hostname "$1" --port "$db_port" --username "$2"; }
+  mint_all() {
+    local pair role host user token
+    for pair in "owner:$drill_host:migrator" "app:$drill_host:app_user" "source:$db_host:migrator"; do
+      IFS=: read -r role host user <<<"$pair"
+      token="$(mint_for "$host" "$user")" || return 1
+      write_token "$work/token/$role" "$token"
+    done
+  }
+  mint_all || {
+    echo "could not mint the IAM tokens (migrator and app_user on the copy, migrator on the source)" >&2
+    exit 1
+  }
+  # Tokens last 15 minutes and the checks open new connections as they go: re-mint every 10.
+  # Its output goes to a file, not to this script's: an orphaned sleep must never hold the caller's pipe open.
+  (
+    while sleep "${TOKEN_REFRESH_SECONDS:-600}"; do mint_all || echo "warning: could not re-mint the tokens" >&2; done
+  ) >/dev/null 2>>"$work/token-refresh.log" &
+  drill_refresher_pid=$!
   base_node_env
   node_env+=(
     VERIFY_DB_AUTH=password
@@ -287,25 +347,24 @@ if [[ -n "$verify_archive" ]]; then
     VERIFY_APP_DB_USER=app_user "VERIFY_APP_DB_PASSWORD_FILE=$(native_path "$work/token/app")"
     VERIFY_SOURCE_DB_HOST="$db_host" VERIFY_SOURCE_TUNNEL_PORT="$source_port"
     VERIFY_SOURCE_DB_USER=migrator "VERIFY_SOURCE_DB_PASSWORD_FILE=$(native_path "$work/token/source")"
+    "VERIFY_RESTORE_POINT=$restore_point"
     "VERIFY_REPORT_FILE=$(native_path "$work/verify.json")"
   )
-  if [[ -n "$restore_time" ]]; then node_env+=(VERIFY_RESTORE_POINT="$restore_time"); fi
   run_node dist/restore-verify.js || verify_status=$?
   verify_minutes="$(minutes_since "$started")"
-  kill "$drill_tunnel_pid" 2>/dev/null || true
-  tunnel_cleanup
 fi
-trap - ERR
 
 echo
-echo "Drill $drill_id: available after $available_minutes min, verified after $verify_minutes min (PRD target: about 60)."
+echo "Drill $drill_id: restored to $restore_point; available after $available_minutes min, verified after" \
+  "$verify_minutes min (PRD target: about 60)."
 if [[ "$teardown_after" == true ]]; then
-  teardown "$drill_id"
+  teardown "$drill_id" && torn_down=true
 else
   echo "Tear the copy down when you are done (it costs money while it runs):"
   echo "  $teardown_cmd"
+  torn_down=true # printed just now: the exit handler needn't say it again
 fi
 if ((verify_status != 0)); then
   echo "The copy FAILED verification: do not use it; see the checks above." >&2
-  exit 3
+  exit 4
 fi

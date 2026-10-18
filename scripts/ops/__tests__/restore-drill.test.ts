@@ -29,7 +29,7 @@ case "$1 $2" in
     while [[ $# -gt 0 ]]; do if [[ "$1" == "--db-instance-identifier" ]]; then id="$2"; fi; shift; done
     case "$args" in
       *DBInstanceClass*) printf 'db.t4g.small\\tschool-os-x\\tsg-1,sg-2\\tschool-os-x-pg16\\t2026-10-18T03:55:00+00:00\\t%s.abc.ap-south-1.rds.amazonaws.com\\n' "$id" ;;
-      *DBInstanceStatus*) echo available ;;
+      *DBInstanceStatus*) echo "\${FAKE_STATE:-available}" ;;
       *Endpoint.Address*) echo "$id.abc.ap-south-1.rds.amazonaws.com" ;;
       *DBInstanceArn*) echo "arn:aws:rds:ap-south-1:111122223333:db:$id" ;;
       *) echo "fake aws: unsupported describe: $args" >&2; exit 1 ;;
@@ -57,7 +57,7 @@ case "$1 $2" in
   "ssm get-parameters")
     printf '/x/app/DB_HOST\\tschool-os-staging.abc.ap-south-1.rds.amazonaws.com\\n/x/app/DB_NAME\\tschool_os\\n/x/app/DB_PORT\\t5432\\n'
     ;;
-  "autoscaling describe-auto-scaling-groups") echo i-0abc123 ;;
+  "autoscaling describe-auto-scaling-groups") echo "\${FAKE_INSTANCE:-i-0abc123}" ;;
   "ssm start-session")
     port="$(printf '%s' "$args" | sed -n 's/.*localPortNumber=\\([0-9]*\\).*/\\1/p')"
     echo "Starting session with SessionId: ops-test-$port"
@@ -287,10 +287,53 @@ describe.skipIf(!canRun)('restore-drill.sh', { timeout: 120_000 }, () => {
     expect(out.awsVariables).toEqual([])
   })
 
-  it('exits 3 when the copy fails verification, and still prints the teardown', () => {
+  it('exits 4 when the copy fails verification, and still prints the teardown', () => {
     const result = run(setup({ verifyExit: 1 }), ['staging', '--confirm', '--verify', `server-${SHA}.tgz`])
-    expect(result.status).toBe(3)
+    expect(result.status).toBe(4)
     expect(result.stderr).toContain('FAILED verification')
     expect(result.stdout).toMatch(/--teardown school-os-staging-drill-\d{8}t\d{6}z --confirm/)
+  })
+  it('prints the teardown when a step fails after the copy exists (staging off: exit 3)', () => {
+    const result = run(setup(), ['staging', '--confirm', '--verify', `server-${SHA}.tgz`], { FAKE_INSTANCE: 'None' })
+    expect(result.status).toBe(3)
+    expect(result.stderr).toMatch(
+      /may still be running[\s\S]*--teardown school-os-staging-drill-\d{8}t\d{6}z --confirm/,
+    )
+  })
+
+  it('stops waiting when the restore fails, and prints the teardown', () => {
+    const result = run(setup(), ['staging', '--confirm'], { FAKE_STATE: 'incompatible-restore' })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('ended in state incompatible-restore')
+    expect(result.stderr).toMatch(/--teardown school-os-staging-drill-/)
+  })
+
+  it('compares up to the latest restorable time it read before restoring', () => {
+    const ctx = setup()
+    const result = run(ctx, ['staging', '--confirm', '--verify', `server-${SHA}.tgz`])
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.out.env.VERIFY_RESTORE_POINT).toBe('2026-10-18T03:55:00+00:00')
+    const explicit = run(setup(), [
+      'staging',
+      '--restore-time',
+      '2026-10-18T03:00:00Z',
+      '--confirm',
+      '--verify',
+      `server-${SHA}.tgz`,
+    ])
+    expect(explicit.out.env.VERIFY_RESTORE_POINT).toBe('2026-10-18T03:00:00Z')
+  })
+
+  it('refuses --latest with --restore-time, and an option missing its value', () => {
+    expect(run(setup(), ['staging', '--latest', '--restore-time', '2026-10-18T03:00:00Z']).status).toBe(2)
+    for (const args of [
+      ['staging', '--restore-time'],
+      ['staging', '--verify'],
+      ['staging', '--teardown'],
+    ]) {
+      const result = run(setup(), args)
+      expect(result.status).toBe(2)
+      expect(result.calls).toEqual([])
+    }
   })
 })

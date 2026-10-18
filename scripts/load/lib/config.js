@@ -13,11 +13,15 @@
 //   LOAD_TEST_CONFIRM  staging only: must be "staging" (the owner's go-ahead for this run).
 //   COOKIE_PREFIX      "__Host-" (default: a production build) or "" (a development server).
 //   THINK_SCALE        multiplies every think time (default 1; 0.33 squeezes a 15-minute morning into 5).
+import { sleep } from 'k6'
 import { SharedArray } from 'k6/data'
 import exec from 'k6/execution'
 import http from 'k6/http'
+import { Counter } from 'k6/metrics'
 
 export const TARGET = __ENV.LOAD_TARGET || 'local'
+/** Loads retried once after a 5xx or a dropped connection, as the app retries them. */
+export const readRetries = new Counter('read_retries')
 const STAGING_DOMAIN = 'staging.zocampus.in'
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost']
 
@@ -137,7 +141,14 @@ export function client(user, index, { sharedAddress } = {}) {
   const jar = new http.CookieJar()
   return {
     get(path, name, extra) {
-      return remember(http.get(`${base}/api/v1${path}`, { headers: headers(extra), jar, tags: { name } }))
+      const once = () => remember(http.get(`${base}/api/v1${path}`, { headers: headers(extra), jar, tags: { name } }))
+      const res = once()
+      // As the app does (src/data/queryClient.ts shouldRetry): a failed load is retried once, a refusal (4xx) never.
+      // The wait follows Retry-After (the API's 503 says 2 s), else TanStack Query's first back-off of 1 s.
+      if (res.status !== 0 && res.status < 500) return res
+      readRetries.add(1)
+      sleep(Math.min(10, Number(res.headers['Retry-After'] || 1)))
+      return once()
     },
     post(path, body, name, extra) {
       const h = headers(

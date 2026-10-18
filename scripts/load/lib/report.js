@@ -89,6 +89,7 @@ export function summarize(title) {
       'submit_retries',
       'submit_gave_up',
       'busy_503_answers',
+      'read_retries',
       'sign_ins',
       'sign_in_refused_429',
       'sign_in_busy_503',

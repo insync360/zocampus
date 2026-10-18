@@ -8,12 +8,14 @@
 // The checks, each pass or fail with a plain-language detail:
 //   migrations          every migration this release ships is applied, and none was changed (the API's readiness rule)
 //   row-level security  every table with a school_id column has RLS enabled and forced
-//   isolation probe     as app_user, a school sees none of another school's rows, and no school at all sees nothing
+//   isolation probe     as app_user, no school set sees nothing, a school sees its own students and none of another
+//                       school's rows
 //   ledger up to T      the fee ledger is append-only, so its entries created up to the restore point T must be
 //                       exactly the source's entries up to T (count, sum of amounts, newest time), per school
 //   audit log up to T   the same for the append-only audit log
 //   reversals           every reversing ledger entry points at an entry of the same account
-//   recovery point      the newest write in the copy (ledger, audit log, attendance) is within maxDataLossMinutes of T
+//   recovery point      the copy's newest write up to T (ledger, audit log, attendance) is within maxDataLossMinutes
+//                       of the source's newest write up to T (needs the source)
 //   row counts          per school and table, the copy against the source: equal when the source has not moved
 //                       on since T (a local dump), otherwise reported (a live source keeps changing)
 import type pg from 'pg'
@@ -79,11 +81,6 @@ const ident = (name: string) => {
   return `"${name}"`
 }
 
-async function schoolIds(pool: pg.Pool): Promise<string[]> {
-  const { rows } = await pool.query<{ id: string }>('SELECT id::text AS id FROM schools ORDER BY id')
-  return rows.map((r) => r.id)
-}
-
 async function countsBySchool(pool: pg.Pool, tables: string[]): Promise<Record<string, Record<string, number>>> {
   const out: Record<string, Record<string, number>> = {}
   for (const table of tables) {
@@ -135,13 +132,24 @@ function compareFingerprints(name: string, copy: Map<string, Fingerprint>, sourc
     : pass(name, `${rows} rows in ${copy.size} school(s), identical to the source`)
 }
 
-/** The newest write the copy holds, across the tables that are written all day. */
-async function newestWrite(pool: pg.Pool): Promise<Date | null> {
+/** The newest write a database holds (at or before `upTo`), across the tables that are written all day. */
+async function newestWrite(pool: pg.Pool, upTo?: Date): Promise<Date | null> {
+  const bound = upTo ? `< $1::timestamptz + interval '1 millisecond'` : 'IS NOT NULL'
   const { rows } = await pool.query<{ newest: Date | null }>(
-    `SELECT greatest((SELECT max(created_at) FROM ledger_entries), (SELECT max(occurred_at) FROM audit_log),
-                     (SELECT max(submitted_at) FROM attendance_registers)) AS newest`,
+    `SELECT greatest((SELECT max(created_at) FROM ledger_entries WHERE created_at ${bound}),
+                     (SELECT max(occurred_at) FROM audit_log WHERE occurred_at ${bound}),
+                     (SELECT max(submitted_at) FROM attendance_registers WHERE submitted_at ${bound})) AS newest`,
+    upTo ? [upTo] : [],
   )
   return rows[0]?.newest ?? null
+}
+
+/** Schools with students, most first: the isolation probe needs schools that have rows to leak. */
+async function schoolsWithStudents(pool: pg.Pool): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>(
+    'SELECT school_id::text AS id FROM students GROUP BY school_id ORDER BY count(*) DESC, school_id',
+  )
+  return rows.map((r) => r.id)
 }
 
 export async function verifyRestore(options: VerifyOptions): Promise<VerifyReport> {
@@ -203,11 +211,10 @@ export async function verifyRestore(options: VerifyOptions): Promise<VerifyRepor
     checks.push(pass('row-level security', `enabled and forced on all ${guarded.length} tables with policies`))
   }
 
-  // 3. The isolation probe, as the API's own role.
-  const schools = await schoolIds(owner)
-  if (schools.length < 2) {
-    checks.push(pass('isolation probe', `only ${schools.length} school: nothing to cross (checked no-school only)`))
-  }
+  // 3. The isolation probe, as the API's own role, between two schools that have students: nothing without a school,
+  // nothing of school B from school A, and (the positive control) school A's own students, so policies that deny
+  // everything don't pass for working ones.
+  const schools = await schoolsWithStudents(owner)
   let client: pg.PoolClient | undefined
   try {
     client = await app.connect()
@@ -220,9 +227,15 @@ export async function verifyRestore(options: VerifyOptions): Promise<VerifyRepor
       const { rows } = await client.query<{ n: string }>(`SELECT count(*) AS n FROM ${ident(table)}`)
       if (Number(rows[0]!.n) !== 0) leaks.push(`${table} with no school set: ${rows[0]!.n}`)
     }
+    let own = 0
+    if (schools.length >= 1) {
+      await client.query(`SELECT set_config('app.school_id', $1, true)`, [schools[0]!])
+      const { rows } = await client.query<{ n: string }>('SELECT count(*) AS n FROM students')
+      own = Number(rows[0]!.n)
+      if (own === 0) leaks.push(`school ${schools[0]} sees none of its own students (RLS denies everything?)`)
+    }
     if (schools.length >= 2) {
       const [a, b] = [schools[0]!, schools[1]!]
-      await client.query(`SELECT set_config('app.school_id', $1, true)`, [a])
       for (const table of probeTables) {
         const { rows } = await client.query<{ n: string }>(
           `SELECT count(*) AS n FROM ${ident(table)} WHERE school_id = $1`,
@@ -232,16 +245,17 @@ export async function verifyRestore(options: VerifyOptions): Promise<VerifyRepor
       }
     }
     await client.query('ROLLBACK')
-    if (schools.length >= 2 || leaks.length) {
-      checks.push(
-        leaks.length
-          ? fail('isolation probe', leaks.join('; '))
-          : pass(
-              'isolation probe',
-              `as app_user: no rows without a school, none across schools (${probeTables.length} tables)`,
-            ),
-      )
-    }
+    checks.push(
+      leaks.length
+        ? fail('isolation probe', leaks.join('; '))
+        : pass(
+            'isolation probe',
+            schools.length >= 2
+              ? `as app_user: no rows without a school, none across schools (${probeTables.length} tables), ` +
+                  `${own} own students seen`
+              : `as app_user: no rows without a school; fewer than two schools with students, so nothing to cross`,
+          ),
+    )
   } catch (error) {
     await client?.query('ROLLBACK').catch(() => {})
     checks.push(fail('isolation probe', `could not run as app_user: ${(error as Error).message}`))
@@ -249,19 +263,34 @@ export async function verifyRestore(options: VerifyOptions): Promise<VerifyRepor
     client?.release()
   }
 
-  // 4. The restore point and the recovery point.
+  // 4. The restore point T and the recovery point. T is the time the copy was restored to (the drill passes the
+  // latest restorable time it read before the restore, a lower bound). Data lost = the source's newest write at or
+  // before T minus the copy's newest write: zero when the copy has everything up to T, however quiet the database
+  // was. Without a source there is nothing to measure it against.
   const newest = await newestWrite(owner)
   const restorePoint = options.restorePoint ?? newest ?? new Date()
   const maxLoss = options.maxDataLossMinutes ?? 5
-  if (options.restorePoint && newest) {
-    const lostMinutes = (options.restorePoint.getTime() - newest.getTime()) / 60_000
+  if (source) {
+    const sourceNewest = await newestWrite(source, restorePoint)
+    const copyNewest = await newestWrite(owner, restorePoint)
+    const lostMinutes =
+      sourceNewest && copyNewest
+        ? Math.max(0, (sourceNewest.getTime() - copyNewest.getTime()) / 60_000)
+        : sourceNewest
+          ? Number.POSITIVE_INFINITY
+          : 0
     checks.push(
       lostMinutes <= maxLoss
         ? pass(
             'recovery point',
-            `newest write ${newest.toISOString()}, ${Math.max(0, lostMinutes).toFixed(1)} min before T`,
+            `the copy's newest write up to T (${copyNewest?.toISOString() ?? 'none'}) is ${lostMinutes.toFixed(1)} min ` +
+              `behind the source's`,
           )
-        : fail('recovery point', `newest write is ${lostMinutes.toFixed(1)} min before T (allowed ${maxLoss})`),
+        : fail(
+            'recovery point',
+            `the copy is ${Number.isFinite(lostMinutes) ? lostMinutes.toFixed(1) : 'entirely'} min behind the ` +
+              `source's newest write up to T (allowed ${maxLoss})`,
+          ),
     )
   }
 

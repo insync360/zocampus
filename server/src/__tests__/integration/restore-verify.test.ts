@@ -75,7 +75,10 @@ describe('verifyRestore', () => {
     const report = await run()
     expect(report.checks.filter((c) => !c.ok)).toEqual([])
     expect(byName(report)['ledger up to T']!.detail).toMatch(/24 rows in 2 school\(s\), identical/)
-    expect(byName(report)['isolation probe']!.ok).toBe(true)
+    expect(byName(report)['isolation probe']).toMatchObject({
+      ok: true,
+      detail: expect.stringContaining('6 own students'),
+    })
     expect(report.ok).toBe(true)
   })
 
@@ -154,13 +157,39 @@ describe('verifyRestore', () => {
     }
   })
 
-  it('catches a recovery point older than the five minutes the PRD allows', async () => {
-    const { rows } = await db.pool.query<{ newest: Date }>('SELECT max(occurred_at) AS newest FROM audit_log')
-    const late = new Date(rows[0]!.newest.getTime() + 6 * 60_000)
-    const report = byName(await run({ restorePoint: late, source: undefined }))
-    expect(report['recovery point']).toMatchObject({ ok: false, detail: expect.stringContaining('allowed 5') })
-    const onTime = byName(await run({ restorePoint: new Date(rows[0]!.newest.getTime() + 60_000), source: undefined }))
-    expect(onTime['recovery point']!.ok).toBe(true)
+  it('measures lost data against the source: a quiet database passes, a copy missing recent writes fails', async () => {
+    // A write ten minutes ahead in the source: a register submitted then (committed, so the source sees it).
+    const { rows } = await db.pool.query<{ id: string; at: Date }>(
+      `INSERT INTO attendance_registers
+         (id, school_id, section_id, register_date, period, submitted_by_staff_id, submitted_by_name, submitted_at)
+       SELECT gen_random_uuid(), s.school_id, s.id, '2026-06-01', NULL, st.id, 'Recovery test',
+              now() + interval '10 minutes'
+         FROM sections s JOIN staff st ON st.school_id = s.school_id ORDER BY s.id, st.id LIMIT 1
+       RETURNING id, submitted_at AS at`,
+    )
+    const { id, at } = rows[0]!
+    // A quiet database: T an hour after the last write, the copy has everything: nothing lost.
+    const quiet = byName(await run({ restorePoint: new Date(at.getTime() + 60 * 60_000) }))
+    expect(quiet['recovery point']).toMatchObject({ ok: true, detail: expect.stringContaining('0.0 min behind') })
+    // A copy that lacks that write (removed in a transaction only the copy's view sees): about 10 minutes lost.
+    const client = await db.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('DELETE FROM attendance_registers WHERE id = $1', [id])
+      const owner = { query: client.query.bind(client), connect: () => db.pool.connect() } as unknown as pg.Pool
+      const behind = byName(await run({ owner, restorePoint: new Date(at.getTime() + 60_000), exactCounts: false }))
+      expect(behind['recovery point']).toMatchObject({ ok: false, detail: expect.stringContaining('allowed 5') })
+    } finally {
+      await client.query('ROLLBACK')
+      client.release()
+    }
+    // T before that write: the copy is complete up to T.
+    const before = byName(await run({ restorePoint: new Date(at.getTime() - 9 * 60_000) }))
+    expect(before['recovery point']!.ok).toBe(true)
+  })
+
+  it('has no recovery-point check without a source to measure against', async () => {
+    expect(byName(await run({ source: undefined }))['recovery point']).toBeUndefined()
   })
 
   it('reads through RLS as app_user, so a probe that cannot sign in fails instead of passing', async () => {

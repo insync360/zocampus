@@ -12,7 +12,7 @@
 //   VERIFY_SOURCE_DB_USER + VERIFY_SOURCE_DB_PASSWORD_FILE (optional).
 // Options: VERIFY_RESTORE_POINT (ISO time T), VERIFY_EXACT_COUNTS=true, VERIFY_REPORT_FILE (JSON written there).
 import { writeFileSync } from 'node:fs'
-import { dbConnection, type DbSettings } from '../../db/connection'
+import { dbConnection, withOptions, type DbSettings } from '../../db/connection'
 import { readMigrationFiles } from '../../db/migration-files'
 import { parseMigrations } from '../../db/migrator'
 import { createPool, MIGRATE_CONNECT_TIMEOUT_MS } from '../../db/pool'
@@ -64,13 +64,15 @@ async function main(): Promise<number> {
     return 2
   }
   const log = createLogger({ level: 'warn', release: env.RELEASE_SHA || 'dev' })
+  // Every connection is read-only (the checks never write) and each statement is bounded: during a production drill
+  // the source is the live database, read as migrator, so a check must never change it or run for long there.
   const pool = (s: DbSettings) =>
     createPool({
-      connection: dbConnection(s),
+      connection: withOptions(dbConnection(s), '-c default_transaction_read_only=on'),
       log,
       max: 2,
       applicationName: 'school-os-restore-verify',
-      statementTimeoutMs: 0,
+      statementTimeoutMs: 60_000,
       ...(settings.remote ? { connectionTimeoutMs: MIGRATE_CONNECT_TIMEOUT_MS } : {}),
     })
   const owner = pool(settings.owner)
