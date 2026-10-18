@@ -331,6 +331,19 @@ describe('CSV cells', () => {
     expect(csvCell(-5)).toBe('-5')
   })
 
+  it('also behind leading spaces and with the full-width signs (Prompt 36), as the import report does', () => {
+    expect(csvCell(' =1+1')).toBe("' =1+1")
+    expect(csvCell('\u00a0=1+1')).toBe("'\u00a0=1+1")
+    expect(csvCell('\uff1d1+1')).toBe("'\uff1d1+1")
+    expect(csvCell('\uff0b1')).toBe("'\uff0b1")
+    expect(csvCell('\uff0dcmd')).toBe("'\uff0dcmd")
+    expect(csvCell('\uff20SUM(A1)')).toBe("'\uff20SUM(A1)")
+    expect(csvCell('\tx')).toBe("'\tx")
+    expect(csvCell('\rx')).toBe(`"'\rx"`)
+    expect(csvCell('-2000.00')).toBe('-2000.00')
+    expect(csvCell('A -5')).toBe('A -5')
+  })
+
   it('names the file after the report and its dates', () => {
     expect(exportFileName('receipts', { from: '2026-04-01', to: '2026-10-10' }, '2026-10-10')).toBe(
       'fee-receipts-2026-04-01-to-2026-10-10.csv',

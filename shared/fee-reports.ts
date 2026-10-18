@@ -17,6 +17,7 @@
 //   GET  /v1/fees/reports/cheques?from=&to=            ApiChequeReport
 //   GET  /v1/fees/reports/refunds?from=&to=            ApiRefundReport
 //   POST /v1/fees/exports                     ExportBody → a CSV file (or Tally XML), audited
+import { startsLikeFormula } from './csv'
 import type { ApiFeeStudent } from './fee-concessions'
 import { ADVANCE_LABEL, type AllocatedInstalment, type DueKind, type LedgerReading } from './fee-ledger'
 import type { PaymentMode } from './types/fees'
@@ -725,14 +726,15 @@ export function paiseToDecimal(paise: number): string {
 const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/
 
 /**
- * One CSV cell. Text that a spreadsheet would run as a formula (it starts with =, +, - or @, or a tab or carriage
- * return) gets a leading apostrophe, so a name typed as "=HYPERLINK(...)" stays text; plain numbers are left alone.
+ * One CSV cell. Text that a spreadsheet would run as a formula (startsLikeFormula in csv.ts: =, +, - or @, also
+ * full-width or behind spaces, or a tab or carriage return) gets a leading apostrophe, so a name typed as
+ * "=HYPERLINK(...)" stays text; plain numbers are left alone.
  * Quotes, commas and line breaks are quoted.
  */
 export function csvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return ''
   let text = typeof value === 'number' ? String(value) : value
-  if (typeof value !== 'number' && !PLAIN_NUMBER.test(text) && /^[=+\-@\t\r]/.test(text)) text = `'${text}`
+  if (typeof value !== 'number' && !PLAIN_NUMBER.test(text) && startsLikeFormula(text)) text = `'${text}`
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
