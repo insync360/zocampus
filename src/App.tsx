@@ -18,6 +18,7 @@ import InvoicePage from '@/pages/platform/billing/InvoicePage'
 import { PrintCreditNote, PrintInvoice } from '@/pages/platform/billing/PrintBilling'
 // Prompt 33: support access, tickets and status in the console; a support view's way in and out; its banner.
 import HelpPage from '@/pages/help/HelpPage'
+import ParentPrivacy from '@/pages/parent/ParentPrivacy'
 import PlatformSupport from '@/pages/platform/support/PlatformSupport'
 import SupportEnter, { SupportEnded } from '@/pages/support/SupportEnter'
 import StatusPage from '@/pages/status/StatusPage'
@@ -129,6 +130,8 @@ const SCREENS: Record<string, ReactElement> = {
 
 /** Routes that aren't menu items (deep links such as a period's register). */
 const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement }[]>> = {
+  // Prompt 35: a parent's consent choices, requests and export ("My data and privacy"), reached from the user menu.
+  parent: [{ path: 'privacy', element: <ParentPrivacy /> }],
   staff: [
     { path: 'attendance/mark/:sectionId', element: <MarkAttendance /> },
     // Prompt 33: Help & support (tickets with the School OS team), reached from the user menu.

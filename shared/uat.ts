@@ -83,6 +83,8 @@ export const MESSAGE_STATUSES = [
   'suppressed_channel_off',
   'suppressed_cap',
   'suppressed_staging',
+  // Prompt 35 (CMP-1): a paid school message to a guardian who has not agreed to the channel (migration 0034).
+  'suppressed_consent',
   'failed',
 ] as const
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number]
@@ -93,6 +95,7 @@ export const MESSAGE_STATUS_LABEL: Record<MessageStatus, string> = {
   suppressed_channel_off: 'Suppressed (channel off)',
   suppressed_cap: 'Suppressed (monthly cap)',
   suppressed_staging: 'Suppressed (staging)',
+  suppressed_consent: 'Suppressed (no consent)',
   failed: 'Failed',
 }
 

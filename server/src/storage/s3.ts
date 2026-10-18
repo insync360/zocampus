@@ -10,15 +10,19 @@ import { HttpRequest } from '@smithy/core/protocols'
 import { Sha256 } from '@smithy/core/checksum'
 import { SignatureV4 } from '@smithy/signature-v4'
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers'
+import { createReadStream } from 'node:fs'
+import { Readable } from 'node:stream'
 import type { Clock } from '../lib/clock'
 import {
   FileTooLargeError,
   isSafeKey,
+  isSafePrefix,
   safeFileName,
   type FileStore,
   type PresignedDownload,
   type PresignedUpload,
   type StoredFile,
+  type StoredObject,
 } from './files'
 
 export interface S3FileStoreOptions {
@@ -177,5 +181,90 @@ export class S3FileStore implements FileStore {
       at += chunk.byteLength
     }
     return bytes
+  }
+
+  private async signedHeaders(request: HttpRequest): Promise<Record<string, string>> {
+    const signed = await this.signer.sign(request, { signingDate: this.options.clock.now() })
+    return Object.fromEntries(Object.entries(signed.headers).filter(([name]) => name !== 'host'))
+  }
+
+  /**
+   * A signed PUT of a file on the server's own disk, streamed (an export part can be hundreds of megabytes). One
+   * request, so a part must stay under S3's 5 GB limit for a single PUT (the exporter cuts parts far smaller).
+   */
+  async putFile(input: { key: string; path: string; sizeBytes: number; contentType: string }): Promise<void> {
+    const headers = await this.signedHeaders(
+      this.request('PUT', input.key, { 'content-type': input.contentType, 'content-length': String(input.sizeBytes) }),
+    )
+    const init: RequestInit & { duplex: 'half' } = {
+      method: 'PUT',
+      headers,
+      body: Readable.toWeb(createReadStream(input.path)) as unknown as NonNullable<RequestInit['body']>,
+      duplex: 'half',
+      signal: AbortSignal.timeout(30 * 60_000),
+    }
+    const response = await (this.options.fetch ?? fetch)(`https://${this.hostname}/${input.key}`, init)
+    await response.body?.cancel().catch(() => undefined)
+    if (!response.ok) throw new Error(`S3 PUT answered ${response.status}`)
+  }
+
+  /**
+   * A signed DELETE. S3 answers 204 whether or not the key existed, so this reports true for any success. The bucket
+   * is versioned: this adds a delete marker, and the bucket's lifecycle rule removes the old versions afterwards
+   * (infra/modules/storage; server/README.md "Privacy").
+   */
+  async delete(key: string): Promise<boolean> {
+    const headers = await this.signedHeaders(this.request('DELETE', key, {}))
+    const response = await (this.options.fetch ?? fetch)(`https://${this.hostname}/${key}`, {
+      method: 'DELETE',
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    })
+    await response.body?.cancel().catch(() => undefined)
+    if (response.status === 404) return false
+    if (!response.ok) throw new Error(`S3 DELETE answered ${response.status}`)
+    return true
+  }
+
+  /** ListObjectsV2 under the prefix, 1,000 keys a page. Needs s3:ListBucket on the prefix (infra/modules/compute). */
+  async *list(prefix: string): AsyncIterable<StoredObject> {
+    if (!isSafePrefix(prefix)) throw new Error('S3FileStore: unsafe prefix')
+    let token: string | undefined
+    do {
+      const query: Record<string, string> = { 'list-type': '2', prefix }
+      if (token) query['continuation-token'] = token
+      const request = new HttpRequest({
+        method: 'GET',
+        protocol: 'https:',
+        hostname: this.hostname,
+        path: '/',
+        query,
+        headers: { host: this.hostname, [SHA256_HEADER]: UNSIGNED_PAYLOAD },
+      })
+      const headers = await this.signedHeaders(request)
+      const search = Object.entries(query)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([name, value]) => `${rfc3986(name)}=${rfc3986(value)}`)
+        .join('&')
+      const response = await (this.options.fetch ?? fetch)(`https://${this.hostname}/?${search}`, {
+        method: 'GET',
+        headers,
+        signal: AbortSignal.timeout(30_000),
+      })
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new Error(`S3 LIST answered ${response.status}`)
+      }
+      const xml = await response.text()
+      for (const match of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+        const key = /<Key>([^<]*)<\/Key>/.exec(match[1]!)?.[1]
+        const size = /<Size>(\d+)<\/Size>/.exec(match[1]!)?.[1]
+        // Keys here are plain (isSafeKey), so they need no XML decoding; anything else is not ours to touch.
+        if (key && isSafeKey(key) && key.startsWith(prefix)) yield { key, sizeBytes: Number(size ?? 0) }
+      }
+      token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+        ? /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)?.[1]
+        : undefined
+    } while (token)
   }
 }

@@ -51,6 +51,8 @@ export const SCHOOL_QUEUES = {
   // Staff leave and claims (Prompt 28): push a request's or a decision's bell items to the staff concerned
   // (src/hr/notify.ts).
   'staff-notice-push': idsOnly({ notificationIds: z.array(z.uuid()).min(1).max(50) }),
+  // Privacy (Prompt 35): build a data export's zip files (src/privacy/exports.ts).
+  'privacy-export': idsOnly({ exportId: z.uuid() }),
 } satisfies QueueRegistry
 export type SchoolQueue = keyof typeof SCHOOL_QUEUES
 export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>

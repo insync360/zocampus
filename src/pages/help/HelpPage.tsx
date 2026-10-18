@@ -6,6 +6,7 @@ import { useT } from '@/i18n'
 import { ticketsApi } from '@/lib/ticketsApi'
 import { useSession } from '@/store'
 import { EmptyState, MasterDetail, MasterListItem, PageHeader, Skeleton, StatusPill } from '@/components/app'
+import { GrievanceContact } from '@/components/app/GrievanceContact'
 import { Button } from '@/components/ui/button'
 import { TICKET_STATUS_VARIANT, whenText } from './helpUi'
 import { RaiseTicketPanel } from './RaiseTicketPanel'
@@ -132,6 +133,9 @@ export default function HelpPage() {
           <ExternalLink className="size-4" aria-hidden />
         </span>
       </a>
+
+      {/* Prompt 35: who to reach at the school about personal information. */}
+      <GrievanceContact className="mb-4" />
 
       {failed && !tickets ? (
         <EmptyState icon={AlertTriangle} title={t('loadFailed')} description={t('error.generic')} action={{ label: t('retry'), onClick: () => void load(false) }} />

@@ -1,15 +1,25 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, Image, Images } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useT } from '@/i18n'
+import { useChildConsent, useChildPrivacy, useMyPrivacy } from '@/data/privacy'
+import { consentEffectLines } from '@/components/parent/consentEffect'
 import { formatDate, parseISODate } from '@/lib/format'
 import { galleryAlbums } from '@/mock'
-import { Dialog, EmptyState, toast } from '@/components/app'
+import { Dialog, EmptyState, Skeleton, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
 /** Photo albums from school events. Photos are placeholders in this UI-only build. */
-export function GalleryTab() {
+export function GalleryTab({ childId, childName }: { childId: string; childName: string }) {
   const t = useT('parentInbox')
   const c = useT('common')
+  const p = useT('privacy')
+  const navigate = useNavigate()
+  // Prompt 35 (CMP-1): photographs of a child are shown only with a parent's consent. Withdrawing it in "My data"
+  // turns the gallery off for that child at once.
+  const photographs = useChildConsent(childId, 'photographs')
+  const privacy = useMyPrivacy()
+  const childPrivacy = useChildPrivacy(childId)
   const [albumId, setAlbumId] = useState<string | null>(null)
   const [photo, setPhoto] = useState<number | null>(null)
   const album = galleryAlbums.find((a) => a.id === albumId)
@@ -25,6 +35,31 @@ export function GalleryTab() {
     return () => window.removeEventListener('keydown', onKey)
   }, [photo, album])
 
+  // Until the answer is known (still loading, or it could not be read), no photograph is shown.
+  if (photographs === 'unknown') {
+    return privacy.isError ? (
+      <EmptyState
+        module="com"
+        icon={Images}
+        title={p('gallery.unknown.title')}
+        description={p('gallery.unknown.description')}
+        action={{ label: p('gallery.unknown.action'), onClick: () => void privacy.refetch() }}
+      />
+    ) : (
+      <Skeleton className="h-48 w-full" />
+    )
+  }
+  if (photographs === 'off') {
+    return (
+      <EmptyState
+        module="com"
+        icon={Images}
+        title={p('gallery.off.title', { name: childName })}
+        description={consentEffectLines(p, childPrivacy?.effect.photographs, childPrivacy?.consents.photographs).join(' ')}
+        action={{ label: p('gallery.off.action'), onClick: () => navigate('/parent/privacy') }}
+      />
+    )
+  }
   if (galleryAlbums.length === 0) {
     return <EmptyState module="com" icon={Images} title={t('gallery.empty.title')} description={t('gallery.empty.description')} />
   }

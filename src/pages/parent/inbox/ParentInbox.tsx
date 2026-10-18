@@ -81,7 +81,7 @@ function ParentInboxPage() {
           <CalendarTab key={child.id} child={child} initialDate={params.get('date')} />
         </TabsContent>
         <TabsContent value="gallery">
-          <GalleryTab />
+          <GalleryTab key={child.id} childId={child.id} childName={child.firstName} />
         </TabsContent>
         <TabsContent value="queries">
           <QueriesTab guardianId={user.id} children={children} defaultChildId={child.id} />

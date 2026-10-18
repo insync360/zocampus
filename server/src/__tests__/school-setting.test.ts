@@ -113,6 +113,16 @@ describe('app.exam_purge and app.marks_moderation', () => {
     expect(load).toContain("set_config('app.payroll_purge', '', true)")
   })
 
+  // Prompt 35: the offboarding purge (migration 0034). app.offboarding_purge opens the one window in which an
+  // offboarded school's fee, exam, payroll and leave records may be deleted. Nothing in the server sets it: only the
+  // database function offboard_delete_school does, after its own checks.
+  it('app.offboarding_purge is set by no server code at all', () => {
+    expect(setsSetting('offboarding_purge').test("SELECT set_config('app.offboarding_purge', ${schoolId}, true)")).toBe(
+      true,
+    )
+    expect(filesSetting('offboarding_purge')).toEqual([])
+  })
+
   it('app.marks_moderation is set only by the moderation write, for the transaction only, and cleared after', () => {
     expect(filesSetting('marks_moderation')).toEqual(['exams/moderation.ts'])
     const source = readFileSync(join(SRC, 'exams/moderation.ts'), 'utf8')
