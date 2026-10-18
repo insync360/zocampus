@@ -1,0 +1,71 @@
+// Limits on the expensive school routes (Prompt 36, ASVS 11.1.4): exports that stream a whole year, estimates that
+// count every recipient, dashboards and reports that read the whole school, imports, searches and upload links.
+// Each is behind its permission already; this stops one signed-in person (or a stolen session) from running them in
+// a loop. Per person, counted in Postgres like every rate limit (http/rate-limit.ts), shared by the routes of one
+// kind, and generous: the app's own use never comes close.
+//
+// One table rather than a rateLimit() on each route, so the list of what is expensive is in one place, and
+// costly-routes.test.ts checks every entry names a real route. Installed on /api/v1 after sign-in (app.ts): a person
+// who isn't signed in has no counter here, and is refused by the route's own gate. A support view is never counted
+// (it has no userId), but it only reads, and only the routes on its allowlist.
+import type { MiddlewareHandler } from 'hono'
+import { countHit, type LimitRule } from './rate-limit'
+import type { AppEnv } from './types'
+
+const EXPORTS: LimitRule = { name: 'costly-exports', limit: 20, windowSeconds: 600, by: 'user' }
+const ESTIMATES: LimitRule = { name: 'costly-estimates', limit: 60, windowSeconds: 60, by: 'user' }
+const REPORTS: LimitRule = { name: 'costly-reports', limit: 120, windowSeconds: 60, by: 'user' }
+const SEARCH: LimitRule = { name: 'costly-search', limit: 240, windowSeconds: 60, by: 'user' }
+const IMPORTS: LimitRule = { name: 'costly-imports', limit: 60, windowSeconds: 3600, by: 'user' }
+const UPLOADS: LimitRule = { name: 'costly-uploads', limit: 60, windowSeconds: 3600, by: 'user' }
+
+const IMPORT_KINDS = ['students', 'staff', 'opening_balances', 'marks']
+
+export const COSTLY_ROUTES: readonly { method: string; path: string; rule: LimitRule }[] = [
+  { method: 'POST', path: '/api/v1/fees/exports', rule: EXPORTS },
+  { method: 'POST', path: '/api/v1/reports/exports', rule: EXPORTS },
+  { method: 'POST', path: '/api/v1/payroll/exports/bank-file', rule: EXPORTS },
+  { method: 'POST', path: '/api/v1/payroll/exports/statutory', rule: EXPORTS },
+  { method: 'POST', path: '/api/v1/circulars/estimate', rule: ESTIMATES },
+  { method: 'POST', path: '/api/v1/fees/reminders/estimate', rule: ESTIMATES },
+  { method: 'GET', path: '/api/v1/circulars/:id/recipients', rule: ESTIMATES },
+  { method: 'GET', path: '/api/v1/dashboard/school', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/dashboard/students', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/dashboard/staff', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/reports/data-gaps', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/compliance', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/payroll/preview', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/audit', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/students', rule: SEARCH },
+  { method: 'GET', path: '/api/v1/staff', rule: SEARCH },
+  ...IMPORT_KINDS.flatMap((kind) => [
+    { method: 'POST', path: `/api/v1/imports/${kind}`, rule: IMPORTS },
+    ...['uploaded', 'validate', 'commit', 'undo'].map((step) => ({
+      method: 'POST',
+      path: `/api/v1/imports/${kind}/:id/${step}`,
+      rule: IMPORTS,
+    })),
+  ]),
+  { method: 'POST', path: '/api/v1/students/:id/documents', rule: UPLOADS },
+  { method: 'POST', path: '/api/v1/staff/:id/documents', rule: UPLOADS },
+  { method: 'POST', path: '/api/v1/circulars/attachments', rule: UPLOADS },
+  { method: 'POST', path: '/api/v1/homework/attachments', rule: UPLOADS },
+  { method: 'POST', path: '/api/v1/hr/claims/receipt-uploads', rule: UPLOADS },
+]
+
+const matchers = COSTLY_ROUTES.map((route) => ({
+  ...route,
+  pattern: new RegExp(`^${route.path.replace(/:[A-Za-z]+/g, '[^/]+')}/?$`),
+}))
+
+/** Counts a signed-in person's request to an expensive route; 429 past its kind's limit. */
+export function costlyRequests(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const userId = c.var.userId
+    if (userId) {
+      const hit = matchers.find((m) => m.method === c.req.method && m.pattern.test(c.req.path))
+      if (hit) await countHit(c, hit.rule, userId, { failClosed: false })
+    }
+    await next()
+  }
+}
