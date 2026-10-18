@@ -100,7 +100,9 @@ How to read it. Every risk names the control that addresses it and a test that p
 | Upload bytes checked against the declared type, on every completion path including paper consent forms | R9 |
 | Safe-link checks: the school address, download links and the support hand-off origin | R10 |
 | `sign_off_handover` bound to the actor; the SECURITY DEFINER check now covers callers and the exact search_path | R13 |
-| Per-person limits on costly routes | R16 |
+| Per-person limits on costly routes (HEAD counted as GET; support views counted) | R16 |
+| New passwords: common words, keyboard runs and the person's or the school's own names refused | R4 |
+| A NUL character in any input is a 400 (ZAP found a 500) | R3 |
 | One CSV formula guard, including the teacher's marks template | R17 |
 | Redaction of tokens, links and signatures | R18 |
 
@@ -112,3 +114,5 @@ How to read it. Every risk names the control that addresses it and a test that p
 - **Identity tables are readable by app_user across schools**, by design (sign-in runs before a school is known). Only `src/auth/**` may touch them, enforced by a source scan.
 - **An upload link can be reused after completion** within its 15 minutes, to replace the bytes with others of the same type and size. Downloads stay attachments with the recorded type. A fix would pin downloads to the S3 version id seen at completion (a schema change), and is recommended for v1.1.
 - **Razorpay's script has no SRI** (Razorpay publishes no hashes); the CSP pins the host.
+- **The build's CSP allows uploads to any S3 bucket in ap-south-1.** One build is promoted from staging to production, so it can't name one bucket. The CloudFront header (R1, needs OK) names the environment's own bucket, and both policies apply together.
+- **Platform SECURITY DEFINER functions trust the platform user id their caller passes.** That is the design of every console function; the API's `permission('platform')` and role checks are the control. Recommended for v1.1: a platform actor setting in `withPlatform`, checked by the functions.
