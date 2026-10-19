@@ -40,6 +40,7 @@ module "storage" {
   files_expire_after_days       = var.files_expire_after_days
   files_noncurrent_version_days = var.files_noncurrent_version_days
   # Documents (Prompt 9): browsers PUT to presigned URLs on the files bucket from the app's origin(s).
+  files_cors_enabled         = var.enable_document_store
   files_cors_allowed_origins = var.enable_document_store ? local.app_origins : []
 }
 

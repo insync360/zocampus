@@ -80,11 +80,13 @@ resource "aws_s3_bucket_versioning" "deploy" {
 # and is not a CORS request header, so content-type is the only one to allow.
 # Downloads are presigned GETs opened by navigation (no CORS); GET and HEAD are
 # allowed anyway so a fetch() of a download link also works. Only the app's
-# origin(s); no rule at all when files_cors_allowed_origins is empty.
+# origin(s); no rule at all when files_cors_enabled is false. The switch is a
+# plain bool because the origins can include the CloudFront name, which a first
+# apply doesn't know yet (count must be known at plan time).
 # ---------------------------------------------------------------------------
 
 resource "aws_s3_bucket_cors_configuration" "files" {
-  count = length(var.files_cors_allowed_origins) > 0 ? 1 : 0
+  count = var.files_cors_enabled ? 1 : 0
 
   bucket = aws_s3_bucket.this["files"].id
 
