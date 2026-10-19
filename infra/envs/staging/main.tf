@@ -1,8 +1,6 @@
 # School OS environment root module. infra/envs/staging/main.tf and
-# infra/envs/production/main.tf are meant to be identical, the environments
-# differing only in terraform.tfvars. Known drift (3 Oct 2026): staging's domain
-# wiring (dns_zone_name for module.edge, app_origins for module.params) and its
-# variables.tf reach production when production gets its domain (infra/README.md).
+# infra/envs/production/main.tf are identical; the environments differ only in
+# terraform.tfvars. Keep them in sync (CI can diff them).
 
 locals {
   tags = {
