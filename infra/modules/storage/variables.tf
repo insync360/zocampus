@@ -32,6 +32,12 @@ variable "deploy_noncurrent_version_days" {
   default     = 30
 }
 
+variable "files_cors_enabled" {
+  description = "Write the files bucket's CORS rule for files_cors_allowed_origins. A bool, not the list's length: the list can hold values known only after apply."
+  type        = bool
+  default     = false
+}
+
 variable "files_cors_allowed_origins" {
   description = <<-EOT
     Origins (https://host, one "*" label allowed) the browser may PUT documents to the files bucket from, with the

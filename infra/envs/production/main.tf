@@ -11,12 +11,15 @@ locals {
 
   # Where the app is: the attached domain, else the CloudFront domain.
   app_base_url = var.attach_domain && var.domain_name != null ? "https://${var.domain_name}" : "https://${module.edge.cloudfront_domain_name}"
-  # Origins the browser uploads documents from (the files bucket's CORS rule): the app, plus the school subdomains
-  # the distribution serves once a domain is attached (modules/edge aliases).
-  app_origins = concat(
+  # Every origin the app is served from: the app, the school subdomains the distribution serves once a domain is
+  # attached (modules/edge aliases: exactly one label under the domain), and the *.cloudfront.net name, which keeps
+  # working after a domain is attached. Used for the API's Origin checks (APP_ORIGINS, where the server matches
+  # https://*.<domain> as one DNS label: server/src/http/origins.ts) and the files bucket's CORS rule.
+  app_origins = distinct(concat(
     [local.app_base_url],
     var.attach_domain && var.domain_name != null ? ["https://*.${var.domain_name}"] : [],
-  )
+    ["https://${module.edge.cloudfront_domain_name}"],
+  ))
 }
 
 module "network" {
@@ -37,6 +40,7 @@ module "storage" {
   files_expire_after_days       = var.files_expire_after_days
   files_noncurrent_version_days = var.files_noncurrent_version_days
   # Documents (Prompt 9): browsers PUT to presigned URLs on the files bucket from the app's origin(s).
+  files_cors_enabled         = var.enable_document_store
   files_cors_allowed_origins = var.enable_document_store ? local.app_origins : []
 }
 
@@ -82,6 +86,7 @@ module "params" {
   default_school      = var.default_school
   # Invite links point here when schools have no addresses of their own.
   app_base_url          = local.app_base_url
+  app_origins           = local.app_origins
   trust_forwarded_host  = module.edge.forwards_viewer_host
   auth_log_codes        = var.auth_log_codes
   create_demo_password  = var.create_demo_password
@@ -116,6 +121,7 @@ module "edge" {
   alb_deletion_protection         = var.alb_deletion_protection
   domain_name                     = var.domain_name
   attach_domain                   = var.attach_domain
+  dns_zone_name                   = var.dns_zone_name
   # Prompt 36 (needs the owner's OK): the app's full CSP as a CloudFront header, naming this environment's files bucket.
   app_csp_files_origin = var.enable_app_csp_header ? "https://${module.storage.files_bucket_name}.s3.${var.region}.amazonaws.com" : null
 }

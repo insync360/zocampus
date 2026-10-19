@@ -1,4 +1,4 @@
-# Production. Planned only: nothing is applied without the user's approval.
+# Production. Every apply needs the user's approval (the first one was approved on 19 Oct 2026).
 # Non-secret values only. Secrets live in Parameter Store / Secrets Manager.
 
 environment = "production"
@@ -43,10 +43,13 @@ alarm_emails              = ["ganesh.palli@utilitarianlabs.com"]
 enable_office_hours_schedule = false
 enable_dr_backup             = true
 
-# No domain yet. Later: domain_name = "zocampus.in" (see infra/README.md, "Switching on a domain for production").
-# Keep ses_domain_name null: the zocampus.in SES identity is account-wide and lives in infra/envs/shared-dns.
-domain_name     = null
-attach_domain   = false
+# The domain: zocampus.in and *.zocampus.in (school addresses, and platform.zocampus.in for the console) on
+# CloudFront, with an ACM certificate in us-east-1 and the validation and alias records in the shared zocampus.in zone
+# (infra/envs/shared-dns), looked up by name. *.zocampus.in never matches *.staging.zocampus.in (one label only). The
+# SES identity is the account-wide zocampus.in one in shared-dns, so ses_domain_name stays null here.
+domain_name     = "zocampus.in"
+attach_domain   = true
+dns_zone_name   = "zocampus.in"
 ses_domain_name = null
 
 # Deploy role trusted only by repo:insync360/zocampus:environment:production.
@@ -57,11 +60,11 @@ github_allowed_workflows = ["deploy.yml"]
 # deploy bucket: server/server-*.tgz and app/app-*.tgz).
 promote_from_environment = "staging"
 
-# Sign-in (Prompt 5): schools sign in at <school>.<school_base_domain>. The API refuses to start in production until
-# school_base_domain is set here (a decision pending: the production domain). Codes are never logged here and there
-# is no demo password.
-# school_base_domain = "<domain>"
+# Sign-in (Prompt 5): schools sign in at <school>.zocampus.in; zocampus.in itself is the root address (the parent's
+# school picker). Codes are never logged here and there is no demo password.
+school_resolution  = "subdomain"
+school_base_domain = "zocampus.in"
 
-# Documents (Prompt 9): off until production opts in. true writes FILE_STORE=s3, adds the files bucket's CORS rule for
-# the app's origin(s) and narrows the instance role's files access to Get/Put on schools/*.
-# enable_document_store = true
+# Documents (Prompt 9): FILE_STORE=s3, the files bucket's CORS rule for this app's origins (presigned browser PUTs), and
+# the instance role's files access narrowed to Get/Put on schools/*.
+enable_document_store = true
