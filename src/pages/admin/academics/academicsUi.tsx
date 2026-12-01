@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -8,6 +9,8 @@ import { DEMO_SCHOOL } from '@/data/people/bridge'
 import { isApiSource } from '@/data/source'
 import { useSession } from '@/store'
 import { StatusPill } from '@/components/app'
+import { findActiveItem } from '@/components/shell/nav'
+import { useVisibleNav } from '@/components/shell/useVisibleNav'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 
 export const teacherName = (id?: string) => (id ? (getStaff(id)?.name ?? cachedExamStaffName(id) ?? id) : 'Not assigned')
@@ -63,10 +66,13 @@ export function examDates(exam: Exam) {
 export const planUrl = (id: string) => `/admin/academics/${id}`
 export const examUrl = (id: string, tab?: string) => `/admin/exams/${id}${tab ? `?tab=${tab}` : ''}`
 
-/** Academics and Exams are the admin's (exam cell). Other roles get the placeholder, which sends them to their own menu. */
+/** The admin's pages, and a role's the school gave the menu to. Others get the placeholder, which sends them to their own menu. */
 export function AdminOnly({ children }: { children: ReactNode }) {
   const role = useSession((s) => s.currentRole)
-  return role === 'admin' ? <>{children}</> : <PlaceholderPage />
+  const menu = useVisibleNav(role)
+  const { pathname } = useLocation()
+  const given = findActiveItem(menu, pathname)?.module !== undefined
+  return role === 'admin' || given ? <>{children}</> : <PlaceholderPage />
 }
 
 export const EXAM_STATUS: Record<ExamStatus, { label: string; variant: StatusKey }> = {

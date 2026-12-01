@@ -8,7 +8,7 @@ import { useLiveData } from '@/store'
 import { useLearningActions } from '@/data/learning/actions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { PlansGate } from './AdminAcademics'
-import { ConfirmDialog, DataTable, EmptyState, PageHeader, StatusPill, toast, type Column } from '@/components/app'
+import { ConfirmDialog, DataTable, EmptyState, PageHeader, StatusPill, toast, type Column, ViewOnlyNote } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CHAPTER_STATUS, isOverdue, statusFor } from '@/pages/staff/class/syllabus'
@@ -102,6 +102,7 @@ function PlanPage() {
         Academics
       </Link>
 
+      <ViewOnlyNote action="academics.syllabus.plan" what="this plan" />
       <section aria-label="Syllabus plan" className="mb-6 flex flex-wrap items-center gap-5 rounded-card bg-aca-tint px-6 py-5 ring-1 ring-aca/20 ring-inset">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">

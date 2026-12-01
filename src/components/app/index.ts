@@ -29,3 +29,4 @@ export { UserMenu } from './UserMenu'
 // #endregion track-ops components
 // Prompt 34: why a write control is off while another academic year is in view.
 export { YearLockHint } from './YearLockHint'
+export { ViewOnlyNote } from './ViewOnlyNote'

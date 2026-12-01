@@ -2,6 +2,17 @@ import type { Dict } from '../types'
 
 /** The app shell: sidebar, top bar, search, notifications, user menu. */
 export default {
+  'nav.admissions': 'Admissions',
+  'nav.staff': 'Staff',
+  'nav.timetable': 'Timetable',
+  'nav.exams': 'Exams',
+  'nav.communication': 'Communication',
+  'nav.expenses': 'Expenses',
+  'nav.payroll': 'Payroll',
+  'nav.transport': 'Transport',
+  'nav.library': 'Library',
+  'nav.gate': 'Gate',
+  'nav.reports': 'Reports',
   'nav.home': 'Home',
   'nav.attendance': 'Attendance',
   'nav.learning': 'Learning',

@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { Lock } from 'lucide-react'
 import { useSession } from '@/store'
 import { EmptyState } from '@/components/app'
-import { visibleNav } from '@/components/shell/nav'
+import { useVisibleNav } from '@/components/shell/useVisibleNav'
 
 /**
  * Shown in place of pay figures (HR payroll and salary structures, a staff profile's Payroll tab) while Settings → Roles &
@@ -11,8 +11,8 @@ import { visibleNav } from '@/components/shell/nav'
 export function SalariesHidden() {
   const navigate = useNavigate()
   const role = useSession((s) => s.currentRole)
-  const activeModules = useSession((s) => s.activeModules)
-  const canOpenSettings = role ? visibleNav(role, activeModules).some((g) => g.items.some((i) => i.to === '/admin/settings')) : false
+  const menu = useVisibleNav(role)
+  const canOpenSettings = role ? menu.some((g) => g.items.some((i) => i.to === '/admin/settings')) : false
   return (
     <EmptyState
       module="hr"

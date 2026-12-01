@@ -4,6 +4,7 @@
 import type { SchoolRole } from './auth'
 import { formatRupeesFromPaise } from './format'
 import type { LifecycleFacts, LifecycleState, TransitionConfirm } from './lifecycle'
+import type { MenuSwitches } from './menus'
 import type { ModuleKey } from './modules'
 import type { HandoverView } from './handover'
 import type { PaymentMode, TestMode } from './uat'
@@ -151,6 +152,8 @@ export interface SchoolStatus {
   modules: Record<ModuleKey, boolean>
   /** Whether the school may switch each module on at all ("Coming in v1.1" when not). */
   available: Record<ModuleKey, boolean>
+  /** Which roles get each module's menus, where the school changed it (shared/menus.ts). */
+  menus: MenuSwitches
 }
 
 type PlanFields = Pick<PlatformSchoolRow, 'plan' | 'monthlyPricePaise' | 'isDemo'>

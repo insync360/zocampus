@@ -1,23 +1,33 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
-import { formatDate, parseISODate } from '@/lib/format'
-import { getSchoolSyllabus, getSyllabusPlan, isStaleSyllabus, sectionLabel, subjectShort, weekStartISO, type SyllabusGapRow } from '@/mock'
+import { formatDate, parseISODate, resultCount } from '@/lib/format'
+import { useCan } from '@/lib/permissions'
+import { getSchoolSyllabus, getSectionSubjects, getSubjectTeacher, getTimetableSections, isStaleSyllabus, subjectShort, weekStartISO } from '@/mock'
 import { useLiveData } from '@/store'
-import { DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, type Column, type FilterDef, type FilterValues } from '@/components/app'
+import { EmptyState, FilterBar, PageHeader, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { gapStatus } from '@/pages/staff/class/syllabus'
-import { AdminOnly, agoText, planUrl, teacherName } from './academicsUi'
+import { AdminOnly, planUrl, teacherName } from './academicsUi'
+import { ClassSyllabusCard } from './ClassSyllabusCard'
 import { CreatePlanPanel } from './CreatePlanPanel'
-import { BEHIND_GAP } from '@shared/learning'
 import { LoadGate } from '@/data/LoadGate'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
+import { classGroups, filterClassGroups, isBehind } from '@/data/learning/classGroups'
+import { useAdminTimetableLoader } from '@/data/timetable/loaders'
 
-/** The dashboard's "more than 10% behind syllabus" rule (getAttentionAlerts). */
-const isBehind = (r: SyllabusGapRow) => r.gap > BEHIND_GAP
-const classOf = (sectionId: string) => sectionLabel(sectionId).split('-')[0]
+/** Subjects that never have a syllabus plan (Create plan doesn't offer them either). */
+const NO_PLAN = new Set(['sub-lib', 'sub-pe'])
 
-/** /admin/academics (?filter=behind|stale from the dashboard alerts): every tracked syllabus plan, with Create plan. */
+/** A section's subjects, as Create plan offers them (a real school records no subjects per class: all of its own). */
+const subjectIdsOf = (sectionId: string): string[] =>
+  getSectionSubjects(sectionId)
+    .map((x) => x.subjectId)
+    .filter((id) => !NO_PLAN.has(id))
+
+/**
+ * /admin/academics (?filter=behind|stale from the dashboard alerts): every class-section; opening one lists all its
+ * subjects, and selecting a subject shows how far its syllabus has got.
+ */
 export default function AdminAcademics() {
   const [params] = useSearchParams()
   return (
@@ -36,14 +46,28 @@ export function PlansGate({ children }: { children: ReactNode }) {
 }
 
 function AcademicsList() {
+  // The sections, their subjects and who teaches them.
+  const timetable = useAdminTimetableLoader()
+  return (
+    <LoadGate loader={timetable}>
+      <ClassList />
+    </LoadGate>
+  )
+}
+
+function ClassList() {
   useLiveData()
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const canPlan = useCan('academics.syllabus.plan')
   const [filters, setFilters] = useState<FilterValues>(() => {
     const f = params.get('filter')
     return f === 'behind' ? { behind: true } : f === 'stale' ? { stale: true } : {}
   })
-  const [createOpen, setCreateOpen] = useState(false)
+  const [createFor, setCreateFor] = useState<{ sectionId?: string; subjectId?: string } | null>(null)
+  // Sections the reader opened or closed; the rest follow the filters (openByDefault).
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  const [selected, setSelected] = useState<Record<string, string>>({})
   const rows = getSchoolSyllabus()
 
   // ?section=&subject= (a row on the dashboard's syllabus table) opens that plan.
@@ -56,8 +80,16 @@ function AcademicsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const chaptersOf = (id: string) => getSyllabusPlan(id)?.chapters.length
-  const classes = [...new Set(rows.map((r) => classOf(r.sectionId)))].sort((a, b) => Number(b) - Number(a))
+  const groups = classGroups({
+    sections: getTimetableSections(),
+    plans: rows,
+    subjectIdsOf,
+    subjectName: subjectShort,
+    teacherOf: (sectionId, subjectId) => teacherName(getSubjectTeacher(sectionId, subjectId)),
+    teacherName,
+    isStale: isStaleSyllabus,
+  })
+  const classes = [...new Set(groups.map((g) => g.className))]
   const filterDefs: FilterDef[] = [
     { type: 'search', id: 'q', label: 'Search', placeholder: 'Class, subject or teacher' },
     { type: 'select', id: 'class', label: 'Class', options: classes.map((c) => ({ value: c, label: `Class ${c}` })) },
@@ -65,81 +97,20 @@ function AcademicsList() {
     { type: 'toggle', id: 'stale', label: 'Not updated this week' },
   ]
 
-  const q = typeof filters.q === 'string' ? filters.q.trim().toLowerCase() : ''
-  const visible = rows.filter(
-    (r) =>
-      (!filters.class || classOf(r.sectionId) === filters.class) &&
-      (!filters.behind || isBehind(r)) &&
-      (!filters.stale || isStaleSyllabus(r)) &&
-      (!q || `${sectionLabel(r.sectionId)} ${subjectShort(r.subjectId)} ${teacherName(r.teacherId)}`.toLowerCase().includes(q)),
-  )
+  const q = typeof filters.q === 'string' ? filters.q.trim() : ''
+  const visible = filterClassGroups(groups, {
+    className: typeof filters.class === 'string' ? filters.class : undefined,
+    behind: filters.behind === true,
+    stale: filters.stale === true,
+    q,
+  })
+  // A filter that picks out subjects opens the sections it leaves, so the matches are in view.
+  const openByDefault = Boolean(q || filters.behind || filters.stale)
 
-  const columns: Column<SyllabusGapRow>[] = [
-    {
-      id: 'class',
-      header: 'Class · subject',
-      hideable: false,
-      sortable: true,
-      accessor: (r) => `${sectionLabel(r.sectionId)} ${subjectShort(r.subjectId)}`,
-      cell: (r) => (
-        <span className="font-semibold text-ink">
-          {sectionLabel(r.sectionId)} {subjectShort(r.subjectId)}
-        </span>
-      ),
-    },
-    { id: 'teacher', header: 'Teacher', sortable: true, accessor: (r) => teacherName(r.teacherId) },
-    {
-      id: 'chapters',
-      header: 'Chapters',
-      align: 'right',
-      width: '100px',
-      sortable: true,
-      accessor: (r) => chaptersOf(r.id) ?? null,
-      cell: (r) => {
-        const n = chaptersOf(r.id)
-        return n ? (
-          <span className="text-ink2 tabular-nums">{n}</span>
-        ) : (
-          <span className="text-ink3" title="Tracked from the teacher's weekly update; no chapter plan on School OS">
-            —
-          </span>
-        )
-      },
-    },
-    { id: 'expected', header: 'Expected', align: 'right', width: '100px', sortable: true, accessor: (r) => r.expectedPct, cell: (r) => <span className="text-ink2 tabular-nums">{r.expectedPct}%</span> },
-    { id: 'actual', header: 'Actual', align: 'right', width: '90px', sortable: true, accessor: (r) => r.actualPct, cell: (r) => <span className="font-semibold text-ink tabular-nums">{r.actualPct}%</span> },
-    {
-      id: 'gap',
-      header: 'Gap',
-      width: '130px',
-      sortable: true,
-      accessor: (r) => r.gap,
-      cell: (r) => {
-        const g = gapStatus(r.actualPct, r.expectedPct)
-        return (
-          <StatusPill size="sm" variant={g.variant}>
-            {g.label}
-          </StatusPill>
-        )
-      },
-    },
-    {
-      id: 'updated',
-      header: 'Last update',
-      width: '200px',
-      sortable: true,
-      accessor: (r) => r.lastUpdated ?? '',
-      cell: (r) =>
-        r.lastUpdated ? (
-          <span className="flex items-center gap-2 whitespace-nowrap text-ink2">
-            {isStaleSyllabus(r) && <StatusDot variant="warn" />}
-            {formatDate(parseISODate(r.lastUpdated))} · {agoText(r.lastUpdated)}
-          </span>
-        ) : (
-          <span className="text-ink3">Never</span>
-        ),
-    },
-  ]
+  function changeFilters(next: FilterValues) {
+    setToggled({})
+    setFilters(next)
+  }
 
   const behind = rows.filter(isBehind).length
   const stale = rows.filter(isStaleSyllabus).length
@@ -151,41 +122,64 @@ function AcademicsList() {
         subtitle={`${rows.length} class-subjects tracked · ${behind} more than 10% behind · ${stale} not updated this week`}
         module="aca"
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus />
-            Create plan
-          </Button>
+          canPlan && (
+            <Button onClick={() => setCreateFor({})}>
+              <Plus />
+              Create plan
+            </Button>
+          )
         }
       />
 
-      <DataTable
-        label="Syllabus plans"
-        data={visible}
-        columns={columns}
-        getRowId={(r) => r.id}
-        onRowClick={(r) => navigate(planUrl(r.id))}
-        initialSort={{ id: 'gap', dir: 'desc' }}
-        pageSize={25}
-        toolbar={
-          <FilterBar
-            filters={filterDefs}
-            values={filters}
-            onChange={setFilters}
-            actions={<p className="text-xs text-ink3">Behind = more than 10% behind the plan · this week = since {formatDate(parseISODate(weekStartISO()))}</p>}
-          />
-        }
-        emptyState={
-          <EmptyState
-            compact
-            module="aca"
-            title={filters.behind && !filters.stale && !filters.class && !q ? 'No class is more than 10% behind' : q ? `No plans match "${String(filters.q).trim()}"` : 'No plans match these filters'}
-            description="Clear the filters to see every tracked class and subject."
-            action={{ label: 'Clear filters', onClick: () => setFilters({}) }}
-          />
-        }
+      <FilterBar
+        className="mb-4"
+        filters={filterDefs}
+        values={filters}
+        onChange={changeFilters}
+        summary={resultCount(visible.length, groups.length, 'class section', 'class sections')}
+        actions={<p className="text-xs text-ink3">Behind = more than 10% behind the plan · this week = since {formatDate(parseISODate(weekStartISO()))}</p>}
       />
 
-      <CreatePlanPanel open={createOpen} onOpenChange={setCreateOpen} onCreated={(id) => navigate(planUrl(id))} />
+      {groups.length === 0 ? (
+        <EmptyState
+          compact
+          module="aca"
+          title="No classes yet"
+          description="Classes appear here once the school's sections are set up."
+          action={{ label: 'Open timetable', onClick: () => navigate('/admin/timetable') }}
+        />
+      ) : visible.length === 0 ? (
+        <EmptyState
+          compact
+          module="aca"
+          title={filters.behind && !filters.stale && !filters.class && !q ? 'No class is more than 10% behind' : q ? `No classes match "${q}"` : 'No classes match these filters'}
+          description="Clear the filters to see every class and subject."
+          action={{ label: 'Clear filters', onClick: () => changeFilters({}) }}
+        />
+      ) : (
+        <ul className="flex flex-col gap-3" aria-label="Classes">
+          {visible.map((g) => (
+            <ClassSyllabusCard
+              key={g.sectionId}
+              group={g}
+              open={toggled[g.sectionId] ?? openByDefault}
+              onToggle={(open) => setToggled((t) => ({ ...t, [g.sectionId]: open }))}
+              selectedId={selected[g.sectionId]}
+              onSelect={(id) => setSelected((s) => ({ ...s, [g.sectionId]: id }))}
+              onOpenPlan={(id) => navigate(planUrl(id))}
+              onCreatePlan={canPlan ? (subjectId) => setCreateFor({ sectionId: g.sectionId, subjectId }) : undefined}
+            />
+          ))}
+        </ul>
+      )}
+
+      <CreatePlanPanel
+        open={createFor !== null}
+        initialSectionId={createFor?.sectionId}
+        initialSubjectId={createFor?.subjectId}
+        onOpenChange={(o) => !o && setCreateFor(null)}
+        onCreated={(id) => navigate(planUrl(id))}
+      />
     </>
   )
 }

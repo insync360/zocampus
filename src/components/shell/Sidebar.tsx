@@ -18,7 +18,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { findActiveItem, visibleNav, type NavItem } from './nav'
+import { findActiveItem, type NavItem } from './nav'
+import { useVisibleNav } from './useVisibleNav'
 
 /**
  * The menu itself: the parent's child switcher, the grouped items and the bottom group. Shared by the
@@ -37,10 +38,9 @@ export function SidebarNav({
 }) {
   useLiveData()
   const t = useT('shell')
-  const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
 
-  const groups = visibleNav(role, activeModules)
+  const groups = useVisibleNav(role)
   const active = findActiveItem(groups, pathname)
   const isConsole = role === 'admin' || role === 'accountant'
   const inboxUnread = role === 'parent' ? getInbox('parent').filter((a) => a.unread).length : 0
@@ -71,7 +71,7 @@ export function SidebarNav({
           .filter((g) => !g.bottom)
           .map((g, i) => (
             <div key={g.label ?? i} className={cn(i > 0 && (railed ? 'mt-2 border-t border-line pt-2' : 'mt-4'))}>
-              {g.label && !railed && <p className="px-3 pb-1 text-[11px] font-bold tracking-wider text-ink3 uppercase">{g.label}</p>}
+              {g.label && !railed && <p className="px-3 pb-1 text-[11px] font-bold tracking-wider text-ink3 uppercase">{g.labelKey ? t(g.labelKey) : g.label}</p>}
               <div className="space-y-0.5">{g.items.map(renderItem)}</div>
             </div>
           ))}

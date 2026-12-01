@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Award, Download, FileSpreadsheet, History, MessageSquare, UserPlus } from 'lucide-react'
-import { formatDate, formatNumber, parseISODate } from '@/lib/format'
+import { formatDate, formatNumber, parseISODate, resultCount } from '@/lib/format'
 import { fullName, getAllStudents, getGuardian, getSection, getLastRemarkDates, getNewStudentIds, getStudentsBelow75, routes, schoolSections, STUDENTS_BELOW_75, TODAY_ISO, type Guardian, type Student } from '@/mock'
 import { useLiveData } from '@/store'
 import { usePeopleCache } from '@/store/peopleCache'
@@ -18,6 +18,7 @@ import { FormerStudentsPanel } from './FormerStudentsPanel'
 import { ImportDialog } from './ImportDialog'
 import { MessagePanel } from './MessagePanel'
 import { attendanceVariant, FEE_STATUS, profileUrl } from './studentsUi'
+import { useCan } from '@/lib/permissions'
 import { useYearWriteBlock } from '@/data/years/mode'
 
 interface Row {
@@ -51,6 +52,8 @@ function StudentsListScreen() {
   useStudentFiguresStatus()
   useSchoolDashboardStatus()
   const fromApi = useDataSource() === 'api'
+  const canEdit = useCan('students.edit')
+  const canMessage = useCan('communication.circulars.manage')
   // The people cache (an API session), which getAllStudents reads; the mock store otherwise.
   const people = usePeopleCache()
   const allStudents = getAllStudents()
@@ -66,7 +69,7 @@ function StudentsListScreen() {
   const [certificatesFor, setCertificatesFor] = useState<Student[] | null>(null)
 
   // ?add=1 (dashboard Quick actions) opens Add student.
-  const addOpen = params.get('add') === '1'
+  const addOpen = canEdit && params.get('add') === '1'
   const setAddOpen = (open: boolean) =>
     setParams(
       (prev) => {
@@ -238,14 +241,18 @@ function StudentsListScreen() {
               <Download />
               Export
             </Button>
-            <Button variant="outline" disabled={yearLock.blocked} title={yearLock.reason || undefined} onClick={() => setImportOpen(true)}>
-              <FileSpreadsheet />
-              Import from Excel
-            </Button>
-            <Button disabled={yearLock.blocked} title={yearLock.reason || undefined} onClick={() => setAddOpen(true)}>
-              <UserPlus />
-              Add student
-            </Button>
+            {canEdit && (
+              <>
+                <Button variant="outline" disabled={yearLock.blocked} title={yearLock.reason || undefined} onClick={() => setImportOpen(true)}>
+                  <FileSpreadsheet />
+                  Import from Excel
+                </Button>
+                <Button disabled={yearLock.blocked} title={yearLock.reason || undefined} onClick={() => setAddOpen(true)}>
+                  <UserPlus />
+                  Add student
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -273,7 +280,7 @@ function StudentsListScreen() {
         selectable
         pageSize={25}
         bulkActions={[
-          { label: (sel) => `Send message (${sel.length})`, icon: MessageSquare, onClick: (sel) => setMessageTo(sel.map((r) => r.student)) },
+          ...(canMessage ? [{ label: (sel: Row[]) => `Send message (${sel.length})`, icon: MessageSquare, onClick: (sel: Row[]) => setMessageTo(sel.map((r) => r.student)) }] : []),
           // The mock's bonafide, study and conduct certificates have no API: not offered to a signed-in school.
           ...(fromApi ? [] : [{ label: 'Generate certificates', icon: Award, variant: 'outline' as const, onClick: (sel: Row[]) => setCertificatesFor(sel.map((r) => r.student)) }]),
           {
@@ -283,7 +290,7 @@ function StudentsListScreen() {
             onClick: (sel) => toast.success(`Exported ${sel.length} ${sel.length === 1 ? 'student' : 'students'}`, { description: exportName('selected') }),
           },
         ]}
-        toolbar={<FilterBar filters={filterDefs} values={filters} onChange={changeFilters} />}
+        toolbar={<FilterBar filters={filterDefs} values={filters} onChange={changeFilters} summary={resultCount(filtered.length, rows.length, 'student', 'students')} />}
         emptyState={
           <EmptyState
             compact

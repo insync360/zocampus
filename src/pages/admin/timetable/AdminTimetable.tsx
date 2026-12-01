@@ -2,7 +2,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { formatDate } from '@/lib/format'
 import { countTimetableClashes, getSubstitution, getTeachersAway, getTimetable, getTimetableSections, getTimetableTeachers, getTimetableToday } from '@/mock'
 import { useLiveData } from '@/store'
-import { BestOnLarger, EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
+import { BestOnLarger, EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam, ViewOnlyNote } from '@/components/app'
 import { LoadGate } from '@/data/LoadGate'
 import { consoleRange, useAdminTimetableLoader } from '@/data/timetable/loaders'
 import { useStaffAwayStatus } from '@/data/hr/loaders'
@@ -80,6 +80,7 @@ function AdminTimetableScreen() {
         subtitle={`Week of ${formatDate(weekStart(0))} · ${onTimetable} ${onTimetable === 1 ? 'section' : 'sections'} on the timetable · ${clashes ? `${clashes} clashes` : 'no clashes'}`}
       />
       <BestOnLarger what="The timetable builder puts a whole week and the teacher workload side by side." />
+      <ViewOnlyNote action="timetable.edit" what="the timetable" />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="class">Class timetable</TabsTrigger>

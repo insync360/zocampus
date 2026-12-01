@@ -1,6 +1,7 @@
 // zod schemas for the circulars, templates and calendar routes (Prompt 22). They mirror shared/circulars.ts (shared/
 // has no zod). Strict objects: an unknown property is refused, never silently dropped.
 import { z } from 'zod'
+import { DRAFT_LANGUAGES, DRAFT_TONES, MAX_DRAFT_PROMPT, MIN_DRAFT_PROMPT } from '@shared/circular-draft'
 import {
   CALENDAR_EVENT_TYPES,
   CIRCULAR_ATTACHMENT_TYPES,
@@ -56,6 +57,17 @@ const fileName = z
   .min(1)
   .max(200)
   .refine((n) => ![...n].some((ch) => ch === '/' || ch === '\\' || ch.charCodeAt(0) < 0x20), 'Not a file name.')
+
+/** POST /circulars/draft. */
+export const draftBody = z.strictObject({
+  prompt: z.string().trim().min(MIN_DRAFT_PROMPT).max(MAX_DRAFT_PROMPT),
+  tone: z.enum(DRAFT_TONES).optional(),
+  language: z.enum(DRAFT_LANGUAGES).optional(),
+  audience: z.string().trim().max(80).optional(),
+  current: z
+    .strictObject({ title: z.string().max(MAX_CIRCULAR_TITLE), body: z.string().max(MAX_CIRCULAR_BODY) })
+    .optional(),
+})
 
 export const attachmentRequest = z.strictObject({
   fileName,

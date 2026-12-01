@@ -7,7 +7,7 @@ import { LoadGate } from '@/data/LoadGate'
 import { combineLoaders } from '@/data/loader'
 import { useAttendanceTodayLoader, useCorrectionsLoader } from '@/data/attendance/office-loaders'
 import { attendanceToday } from '@/data/attendance/today'
-import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
+import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam, ViewOnlyNote } from '@/components/app'
 import { CorrectionsTab } from './CorrectionsTab'
 import { MonthlyRegisterTab } from './MonthlyRegisterTab'
 import { RegisterPanel } from './RegisterPanel'
@@ -60,6 +60,7 @@ function AdminAttendance() {
   return (
     <>
       <PageHeader title="Attendance" module="att" subtitle={`${formatDateLong(parseISODate(attendanceToday()))} · registers, corrections and staff check-ins`} />
+      <ViewOnlyNote action="attendance.edit" what="attendance" />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="today">Today</TabsTrigger>

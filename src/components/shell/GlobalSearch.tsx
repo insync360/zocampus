@@ -7,7 +7,7 @@ import { useLiveData, useSession, type AppRole } from '@/store'
 import { useT } from '@/i18n'
 import { Avatar, toast } from '@/components/app'
 import { Input } from '@/components/ui/input'
-import { NAV } from './nav'
+import { useVisibleNav } from './useVisibleNav'
 
 /** Where a result opens, by preference, limited to paths in the role's menu. */
 const DESTINATIONS: Record<SearchResult['kind'], string[]> = {
@@ -21,6 +21,7 @@ const isTyping = (t: EventTarget | null) =>
 
 /** Top-bar search across students, staff and receipts. Press "/" to focus. Parents only see their own children's records. */
 export function GlobalSearch({ role }: { role: AppRole }) {
+  const menu = useVisibleNav(role)
   useLiveData()
   const t = useT('shell')
   const user = useSession((s) => s.currentUser)
@@ -63,7 +64,7 @@ export function GlobalSearch({ role }: { role: AppRole }) {
     setOpen(false)
     setQuery('')
     inputRef.current?.blur()
-    const paths = NAV[role].flatMap((g) => g.items.map((i) => i.to))
+    const paths = menu.flatMap((g) => g.items.map((i) => i.to))
     const to = DESTINATIONS[r.kind].find((p) => paths.includes(p))
     toast.info(t('opening', { name: r.title }))
     if (to) navigate(to)

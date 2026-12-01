@@ -118,6 +118,8 @@ export interface CircularReach {
 export interface SchoolChannels {
   whatsapp: boolean
   sms: boolean
+  /** "Write with AI": the AI provider, the demo school's sample writer, or not here (shared/circular-draft.ts). */
+  writer: 'ai' | 'sample' | null
 }
 
 export type CircularStatus = 'scheduled' | 'sent' | 'cancelled'

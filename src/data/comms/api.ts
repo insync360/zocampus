@@ -17,6 +17,7 @@ import type {
   SchoolChannels,
   TemplateUpdateBody,
 } from '@shared/circulars'
+import type { CircularDraft, CircularDraftRequest } from '@shared/circular-draft'
 import { api, type ApiClient } from '@/lib/api'
 
 export function createCommsApi(client: ApiClient = api) {
@@ -24,6 +25,7 @@ export function createCommsApi(client: ApiClient = api) {
     channels: () => client.get<SchoolChannels>('/v1/circulars/channels'),
     estimate: (body: { audience: CircularAudience; channels: CircularChannel[]; title?: string }) =>
       client.post<CircularReach>('/v1/circulars/estimate', body),
+    draft: (body: CircularDraftRequest) => client.post<CircularDraft>('/v1/circulars/draft', body),
     requestAttachment: (body: { fileName: string; contentType: CircularAttachmentType; sizeBytes: number }, idempotencyKey?: string) =>
       client.post<AttachmentUploadTicket>('/v1/circulars/attachments', body, { idempotencyKey }),
     create: (body: CircularCreateBody, idempotencyKey?: string) => client.post<ApiCircular>('/v1/circulars', body, { idempotencyKey }),

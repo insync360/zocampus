@@ -433,6 +433,7 @@ describe('the support view', { timeout: 180_000 }, () => {
         'PUT /api/v1/settings/profile',
         'PUT /api/v1/settings/permissions',
         'PUT /api/v1/settings/modules',
+        'PUT /api/v1/settings/menus',
         'POST /api/v1/auth/invites',
         'POST /api/v1/auth/switch-role',
         'POST /api/v1/fees/exports',

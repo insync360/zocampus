@@ -46,7 +46,7 @@ const parseChapters = (text: string) =>
     .filter(Boolean)
 
 /** Create plan: class + subject + teacher → term dates → chapters (one per line) → spread dates → preview → create. */
-export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (planId: string) => void }) {
+export function CreatePlanPanel({ open, initialSectionId = '', initialSubjectId = '', onOpenChange, onCreated }: { open: boolean; initialSectionId?: string; initialSubjectId?: string; onOpenChange: (open: boolean) => void; onCreated: (planId: string) => void }) {
   const { addSyllabusPlan } = useLearningActions()
   // Prompt 24: in an API session the classes, subjects and teachers come from the school's timetable (the API's).
   const fromApi = useDataSource() === 'api'
@@ -68,9 +68,9 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
     if (!open) return
     setCreateKey(newIdempotencyKey())
     setStep(0)
-    setSectionId('')
-    setSubjectId('')
-    setTeacherId('')
+    setSectionId(initialSectionId)
+    setSubjectId(initialSubjectId)
+    setTeacherId(teacherFor(initialSectionId, initialSubjectId) ?? '')
     setTerm(DEFAULT_TERM.name)
     setStart(DEFAULT_TERM.start)
     setEnd(DEFAULT_TERM.end)

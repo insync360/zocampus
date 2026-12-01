@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Download, FileSpreadsheet, UserPlus } from 'lucide-react'
-import { formatNumber } from '@/lib/format'
+import { formatNumber, resultCount } from '@/lib/format'
 import { casualLeaveLeft, DEPARTMENTS, getAllStaff, getStaffProfile, getStaffToday, isNewStaff, TODAY_ISO, type Staff, type StaffProfile } from '@/mock'
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
@@ -52,7 +52,7 @@ function StaffListScreen() {
   const canImport = source === 'api' && canEditHr
 
   // ?add=1 (dashboard Quick actions) opens Add staff.
-  const addOpen = params.get('add') === '1'
+  const addOpen = canEditHr && params.get('add') === '1'
   const setAddOpen = (open: boolean) =>
     setParams(
       (prev) => {
@@ -171,10 +171,12 @@ function StaffListScreen() {
                 Import from Excel
               </Button>
             )}
-            <Button onClick={() => setAddOpen(true)}>
-              <UserPlus />
-              Add staff
-            </Button>
+            {canEditHr && (
+              <Button onClick={() => setAddOpen(true)}>
+                <UserPlus />
+                Add staff
+              </Button>
+            )}
           </>
         }
       />
@@ -185,7 +187,7 @@ function StaffListScreen() {
         getRowId={(r) => r.staff.id}
         onRowClick={(r) => navigate(staffUrl(r.staff.id))}
         pageSize={25}
-        toolbar={<FilterBar filters={filterDefs} values={filters} onChange={setFilters} />}
+        toolbar={<FilterBar filters={filterDefs} values={filters} onChange={setFilters} summary={resultCount(filtered.length, rows.length, 'staff member', 'staff')} />}
         emptyState={
           <EmptyState
             compact

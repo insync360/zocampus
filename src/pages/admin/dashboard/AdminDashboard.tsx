@@ -27,7 +27,7 @@ import { useLiveData, useSession } from '@/store'
 import { AlertRow, DataTable, EmptyState, PageHeader, SectionCard, StatTileLight, StatusPill, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { visibleNav } from '@/components/shell/nav'
+import { useVisibleNav } from '@/components/shell/useVisibleNav'
 import { useCan } from '@/lib/permissions'
 import { useIsRealSchool, useServerSchoolName } from '@/lib/schoolStatus'
 import { useServerSetup } from '@/lib/setupApi'
@@ -106,6 +106,7 @@ function AdminDashboard() {
   const navigate = useNavigate()
   const role = useSession((s) => s.currentRole)
   const activeModules = useSession((s) => s.activeModules)
+  const menu = useVisibleNav(role)
   const server = useSession((s) => s.source === 'server')
   // Signed in (Prompt 8): the setup count is the school's own (admin and principal may read it). Prompt 27: every
   // figure below is the school's own in a signed-in session; only the admissions funnel (v1.1) is the demo school's.
@@ -115,7 +116,7 @@ function AdminDashboard() {
   if (!role) return null
 
   // Links only where this role's menu can go (the accountant has no Students, Attendance or Academics).
-  const paths = new Set(visibleNav(role, activeModules).flatMap((g) => g.items.map((i) => i.to)))
+  const paths = new Set(menu.flatMap((g) => g.items.map((i) => i.to)))
   const canOpen = (to: string) => paths.has(to.split('?')[0])
   const go = (to: string) => (canOpen(to) ? () => navigate(to) : undefined)
 

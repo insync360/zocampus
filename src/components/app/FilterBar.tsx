@@ -16,6 +16,8 @@ interface FilterBarProps {
   filters: FilterDef[]
   values: FilterValues
   onChange: (values: FilterValues) => void
+  /** How many rows the filters leave (resultCount()), always shown under the filters, whether or not any is on. */
+  summary?: string
   /** Right-aligned extras, e.g. an Export button. */
   actions?: ReactNode
   className?: string
@@ -23,7 +25,7 @@ interface FilterBarProps {
 
 const ALL = '__all'
 
-export function FilterBar({ filters, values, onChange, actions, className }: FilterBarProps) {
+export function FilterBar({ filters, values, onChange, summary, actions, className }: FilterBarProps) {
   const t = useT('ui')
   const c = useT('common')
   const set = (id: string, value: string | boolean | undefined) => onChange({ ...values, [id]: value })
@@ -97,8 +99,13 @@ export function FilterBar({ filters, values, onChange, actions, className }: Fil
         {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </div>
 
-      {applied.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label={t('filterBar.applied')}>
+      {(summary || applied.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2" role={applied.length > 0 ? 'group' : undefined} aria-label={applied.length > 0 ? t('filterBar.applied') : undefined}>
+          {summary && (
+            <p className="mr-1 text-sm font-bold text-ink tabular-nums" aria-live="polite" data-testid="result-count">
+              {summary}
+            </p>
+          )}
           {applied.map((a) => (
             <button
               key={a.id}
@@ -111,13 +118,15 @@ export function FilterBar({ filters, values, onChange, actions, className }: Fil
               <X className="size-3.5" aria-hidden />
             </button>
           ))}
-          <button
-            type="button"
-            onClick={() => onChange({})}
-            className="cursor-pointer rounded-sm px-1 text-xs font-semibold text-role hover:underline"
-          >
-            {t('filterBar.clear')}
-          </button>
+          {applied.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange({})}
+              className="cursor-pointer rounded-sm px-1 text-xs font-semibold text-role hover:underline"
+            >
+              {t('filterBar.clear')}
+            </button>
+          )}
         </div>
       )}
     </div>

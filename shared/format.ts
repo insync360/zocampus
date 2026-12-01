@@ -293,3 +293,9 @@ export function amountInWords(amount: number): string {
   const paiseText = paise ? ` and ${twoDigits(paise)} paise` : ''
   return `Rupees ${integerWords(rupees)}${paiseText} only`
 }
+
+/** A filtered list's count line: "160 students" with nothing filtered out, "40 of 160 students" otherwise. */
+export function resultCount(shown: number, total: number, one: string, many: string): string {
+  const noun = total === 1 ? one : many
+  return shown === total ? `${formatNumber(total)} ${noun}` : `${formatNumber(shown)} of ${formatNumber(total)} ${noun}`
+}

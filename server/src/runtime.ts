@@ -2,6 +2,7 @@
 // index.ts and by the integration tests (with a throwaway schema), so both run the same wiring.
 import { offboardingIdle } from './platform/offboarding'
 import { deleteExpiredAuth } from './auth/cleanup'
+import { createCircularWriter } from './ai/circular-writer'
 import { createAuthDeps } from './auth/deps'
 import { createMessaging } from './messaging'
 import type { Config } from './config'
@@ -246,6 +247,7 @@ export function createRuntime({
     reporter,
     auth: authDeps,
     messaging,
+    circularWriter: createCircularWriter(config.ai, () => clock.now()),
     payments,
     files,
   }

@@ -4,6 +4,7 @@
 // Locally the variables come from .env (Node's --env-file-if-exists in the dev and start scripts). On the servers
 // they come from /etc/school-os/env, written from Parameter Store at boot.
 import { z } from 'zod'
+import { aiConfigProblems, aiEnvSchema, toAiConfig, type AiConfig } from './ai/ai-config'
 import { authConfigProblems, authEnvSchema, toAuthConfig, type AuthConfig } from './auth/config'
 import { isExactOrigin, isWildcardOrigin } from './http/origins'
 import type { DbSettings } from './db/connection'
@@ -91,12 +92,15 @@ const schema = z
   .extend(messagingEnvSchema.shape)
   // Payment gateways (Prompt 19): which adapters this process may wire, in its own module.
   .extend(paymentsEnvSchema.shape)
+  // The AI writer's provider: AI_PROVIDER, AI_PROVIDER_APPROVED, AI_MODEL, AI_REGION, in its own module.
+  .extend(aiEnvSchema.shape)
   .superRefine((v, ctx) => {
     const problem = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
     for (const [path, message] of authConfigProblems(v, v.NODE_ENV)) problem(path, message)
     for (const [path, message] of pushConfigProblems(v, v.NODE_ENV)) problem(path, message)
     for (const [path, message] of messagingConfigProblems(v, v.NODE_ENV)) problem(path, message)
     for (const [path, message] of paymentsConfigProblems(v, v.NODE_ENV)) problem(path, message)
+    for (const [path, message] of aiConfigProblems(v, v.NODE_ENV)) problem(path, message)
     if (v.DB_AUTH === 'password') {
       if (v.DATABASE_URL === undefined) problem('DATABASE_URL', 'is required')
       if (v.DB_PLATFORM_USER !== undefined) problem('DB_PLATFORM_USER', 'is only used with DB_AUTH=iam')
@@ -153,6 +157,8 @@ export interface Config {
   messaging: MessagingConfig
   /** Which payment gateway adapters may be wired (src/payments/payments-config.ts). */
   payments: PaymentsConfig
+  /** The AI provider, when one is wired (src/ai/ai-config.ts). */
+  ai: AiConfig
   /** Where documents are stored (src/storage). */
   files: { kind: 's3'; bucket: string; region: string } | { kind: 'local'; dir: string | undefined } | { kind: 'none' }
   /** Problems that don't stop the server, logged at startup (e.g. DATABASE_URL ignored with DB_AUTH=iam). */
@@ -184,6 +190,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     push: toPushConfig(v, v.NODE_ENV),
     messaging: toMessagingConfig(v, v.NODE_ENV),
     payments: toPaymentsConfig(v, v.NODE_ENV),
+    ai: toAiConfig(v, v.NODE_ENV),
     files: fileSettings(v),
     warnings: configWarnings(v),
   }

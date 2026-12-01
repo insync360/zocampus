@@ -43,6 +43,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Field } from '../students/studentsUi'
 import { addDaysISO } from '../academics/academicsUi'
 import { GENERIC_VALUES, LANGS, renderVars } from './commsUi'
+import { WriteWithAi } from './WriteWithAi'
 import { useYearWriteBlock } from '@/data/years/mode'
 import { YearLockHint } from '@/components/app'
 
@@ -170,6 +171,8 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     setWhatsapp(schoolChannels.whatsapp)
     setSms(schoolChannels.sms)
   }, [schoolChannels])
+  // "Write with AI": the server says who writes for this school; the mock is the demo school.
+  const writer = fromApi ? (schoolChannels?.writer ?? null) : 'sample'
   // If the check fails, the switches stay usable: the server sends only on channels the school has anyway.
   const channelOff = (ch: 'whatsapp' | 'sms') => fromApi && !channelsFailed && (!schoolChannels || !schoolChannels[ch])
   const [lang, setLang] = useState<TemplateLang>('en')
@@ -392,6 +395,20 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
         }
       >
         <div className="flex flex-col gap-5 p-5">
+          {writer && !yearLock.blocked && (
+            <WriteWithAi
+              key={writeKey.current}
+              writer={writer}
+              audience={audience}
+              current={{ title, body }}
+              onDraft={(d) => {
+                setTemplateId('')
+                setTitle(d.title)
+                setBody(d.body)
+                setLang('en')
+              }}
+            />
+          )}
           <Field label="Title" htmlFor="circ-title" error={e('title')}>
             <Input ref={titleRef} id="circ-title" value={title} onChange={(ev) => setTitle(ev.target.value)} placeholder="e.g. Term 3 fees due on 15 September" aria-invalid={Boolean(e('title')) || undefined} />
           </Field>

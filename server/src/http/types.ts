@@ -1,6 +1,7 @@
 // Types shared by the app, its middleware and (later) the route modules.
 import type { HttpBindings } from '@hono/node-server'
 import type { Pool } from 'pg'
+import type { CircularWriter } from '../ai/circular-writer'
 import type { AuthDeps } from '../auth/deps'
 import type { Messaging } from '../messaging'
 import type { Payments } from '../payments'
@@ -51,6 +52,8 @@ export interface AppDeps {
   payments: Payments
   /** Document files (src/storage): S3 in production, local files in development and tests. */
   files: FileStore
+  /** The AI circular writer (src/ai); unset when no provider is wired. */
+  circularWriter?: CircularWriter
 }
 
 export interface AppVariables {

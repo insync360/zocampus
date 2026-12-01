@@ -3,7 +3,10 @@
 //   POST /circulars/estimate           communication.circulars.manage   who an audience reaches now, and the billed
 //                                                                     estimate of its paid messages (the gateway's own
 //                                                                     plan, Prompt 21); writes nothing
-//   GET  /circulars/channels           communication.circulars.manage   the school's paid channels (WhatsApp, SMS)
+//   GET  /circulars/channels           communication.circulars.manage   the school's paid channels (WhatsApp, SMS), and
+//                                                                     who writes drafts for it
+//   POST /circulars/draft              communication.circulars.manage   "Write with AI": a title and body for the form;
+//                                                                     writes nothing (limits: http/costly.ts)
 //   POST /circulars/attachments        communication.circulars.manage   201 a signed upload link for an attachment
 //   POST /circulars                    communication.circulars.manage   201 send now, or schedule (audited)
 //   GET  /circulars                    communication.view (school)    the console's list, with delivered and read
@@ -27,6 +30,7 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { sql } from 'drizzle-orm'
+import { sampleCircularDraft, type CircularDraft } from '@shared/circular-draft'
 import { templateProblem, type InboxPage, type SchoolChannels } from '@shared/circulars'
 import { audit, auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
@@ -60,6 +64,7 @@ import type { SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorizeList, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
+import { countHit } from '../http/rate-limit'
 import { validate } from '../http/validate'
 import { JobQueueNotRunningError } from '../jobs/enqueue'
 import { AppError } from '../lib/errors'
@@ -67,6 +72,7 @@ import {
   attachmentRequest,
   byId,
   createCircularBody,
+  draftBody,
   estimateBody,
   listQuery,
   templateBody,
@@ -74,6 +80,8 @@ import {
 } from './circulars-schemas'
 
 const SCHOOL_ONLY = { scope: 'school-only' } as const
+/** What one school may ask the AI writer in a day: a real office writes a handful; this bounds the bill. */
+const AI_DRAFTS_PER_SCHOOL = { name: 'ai-drafts-school', limit: 200, windowSeconds: 86_400, by: 'subject' } as const
 /** The first send plus resends a circular may have (migration 0018: batch_ids holds at most 50). */
 const MAX_SENDS = 50
 
@@ -145,14 +153,46 @@ export function circularRoutes() {
   // Which paid channels the school has (Compose sets its WhatsApp and SMS switches from it before any audience).
   r.get('/circulars/channels', permission('communication.circulars.manage', SCHOOL_ONLY), async (c) => {
     const channels = await withSchoolFor(c, async ({ tx, schoolId }) => {
-      const { rows } = await tx.execute<{ messaging_channels: string[] | null }>(
-        sql`SELECT messaging_channels FROM schools WHERE id = ${schoolId}`,
+      const { rows } = await tx.execute<{ messaging_channels: string[] | null; is_demo: boolean }>(
+        sql`SELECT messaging_channels, is_demo FROM schools WHERE id = ${schoolId}`,
       )
-      return rows[0]?.messaging_channels ?? []
+      return rows[0]
     })
-    const body: SchoolChannels = { whatsapp: channels.includes('whatsapp'), sms: channels.includes('sms') }
+    const on = channels?.messaging_channels ?? []
+    const body: SchoolChannels = {
+      whatsapp: on.includes('whatsapp'),
+      sms: on.includes('sms'),
+      writer: c.var.deps.circularWriter ? 'ai' : channels?.is_demo ? 'sample' : null,
+    }
     return c.json(body)
   })
+
+  r.post(
+    '/circulars/draft',
+    permission('communication.circulars.manage', SCHOOL_ONLY),
+    validate('json', draftBody),
+    async (c) => {
+      const { circularWriter, clock } = c.var.deps
+      const session = signedIn(c)
+      const request = c.req.valid('json')
+      const school = await withSchoolFor(c, async ({ tx, schoolId }) => {
+        const { rows } = await tx.execute<{ name: string; is_demo: boolean }>(
+          sql`SELECT name, is_demo FROM schools WHERE id = ${schoolId}`,
+        )
+        return rows[0]!
+      })
+      const context = { schoolName: school.name, todayISO: clock.todayIST() }
+      let body: CircularDraft
+      if (circularWriter) {
+        // A school's own limit, over everyone in its office (each person's is http/costly.ts).
+        await countHit(c, AI_DRAFTS_PER_SCHOOL, session.schoolId, { failClosed: false })
+        // Outside any transaction: the provider can take seconds.
+        body = await circularWriter.write(request, context, c.var.log)
+      } else if (school.is_demo) body = sampleCircularDraft(request, context)
+      else throw new AppError('service_unavailable', 'Writing with AI isn’t switched on for this school.')
+      return c.json(body)
+    },
+  )
 
   r.post(
     '/circulars/attachments',

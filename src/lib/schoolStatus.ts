@@ -28,6 +28,7 @@ export function applySchoolStatus(status: SchoolStatus): void {
   const session = useSession.getState()
   if (session.source !== 'server' || !session.currentUser) return
   useSchoolStatusStore.getState().set(status, session.currentUser.id)
+  session.setMenuRoles(status.menus ?? {})
   for (const key of MODULE_KEYS) {
     if (session.activeModules[key] !== status.modules[key]) session.setModuleActive(key, status.modules[key])
   }

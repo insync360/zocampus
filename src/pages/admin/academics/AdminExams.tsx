@@ -167,10 +167,12 @@ function ExamsList() {
                 Import last year’s marks
               </Button>
             )}
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus />
-              Create exam
-            </Button>
+            {mayImport && (
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus />
+                Create exam
+              </Button>
+            )}
           </>
         }
       />

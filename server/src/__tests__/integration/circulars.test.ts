@@ -554,10 +554,43 @@ describe('delivered, failed and resend to failed', () => {
   it('tells Compose which paid channels the school has, before any audience', async () => {
     await setMessaging(['sms'], 1_000_000)
     const admin = await p.as('admin')
-    expect((await admin.get('/api/v1/circulars/channels')).body).toEqual({ whatsapp: false, sms: true })
+    expect((await admin.get('/api/v1/circulars/channels')).body).toEqual({
+      whatsapp: false,
+      sms: true,
+      writer: null,
+    })
     await setMessaging([], 0)
-    expect((await admin.get('/api/v1/circulars/channels')).body).toEqual({ whatsapp: false, sms: false })
+    expect((await admin.get('/api/v1/circulars/channels')).body).toEqual({
+      whatsapp: false,
+      sms: false,
+      writer: null,
+    })
     expect((await (await p.as('teacher')).get('/api/v1/circulars/channels')).status).toBe(403)
+  })
+
+  it('writes a draft: the demo school from the sample, a real school only with a provider; nothing is saved', async () => {
+    const admin = await p.as('admin')
+    const draft = (b: Browser, body: Record<string, unknown>) =>
+      b.post<{ title: string; body: string; source: string }>('/api/v1/circulars/draft', body)
+    const ask = { prompt: 'write a holiday today because of rain', audience: 'All parents' }
+    const count = () => one<{ n: string }>('SELECT count(*) AS n FROM circulars WHERE school_id = $1', [p.h.a.id])
+    const before = await count()
+    expect((await draft(admin, ask)).status).toBe(503)
+
+    await pool().query('UPDATE schools SET is_demo = true WHERE id = $1', [p.h.a.id])
+    try {
+      const r = await draft(admin, ask)
+      expect(r.status).toBe(200)
+      expect(r.body).toMatchObject({ title: 'Holiday today due to rain', source: 'sample' })
+      expect((await admin.get('/api/v1/circulars/channels')).body).toMatchObject({ writer: 'sample' })
+      expect((await draft(admin, { prompt: 'x' })).status).toBe(400)
+      expect((await draft(admin, { prompt: 'y'.repeat(501) })).status).toBe(400)
+      expect((await draft(admin, { ...ask, schoolId: p.h.b.id })).status).toBe(400)
+      expect((await draft(await p.as('teacher'), ask)).status).toBe(403)
+    } finally {
+      await pool().query('UPDATE schools SET is_demo = false WHERE id = $1', [p.h.a.id])
+    }
+    expect(await count()).toEqual(before)
   })
 
   it('a delivery the provider later reports failed counts as failed', async () => {

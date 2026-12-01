@@ -108,6 +108,7 @@ describe('a suspended school is read-only', { timeout: 60_000 }, () => {
         'PUT /api/v1/settings/permissions',
         'POST /api/v1/auth/invites',
         'PUT /api/v1/settings/modules',
+        'PUT /api/v1/settings/menus',
         // Prompt 9's people writes.
         'POST /api/v1/students',
         'PATCH /api/v1/students/:id',
@@ -268,6 +269,62 @@ describe('modules (v1.1 only in the demo school)', { timeout: 60_000 }, () => {
     expect(on.body.modules.ai).toBe(true)
   })
 
+  it('menus: a role gets a module, with View when it had none; refusals change nothing; schools stay apart', async () => {
+    const admin = await signIn('b')
+    const put = (who: typeof admin, menus: unknown) =>
+      who.request<SchoolStatus & { error?: { code: string; details?: unknown } }>(
+        'PUT',
+        '/api/v1/settings/menus',
+        { menus },
+        { headers: { 'idempotency-key': key() } },
+      )
+    expect((await admin.get<SchoolStatus>('/api/v1/school')).body.menus).toEqual({})
+    const viewOf = async (schoolId: string) =>
+      (
+        await h.db.pool.query(
+          `SELECT level, allowed FROM role_permissions
+            WHERE school_id = $1 AND role = 'accountant' AND module = 'com' AND allowed ORDER BY level`,
+          [schoolId],
+        )
+      ).rows
+    const elsewhere = await viewOf(h.a.id)
+
+    const on = await put(admin, { com: { accountant: true }, rep: { accountant: false } })
+    expect(on.status).toBe(200)
+    expect(on.body.menus).toEqual({ com: { accountant: true }, rep: { accountant: false } })
+    expect(await viewOf(h.b.id)).toEqual([{ level: 'view', allowed: true }])
+    // Taking the menu away keeps the permission: that is the table's to change.
+    const off = await put(admin, { com: { accountant: false } })
+    expect(off.body.menus.com).toEqual({ accountant: false })
+    expect(await viewOf(h.b.id)).toEqual([{ level: 'view', allowed: true }])
+
+    const teacher = await put(admin, { fin: { teacher: true }, com: { accountant: true } })
+    expect(teacher.status).toBe(400)
+    expect(teacher.body.error).toMatchObject({ code: 'validation_failed', details: { menus: ['fin.teacher'] } })
+    const later = await put(admin, { adm: { accountant: true } })
+    expect(later.body.error).toMatchObject({ code: 'module_unavailable', details: { modules: ['adm'] } })
+    expect((await put(admin, { zzz: { admin: true } })).status).toBe(400)
+    expect((await put(admin, { fin: { owner: true } })).status).toBe(400)
+    expect((await admin.get<SchoolStatus>('/api/v1/school')).body.menus).toEqual({
+      com: { accountant: false },
+      rep: { accountant: false },
+    })
+
+    // Another school saw none of it.
+    const other = await signIn('c')
+    expect((await other.get<SchoolStatus>('/api/v1/school')).body.menus).toEqual({})
+    expect(await viewOf(h.a.id)).toEqual(elsewhere)
+
+    const { rows } = await h.db.pool.query(
+      `SELECT before, after FROM audit_log WHERE school_id = $1 AND action = 'settings.menus_changed' ORDER BY occurred_at, id`,
+      [h.b.id],
+    )
+    expect(rows.map((r) => r.after)).toEqual([
+      { 'com.accountant': true, 'rep.accountant': false },
+      { 'com.accountant': false },
+    ])
+  })
+
   it('only admin and principal may change modules; everyone signed in may read the status', async () => {
     const { rows } = await h.db.pool.query(
       `SELECT id, name, phone, email FROM staff WHERE school_id = $1 AND employee_id = 'T-001'`,
@@ -293,6 +350,13 @@ describe('modules (v1.1 only in the demo school)', { timeout: 60_000 }, () => {
       },
     )
     expect(r.status).toBe(403)
+    const menus = await teacher.request(
+      'PUT',
+      '/api/v1/settings/menus',
+      { menus: { stu: { accountant: true } } },
+      { headers: { 'idempotency-key': key() } },
+    )
+    expect(menus.status).toBe(403)
     expect((await new Browser(h.app, 'auth-b').get('/api/v1/school')).status).toBe(401)
   })
 })

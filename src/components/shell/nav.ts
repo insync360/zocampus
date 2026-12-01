@@ -28,6 +28,8 @@ import {
   WandSparkles,
   type LucideIcon,
 } from 'lucide-react'
+import { hasMenu, menuGrantable, type MenuSwitches } from '@shared/menus'
+import type { SchoolRole } from '@shared/auth'
 import type { ModuleKey } from '@/lib/design'
 import type { ShellKey } from '@/i18n'
 import type { AppRole } from '@/store'
@@ -46,6 +48,8 @@ export interface NavItem {
 
 export interface NavGroup {
   label?: string
+  /** Portal menus are translated; console group labels keep `label` in English. */
+  labelKey?: ShellKey
   items: NavItem[]
   /** Pinned to the bottom of the sidebar. */
   bottom?: boolean
@@ -56,21 +60,21 @@ export type Portal = 'parent' | 'staff' | 'admin'
 // Console items are shared by admin and accountant.
 const A = {
   dashboard: { label: 'Dashboard', to: '/admin', icon: LayoutDashboard },
-  admissions: { label: 'Admissions', to: '/admin/admissions', icon: UserPlus, module: 'adm' },
-  students: { label: 'Students', to: '/admin/students', icon: GraduationCap, module: 'stu' },
-  staff: { label: 'Staff', to: '/admin/staff', icon: IdCard, module: 'hr' },
-  attendance: { label: 'Attendance', to: '/admin/attendance', icon: CalendarCheck, module: 'att' },
-  timetable: { label: 'Timetable', to: '/admin/timetable', icon: CalendarClock, module: 'aca' },
-  academics: { label: 'Academics', to: '/admin/academics', icon: BookOpen, module: 'aca' },
-  exams: { label: 'Exams', to: '/admin/exams', icon: ClipboardCheck, module: 'aca' },
-  communication: { label: 'Communication', to: '/admin/communication', icon: Megaphone, module: 'com' },
-  fees: { label: 'Fees', to: '/admin/fees', icon: ReceiptIndianRupee, module: 'fin' },
-  expenses: { label: 'Expenses', to: '/admin/expenses', icon: Banknote, module: 'fin' },
-  payroll: { label: 'Payroll', to: '/admin/hr', icon: HandCoins, module: 'hr' },
-  transport: { label: 'Transport', to: '/admin/transport', icon: Bus, module: 'ops' },
-  library: { label: 'Library', to: '/admin/library', icon: Library, module: 'ops' },
-  gate: { label: 'Gate', to: '/admin/gate', icon: DoorOpen, module: 'ops' },
-  reports: { label: 'Reports', to: '/admin/reports', icon: ChartColumn, module: 'rep' },
+  admissions: { label: 'Admissions', labelKey: 'nav.admissions', to: '/admin/admissions', icon: UserPlus, module: 'adm' },
+  students: { label: 'Students', labelKey: 'nav.students', to: '/admin/students', icon: GraduationCap, module: 'stu' },
+  staff: { label: 'Staff', labelKey: 'nav.staff', to: '/admin/staff', icon: IdCard, module: 'hr' },
+  attendance: { label: 'Attendance', labelKey: 'nav.attendance', to: '/admin/attendance', icon: CalendarCheck, module: 'att' },
+  timetable: { label: 'Timetable', labelKey: 'nav.timetable', to: '/admin/timetable', icon: CalendarClock, module: 'aca' },
+  academics: { label: 'Academics', labelKey: 'nav.academics', to: '/admin/academics', icon: BookOpen, module: 'aca' },
+  exams: { label: 'Exams', labelKey: 'nav.exams', to: '/admin/exams', icon: ClipboardCheck, module: 'aca' },
+  communication: { label: 'Communication', labelKey: 'nav.communication', to: '/admin/communication', icon: Megaphone, module: 'com' },
+  fees: { label: 'Fees', labelKey: 'nav.fees', to: '/admin/fees', icon: ReceiptIndianRupee, module: 'fin' },
+  expenses: { label: 'Expenses', labelKey: 'nav.expenses', to: '/admin/expenses', icon: Banknote, module: 'fin' },
+  payroll: { label: 'Payroll', labelKey: 'nav.payroll', to: '/admin/hr', icon: HandCoins, module: 'hr' },
+  transport: { label: 'Transport', labelKey: 'nav.transport', to: '/admin/transport', icon: Bus, module: 'ops' },
+  library: { label: 'Library', labelKey: 'nav.library', to: '/admin/library', icon: Library, module: 'ops' },
+  gate: { label: 'Gate', labelKey: 'nav.gate', to: '/admin/gate', icon: DoorOpen, module: 'ops' },
+  reports: { label: 'Reports', labelKey: 'nav.reports', to: '/admin/reports', icon: ChartColumn, module: 'rep' },
   settings: { label: 'Settings', to: '/admin/settings', icon: Settings },
   setup: { label: 'Setup wizard', to: '/admin/setup', icon: WandSparkles },
 } satisfies Record<string, NavItem>
@@ -136,10 +140,44 @@ export const PORTAL_ROLES: Record<Portal, AppRole[]> = {
   admin: ['admin', 'accountant'],
 }
 
-/** Groups with switched-off modules removed. */
-export function visibleNav(role: AppRole, activeModules: Partial<Record<ModuleKey, boolean>>): NavGroup[] {
-  return NAV[role]
-    .map((g) => ({ ...g, items: g.items.filter((i) => !i.module || activeModules[i.module] !== false) }))
+/** What decides a menu besides the role: the modules that are on, and the school's choices of who gets each. */
+export interface MenuChoices {
+  activeModules: Partial<Record<ModuleKey, boolean>>
+  menuRoles: MenuSwitches
+  /** The server's role (front office and the counsellor use the admin portal); the app role otherwise. */
+  schoolRole: SchoolRole
+}
+
+/**
+ * The office's pages for modules the role's own menu doesn't have and the school may give it (Settings → Modules).
+ * Every one of them, given or not.
+ */
+function officeExtras(role: AppRole, schoolRole: SchoolRole): NavItem[] {
+  const own = new Set(NAV[role].flatMap((g) => g.items.map((i) => i.module)))
+  return (Object.values(A) as NavItem[]).filter((i) => i.module && !own.has(i.module) && menuGrantable(i.module, schoolRole))
+}
+
+/** The office menu page at exactly this path (a student's profile, linked from other pages, is not one). */
+export function officePage(pathname: string): NavItem | undefined {
+  return (Object.values(A) as NavItem[]).find((i) => i.to === pathname.replace(/\/+$/, ''))
+}
+
+/** Every menu item the role could have, whatever is switched on. */
+function allNav(role: AppRole, schoolRole: SchoolRole): NavGroup[] {
+  const extras = officeExtras(role, schoolRole)
+  if (!extras.length) return NAV[role]
+  const group: NavGroup = { label: 'More', labelKey: 'nav.more', items: extras }
+  const bottom = NAV[role].findIndex((g) => g.bottom)
+  return bottom < 0 ? [...NAV[role], group] : [...NAV[role].slice(0, bottom), group, ...NAV[role].slice(bottom)]
+}
+
+/** The role's menu: without switched-off modules and without the menus the school took away, with those it gave. */
+export function visibleNav(role: AppRole, { activeModules, menuRoles, schoolRole }: MenuChoices): NavGroup[] {
+  return allNav(role, schoolRole)
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => !i.module || (activeModules[i.module] !== false && hasMenu(i.module, schoolRole, menuRoles))),
+    }))
     .filter((g) => g.items.length > 0)
 }
 

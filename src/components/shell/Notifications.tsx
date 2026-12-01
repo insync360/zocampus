@@ -19,7 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { NAV } from './nav'
+import { useVisibleNav } from './useVisibleNav'
 
 const LEAVE_TYPE_CODES = ['CL', 'SL', 'EL', 'LOP']
 
@@ -59,7 +59,7 @@ export function Notifications({ role }: { role: AppRole }) {
   }, [badge])
   // Server items are real times: "Today" is today in IST; the mock lives on its fixed day.
   const today = server ? istToday() : TODAY_ISO
-  const paths = NAV[role].flatMap((g) => g.items.map((i) => i.to))
+  const paths = useVisibleNav(role).flatMap((g) => g.items.map((i) => i.to))
 
   /** Leave, payment and marks titles are written by the app, so they translate; circular titles are data. */
   function titleOf(n: NotificationItem) {

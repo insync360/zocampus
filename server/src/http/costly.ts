@@ -14,6 +14,7 @@ import type { AppEnv } from './types'
 
 const EXPORTS: LimitRule = { name: 'costly-exports', limit: 60, windowSeconds: 600, by: 'user' }
 const ESTIMATES: LimitRule = { name: 'costly-estimates', limit: 60, windowSeconds: 60, by: 'user' }
+const AI: LimitRule = { name: 'costly-ai', limit: 30, windowSeconds: 600, by: 'user' }
 const REPORTS: LimitRule = { name: 'costly-reports', limit: 120, windowSeconds: 60, by: 'user' }
 const SEARCH: LimitRule = { name: 'costly-search', limit: 240, windowSeconds: 60, by: 'user' }
 const IMPORTS: LimitRule = { name: 'costly-imports', limit: 300, windowSeconds: 3600, by: 'user' }
@@ -32,6 +33,8 @@ export const COSTLY_ROUTES: readonly { method: string; path: string; rule: Limit
   { method: 'POST', path: '/api/v1/privacy/requests/:id/export', rule: EXPORTS },
   { method: 'POST', path: '/api/v1/circulars/estimate', rule: ESTIMATES },
   { method: 'POST', path: '/api/v1/fees/reminders/estimate', rule: ESTIMATES },
+  // Each is a call to a paid AI provider.
+  { method: 'POST', path: '/api/v1/circulars/draft', rule: AI },
   { method: 'GET', path: '/api/v1/circulars/:id/recipients', rule: ESTIMATES },
   { method: 'GET', path: '/api/v1/dashboard/school', rule: REPORTS },
   { method: 'GET', path: '/api/v1/dashboard/students', rule: REPORTS },

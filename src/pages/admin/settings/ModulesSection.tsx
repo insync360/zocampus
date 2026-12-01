@@ -1,11 +1,15 @@
 import { useState } from 'react'
+import { Check } from 'lucide-react'
+import { DEFAULT_MENU_ROLES, hasMenu, menuGrantable, MENU_ROLES, mergeMenus, viewGrantsFor } from '@shared/menus'
+import type { SchoolRole } from '@shared/auth'
+import type { PermissionMatrix } from '@shared/permissions'
 import type { SchoolStatus } from '@shared/platform'
 import { cn } from '@/lib/utils'
 import { MODULE_KEYS, MODULES, type ModuleKey } from '@/lib/design'
 import { api, ApiError } from '@/lib/api'
+import { useCan } from '@/lib/permissions'
 import { applySchoolStatus, useSchoolStatus } from '@/lib/schoolStatus'
-import { NAV } from '@/components/shell/nav'
-import { ROLE_PROFILES, useDataStore, useSession, type AppRole } from '@/store'
+import { useDataStore, useSession } from '@/store'
 import { toast } from '@/components/app'
 import { Switch } from '@/components/ui/switch'
 import { SectionHeading } from './shared'
@@ -23,16 +27,20 @@ const DESCRIPTION: Record<ModuleKey, string> = {
   ai: 'Ask AI, for the principal.',
 }
 
-/** The menu items a module owns, per role, straight from the shell's menus. */
-function menusFor(module: ModuleKey) {
-  return (Object.keys(NAV) as AppRole[]).flatMap((role) => {
-    const items = [...new Set(NAV[role].flatMap((g) => g.items).filter((i) => i.module === module).map((i) => i.label))]
-    return items.length ? [`${ROLE_PROFILES[role].label}: ${items.join(', ')}`] : []
-  })
+const ROLE_LABEL: Record<SchoolRole, string> = {
+  principal: 'Principal',
+  admin: 'Admin',
+  accountant: 'Accountant',
+  front_office: 'Front office',
+  counsellor: 'Counsellor',
+  teacher: 'Teacher',
+  staff: 'Non-teaching',
+  parent: 'Parent',
 }
 
 /**
- * Module cards with a switch each. Uses the session's activeModules, which the menus and route guard already read.
+ * Module cards with a switch each, and the roles that get the module's menus (shared/menus.ts).
+ * Uses the session's activeModules, which the menus and route guard already read.
  * A real (server) session saves to the API (Prompt 7), which keeps v1.1 modules (admissions, operations, Ask AI) off
  * outside the demo school: their switch shows "Coming in v1.1". The dev switcher is the demo school, where all exist.
  */
@@ -42,6 +50,11 @@ export function ModulesSection() {
   const setModuleActive = useSession((s) => s.setModuleActive)
   const logAudit = useDataStore((s) => s.logAudit)
   const status = useSchoolStatus()
+  const menuRoles = useSession((s) => s.menuRoles)
+  const setMenuRoles = useSession((s) => s.setMenuRoles)
+  const permissions = useDataStore((s) => s.permissions)
+  const setPermission = useDataStore((s) => s.setPermission)
+  const canGive = useCan('settings.permissions.edit')
   const [saving, setSaving] = useState<ModuleKey | null>(null)
   const server = source === 'server'
   const available = (k: ModuleKey) => !server || (status?.available[k] ?? true)
@@ -82,11 +95,42 @@ export function ModulesSection() {
     }
   }
 
+  async function give(k: ModuleKey, role: SchoolRole, on: boolean) {
+    if (saving !== null) return
+    const name = MODULES[k].name
+    const changes = { [k]: { [role]: on } }
+    const told = () =>
+      toast.success(on ? `${name} given to ${ROLE_LABEL[role]}` : `${name} taken from ${ROLE_LABEL[role]}`, {
+        id: 'module-menu',
+        description: on
+          ? DEFAULT_MENU_ROLES[k].includes(role)
+            ? 'Its menus show for them again. What they may read or change is still set in Roles & permissions.'
+            : 'Its menus show for them now, with View. Set Edit and Approve in Roles & permissions.'
+          : 'Its menus are hidden for them. What they may read or change is still set in Roles & permissions.',
+      })
+    if (!server) {
+      for (const g of viewGrantsFor(changes, menuRoles, permissions as PermissionMatrix)) setPermission(g.role, g.module, 'view', true)
+      setMenuRoles(mergeMenus(menuRoles, changes))
+      logAudit({ area: 'Modules', action: on ? 'Menus given' : 'Menus taken away', entity: `${name} · ${ROLE_LABEL[role]}`, before: on ? 'Hidden' : 'Shown', after: on ? 'Shown' : 'Hidden' })
+      told()
+      return
+    }
+    setSaving(k)
+    try {
+      applySchoolStatus(await api.put<SchoolStatus>('/v1/settings/menus', { menus: changes }))
+      told()
+    } catch (error) {
+      toast.error('Menus not saved', { description: error instanceof ApiError ? error.message : 'Check the connection and try again.' })
+    } finally {
+      setSaving(null)
+    }
+  }
+
   return (
     <>
       <SectionHeading
         title="Modules"
-        description="Switch off what the school doesn't use. Its menu items and pages disappear for every role straight away."
+        description="Switch off what the school doesn't use, and choose which roles get each module's menus. What a role may change is in Roles & permissions."
         actions={
           <span className="rounded-full bg-paper px-3 py-1 text-sm font-semibold text-ink ring-1 ring-line" data-testid="active-count">
             Active: {count} of {MODULE_KEYS.length} modules
@@ -98,7 +142,6 @@ export function ModulesSection() {
           const m = MODULES[k]
           const on = isOn(k)
           const comingSoon = !available(k)
-          const menus = menusFor(k)
           return (
             <li key={k} data-module={k} className={cn('flex flex-col rounded-card p-4 ring-1 transition-colors ring-inset', on ? cn(m.tint, m.ring) : 'bg-paper2 ring-line')}>
               <div className="flex items-start gap-3">
@@ -117,7 +160,35 @@ export function ModulesSection() {
                   className="mt-1"
                 />
               </div>
-              <p className="mt-3 text-xs text-ink3">{menus.length ? `Menus · ${menus.join(' · ')}` : 'Not in any menu yet'}</p>
+              <fieldset className="mt-3" disabled={!on || !canGive || Boolean(status?.readOnly)} aria-busy={saving === k}>
+                <legend className="text-xs font-semibold text-ink2">Menus for</legend>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {MENU_ROLES.map((role) => {
+                    const possible = menuGrantable(k, role)
+                    const given = hasMenu(k, role, menuRoles)
+                    return (
+                      <button
+                        key={role}
+                        type="button"
+                        aria-pressed={given}
+                        disabled={!possible}
+                        aria-label={possible ? undefined : `${ROLE_LABEL[role]} (no ${m.name} pages for this role)`}
+                        title={possible ? undefined : `${ROLE_LABEL[role]}: no ${m.name} pages for this role`}
+                        onClick={() => void give(k, role, !given)}
+                        data-menu={`${k}:${role}`}
+                        className={cn(
+                          'inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset',
+                          given ? 'bg-paper text-ink ring-ink3/40' : 'bg-transparent text-ink3 ring-line',
+                          possible ? 'cursor-pointer enabled:hover:ring-ink3 disabled:cursor-not-allowed disabled:opacity-60' : 'cursor-not-allowed opacity-50 ring-transparent',
+                        )}
+                      >
+                        {given && <Check className="size-3" aria-hidden />}
+                        {ROLE_LABEL[role]}
+                      </button>
+                    )
+                  })}
+                </div>
+              </fieldset>
               <p className={cn('mt-auto pt-2 text-xs font-bold', on ? 'text-good' : 'text-ink3')}>
                 {comingSoon ? 'Coming in v1.1' : on ? 'On' : 'Off'}
               </p>

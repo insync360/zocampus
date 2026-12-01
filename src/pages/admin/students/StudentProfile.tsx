@@ -70,6 +70,7 @@ function StudentProfileScreen({ id }: { id: string }) {
   // A year that has not started takes only its setup (the API refuses a withdrawal, a reinstatement and a
   // certificate there): those actions aren't offered while it is in view. Printing an issued certificate still is.
   const lifecycleLock = useYearWriteBlock()
+  const canEdit = useCan('students.edit')
   const canManage = useCan('students.lifecycle.manage') && !lifecycleLock.blocked
   const canIssue = useCan('students.certificates.issue') && !lifecycleLock.blocked
   const canViewCertificates = useCan('students.certificates.view')
@@ -165,7 +166,7 @@ function StudentProfileScreen({ id }: { id: string }) {
               Reinstate student
             </Button>
           )}
-          <Button disabled={editLock.blocked} title={editLock.reason || undefined} onClick={() => setEditOpen(true)}>
+          <Button disabled={editLock.blocked || !canEdit} title={editLock.reason || (canEdit ? undefined : 'Your role can view students, not change them')} onClick={() => setEditOpen(true)}>
             <Pencil />
             Edit
           </Button>

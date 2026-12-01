@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { actionOf, can } from '@shared/permissions'
+import type { ModuleKey } from '@/lib/design'
 import { isDevMode } from '@/lib/dev'
+import { usePrincipal } from '@/lib/permissions'
 import { accentOf, ROLE_PROFILES, useSession, type AppRole } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildrenLoader } from '@/data/people/loaders'
@@ -8,7 +11,8 @@ import { useCalendarLoader, useInboxLoader } from '@/data/comms/loaders'
 import { usePeopleCache } from '@/store/peopleCache'
 import { useT } from '@/i18n'
 import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
-import { findActiveItem, NAV, PORTAL_ROLES, visibleNav, type Portal } from './nav'
+import { findActiveItem, NAV, officePage, PORTAL_ROLES, type Portal } from './nav'
+import { useVisibleNav } from './useVisibleNav'
 import { BottomTabs } from './BottomTabs'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
@@ -92,6 +96,8 @@ export default function AppShell({ portal }: { portal: Portal }) {
   const role = useSession((s) => s.currentRole)
   const source = useSession((s) => s.source)
   const support = useSession((s) => s.support !== null)
+  const menu = useVisibleNav(role)
+  const principal = usePrincipal()
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
@@ -107,11 +113,19 @@ export default function AppShell({ portal }: { portal: Portal }) {
   // Signed out: real sign-in, or the role switcher in development. Outside development only a real (server) session
   // opens a portal; a demo session left in this browser's storage doesn't.
   if (!role || (!isDevMode() && source !== 'server')) return <Navigate to={isDevMode() ? '/switch' : '/sign-in'} replace />
-  if (!PORTAL_ROLES[portal].includes(role)) return <Navigate to={ROLE_PROFILES[role].home} replace />
-  // Pages of a module switched off in Settings → Modules redirect to the first visible menu item, like placeholder paths do.
+  const item = findActiveItem(menu, pathname)
+  // Another portal's pages, except the office pages the school gave this role (Settings → Modules).
+  if (!PORTAL_ROLES[portal].includes(role) && !item?.to.startsWith(`/${portal}/`)) {
+    return <Navigate to={ROLE_PROFILES[role].home} replace />
+  }
+  // Pages of a module switched off in Settings → Modules, or whose menu this role doesn't get, redirect to the first visible menu item, like placeholder paths do.
   const owner = findActiveItem(NAV[role], pathname)
-  if (owner?.module && activeModules[owner.module] === false) {
-    const first = visibleNav(role, activeModules).flatMap((g) => g.items)[0]
+  const modules = new Set(menu.flatMap((g) => g.items.map((i) => i.module)))
+  const office = officePage(pathname)
+  // An office page with no menu still opens from another page's link for a role that may read its module.
+  const mayView = (m: ModuleKey) => activeModules[m] !== false && principal !== null && can(principal, actionOf(m, 'view'))
+  if ((owner?.module && !modules.has(owner.module)) || (office?.module && !modules.has(office.module) && !mayView(office.module))) {
+    const first = menu.flatMap((g) => g.items)[0]
     return <Navigate to={first?.to ?? ROLE_PROFILES[role].home} replace />
   }
 

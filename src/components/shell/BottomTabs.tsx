@@ -2,7 +2,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Ellipsis } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getInbox } from '@/mock'
-import { useLiveData, useSession, type AppRole } from '@/store'
+import { useLiveData, type AppRole } from '@/store'
 import { isConsoleRole, useT } from '@/i18n'
 import {
   DropdownMenu,
@@ -11,7 +11,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { findActiveItem, visibleNav, type NavItem } from './nav'
+import { findActiveItem, type NavItem } from './nav'
+import { useVisibleNav } from './useVisibleNav'
 
 /**
  * Phone navigation (Prompt 34): five tabs, icon above label, active tab in the role accent. Hidden from `md`
@@ -22,11 +23,10 @@ import { findActiveItem, visibleNav, type NavItem } from './nav'
 export function BottomTabs({ role }: { role: AppRole }) {
   useLiveData()
   const t = useT('shell')
-  const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const navigate = useNavigate()
 
-  const groups = visibleNav(role, activeModules)
+  const groups = useVisibleNav(role)
   const all = groups.flatMap((g) => g.items)
   const overflow = all.length > 5 ? all.slice(4) : []
   const items = all.length > 5 ? all.slice(0, 4) : all

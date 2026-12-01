@@ -3,6 +3,7 @@ import type { MeResponse, SchoolRole } from '@shared/auth'
 import type { MyPermissions } from '@shared/permissions'
 import type { SupportViewInfo } from '@shared/support'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import type { MenuSwitches } from '@shared/menus'
 import { MODULE_KEYS, type AccentRole, type ModuleKey } from '@/lib/design'
 import { sections, subjects } from '@/mock/data/school'
 import { staff } from '@/mock/data/staff'
@@ -153,6 +154,8 @@ interface SessionState {
   /** Parents: which child the screens show. */
   selectedChildId: string | null
   activeModules: Record<ModuleKey, boolean>
+  /** Which roles get each module's menus, where the school changed it (shared/menus.ts). */
+  menuRoles: MenuSwitches
   sidebarCollapsed: boolean
   /** The signed-in user's language: the one source of truth for the app language (see src/i18n). */
   language: UiLanguage
@@ -172,6 +175,7 @@ interface SessionState {
   signOut: () => void
   selectChild: (studentId: string) => void
   setModuleActive: (module: ModuleKey, active: boolean) => void
+  setMenuRoles: (menus: MenuSwitches) => void
   toggleSidebar: () => void
   /** Sets the language for the signed-in user (user menu, Settings → Templates & languages, Ask AI). */
   setLanguage: (language: UiLanguage) => void
@@ -195,6 +199,7 @@ export const useSession = create<SessionState>()(
       currentUser: null,
       selectedChildId: null,
       activeModules: ALL_MODULES,
+      menuRoles: {},
       sidebarCollapsed: false,
       language: 'en',
       languageByUser: {},
@@ -212,6 +217,8 @@ export const useSession = create<SessionState>()(
           permissions: null,
           viewYear: null,
           support: null,
+          // The demo school's own choices stay across its role switcher; a real school's don't follow.
+          menuRoles: get().source === 'server' ? {} : get().menuRoles,
           currentRole: role,
           currentUser: profile.user,
           selectedChildId: firstChild,
@@ -233,6 +240,9 @@ export const useSession = create<SessionState>()(
           permissions: me.permissions ?? null,
           serverSkewMs: clockSkewFrom(me.now),
           viewYear: sameSession ? get().viewYear : null,
+          // The choices are the school's, whichever role the person is in; another school's (or the demo's) never
+          // carry over, and /school brings this one's.
+          menuRoles: get().source === 'server' && get().school?.subdomain === me.school.subdomain ? get().menuRoles : {},
           support: me.support ?? null,
           currentRole: APP_ROLE_OF[me.activeRole],
           currentUser: user,
@@ -242,9 +252,10 @@ export const useSession = create<SessionState>()(
         })
       },
       signOut: () =>
-        set({ source: null, serverRole: null, serverRoles: [], school: null, permissions: null, support: null, currentRole: null, currentUser: null, selectedChildId: null, viewYear: null }),
+        set({ source: null, serverRole: null, serverRoles: [], school: null, permissions: null, support: null, currentRole: null, currentUser: null, selectedChildId: null, viewYear: null, menuRoles: {} }),
       selectChild: (studentId) => set({ selectedChildId: studentId }),
       setModuleActive: (module, active) => set((s) => ({ activeModules: { ...s.activeModules, [module]: active } })),
+      setMenuRoles: (menuRoles) => set({ menuRoles }),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setLanguage: (language) =>
         set((s) => ({ language, languageByUser: s.currentUser ? { ...s.languageByUser, [s.currentUser.id]: language } : s.languageByUser })),
@@ -256,7 +267,7 @@ export const useSession = create<SessionState>()(
       storage: createJSONStorage(() => localStorage),
       // `support` is persisted with the rest so a reload inside a support view keeps its banner from the first paint;
       // /api/v1/me replaces it on every load, and a view that ended signs this session out (serverSession.ts).
-      partialize: ({ source, serverRole, serverRoles, school, permissions, support, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear, viewYear }) => ({
+      partialize: ({ source, serverRole, serverRoles, school, permissions, support, currentRole, currentUser, selectedChildId, activeModules, menuRoles, sidebarCollapsed, language, languageByUser, academicYear, viewYear }) => ({
         source,
         serverRole,
         serverRoles,
@@ -267,6 +278,7 @@ export const useSession = create<SessionState>()(
         currentUser,
         selectedChildId,
         activeModules,
+        menuRoles,
         sidebarCollapsed,
         language,
         languageByUser,

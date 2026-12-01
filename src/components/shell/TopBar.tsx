@@ -17,7 +17,8 @@ import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from '@/comp
 import { GlobalSearch } from './GlobalSearch'
 import { Notifications } from './Notifications'
 import { ChildSwitcher, SidebarNav } from './Sidebar'
-import { findActiveItem, visibleNav } from './nav'
+import { findActiveItem } from './nav'
+import { useVisibleNav } from './useVisibleNav'
 
 /**
  * 60px top bar. On phones (Prompt 34) it carries only the page title — or, for a parent, the child
@@ -34,7 +35,6 @@ export function TopBar({ role }: { role: AppRole }) {
   // screen for that year; the dev switcher keeps the mock's list and its toast.
   const fromApi = useDataSource() === 'api'
   const schoolYears = useAcademicYears()
-  const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   // Settings → School profile edits the name and logo shown here.
@@ -43,7 +43,7 @@ export function TopBar({ role }: { role: AppRole }) {
   const serverName = useServerSchoolName()
   const schoolName = serverName ?? profile.name
 
-  const active = findActiveItem(visibleNav(role, activeModules), pathname)
+  const active = findActiveItem(useVisibleNav(role), pathname)
   const pageTitle = active ? (active.labelKey ? t(active.labelKey) : active.label) : schoolName
   const console = isConsoleRole(role)
 

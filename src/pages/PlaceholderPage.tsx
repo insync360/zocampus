@@ -4,14 +4,14 @@ import { getSubject, sectionLabel, TODAY } from '@/mock'
 import { ROLE_PROFILES, useSession } from '@/store'
 import { useT, type ShellKey } from '@/i18n'
 import { EmptyState, PageHeader } from '@/components/app'
-import { visibleNav } from '@/components/shell/nav'
+import { useVisibleNav } from '@/components/shell/useVisibleNav'
 
 /** Stand-in for every portal route until its screen is built. Routes outside the role's menu go home. */
 export default function PlaceholderPage() {
   const t = useT('ui')
   const s = useT('shell')
   const role = useSession((s) => s.currentRole)
-  const activeModules = useSession((s) => s.activeModules)
+  const groups = useVisibleNav(role)
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -31,7 +31,6 @@ export default function PlaceholderPage() {
         .join(' · ')
     : undefined
 
-  const groups = visibleNav(role, activeModules)
   const items = groups.flatMap((g) => g.items)
   const item = items.find((i) => i.to === pathname.replace(/\/+$/, ''))
   // Fall back to the first visible item, not the profile home: the home itself may be hidden (e.g. Fees with Finance off).

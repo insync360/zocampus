@@ -2,6 +2,17 @@ import type { Translation } from '../types'
 import type en from '../en/shell'
 
 const hi: Translation<typeof en> = {
+  'nav.admissions': 'प्रवेश',
+  'nav.staff': 'स्टाफ़',
+  'nav.timetable': 'समय-सारणी',
+  'nav.exams': 'परीक्षाएँ',
+  'nav.communication': 'संचार',
+  'nav.expenses': 'खर्च',
+  'nav.payroll': 'वेतन',
+  'nav.transport': 'परिवहन',
+  'nav.library': 'पुस्तकालय',
+  'nav.gate': 'गेट',
+  'nav.reports': 'रिपोर्ट',
   'nav.home': 'होम',
   'nav.attendance': 'उपस्थिति',
   'nav.learning': 'पढ़ाई',
