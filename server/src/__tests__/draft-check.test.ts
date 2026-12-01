@@ -42,6 +42,10 @@ describe('dates', () => {
       ['class 5 can leave early today', 'Class 5 may leave early today.'],
       ['holiday tomorrow for classes 1 to 5', 'Holiday for Classes 1 to 5, 2 December 2026.'],
       ['holiday on 5 may', 'Closed on 5 May 2027.'],
+      ['holiday tomorrow', 'Closed tomorrow, Wednesday, 2 December 2026.'],
+      ['holiday tomorrow and day after', 'Closed tomorrow and the day after.'],
+      ['PTM on Wednesday', 'PTM tomorrow, Wednesday.'],
+      ['today inform that school is closed tomorrow', 'As of 1 December 2026: closed tomorrow.'],
     ]
     expect(ok.map((c) => [...c, check(...c)])).toEqual(ok.map((c) => [...c, 'ok']))
     expect(check('tomorrow holiday', '2 दिसम्बर 2026, बुधवार को अवकाश है।', { language: 'hi' })).toBe('ok')
@@ -59,6 +63,10 @@ describe('dates', () => {
       ['exams monday to friday', 'Exams from Friday, 4 December to Monday, 7 December 2026.', 'date'],
       ['exams 14 to 18 December', 'Exams on 19 December.', 'date'],
       ['holiday for class 5 today', 'Closed on 5 December.', 'date'],
+      ['holiday today because of rain', 'Closed today. Classes will resume tomorrow.', 'date'],
+      ['holiday today', 'Closed. We reopen the day after tomorrow.', 'date'],
+      ['holiday tomorrow', 'Closed on Tuesday, 1 December 2026.', 'date'],
+      ['holiday tomorrow', 'Closed on Tuesday, 2 December 2026.', 'weekday'],
     ]
     expect(bad.map(([given, body]) => [given, body, check(given, body)])).toEqual(bad)
   })
@@ -102,12 +110,14 @@ describe('times, amounts and other numbers', () => {
       ['buses 30 minutes late', 'They come at 8:30 am.'],
       ['holiday today', 'Closed until 4 pm.'],
       ['class 10 at 8:30', 'Come at 10:30.'],
+      ['class 10, 8:30 am test today', 'Class 10, 10:30 am test.'],
       ['holiday today', 'Reopens at nine thirty.'],
       ['school starts 8.30', 'School starts at 8 am.'],
       ['fees due', 'Pay five hundred rupees.'],
     ] as const) {
       expect([body, check(given, body)]).toEqual([body, 'number'])
     }
+    expect(check('आज अवकाश', 'विद्यालय कल खुलेगा।', { language: 'hi' })).toBe('date')
     expect(check('unit test today', 'यह दो हफ्तों में होगा।', { language: 'hi' })).toBe('number')
   })
 })

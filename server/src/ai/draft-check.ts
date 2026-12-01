@@ -86,6 +86,10 @@ const DAY_MONTH = new RegExp(
   `(?<![\\d:./])(${DAY}(?:${JOIN}${DAY}){0,6}) (?:of )?${MONTH_WORD}\\.?(?:,? ?(\\d{4})(?!\\d))?`,
   'giu',
 )
+const WEEKDAY_DATE = new RegExp(
+  `${START}(${WEEKDAY})${END},? ?((?:${DAY} (?:of )?(?:${MONTH})|(?:${MONTH}) ${DAY})(?![\\p{L}\\p{M}\\d])(?:,? ?\\d{4})?)`,
+  'giu',
+)
 /** "December 4, 2026", "dec 14-18" */
 const MONTH_DAY = new RegExp(
   `${START}${MONTH_WORD}\\.? (${DAY}(?: ?${TO} ?${DAY})?)(?![\\d:])(?:,? ?(\\d{4})(?!\\d))?`,
@@ -96,7 +100,7 @@ const NUMERIC = /(?<![\d/])(\d{1,2})(?:[/.-](\d{1,2})[/.-](\d{4}|\d{2})|\/(\d{1,
 const ISO = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g
 /** Classes aren't days: "classes 1 to 5", "कक्षा 10". */
 const CLASSES = new RegExp(
-  `${START}(?:class(?:es)?|grades?|std|standards?|कक्षा(?:ओं|एँ)?|ತರಗತಿ(?:ಗಳು)?)[ :]+\\d{1,2}(?:${JOIN}\\d{1,2}(?![\\d]|(?:st|nd|rd|th)| (?:of )?(?:${MONTH})${END})){0,12}`,
+  `${START}(?:class(?:es)?|grades?|std|standards?|कक्षा(?:ओं|एँ)?|ತರಗತಿ(?:ಗಳು)?)[ :]+\\d{1,2}(?:${JOIN}\\d{1,2}(?![\\d]|[:.]\\d| ?[ap]\\.?m|(?:st|nd|rd|th)| (?:of )?(?:${MONTH})${END})){0,12}`,
   'giu',
 )
 
@@ -163,12 +167,16 @@ const addDays = (iso: string, n: number) => {
   return d
 }
 
+const TOMORROW = /\b(?:tomorrow|tmrw|tmr|kal|naale)\b|कल(?![\p{L}\p{M}])|ನಾಳೆ/iu
+const DAY_AFTER = /\bday after\b|\bparso(?:n|m)?\b|परसों|ನಾಡಿದ್ದು/iu
+const TODAY = /\b(?:today|aaj|ivattu)\b|आज|ಇಂದು|ಇವತ್ತು/iu
+
 /** The dates that follow from what was given: today, "tomorrow", "Saturday", "Thursday to Saturday", "the 20th". */
 function impliedDates(given: string, todayISO: string): Date[] {
   const day = (n: number) => addDays(todayISO, n)
   const out = [day(0)]
-  if (/\b(?:tomorrow|tmrw|tmr|kal|naale)\b|कल|ನಾಳೆ/i.test(given)) out.push(day(1))
-  if (/\bday after\b|\bparso(?:n|m)?\b|परसों|ನಾಡಿದ್ದು/i.test(given)) out.push(day(1), day(2))
+  if (TOMORROW.test(given)) out.push(day(1))
+  if (DAY_AFTER.test(given)) out.push(day(1), day(2))
   if (/\bweek\b|सप्ताह|हफ्त|ವಾರ(?![\p{L}\p{M}])/iu.test(given)) for (let n = 1; n <= 13; n++) out.push(day(n))
   // "the 20th": the next 20th.
   for (const [, d] of datesIn(given).rest.matchAll(/(?<!\d)(\d{1,2})(?:st|nd|rd|th)\b/gi)) {
@@ -304,6 +312,29 @@ export function checkDraft(raw: { title: string; body: string }, context: CheckC
     })
   }
   if (!said.dates.every(allowedDate)) return { problem: 'date' }
+
+  // "tomorrow" and "the day after" say a date too.
+  const sayable = (n: number) => {
+    const d = addDays(context.todayISO, n)
+    return allowedDate({ day: d.getUTCDate(), month: d.getUTCMonth() + 1, year: d.getUTCFullYear() })
+  }
+  if (TOMORROW.test(all.replace(/\bday after tomorrow\b/gi, 'day after')) && !sayable(1)) return { problem: 'date' }
+  if (DAY_AFTER.test(all) && !sayable(2)) return { problem: 'date' }
+  // Something on another day, said to be today.
+  const otherDay = (TOMORROW.test(given) || DAY_AFTER.test(given)) && !TODAY.test(given)
+  if (otherDay && said.dates.some((d) => d.day === today.getUTCDate() && d.month === today.getUTCMonth() + 1)) {
+    return { problem: 'date' }
+  }
+  // A weekday beside a date is that date's.
+  for (const m of all.matchAll(WEEKDAY_DATE)) {
+    const date = datesIn(m[2]!).dates[0]
+    const weekday = weekdaysIn(m[1]!, { short: true })[0]
+    if (!date || weekday === undefined) continue
+    const years = date.year ? [date.year] : [thisYear, thisYear + 1]
+    if (!years.some((y) => new Date(Date.UTC(y, date.month - 1, date.day)).getUTCDay() === weekday)) {
+      return { problem: 'weekday' }
+    }
+  }
 
   // Weekdays: of an allowed date, or named by the office.
   const weekdays = new Set([
