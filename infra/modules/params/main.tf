@@ -31,12 +31,19 @@ locals {
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"
-  }, local.auth_params, local.file_params, local.push_params, local.platform_params, var.extra_app_params)
+  }, local.auth_params, local.file_params, local.push_params, local.platform_params, local.ai_params, var.extra_app_params)
 
   # The platform console's role (Prompt 7; server/src/config.ts DB_PLATFORM_USER): without it the API has no
   # platform_app pool and every /api/platform/* route answers 503 "not configured". It also needs rds-db:connect for
   # platform_app on the instance role (compute module's db_connect_arns).
   platform_params = var.platform_db_user == null ? {} : { DB_PLATFORM_USER = var.platform_db_user }
+
+  # "Write with AI" (server/src/ai/ai-config.ts): on when ai_model is set in tfvars (a plan-time value).
+  ai_params = var.ai_model == null ? {} : {
+    AI_PROVIDER          = "bedrock"
+    AI_PROVIDER_APPROVED = "true"
+    AI_MODEL             = var.ai_model
+  }
 
   # Documents (Prompt 9; server/src/config.ts): the API stores them in the files bucket (FILES_BUCKET, AWS_REGION) and
   # hands the browser presigned links. Written only with file_store_s3, a plan-time bool (it decides a for_each key).

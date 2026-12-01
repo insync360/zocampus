@@ -147,6 +147,34 @@ data "aws_iam_policy_document" "app" {
     }
   }
 
+  # "Write with AI" (server/src/ai): one Bedrock inference profile (ai_model, e.g. global.openai.gpt-5.4). A profile call is
+  # authorized on the profile, on the model in every region it routes to, and (OpenAI models) on the account's default
+  # Bedrock project. The models are reachable only through the profile: a direct call to them is refused.
+  dynamic "statement" {
+    for_each = var.ai_model == null ? [] : [1]
+    content {
+      sid     = "InvokeAiProfile"
+      actions = ["bedrock:InvokeModel"]
+      resources = [
+        "arn:${local.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${var.ai_model}",
+        "arn:${local.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:project/default",
+      ]
+    }
+  }
+  dynamic "statement" {
+    for_each = var.ai_model == null ? [] : [1]
+    content {
+      sid       = "InvokeAiModelThroughProfile"
+      actions   = ["bedrock:InvokeModel"]
+      resources = ["arn:${local.partition}:bedrock:*::foundation-model/${replace(var.ai_model, "/^(global|in)\\./", "")}"]
+      condition {
+        test     = "StringEquals"
+        variable = "bedrock:InferenceProfileArn"
+        values   = ["arn:${local.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${var.ai_model}"]
+      }
+    }
+  }
+
   # Sign in to Postgres as the app's own database roles with IAM tokens
   # (app_user; platform_app once the server uses it). Never migrator: the
   # migrate step runs from the deploy workflow through an SSM tunnel

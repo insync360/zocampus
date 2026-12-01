@@ -95,6 +95,9 @@ module "params" {
   # Documents (Prompt 9).
   file_store_s3 = var.enable_document_store
 
+  # "Write with AI".
+  ai_model = var.ai_model
+
   # Web push (Prompt 15): on when vapid_public_key is set in tfvars; the private key comes from TF_VAR_vapid_private_key.
   vapid_public_key  = var.vapid_public_key
   vapid_subject     = var.vapid_subject
@@ -162,6 +165,7 @@ module "compute" {
   files_documents_only  = var.enable_document_store
   # Prompt 35's offboarding deletes a school's files (needs the owner's OK; Prompt 36 report).
   files_school_deletion = var.enable_document_store && var.enable_school_file_deletion
+  ai_model              = var.ai_model
   app_log_group_name    = module.observability.app_log_group_name
   system_log_group_name = module.observability.system_log_group_name
   tags                  = local.tags

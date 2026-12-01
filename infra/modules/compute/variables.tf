@@ -140,3 +140,14 @@ variable "db_connect_arns" {
     error_message = "db_connect_arns may only name the app_user or platform_app database users of one instance (never migrator)."
   }
 }
+
+variable "ai_model" {
+  description = "Bedrock inference profile for \"Write with AI\" (e.g. global.openai.gpt-5.4). null = AI off."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.ai_model == null || can(regex("^(global|in)\\.openai\\.gpt-[a-z0-9.-]+$", var.ai_model))
+    error_message = "ai_model must be a global. or in. inference profile of an OpenAI GPT model."
+  }
+}

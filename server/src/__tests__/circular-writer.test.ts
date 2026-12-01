@@ -1,7 +1,7 @@
 // The AI circular writer with a fake fetch: nothing here reaches a real provider.
 import { describe, expect, it } from 'vitest'
 import { aiConfigProblems, DEFAULT_AI_MODEL, toAiConfig } from '../ai/ai-config'
-import { bedrockClient, ClaudeCircularWriter, draftPrompt } from '../ai/circular-writer'
+import { draftPrompt, GptCircularWriter } from '../ai/circular-writer'
 import { createLogger } from '../lib/logger'
 import { captureLogs, TEST_NOW } from './helpers'
 
@@ -22,7 +22,8 @@ function writer(answers: { status?: number; body: unknown }[]) {
       headers: { 'content-type': 'application/json' },
     })
   }) as unknown as typeof fetch
-  const client = bedrockClient({
+  const gpt = new GptCircularWriter({
+    model: DEFAULT_AI_MODEL,
     region: 'ap-south-1',
     now: () => new Date(TEST_NOW),
     credentials: { accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret' },
@@ -33,56 +34,61 @@ function writer(answers: { status?: number; body: unknown }[]) {
   return {
     calls,
     lines: logs.lines,
-    write: (r: Parameters<ClaudeCircularWriter['write']>[0] = request) =>
-      new ClaudeCircularWriter(client, DEFAULT_AI_MODEL).write(r, context, log),
+    write: () => gpt.write(request, context, log),
   }
 }
 
-const message = (text: string, stop = 'end_turn') => ({
+const message = (text: string, status = 'completed', type = 'output_text') => ({
   body: {
-    id: 'msg_1',
-    type: 'message',
-    role: 'assistant',
-    model: 'claude',
-    stop_reason: stop,
-    content: [{ type: 'text', text }],
-    usage: { input_tokens: 400, output_tokens: 90 },
+    id: 'resp_1',
+    status,
+    output: [
+      { type: 'reasoning', summary: [] },
+      { type: 'message', role: 'assistant', content: [type === 'refusal' ? { type, refusal: text } : { type, text }] },
+    ],
+    usage: { input_tokens: 400, output_tokens: 90, total_tokens: 490 },
   },
 })
 const good = message(JSON.stringify({ title: 'Holiday today', body: 'Dear Parents,\n\nClosed for {reason}.' }))
 
 describe('the AI circular writer', () => {
-  it('signs each request with SigV4 for bedrock-mantle, and never sends a key', async () => {
+  it('signs each request with SigV4 for Bedrock, with no key, and asks for nothing to be stored', async () => {
     const w = writer([good])
     const draft = await w.write()
     expect(draft).toEqual({ title: 'Holiday today', body: 'Dear Parents,\n\nClosed for reason.', source: 'ai' })
     const call = w.calls[0]!
-    expect(call.url).toBe('https://bedrock-mantle.ap-south-1.api.aws/anthropic/v1/messages')
+    expect(call.url).toBe('https://bedrock-runtime.ap-south-1.amazonaws.com/openai/v1/responses')
     expect(call.headers.authorization).toMatch(
-      /^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\/20261002\/ap-south-1\/bedrock-mantle\/aws4_request/,
+      /^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\/20261002\/ap-south-1\/bedrock\/aws4_request/,
     )
     expect(call.headers['x-api-key']).toBeUndefined()
     expect(call.body).toMatchObject({
-      model: DEFAULT_AI_MODEL,
-      output_config: { effort: 'low', format: { type: 'json_schema' } },
+      model: 'global.openai.gpt-5.4',
+      store: false,
+      reasoning: { effort: 'low' },
+      text: { format: { type: 'json_schema', strict: true } },
     })
   })
 
   it('keeps what the office typed, and the draft, out of the logs', async () => {
     const w = writer([good])
     await w.write()
-    const failing = writer([{ status: 400, body: { type: 'error', error: { type: 'x', message: 'holiday rain' } } }])
+    const failing = writer([{ status: 400, body: { error: { message: 'holiday rain' } } }])
     await expect(failing.write()).rejects.toMatchObject({ code: 'service_unavailable' })
     expect(JSON.stringify([...w.lines, ...failing.lines])).not.toMatch(/rain|Holiday|Dear/)
     expect(JSON.stringify(w.lines)).toContain('"outputTokens":90')
   })
 
   it('a refusal or a cut-off answer asks for other words; an answer that is not a draft is unavailable', async () => {
-    await expect(writer([message('', 'refusal')]).write()).rejects.toMatchObject({ code: 'validation_failed' })
-    await expect(writer([message('{"title":', 'max_tokens')]).write()).rejects.toMatchObject({
+    await expect(writer([message('I cannot help with that', 'completed', 'refusal')]).write()).rejects.toMatchObject({
+      code: 'validation_failed',
+    })
+    await expect(writer([message('{"title":', 'incomplete')]).write()).rejects.toMatchObject({
       code: 'validation_failed',
     })
     await expect(writer([message('Sure! Here it is')]).write()).rejects.toMatchObject({ code: 'service_unavailable' })
+    await expect(writer([message('', 'failed')]).write()).rejects.toMatchObject({ code: 'service_unavailable' })
+    await expect(writer([{ body: { odd: true } }]).write()).rejects.toMatchObject({ code: 'service_unavailable' })
     await expect(writer([message('{"title":"","body":"x"}')]).write()).rejects.toMatchObject({
       code: 'service_unavailable',
     })

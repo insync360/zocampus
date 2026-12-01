@@ -1,11 +1,9 @@
-// Writes a circular from the office's own request ("holiday today because of rain") with Claude, through the official
-// SDK (@anthropic-ai/sdk). On Bedrock the SDK's requests go to the bedrock-mantle Messages endpoint, signed here with
-// SigV4 and the instance role by the packages storage/s3.ts and messaging/ses.ts already sign with: the SDK's own
-// Bedrock package (@anthropic-ai/bedrock-sdk) would bring in a whole second set of AWS clients for the same signature.
+// Writes a circular from the office's own request ("holiday today because of rain") with OpenAI's GPT on Amazon Bedrock:
+// one call to bedrock-runtime's Responses API, signed with SigV4 and the instance role by the packages storage/s3.ts and
+// messaging/ses.ts already sign with. No SDK and no key. Nothing is stored by the API for later (store: false).
 //
 // One request, one answer, no tools. The answer is JSON held to a schema, then cleaned (shared/circular-draft.ts); it
 // only ever fills the Compose form. Logs carry the model and token counts, never the request or the draft.
-import Anthropic from '@anthropic-ai/sdk'
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers'
 import { Sha256 } from '@smithy/core/checksum'
 import { HttpRequest } from '@smithy/core/protocols'
@@ -98,44 +96,78 @@ const cannotWrite = () =>
     'The AI could not write that. Say what the message should tell families, in a sentence.',
   )
 
-export class ClaudeCircularWriter implements CircularWriter {
-  constructor(
-    private readonly client: Anthropic,
-    private readonly model: string,
-  ) {}
+/** The Responses API's answer, as far as it is read. */
+const response = z.object({
+  status: z.string(),
+  output: z
+    .array(
+      z.object({
+        type: z.string(),
+        content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
+      }),
+    )
+    .default([]),
+  usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }).optional(),
+})
+
+export interface BedrockWriterOptions {
+  model: string
+  region: string
+  now: () => Date
+  /** Tests pass fixed credentials and a fake fetch. */
+  credentials?: ConstructorParameters<typeof SignatureV4>[0]['credentials']
+  fetch?: typeof fetch
+}
+
+export class GptCircularWriter implements CircularWriter {
+  private readonly signer: SignatureV4
+  private readonly hostname: string
+
+  constructor(private readonly options: BedrockWriterOptions) {
+    this.hostname = `bedrock-runtime.${options.region}.amazonaws.com`
+    this.signer = new SignatureV4({
+      service: 'bedrock',
+      region: options.region,
+      credentials: options.credentials ?? fromNodeProviderChain(),
+      sha256: Sha256,
+    })
+  }
 
   async write(request: CircularDraftRequest, context: DraftContext, log: Logger): Promise<CircularDraft> {
-    let message: Anthropic.Message
-    try {
-      message = await this.client.messages.create({
-        model: this.model,
-        max_tokens: MAX_TOKENS,
-        system: SYSTEM,
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-        messages: [{ role: 'user', content: draftPrompt(request, context) }],
-      })
-    } catch (error) {
-      // The SDK's error can quote the request: only its class and status are logged.
-      const status = error instanceof Anthropic.APIError ? error.status : undefined
-      log.error({ ai: { model: this.model, status, error: (error as Error).name } }, 'AI draft failed')
+    const { model } = this.options
+    const answered = await this.ask({
+      model,
+      instructions: SYSTEM,
+      input: draftPrompt(request, context),
+      reasoning: { effort: 'low' },
+      max_output_tokens: MAX_TOKENS,
+      store: false,
+      text: { format: { type: 'json_schema', name: 'circular', strict: true, schema: SCHEMA } },
+    }).catch((error: unknown) => {
+      // The status or the failure's name only: an error body can quote the request.
+      const { status, name } = error as { status?: number; name?: string }
+      log.error({ ai: { model, status, error: name } }, 'AI draft failed')
       throw unavailable()
-    }
+    })
+    const parts = answered.output.flatMap((o) => (o.type === 'message' ? (o.content ?? []) : []))
+    const refused = parts.some((c) => c.type === 'refusal')
     log.info(
       {
         ai: {
-          model: this.model,
-          stop: message.stop_reason,
-          inputTokens: message.usage.input_tokens,
-          outputTokens: message.usage.output_tokens,
+          model,
+          status: answered.status,
+          refused,
+          inputTokens: answered.usage?.input_tokens,
+          outputTokens: answered.usage?.output_tokens,
         },
       },
       'AI draft',
     )
-    if (message.stop_reason !== 'end_turn') throw cannotWrite()
-    const text = message.content.find((b) => b.type === 'text')?.text ?? ''
+    if (refused || answered.status === 'incomplete') throw cannotWrite()
+    if (answered.status !== 'completed') throw unavailable()
     let parsed: unknown
     try {
-      parsed = JSON.parse(text)
+      parsed = JSON.parse(parts.map((c) => (c.type === 'output_text' ? (c.text ?? '') : '')).join(''))
     } catch {
       throw unavailable()
     }
@@ -144,56 +176,33 @@ export class ClaudeCircularWriter implements CircularWriter {
     if (!draft) throw unavailable()
     return { ...draft, source: 'ai' }
   }
-}
 
-export interface BedrockClientOptions {
-  region: string
-  now: () => Date
-  /** Tests pass fixed credentials and a fake fetch. */
-  credentials?: ConstructorParameters<typeof SignatureV4>[0]['credentials']
-  fetch?: typeof fetch
-}
-
-/** The SDK's client for Bedrock's Messages endpoint: each request SigV4-signed, none carrying an API key. */
-export function bedrockClient(options: BedrockClientOptions): Anthropic {
-  const signer = new SignatureV4({
-    service: 'bedrock-mantle',
-    region: options.region,
-    credentials: options.credentials ?? fromNodeProviderChain(),
-    sha256: Sha256,
-  })
-  const send = options.fetch ?? fetch
-  return new Anthropic({
-    baseURL: `https://bedrock-mantle.${options.region}.api.aws/anthropic`,
-    // Never sent (removed below); the SDK asks for one.
-    apiKey: 'signed-with-sigv4',
-    maxRetries: 0,
-    timeout: TIMEOUT_MS,
-    fetch: async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : input)
-      const headers = new Headers(init?.headers)
-      headers.delete('x-api-key')
-      headers.delete('authorization')
-      const body = typeof init?.body === 'string' ? init.body : ''
-      const signed = await signer.sign(
-        new HttpRequest({
-          method: init?.method ?? 'POST',
-          protocol: 'https:',
-          hostname: url.hostname,
-          path: url.pathname,
-          query: Object.fromEntries(url.searchParams),
-          headers: { ...Object.fromEntries(headers), host: url.hostname },
-          body,
-        }),
-        { signingDate: options.now() },
-      )
-      const { host: _host, ...rest } = signed.headers
-      return send(url, { ...init, headers: rest })
-    },
-  })
+  private async ask(body: Record<string, unknown>): Promise<z.output<typeof response>> {
+    const payload = JSON.stringify(body)
+    const request = new HttpRequest({
+      method: 'POST',
+      protocol: 'https:',
+      hostname: this.hostname,
+      path: '/openai/v1/responses',
+      headers: { host: this.hostname, 'content-type': 'application/json' },
+      body: payload,
+    })
+    const signed = await this.signer.sign(request, { signingDate: this.options.now() })
+    // fetch sets Host itself (from the URL, the same name that was signed).
+    const headers = Object.fromEntries(Object.entries(signed.headers).filter(([name]) => name !== 'host'))
+    const doFetch = this.options.fetch ?? fetch
+    const r = await doFetch(`https://${this.hostname}${signed.path}`, {
+      method: 'POST',
+      headers,
+      body: payload,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    if (!r.ok) throw Object.assign(new Error('bedrock refused the request'), { name: 'BedrockError', status: r.status })
+    return response.parse(await r.json())
+  }
 }
 
 /** The process's writer, or undefined when no provider is wired. */
 export function createCircularWriter(config: AiConfig, now: () => Date): CircularWriter | undefined {
-  return config ? new ClaudeCircularWriter(bedrockClient({ region: config.region, now }), config.model) : undefined
+  return config ? new GptCircularWriter({ model: config.model, region: config.region, now }) : undefined
 }

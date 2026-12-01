@@ -254,3 +254,14 @@ variable "vapid_key_version" {
     error_message = "vapid_key_version must be a whole number, 1 or more."
   }
 }
+
+variable "ai_model" {
+  description = "Bedrock inference profile for \"Write with AI\" (e.g. global.openai.gpt-5.4). null = AI off."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.ai_model == null || can(regex("^(global|in)\\.openai\\.gpt-[a-z0-9.-]+$", var.ai_model))
+    error_message = "ai_model must be a global. or in. inference profile of an OpenAI GPT model."
+  }
+}
