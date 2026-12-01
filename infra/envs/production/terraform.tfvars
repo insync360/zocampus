@@ -68,3 +68,7 @@ school_base_domain = "zocampus.in"
 # Documents (Prompt 9): FILE_STORE=s3, the files bucket's CORS rule for this app's origins (presigned browser PUTs), and
 # the instance role's files access narrowed to Get/Put on schools/*.
 enable_document_store = true
+
+# "Write with AI": OpenAI's open-weight model, run by Bedrock in Mumbai (on staging since 1 Dec 2026). The API reads it at
+# boot, so it starts with the first release. That must be b0c70ba or later: an older build refuses this model id at boot.
+ai_model = "openai.gpt-oss-120b-1:0"
