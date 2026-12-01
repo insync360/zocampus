@@ -50,7 +50,7 @@ run "ses_identity_and_apex_spf" {
   }
 
   assert {
-    condition     = aws_route53_record.apex_spf[0].name == "zocampus.in" && aws_route53_record.apex_spf[0].records == toset(["v=spf1 -all"])
+    condition     = aws_route53_record.apex_spf[0].name == "zocampus.in" && aws_route53_record.apex_spf[0].records == toset(["v=spf1 -all", "google-site-verification=ZSzal4g_9wMKTcJ09b_PGIkBA7dsJjXsyZSKsrlJ4ug"])
     error_message = "nothing but SES (through mail.zocampus.in) sends as @zocampus.in, so the apex SPF allows no sender"
   }
 }

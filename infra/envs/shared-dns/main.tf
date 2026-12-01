@@ -51,14 +51,14 @@ module "email" {
 # SPF for the apex. Nothing sends as @zocampus.in from the apex's own envelope (SES uses mail.zocampus.in), so the
 # apex allows no sender at all. If a mailbox provider (Google Workspace, Zoho) or a helpdesk is added, replace it with
 # that provider's include, and add the provider's DKIM. Only one SPF record may exist per name, and Route 53 holds one
-# TXT record set per name: any other apex TXT (a site verification) must be added to this resource's records, not as
-# a second aws_route53_record.
+# TXT record set per name: any other apex TXT (a site verification) goes in apex_site_verifications, not in a second
+# aws_route53_record.
 resource "aws_route53_record" "apex_spf" {
-  count = var.apex_spf == null ? 0 : 1
+  count = var.apex_spf == null && length(var.apex_site_verifications) == 0 ? 0 : 1
 
   zone_id = aws_route53_zone.main.zone_id
   name    = var.domain_name
   type    = "TXT"
   ttl     = 3600
-  records = [var.apex_spf]
+  records = concat(var.apex_spf == null ? [] : [var.apex_spf], var.apex_site_verifications)
 }

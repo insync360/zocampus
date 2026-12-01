@@ -37,3 +37,15 @@ variable "apex_spf" {
     error_message = "apex_spf must be an SPF record (v=spf1 ...)."
   }
 }
+
+variable "apex_site_verifications" {
+  description = "Other apex TXT values (site ownership proofs; public). They share the SPF record's record set."
+  type        = list(string)
+  # Google Search Console, for the company's Play Console account (Dec 2026). Removing it loses the verification.
+  default = ["google-site-verification=ZSzal4g_9wMKTcJ09b_PGIkBA7dsJjXsyZSKsrlJ4ug"]
+
+  validation {
+    condition     = alltrue([for v in var.apex_site_verifications : !startswith(v, "v=spf1")])
+    error_message = "Only one SPF record may exist: set apex_spf instead."
+  }
+}
