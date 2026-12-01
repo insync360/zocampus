@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanDraft, sampleCircularDraft, withoutInvented, type CircularDraftRequest } from '../circular-draft'
+import { cleanDraft, sampleCircularDraft, type CircularDraftRequest } from '../circular-draft'
 import { MAX_CIRCULAR_BODY, MAX_CIRCULAR_TITLE } from '../circulars'
 
 const context = { schoolName: 'Aarambh Public School', todayISO: '2026-09-10' }
@@ -23,57 +23,6 @@ describe('cleanDraft', () => {
   it('is null without a title or a body', () => {
     expect(cleanDraft({ title: ' ', body: 'x' })).toBeNull()
     expect(cleanDraft({ title: 'x', body: '\n' })).toBeNull()
-  })
-})
-
-describe('withoutInvented', () => {
-  const clean = (body: string, given = 'holiday today') => withoutInvented({ title: 'Holiday', body }, given)?.body
-  it('drops lines with blanks, and contacts nobody gave', () => {
-    expect(
-      clean('Closed today.\n[Principal\u2019s name]\nCall +91-XXXXXXXXXX\nWrite to info@school.edu\nRegards'),
-    ).toBe('Closed today.\nRegards')
-    expect(clean('Closed.\nCall 98450 12345 for help.\nSee www.school.in')).toBe('Closed.')
-  })
-  it('keeps contacts that were given, dates, times and family variables', () => {
-    const body = 'Call 98450-12345.\nOn 10 September 2026 at 9:30 am, {student_name} pays {due_amount}.'
-    expect(clean(body, 'ask parents to call 9845012345 at 9.30 on 10 September 2026 about the fees')).toBe(body)
-  })
-  it('refuses a draft with a time, date or amount nobody gave, rather than leave a hole in it', () => {
-    const given = 'buses will be 30 minutes late tomorrow'
-    const week = ['2026-12-01', '2026-12-02', '2026-12-04']
-    const dated = (body: string, language: 'en' | 'hi' | 'kn' = 'en') =>
-      withoutInvented(
-        { title: language === 'en' ? 'Buses' : language === 'hi' ? 'बस' : 'ಬಸ್', body },
-        given,
-        language,
-        week,
-      )
-    expect(dated('Buses will be 30 minutes late on 2 December 2026 (2nd December).')).not.toBeNull()
-    expect(dated('बस 2 दिसंबर 2026 को 30 मिनट देर से आएगी।', 'hi')).not.toBeNull()
-    expect(dated('ಬಸ್ 2 ಡಿಸೆಂಬರ್ 2026 ರಂದು ತಡ.', 'kn')).not.toBeNull()
-    for (const bad of [
-      'Late until 4 pm.',
-      'At 2:30 on 2 December 2026.',
-      'On 3 December 2026.',
-      'On 2 December 2027.',
-    ]) {
-      expect([bad, dated(bad)]).toEqual([bad, null])
-    }
-    expect(clean('Buses will be late. They arrive at 8:30 am, not 8:00 am.', given)).toBeUndefined()
-    expect(clean('Pay 5,000 rupees by Monday.', 'pay ₹5000 by Monday')).toBe('Pay 5,000 rupees by Monday.')
-    expect(clean('From 9:00 am to 12:00 pm.', 'PTM 9 to 12')).toBe('From 9:00 am to 12:00 pm.')
-    expect(withoutInvented({ title: 'बैठक', body: 'बैठक ९ बजे है।' }, 'meeting at 9', 'hi')).not.toBeNull()
-    expect(withoutInvented({ title: 'बैठक', body: 'शुल्क ५०० है।' }, 'meeting at 9', 'hi')).toBeNull()
-  })
-  it('refuses a draft that strays into another script', () => {
-    const kn = (body: string) => withoutInvented({ title: 'ರಜೆ', body }, 'x', 'kn')
-    expect(kn('ಇಂದು ರಜೆ. Aarambh')?.body).toBe('ಇಂದು ರಜೆ. Aarambh')
-    expect(kn('ಸಂસ્કೃತಿ')).toBeNull()
-    expect(withoutInvented({ title: 'Holiday', body: 'आज छुट्टी' }, 'x', 'en')).toBeNull()
-  })
-  it('is null when nothing is left, or the title is invented', () => {
-    expect(clean('[message]')).toBeUndefined()
-    expect(withoutInvented({ title: 'Holiday [date]', body: 'Closed.' }, 'x')).toBeNull()
   })
 })
 

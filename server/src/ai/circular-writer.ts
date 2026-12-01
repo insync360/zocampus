@@ -3,7 +3,7 @@
 // storage/s3.ts and messaging/ses.ts already sign with. No SDK and no key.
 //
 // One request, one answer, no tools. The answer is plain text (a TITLE line, then the body: gpt-oss doesn't hold to a
-// JSON schema), cleaned and stripped of anything the model couldn't know (shared/circular-draft.ts). It only ever fills
+// JSON schema), checked against what the model was given (draft-check.ts). It only ever fills
 // the Compose form. Logs carry the model and token counts, never the request or the draft.
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers'
 import { Sha256 } from '@smithy/core/checksum'
@@ -13,7 +13,6 @@ import { z } from 'zod'
 import {
   DRAFT_VARIABLES,
   draftLanguages,
-  withoutInvented,
   type CircularDraft,
   type CircularDraftRequest,
   type DraftLanguage,
@@ -22,6 +21,7 @@ import {
 import { AppError } from '../lib/errors'
 import type { Logger } from '../lib/logger'
 import type { AiConfig } from './ai-config'
+import { checkDraft, plain, type DraftProblem } from './draft-check'
 
 export interface DraftContext {
   schoolName: string
@@ -38,6 +38,19 @@ export interface CircularWriter {
 const TIMEOUT_MS = 30_000
 /** A draft that fails the checks (a made-up time, say) is asked for once more, then given up. */
 const TRIES = 2
+/** What the second try is told was wrong with the first. */
+const HINT: Record<DraftProblem | 'shape' | 'stop', string> = {
+  shape: 'It was not in the shape asked for (a TITLE: line, a blank line, then the body).',
+  stop: 'It was cut off. Be shorter.',
+  script: 'It used letters of another language.',
+  blank: 'It had a blank to fill in.',
+  contact: 'It had a contact detail that was not in the request.',
+  date: 'It named a date that was not in the request. Name no other date, and do not say when school reopens.',
+  weekday: 'It named a weekday that was not in the request. Do not say when school reopens.',
+  number: 'It had a time, amount or number that was not in the request.',
+  name: "It did not carry the school's name exactly as given.",
+  empty: 'It was empty.',
+}
 const MAX_TOKENS = 8_000
 
 const LANGUAGE: Record<DraftLanguage, string> = { en: 'English', hi: 'Hindi', kn: 'Kannada' }
@@ -65,10 +78,6 @@ TITLE: <the title, in the language asked for>
 
 /** Angle brackets can't close the tags the request sits in. */
 const quoted = (text: string) => text.replace(/</g, '‹').replace(/>/g, '›')
-
-/** What the draft's facts may come from: what the office typed, the draft being changed, the audience and the school. */
-const givenText = (r: CircularDraftRequest, c: DraftContext) =>
-  [r.prompt, r.current?.title, r.current?.body, r.audience, c.schoolName].filter(Boolean).join('\n')
 
 /** Today and the seven days after it, as ISO dates. */
 function comingWeek({ todayISO }: DraftContext): string[] {
@@ -126,12 +135,12 @@ const response = z.object({
 
 /** "TITLE: …" then the body, with or without the code fence or bold a model may add. Null when it isn't that. */
 export function parseDraft(text: string): { title: string; body: string } | null {
-  const plain = text
+  const answer = plain(text)
     .replace(/<reasoning>[\s\S]*?<\/reasoning>/g, '')
     .replace(/^\s*```\w*\n?|```\s*$/g, '')
     .replace(/\*\*/g, '')
     .trim()
-  const m = /^TITLE:[ \t]*(.+)\n+([\s\S]+)$/i.exec(plain)
+  const m = /^TITLE:[ \t]*(.+)\n+([\s\S]+)$/i.exec(answer)
   return m ? { title: m[1]!.trim(), body: m[2]!.replace(/^BODY:[ \t]*\n?/i, '').trim() } : null
 }
 
@@ -162,26 +171,30 @@ export class GptCircularWriter implements CircularWriter {
 
   async write(request: CircularDraftRequest, context: DraftContext, log: Logger): Promise<CircularDraft> {
     const deadline = AbortSignal.timeout(TIMEOUT_MS)
+    let problem: keyof typeof HINT | undefined
     for (let n = 0; n < TRIES; n++) {
-      const draft = await this.tryOnce(request, context, log, deadline)
-      if (draft) return { ...draft, source: 'ai' }
+      const r = await this.tryOnce(request, context, log, deadline, problem)
+      if ('draft' in r) return { ...r.draft, source: 'ai' }
+      problem = r.problem
     }
     throw cannotWrite()
   }
 
-  /** One answer, or null when it isn't a circular that passes the checks. */
+  /** One answer: a circular that passes the checks, or what was wrong with it. */
   private async tryOnce(
     request: CircularDraftRequest,
     context: DraftContext,
     log: Logger,
     deadline: AbortSignal,
-  ): Promise<{ title: string; body: string } | null> {
+    before: keyof typeof HINT | undefined,
+  ): Promise<{ draft: { title: string; body: string } } | { problem: keyof typeof HINT }> {
     const { model } = this.options
     const prompt = draftPrompt(request, context)
+    const text = before ? `${prompt}\n\nAn earlier answer was not usable. ${HINT[before]}` : prompt
     const answered = await this.ask(
       {
         system: [{ text: SYSTEM }],
-        messages: [{ role: 'user', content: [{ text: prompt }] }],
+        messages: [{ role: 'user', content: [{ text }] }],
         inferenceConfig: { maxTokens: MAX_TOKENS, temperature: 0.2 },
         additionalModelRequestFields: { reasoning_effort: 'medium' },
       },
@@ -192,24 +205,31 @@ export class GptCircularWriter implements CircularWriter {
       log.error({ ai: { model, status, error: name, awsRequestId } }, 'AI draft failed')
       throw unavailable()
     })
+    const answerText = (answered.output?.message.content ?? []).map((c) => c.text ?? '').join('')
+    const parsed = answered.stopReason === 'end_turn' ? parseDraft(answerText) : null
+    const result = parsed
+      ? checkDraft(parsed, {
+          given: [request.prompt, request.current?.title, request.current?.body, request.audience]
+            .filter(Boolean)
+            .join('\n'),
+          schoolName: quoted(context.schoolName),
+          language: request.language ?? 'en',
+          todayISO: context.todayISO,
+        })
+      : { problem: answered.stopReason === 'end_turn' ? ('shape' as const) : ('stop' as const) }
     log.info(
       {
         ai: {
           model,
           stop: answered.stopReason,
+          problem: 'problem' in result ? result.problem : undefined,
           inputTokens: answered.usage?.inputTokens,
           outputTokens: answered.usage?.outputTokens,
         },
       },
       'AI draft',
     )
-    // Cut off, or stopped by a filter.
-    if (answered.stopReason !== 'end_turn') return null
-    const text = (answered.output?.message.content ?? []).map((c) => c.text ?? '').join('')
-    const parsed = parseDraft(text)
-    const draft = parsed && withoutInvented(parsed, givenText(request, context), request.language, comingWeek(context))
-    // The school signs its own circulars, by its own name.
-    return draft?.body.includes(context.schoolName) ? draft : null
+    return result
   }
 
   private async ask(body: Record<string, unknown>, deadline: AbortSignal): Promise<z.output<typeof response>> {

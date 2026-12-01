@@ -92,8 +92,11 @@ describe('the AI circular writer', () => {
     ]) {
       const w = writer([bad])
       await expect(w.write()).rejects.toMatchObject({ code: 'validation_failed' })
-      // Asked once more before giving up.
+      // Asked once more, and told why, before giving up.
       expect(w.calls).toHaveLength(2)
+      expect(JSON.stringify(w.calls[0]!.body)).not.toContain('An earlier answer')
+      expect(JSON.stringify(w.calls[1]!.body)).toContain('An earlier answer was not usable. ')
+      expect(JSON.stringify(w.lines)).toMatch(/"problem":"\w+"/)
       expect((await writer([bad, good]).write()).title).toBe('Holiday today')
     }
     await expect(writer([{ body: { odd: true } }]).write()).rejects.toMatchObject({ code: 'service_unavailable' })
