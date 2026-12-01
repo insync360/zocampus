@@ -399,6 +399,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
             <WriteWithAi
               key={writeKey.current}
               writer={writer}
+              languages={schoolChannels?.writerLanguages ?? ['en']}
               audience={audience}
               current={{ title, body }}
               onDraft={(d) => {

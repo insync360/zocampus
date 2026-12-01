@@ -558,12 +558,14 @@ describe('delivered, failed and resend to failed', () => {
       whatsapp: false,
       sms: true,
       writer: null,
+      writerLanguages: ['en'],
     })
     await setMessaging([], 0)
     expect((await admin.get('/api/v1/circulars/channels')).body).toEqual({
       whatsapp: false,
       sms: false,
       writer: null,
+      writerLanguages: ['en'],
     })
     expect((await (await p.as('teacher')).get('/api/v1/circulars/channels')).status).toBe(403)
   })

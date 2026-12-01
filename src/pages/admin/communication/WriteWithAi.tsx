@@ -16,6 +16,7 @@ interface Draft {
 
 interface Props {
   writer: DraftSource
+  languages: DraftLanguage[]
   /** The audience as Compose shows it. */
   audience: string
   current: Draft
@@ -30,7 +31,7 @@ const CHANGES: { tone: DraftTone; label: string }[] = [
 ]
 
 /** The box above a new circular: say what it is about and the title and message are written into the form. Never sends. */
-export function WriteWithAi({ writer, audience, current, onDraft }: Props) {
+export function WriteWithAi({ writer, languages, audience, current, onDraft }: Props) {
   const draftCircular = useDraftCircular()
   const [prompt, setPrompt] = useState('')
   const [language, setLanguage] = useState<DraftLanguage>('en')
@@ -98,13 +99,13 @@ export function WriteWithAi({ writer, audience, current, onDraft }: Props) {
             placeholder="e.g. Write a holiday today because of rain"
             className="min-w-56 flex-1"
           />
-          {writer === 'ai' && (
+          {writer === 'ai' && languages.length > 1 && (
             <Select value={language} onValueChange={(v) => setLanguage(v as DraftLanguage)}>
               <SelectTrigger aria-label="Write in" className="w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {LANGS.map((l) => (
+                {LANGS.filter((l) => languages.includes(l.id)).map((l) => (
                   <SelectItem key={l.id} value={l.id}>
                     {l.name}
                   </SelectItem>

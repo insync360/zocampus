@@ -15,6 +15,11 @@ export type DraftTone = (typeof DRAFT_TONES)[number]
 export const DRAFT_LANGUAGES = ['en', 'hi', 'kn'] as const
 export type DraftLanguage = (typeof DRAFT_LANGUAGES)[number]
 
+/** The languages a model writes well enough to offer: gpt-oss is not reliable in Kannada. */
+export function draftLanguages(model: string): DraftLanguage[] {
+  return model.includes('gpt-oss') ? ['en', 'hi'] : [...DRAFT_LANGUAGES]
+}
+
 export const MIN_DRAFT_PROMPT = 3
 export const MAX_DRAFT_PROMPT = 500
 /** The variables a circular may carry (src/mock COMPOSE_VARIABLES); anything else in braces can't be filled in. */
@@ -57,6 +62,85 @@ export function cleanDraft(draft: { title: string; body: string }): { title: str
     MAX_CIRCULAR_BODY,
   )
   return title && body ? { title, body } : null
+}
+
+const CONTACT = /[\w.+-]+@[\w-]+\.\w+|(?:https?:\/\/|www\.)\S+|\+?\d(?:[\s-]?\d){6,}/gi
+/** Blanks to fill in: "[Principal's name]", "XXXX", "____". Family variables ({student_name}) are not blanks. */
+const BLANK = /\[[^\]\n]*\]|X{3,}|_{3,}/
+
+/** Numbers as plain digits (a zero, as in 9:00, says nothing new): "8:30" is 8 and 30, "०९" and "೯" are 9; 30.00 counts as 30. */
+function numbersIn(text: string): Set<string> {
+  const ascii = text
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
+    .replace(/[೦-೯]/g, (d) => String(d.charCodeAt(0) - 0xce6))
+  return new Set((ascii.replace(/(\d),(?=\d{2,3}\b)/g, '$1').match(/\d+/g) ?? []).map((n) => String(Number(n))))
+}
+
+const MONTHS = ['en-GB', 'hi-IN', 'kn-IN'].flatMap((locale) =>
+  Array.from({ length: 12 }, (_, month) => ({
+    month,
+    name: new Date(Date.UTC(2026, month, 1)).toLocaleDateString(locale, { month: 'long', timeZone: 'UTC' }),
+  })),
+)
+
+/** The text without the dates it may name ("4 December 2026", "४ दिसंबर"), so only its other numbers are left. */
+function withoutDates(text: string, datesISO: readonly string[]): string {
+  let out = text
+  for (const iso of datesISO) {
+    const [year, month, day] = iso.split('-').map(Number)
+    for (const m of MONTHS) {
+      if (m.month !== month! - 1) continue
+      const n = String(day)
+      const inScript = (zero: number) => n.replace(/\d/g, (d) => String.fromCharCode(zero + Number(d)))
+      const days = [n, n.padStart(2, '0'), inScript(0x966), inScript(0xce6)].join('|')
+      out = out.replace(
+        new RegExp(`(?<![\\d:.])(?:${days})(?:st|nd|rd|th)?\\s+${m.name}(?:,?\\s*(?:${year}))?(?!\\d)`, 'gi'),
+        ' ',
+      )
+      out = out.replace(
+        new RegExp(`${m.name}\\s+(?:${days})(?:st|nd|rd|th)?(?:,?\\s*(?:${year}))?(?![\\d:])`, 'gi'),
+        ' ',
+      )
+    }
+  }
+  return out
+}
+
+/** The letters each language may use besides Latin (names, "SMS"); anything else is a model slip. */
+const SCRIPTS: Record<DraftLanguage, RegExp> = {
+  en: /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u,
+  hi: /[^\p{Script=Devanagari}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u,
+  kn: /[^\p{Script=Kannada}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u,
+}
+
+/**
+ * A model's draft without what it had no way to know: lines with a blank to fill in, or with an email, link or phone
+ * number nobody gave, are dropped (they are sign-offs). Null, so the caller asks again or gives up, when dropping would
+ * leave a hole in the message: a number that isn't in what it was given (a made-up time, date or amount; the dates in
+ * `datesISO` may be named), a made-up
+ * title, text in another script, or nothing left.
+ */
+export function withoutInvented(
+  draft: { title: string; body: string },
+  given: string,
+  language: DraftLanguage = 'en',
+  datesISO: readonly string[] = [],
+): { title: string; body: string } | null {
+  if (SCRIPTS[language].test(draft.title + draft.body)) return null
+  const known = given.toLowerCase().replace(/[\s-]/g, '')
+  const numbers = numbersIn(given)
+  const madeUpNumber = (text: string) =>
+    [...numbersIn(withoutDates(text, datesISO))].some((n) => n !== '0' && !numbers.has(n))
+  const madeUpLine = (line: string) =>
+    (BLANK.test(line) && !given.includes(BLANK.exec(line)![0])) ||
+    (line.match(CONTACT) ?? []).some((c) => !known.includes(c.toLowerCase().replace(/[\s-]/g, '')))
+  if (madeUpLine(draft.title) || madeUpNumber(draft.title)) return null
+  const body = draft.body
+    .split('\n')
+    .filter((line) => !madeUpLine(line))
+    .join('\n')
+  if (madeUpNumber(body.replace(CONTACT, ''))) return null
+  return cleanDraft({ title: draft.title, body })
 }
 
 // ── The sample writer ────────────────────────────────────────────────────────────────────────────────────────────

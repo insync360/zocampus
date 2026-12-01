@@ -163,6 +163,7 @@ export function circularRoutes() {
       whatsapp: on.includes('whatsapp'),
       sms: on.includes('sms'),
       writer: c.var.deps.circularWriter ? 'ai' : channels?.is_demo ? 'sample' : null,
+      writerLanguages: c.var.deps.circularWriter?.languages ?? ['en'],
     }
     return c.json(body)
   })
@@ -184,6 +185,9 @@ export function circularRoutes() {
       const context = { schoolName: school.name, todayISO: clock.todayIST() }
       let body: CircularDraft
       if (circularWriter) {
+        if (!circularWriter.languages.includes(request.language ?? 'en')) {
+          throw new AppError('validation_failed', 'The AI writer doesn’t write in that language here.')
+        }
         // A school's own limit, over everyone in its office (each person's is http/costly.ts).
         await countHit(c, AI_DRAFTS_PER_SCHOOL, session.schoolId, { failClosed: false })
         // Outside any transaction: the provider can take seconds.

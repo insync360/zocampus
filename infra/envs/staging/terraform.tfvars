@@ -83,3 +83,6 @@ enable_document_store = true
 # /school-os/staging/app/VAPID_PRIVATE_KEY (write-only: never in plan or state).
 vapid_public_key = "BPLRfkti7CHxEGGd6B10tipptwLCEoTZz5Vq1iQO8haRQdhg8l7WMZXuRiTDMVH7R73SnyqBgXF7nUl6DuNE9Bg"
 vapid_subject    = "mailto:support@zocampus.in"
+
+# "Write with AI" (approved by the user, 1 Dec 2026): OpenAI's open-weight model, run by Bedrock in Mumbai.
+ai_model = "openai.gpt-oss-120b-1:0"

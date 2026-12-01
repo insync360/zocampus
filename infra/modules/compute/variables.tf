@@ -142,12 +142,12 @@ variable "db_connect_arns" {
 }
 
 variable "ai_model" {
-  description = "Bedrock inference profile for \"Write with AI\" (e.g. global.openai.gpt-5.4). null = AI off."
+  description = "Bedrock model for \"Write with AI\" (e.g. openai.gpt-oss-120b-1:0, or a profile such as global.openai.gpt-5.4). null = AI off."
   type        = string
   default     = null
 
   validation {
-    condition     = var.ai_model == null || can(regex("^(global|in)\\.openai\\.gpt-[a-z0-9.-]+$", var.ai_model))
-    error_message = "ai_model must be a global. or in. inference profile of an OpenAI GPT model."
+    condition     = var.ai_model == null || can(regex("^(openai\\.gpt-oss-[0-9a-z-]{1,20}(:[0-9])?|(global|in)\\.openai\\.gpt-[a-z0-9.-]{1,60})$", var.ai_model))
+    error_message = "ai_model must be openai.gpt-oss-… or a global. or in. inference profile of an OpenAI GPT model."
   }
 }

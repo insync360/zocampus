@@ -120,6 +120,8 @@ export interface SchoolChannels {
   sms: boolean
   /** "Write with AI": the AI provider, the demo school's sample writer, or not here (shared/circular-draft.ts). */
   writer: 'ai' | 'sample' | null
+  /** The languages it writes in. */
+  writerLanguages: ('en' | 'hi' | 'kn')[]
 }
 
 export type CircularStatus = 'scheduled' | 'sent' | 'cancelled'

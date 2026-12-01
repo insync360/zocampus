@@ -268,7 +268,23 @@ run "ai_grant_is_one_inference_profile" {
   }
 }
 
-run "refuses_a_model_that_is_not_an_inference_profile" {
+run "ai_grant_of_a_plain_model_is_this_region_only" {
+  command = plan
+
+  variables {
+    ai_model = "openai.gpt-oss-120b-1:0"
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if can(regex("Ai", s.Sid))]
+      == ["arn:aws:bedrock:ap-south-1::foundation-model/openai.gpt-oss-120b-1:0"]
+    )
+    error_message = "one model, in this region, and nothing else"
+  }
+}
+
+run "refuses_a_model_that_needs_a_profile" {
   command = plan
 
   variables {

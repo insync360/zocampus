@@ -8,6 +8,11 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   partition  = data.aws_partition.current.partition
 
+  ai_model_plain   = var.ai_model != null && startswith(coalesce(var.ai_model, "-"), "openai.")
+  ai_model_profile = var.ai_model != null && !local.ai_model_plain
+  bedrock_region   = "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}"
+  bedrock_account  = "${local.bedrock_region}:${data.aws_caller_identity.current.account_id}"
+
   param_root     = "/school-os/${var.environment}"
   cw_config_name = "AmazonCloudWatch-school-os-${var.environment}"
 }
@@ -147,22 +152,27 @@ data "aws_iam_policy_document" "app" {
     }
   }
 
-  # "Write with AI" (server/src/ai): one Bedrock inference profile (ai_model, e.g. global.openai.gpt-5.4). A profile call is
-  # authorized on the profile, on the model in every region it routes to, and (OpenAI models) on the account's default
-  # Bedrock project. The models are reachable only through the profile: a direct call to them is refused.
+  # "Write with AI" (server/src/ai): one Bedrock model (ai_model). A plain model (openai.gpt-oss-120b-1:0) is called in this
+  # region only. An inference profile (global.… or in.…) is authorized on the profile, on the account's default Bedrock
+  # project (OpenAI models), and on the model in every region it routes to, reachable only through that profile.
   dynamic "statement" {
-    for_each = var.ai_model == null ? [] : [1]
+    for_each = local.ai_model_plain ? [1] : []
     content {
-      sid     = "InvokeAiProfile"
-      actions = ["bedrock:InvokeModel"]
-      resources = [
-        "arn:${local.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${var.ai_model}",
-        "arn:${local.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:project/default",
-      ]
+      sid       = "InvokeAiModel"
+      actions   = ["bedrock:InvokeModel"]
+      resources = ["${local.bedrock_region}::foundation-model/${var.ai_model}"]
     }
   }
   dynamic "statement" {
-    for_each = var.ai_model == null ? [] : [1]
+    for_each = local.ai_model_profile ? [1] : []
+    content {
+      sid       = "InvokeAiProfile"
+      actions   = ["bedrock:InvokeModel"]
+      resources = ["${local.bedrock_account}:inference-profile/${var.ai_model}", "${local.bedrock_account}:project/default"]
+    }
+  }
+  dynamic "statement" {
+    for_each = local.ai_model_profile ? [1] : []
     content {
       sid       = "InvokeAiModelThroughProfile"
       actions   = ["bedrock:InvokeModel"]
@@ -170,7 +180,7 @@ data "aws_iam_policy_document" "app" {
       condition {
         test     = "StringEquals"
         variable = "bedrock:InferenceProfileArn"
-        values   = ["arn:${local.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${var.ai_model}"]
+        values   = ["${local.bedrock_account}:inference-profile/${var.ai_model}"]
       }
     }
   }
