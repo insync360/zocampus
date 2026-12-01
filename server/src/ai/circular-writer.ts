@@ -103,11 +103,11 @@ const response = z.object({
     .array(
       z.object({
         type: z.string(),
-        content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
+        content: z.array(z.object({ type: z.string(), text: z.string().nullish() })).nullish(),
       }),
     )
-    .default([]),
-  usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }).optional(),
+    .nullish(),
+  usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }).nullish(),
 })
 
 export interface BedrockWriterOptions {
@@ -145,11 +145,12 @@ export class GptCircularWriter implements CircularWriter {
       text: { format: { type: 'json_schema', name: 'circular', strict: true, schema: SCHEMA } },
     }).catch((error: unknown) => {
       // The status or the failure's name only: an error body can quote the request.
-      const { status, name } = error as { status?: number; name?: string }
-      log.error({ ai: { model, status, error: name } }, 'AI draft failed')
+      const { status, name, awsRequestId } = error as { status?: number; name?: string; awsRequestId?: string }
+      log.error({ ai: { model, status, error: name, awsRequestId } }, 'AI draft failed')
       throw unavailable()
     })
-    const parts = answered.output.flatMap((o) => (o.type === 'message' ? (o.content ?? []) : []))
+    // The last message is the answer; anything before it is the model's working.
+    const parts = (answered.output ?? []).findLast((o) => o.type === 'message')?.content ?? []
     const refused = parts.some((c) => c.type === 'refusal')
     log.info(
       {
@@ -197,7 +198,14 @@ export class GptCircularWriter implements CircularWriter {
       body: payload,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-    if (!r.ok) throw Object.assign(new Error('bedrock refused the request'), { name: 'BedrockError', status: r.status })
+    if (!r.ok) {
+      await r.body?.cancel()
+      throw Object.assign(new Error('bedrock refused the request'), {
+        name: 'BedrockError',
+        status: r.status,
+        awsRequestId: r.headers.get('x-amzn-requestid') ?? undefined,
+      })
+    }
     return response.parse(await r.json())
   }
 }

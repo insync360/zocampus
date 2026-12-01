@@ -229,3 +229,51 @@ run "school_deletion_is_off_by_default" {
     error_message = "no delete or listing unless files_school_deletion is set"
   }
 }
+
+run "ai_is_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = !strcontains(data.aws_iam_policy_document.app.json, "bedrock:")
+    error_message = "no Bedrock access unless ai_model is set"
+  }
+}
+
+run "ai_grant_is_one_inference_profile" {
+  command = plan
+
+  variables {
+    ai_model = "global.openai.gpt-5.4"
+  }
+
+  assert {
+    condition = (
+      toset([for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "InvokeAiProfile"][0])
+      == toset([
+        "arn:aws:bedrock:ap-south-1:111122223333:inference-profile/global.openai.gpt-5.4",
+        "arn:aws:bedrock:ap-south-1:111122223333:project/default",
+      ])
+    )
+    error_message = "only the named profile (and the account's default Bedrock project)"
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "InvokeAiModelThroughProfile"][0]
+      == "arn:aws:bedrock:*::foundation-model/openai.gpt-5.4"
+      && [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Condition.StringEquals["bedrock:InferenceProfileArn"] if s.Sid == "InvokeAiModelThroughProfile"][0]
+      == "arn:aws:bedrock:ap-south-1:111122223333:inference-profile/global.openai.gpt-5.4"
+    )
+    error_message = "the model only through that profile"
+  }
+}
+
+run "refuses_a_model_that_is_not_an_inference_profile" {
+  command = plan
+
+  variables {
+    ai_model = "openai.gpt-5.4"
+  }
+
+  expect_failures = [var.ai_model]
+}
