@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { APP_IDENTITY } from '../../../shared/appIdentity'
+import { APP_IDENTITY, STAGING_APP_IDENTITY } from '../../../shared/appIdentity'
 import {
   APPLE_TOUCH_ICON,
   buildAssetLinks,
@@ -18,7 +18,7 @@ import {
 } from '../../../shared/installApp'
 import { buildVersion, entryOf, fillServiceWorker, SHELL_FILES } from '../sw-build'
 import { ASSET_LINKS_PATH, FINGERPRINTS_FILE, MANIFEST_PATH, readFingerprints } from '../vite-plugin'
-import { twaManifestText } from '../write-twa-manifest'
+import { stagingAssetLinksText, stagingTwaManifestText, twaManifestText } from '../write-twa-manifest'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
@@ -185,6 +185,34 @@ describe('Digital Asset Links in the repo', () => {
 describe('the Android project definition', () => {
   it('is up to date with the identity, the school list and the release (npm run twa:manifest)', () => {
     expect(read('apps/android-twa/twa-manifest.json')).toBe(twaManifestText())
+  })
+
+  it('is another app for staging, up to date too, and neither names the other', () => {
+    const production = read('apps/android-twa/twa-manifest.json')
+    const staging = read('apps/android-twa/staging/twa-manifest.json')
+    expect(staging).toBe(stagingTwaManifestText())
+    expect(JSON.parse(staging)).toMatchObject({
+      packageId: 'in.zocampus.app.staging',
+      name: 'Zocampus Test',
+      host: 'app.staging.zocampus.in',
+      additionalTrustedOrigins: ['aarambh.staging.zocampus.in'],
+    })
+    expect(STAGING_APP_IDENTITY.shortName.length).toBeLessThanOrEqual(12)
+    expect(production).not.toContain('staging')
+    expect(JSON.parse(production)).toMatchObject({ packageId: 'in.zocampus.app', host: 'app.zocampus.in' })
+  })
+
+  it('trusts the test app on staging only: its links are a file of their own, never in the build', () => {
+    const links = read('apps/android-twa/staging/assetlinks.json')
+    expect(links).toBe(stagingAssetLinksText())
+    const parsed = JSON.parse(links) as ReturnType<typeof buildAssetLinks>
+    expect(parsed).toHaveLength(1)
+    expect(parsed[0]!.target.package_name).toBe('in.zocampus.app.staging')
+    const testKeys = parsed[0]!.target.sha256_cert_fingerprints
+    expect(testKeys).toHaveLength(1)
+    const built = JSON.stringify(buildAssetLinks(readFingerprints(ROOT)))
+    expect(built).not.toContain('staging')
+    for (const key of testKeys) expect(built).not.toContain(key)
   })
 
   it('lists schools as subdomain labels', () => {

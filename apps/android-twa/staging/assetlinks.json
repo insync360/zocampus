@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.zocampus.app.staging",
+      "sha256_cert_fingerprints": [
+        "25:62:84:F5:EB:BC:39:81:AA:95:C5:80:92:99:47:6B:30:E4:1D:AC:06:D6:7A:0E:45:BC:A9:C5:4D:C7:8C:50"
+      ]
+    }
+  }
+]

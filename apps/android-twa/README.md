@@ -59,12 +59,25 @@ bubblewrap build --skipPwaValidation      # asks for the keystore passwords; wri
 ```
 
 `bubblewrap update` downloads the icons from `https://app.zocampus.in/icons/…`, so the web app must be deployed on
-that domain first (for staging, change `baseDomain` to `staging.zocampus.in` in a local copy of the identity, run
-`npm run twa:manifest`, and use another `packageId` such as `in.zocampus.app.staging` so the two never clash).
+that domain first (for staging, use the test app below).
 
 An unsigned debug build for a quick look: after `bubblewrap update`, run `./gradlew assembleDebug` in this folder. It
 installs on a phone with `adb install app/build/outputs/apk/debug/app-debug.apk`, but its debug certificate isn't in
 `assetlinks.json`, so it shows an address bar unless you add the debug fingerprint for that test.
+
+## The staging test app
+
+`staging/` defines a second app, "Zocampus Test" (`in.zocampus.app.staging`), that opens `app.staging.zocampus.in`. It
+has its own key and is never uploaded to Play. `npm run twa:manifest` writes its `twa-manifest.json` and
+`assetlinks.json`. The links file is not part of the web build, because production is given the archive staging
+verified: `publish-app.sh activate` puts it on staging's app bucket and on no other.
+
+Build it in a folder outside the repo whose path has no spaces: copy `staging/twa-manifest.json` there, then
+`bubblewrap update --manifest=./twa-manifest.json --skipVersionUpgrade`,
+`bubblewrap build --skipPwaValidation --skipSigning`, and sign with
+`apksigner sign --ks <test keystore> --ks-key-alias test --ks-pass file:<password file> <apk>`. The key lives outside
+the repo. Whoever loses it makes a new one, changes `staging/signing-fingerprints.json`, deploys staging, and
+uninstalls the old test app before installing the new one.
 
 ## Signing (the owner)
 

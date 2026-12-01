@@ -173,6 +173,8 @@ bash scripts/deploy/publish-app.sh prune dist <app bucket> prev-dist
 bash scripts/deploy/release.sh prune <deploy bucket> 10
 ```
 
+On staging's app bucket only, `activate` uploads `apps/android-twa/staging/assetlinks.json` in place of the build's (the Android test app; `apps/android-twa/README.md`).
+
 `invalidate-app.sh` turns path conversion off for its one call only. `publish-app.sh` hands aws.exe the build dir you give it, which an absolute POSIX-style path (`/c/...`) would need converted, so don't export `MSYS_NO_PATHCONV=1` for the whole shell. (`lib/tunnel.sh` does export it, for scripts that pass aws no local paths.)
 
 The fake-CLI tests in `scripts/deploy/__tests__/prune.test.ts` feed CRLF output to both prunes and the invalidation.

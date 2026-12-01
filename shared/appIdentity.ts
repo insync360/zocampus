@@ -37,7 +37,20 @@ export const APP_IDENTITY = {
   supportEmail: 'support@zocampus.in',
 } as const
 
-export type AppIdentity = typeof APP_IDENTITY
+type Widen<T> = T extends string ? string : T extends boolean ? boolean : T
+export type AppIdentity = { readonly [K in keyof typeof APP_IDENTITY]: Widen<(typeof APP_IDENTITY)[K]> }
+
+/**
+ * The test app: another app, with its own signing key, that opens staging. It is never on Google Play, and only
+ * staging's copy of assetlinks.json trusts it (scripts/deploy/publish-app.sh).
+ */
+export const STAGING_APP_IDENTITY: AppIdentity = {
+  ...APP_IDENTITY,
+  name: 'Zocampus Test',
+  shortName: 'Zocampus QA',
+  packageId: 'in.zocampus.app.staging',
+  baseDomain: 'staging.zocampus.in',
+}
 
 /** The host the Play app opens. */
 export function appHost(identity: Pick<AppIdentity, 'appLabel' | 'baseDomain'> = APP_IDENTITY): string {

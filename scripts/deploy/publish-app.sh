@@ -7,12 +7,15 @@
 #   bash scripts/deploy/publish-app.sh activate <build dir> <app bucket>
 #       After the servers rolled. Uploads every unhashed file (sw.js, the manifest, icons) and index.html last, all
 #       no-cache, which switches users to the new app. If the rollout fails first, the old app stays live.
+#       Staging's app bucket alone gets apps/android-twa/staging/assetlinks.json in place of the build's: it trusts the
+#       Android test app's key, which must never be in a build (production is given the archive staging verified).
 #   bash scripts/deploy/publish-app.sh prune    <build dir> <app bucket> [<previous build dir>]
 #       After the CloudFront invalidation. Deletes objects that neither this build nor the previous one has, so a
 #       tab that loaded the previous app can still lazy-load its chunks. It fails safe: see the prune case below.
 set -euo pipefail
 lib_dir="${BASH_SOURCE[0]//\\//}"
 lib_dir="$(dirname "$lib_dir")/lib"
+staging_links="$lib_dir/../../../apps/android-twa/staging/assetlinks.json"
 # shellcheck source-path=SCRIPTDIR source=lib/aws.sh
 source "$lib_dir/aws.sh"
 
@@ -28,6 +31,31 @@ fi
 IMMUTABLE='public, max-age=31536000, immutable'
 NO_CACHE='no-cache'
 
+LINKS='.well-known/assetlinks.json'
+
+# The exact name infra/modules/storage gives staging's app bucket; anything else is not staging.
+is_staging_app_bucket() { [[ "$1" =~ ^school-os-staging-app-[0-9]{12}$ ]]; }
+
+# One statement, for the test app and no other, with a signing fingerprint.
+check_staging_links() {
+  if ! node -e '
+    const links = JSON.parse(require("fs").readFileSync(0, "utf8"))
+    const t = links[0].target
+    const keys = t.sha256_cert_fingerprints
+    const ok =
+      links.length === 1 &&
+      links[0].relation.includes("delegate_permission/common.handle_all_urls") &&
+      t.namespace === "android_app" &&
+      t.package_name === "in.zocampus.app.staging" &&
+      keys.length > 0 &&
+      keys.every((k) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(k))
+    process.exit(ok ? 0 : 1)
+  ' <"$staging_links" 2>/dev/null; then
+    echo "::error::$staging_links is missing or isn't the test app's assetlinks.json: nothing uploaded (npm run twa:manifest)" >&2
+    return 1
+  fi
+}
+
 list_files() { (cd "$1" && find . -type f | sed 's#^\./##'); }
 
 case "$phase" in
@@ -41,8 +69,17 @@ case "$phase" in
   activate)
     # Always copied, never synced: a rollback's older files can have the same size and an older timestamp, and
     # sync would skip them. index.html goes last.
+    own_links=()
+    if is_staging_app_bucket "$bucket"; then
+      check_staging_links
+      own_links=(--exclude "$LINKS")
+    fi
     aws s3 cp "$dir" "s3://$bucket" --recursive --exclude 'assets/*' --exclude 'index.html' \
-      --exclude '*.webmanifest' --cache-control "$NO_CACHE" --no-progress
+      --exclude '*.webmanifest' ${own_links[@]+"${own_links[@]}"} --cache-control "$NO_CACHE" --no-progress
+    if ((${#own_links[@]})); then
+      aws s3 cp "$staging_links" "s3://$bucket/$LINKS" --content-type 'application/json' \
+        --cache-control "$NO_CACHE" --no-progress
+    fi
     if compgen -G "$dir/*.webmanifest" >/dev/null; then
       aws s3 cp "$dir" "s3://$bucket" --recursive --exclude '*' --include '*.webmanifest' \
         --content-type 'application/manifest+json' --cache-control "$NO_CACHE" --no-progress

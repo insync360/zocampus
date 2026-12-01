@@ -1,0 +1,46 @@
+{
+  "packageId": "in.zocampus.app.staging",
+  "host": "app.staging.zocampus.in",
+  "name": "Zocampus Test",
+  "launcherName": "Zocampus QA",
+  "display": "standalone",
+  "orientation": "default",
+  "themeColor": "#4338CA",
+  "themeColorDark": "#4338CA",
+  "navigationColor": "#FFFFFF",
+  "navigationColorDark": "#FFFFFF",
+  "navigationDividerColor": "#E3E7F0",
+  "navigationDividerColorDark": "#E3E7F0",
+  "backgroundColor": "#F4F6FB",
+  "enableNotifications": true,
+  "startUrl": "/?source=twa",
+  "iconUrl": "https://app.staging.zocampus.in/icons/icon-512.png",
+  "maskableIconUrl": "https://app.staging.zocampus.in/icons/maskable-512.png",
+  "monochromeIconUrl": "https://app.staging.zocampus.in/icons/monochrome-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./upload-keystore.jks",
+    "alias": "upload"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://app.staging.zocampus.in/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://app.staging.zocampus.in/",
+  "minSdkVersion": 24,
+  "fingerprints": [],
+  "additionalTrustedOrigins": [
+    "aarambh.staging.zocampus.in"
+  ],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}
