@@ -70,7 +70,7 @@ export default function Styleguide() {
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div>
             <p className="text-lg font-extrabold tracking-tight">
-              School OS <span className="font-semibold text-ink3">· Design system</span>
+              Zocampus <span className="font-semibold text-ink3">· Design system</span>
             </p>
             <p className="text-xs text-ink3">{school.name}</p>
           </div>

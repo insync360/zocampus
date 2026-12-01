@@ -125,7 +125,7 @@ export function buildRegisters() {
   )
 }
 
-/** The whole school's other sections (Prompt 14): on School OS without their students yet, so they take head counts. */
+/** The whole school's other sections (Prompt 14): on Zocampus without their students yet, so they take head counts. */
 const otherSections = () => schoolSections.filter((s) => !s.sample)
 
 /**
@@ -309,7 +309,7 @@ export function buildHomework() {
 
 /**
  * Priya's three Maths plans with their chapters (10-A: 20 chapters, 61% against 75% expected on 10 Sep), and the rest
- * of the school's tracked class-subjects (syllabusSnapshots), which have no chapter plan on School OS: their reported
+ * of the school's tracked class-subjects (syllabusSnapshots), which have no chapter plan on Zocampus: their reported
  * figures only.
  */
 export function buildSyllabusPlans() {
@@ -406,7 +406,7 @@ const categoryOf = (name: string): 'tuition' | 'transport' | 'other' =>
 /**
  * Fees (Prompt 16): this year's structures (Classes 1–10, as the Structure tab sets them up), last year's (for "Copy
  * from previous year"), route fees and riders, one-time heads, the concession rules, the merit scholarships approved
- * when the year opened, and every payment the mock records, which the seed loads as payments made before School OS
+ * when the year opened, and every payment the mock records, which the seed loads as payments made before Zocampus
  * (ledger entries, never receipts), with the receipt number the counter goes on from. The sibling discount isn't exported: account generation applies the rule.
  */
 export function buildFees() {
@@ -534,7 +534,7 @@ export function buildAarambh() {
         room: s.room,
         classTeacherKey: s.classTeacherId,
       })),
-      // The rest of the school (Prompt 14): no students on School OS yet, so the console takes their head counts.
+      // The rest of the school (Prompt 14): no students on Zocampus yet, so the console takes their head counts.
       ...otherSections().map((s) => ({
         key: s.id,
         className: s.className,

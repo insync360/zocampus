@@ -54,7 +54,7 @@ last path segment has a dot. **No Terraform change is needed.**
 
 | Surface | Options | Chosen (one constant: `shared/appIdentity.ts`) |
 |---|---|---|
-| Play title / home-screen name | "Zocampus", "School OS", "Zocampus School" | **Zocampus** (the agreed product name; the screens still say School OS until `dec-brand`) |
+| Play title / home-screen name | "Zocampus", "School OS", "Zocampus School" | **Zocampus** (the agreed product name) |
 | Package id | `in.zocampus.app`, `in.zocampus.parent`, `com.zocampus.app` | **`in.zocampus.app`** (reverse of zocampus.in; one app for parents and staff). Permanent once published. |
 | Host the app opens | `app.zocampus.in`, `zocampus.in` | **`app.zocampus.in`** (reserved name, already the root address, covered by the wildcard certificate and alias; works whether the bare domain later serves the app or a website) |
 | Play shown on Android | `playStoreLive` false / true | **false** until the listing is public |

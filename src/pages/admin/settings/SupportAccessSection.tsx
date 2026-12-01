@@ -40,7 +40,7 @@ function Explainer() {
     <Callout icon={<Info className="size-4" aria-hidden />}>
       <p className="font-semibold text-ink">What support access is</p>
       <ul className="mt-1 list-disc space-y-1 pl-4">
-        <li>A member of the School OS support team can look at your school’s data to help with a problem, only if you allow it.</li>
+        <li>A member of the Zocampus support team can look at your school’s data to help with a problem, only if you allow it.</li>
         <li>It is read-only: they cannot change, send, collect or export anything, and never see passwords, payment keys, documents, health notes or private messages.</li>
         <li>It lasts for the time you choose, at most {SUPPORT_ACCESS_MAX_MINUTES} minutes, and then ends by itself.</li>
         <li>Every page they open is recorded in your audit log, with their name.</li>
@@ -53,7 +53,7 @@ function Explainer() {
 function Who({ grant }: { grant: SupportGrantDto }) {
   return (
     <div className="min-w-0">
-      <p className="font-bold text-ink">{grant.requestedBy.name} · School OS support</p>
+      <p className="font-bold text-ink">{grant.requestedBy.name} · Zocampus support</p>
       <p className="mt-0.5 text-sm break-words text-ink2">
         <span className="font-semibold">Reason:</span> {grant.reason}
       </p>
@@ -128,7 +128,7 @@ export function SupportAccessSection(_props: SectionProps) {
   const heading = (
     <SectionHeading
       title="Support access"
-      description="Who from School OS support may look at your school’s data, when, and what they looked at."
+      description="Who from Zocampus support may look at your school’s data, when, and what they looked at."
     />
   )
 
@@ -139,7 +139,7 @@ export function SupportAccessSection(_props: SectionProps) {
         <EmptyState
           icon={LifeBuoy}
           title="Support access works in a signed-in school"
-          description="This is the demo. In your own school, requests from School OS support appear here for the admin to grant or decline."
+          description="This is the demo. In your own school, requests from Zocampus support appear here for the admin to grant or decline."
         />
       </>
     )
@@ -246,7 +246,7 @@ export function SupportAccessSection(_props: SectionProps) {
           <>
             <Panel title="Waiting for you" description={pending.length ? 'Grant only if you asked for help or expect this. If unsure, decline and call support.' : undefined}>
               {pending.length === 0 ? (
-                <p className="text-sm text-ink3">No requests are waiting. When School OS support asks to view your school, the request appears here and in your notifications.</p>
+                <p className="text-sm text-ink3">No requests are waiting. When Zocampus support asks to view your school, the request appears here and in your notifications.</p>
               ) : (
                 <ul className="flex flex-col divide-y divide-line">
                   {pending.map((g) => (
@@ -279,7 +279,7 @@ export function SupportAccessSection(_props: SectionProps) {
 
             <Panel title="Active now">
               {active.length === 0 ? (
-                <p className="text-sm text-ink3">Nobody from School OS support can see your school’s data right now.</p>
+                <p className="text-sm text-ink3">Nobody from Zocampus support can see your school’s data right now.</p>
               ) : (
                 <ul className="flex flex-col divide-y divide-line">
                   {active.map((g) => (
@@ -347,7 +347,7 @@ export function SupportAccessSection(_props: SectionProps) {
         open={granting !== null}
         onOpenChange={(o) => !o && setGranting(null)}
         title="Grant access"
-        description={granting ? `${granting.requestedBy.name} from School OS support will see your school read-only.` : undefined}
+        description={granting ? `${granting.requestedBy.name} from Zocampus support will see your school read-only.` : undefined}
         size="sm"
         footer={
           <>

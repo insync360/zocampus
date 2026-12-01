@@ -54,7 +54,7 @@ export function apiActions(api: TimetableApi = timetableApi, client: QueryClient
   const cache = () => useTimetableCache.getState()
   const need = (appId: string, what: string) => {
     const id = cache().apiId[appId]
-    if (!id) throw new NotOnSchoolOsError(`This ${what} isn't on School OS. Reload the page and try again.`)
+    if (!id) throw new NotOnSchoolOsError(`This ${what} isn't on Zocampus. Reload the page and try again.`)
     return id
   }
   const subdomain = () => useSession.getState().school?.subdomain

@@ -437,7 +437,7 @@ describe('actions', () => {
     expect(calls[3]).toEqual({ method: 'POST', path: `/v1/hr/leave/requests/${U(700)}/cancel`, body: {}, key: 'k-3' })
     expect(getStaffLeaveRequests('stf-priya')[0]!.status).toBe('cancelled')
     // An id the cache doesn't know (a mock id) never reaches the API.
-    await expect(actions.setLeaveStatus('lv-1', 'approved')).rejects.toThrow(/isn't on School OS/)
+    await expect(actions.setLeaveStatus('lv-1', 'approved')).rejects.toThrow(/isn't on Zocampus/)
     expect(calls).toHaveLength(4)
   })
 

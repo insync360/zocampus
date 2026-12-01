@@ -83,7 +83,7 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
   useLiveData()
   const { addStudent } = usePeopleActions()
   const students = getAllStudents()
-  // An API session offers the sections set up on School OS (GET /v1/sections); the mock offers every section.
+  // An API session offers the sections set up on Zocampus (GET /v1/sections); the mock offers every section.
   const onSchoolOs = getScopedSectionIds()
   const [saving, setSaving] = useState(false)
   // One key per opening of the panel: retrying a submission whose answer was lost can't add the student twice.

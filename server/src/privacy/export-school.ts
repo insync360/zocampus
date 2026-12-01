@@ -83,7 +83,7 @@ const README = (
   generatedAt: string,
   skipped: readonly string[],
   withheld: readonly { table: string; columns: string[] }[],
-) => `School OS: school data export
+) => `Zocampus: school data export
 Prepared: ${generatedAt}
 
 data/      one .csv file per table (a large table is cut into numbered files). The first line names the columns.

@@ -34,7 +34,7 @@ interface Row {
 
 const exportName = (suffix: string) => `students-${suffix}-${TODAY_ISO}.xlsx`
 
-/** /admin/students: every student on School OS, with filters, bulk actions, Add student and Import. */
+/** /admin/students: every student on Zocampus, with filters, bulk actions, Add student and Import. */
 export default function StudentsList() {
   const loader = useStudentsListLoader()
   return (
@@ -191,7 +191,7 @@ function StudentsListScreen() {
             {r.student.attendancePct}%
           </span>
         ) : (
-          <span className="text-ink3" title="No registers on School OS yet">
+          <span className="text-ink3" title="No registers on Zocampus yet">
             —
           </span>
         ),
@@ -227,7 +227,7 @@ function StudentsListScreen() {
     <>
       <PageHeader
         title="Students"
-        subtitle={`${formatNumber(allStudents.length)} students in ${new Set(allStudents.map((s) => s.sectionId)).size} sections on School OS`}
+        subtitle={`${formatNumber(allStudents.length)} students in ${new Set(allStudents.map((s) => s.sectionId)).size} sections on Zocampus`}
         module="stu"
         actions={
           <>

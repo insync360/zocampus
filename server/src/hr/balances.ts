@@ -20,7 +20,7 @@ import { uuidArray } from '../people/common'
 import type { HrActor, HrStaffRow, LeaveTypeRow, StoredLeaveType, YearRow } from './common'
 
 /** The name a grant is posted under: nobody asked for it. */
-const SYSTEM = 'School OS'
+const SYSTEM = 'Zocampus'
 
 interface SumRow extends Record<string, unknown> {
   staff_id: string

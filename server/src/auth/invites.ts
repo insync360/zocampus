@@ -216,7 +216,7 @@ export async function previewInvite(c: Context<AppEnv>, token: string) {
     name: row.staff.name,
     schoolName: school.name,
     roles: row.invite.roles,
-    /** True when this person already has a School OS password: the screen asks for it instead of a new one. */
+    /** True when this person already has a Zocampus password: the screen asks for it instead of a new one. */
     hasPassword: Boolean(credentials?.passwordHash),
   }
 }
@@ -250,7 +250,7 @@ export async function acceptInvite(
         detail: { method: 'invite', reason: 'wrong_password' },
       })
       if (locks) await auditAuth(c, { action: 'auth.lockout', schoolId: school.id, userId: user.id })
-      throw new AppError('invalid_credentials', 'That is not your current School OS password.')
+      throw new AppError('invalid_credentials', 'That is not your current Zocampus password.')
     }
     await clearFailures(db, account)
   } else {

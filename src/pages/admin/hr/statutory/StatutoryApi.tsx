@@ -215,7 +215,7 @@ export function StatutoryApi() {
             )}
             {m.state === 'final' && (
               <p className="text-xs text-ink3">
-                Files only: School OS does not sign in to or upload to EPFO, ESIC, the tax department or any portal. Each download is recorded in the audit log. Have your accountant check a file before it
+                Files only: Zocampus does not sign in to or upload to EPFO, ESIC, the tax department or any portal. Each download is recorded in the audit log. Have your accountant check a file before it
                 is filed.
               </p>
             )}
@@ -332,7 +332,7 @@ function Form16Section({ canExport, busy, onDownload }: { canExport: boolean; bu
       {data && (
         <p className="text-sm text-ink3">
           {data.monthsCovered.length
-            ? `From the locked payroll months of ${data.fy}: ${data.monthsCovered.map(monthLabel).join(', ')}. School OS gives the data; the form itself is issued from the tax department's portal.`
+            ? `From the locked payroll months of ${data.fy}: ${data.monthsCovered.map(monthLabel).join(', ')}. Zocampus gives the data; the form itself is issued from the tax department's portal.`
             : `No payroll month of ${data.fy} is locked yet.`}
         </p>
       )}

@@ -1,4 +1,4 @@
-// Typed client for the School OS API (server/). The screens use it through the loaders and actions in src/data (Prompt 9).
+// Typed client for the Zocampus API (server/). The screens use it through the loaders and actions in src/data (Prompt 9).
 //
 // - Calls go to /api/... on the same origin, with the session cookie (credentials: 'include').
 // - Writes (POST/PUT/PATCH/DELETE) carry an Idempotency-Key, a fresh UUID per call. To retry the same write (an
@@ -313,7 +313,7 @@ export function createApiClient({
       throw new ApiError({
         code: 'network_error',
         status: 0,
-        message: 'Could not reach School OS. Check the connection.',
+        message: 'Could not reach Zocampus. Check the connection.',
         idempotencyKey: headers['idempotency-key'] ?? null,
       })
     }
@@ -328,7 +328,7 @@ export function createApiClient({
       throw new ApiError({
         code: 'http_error',
         status: response.status,
-        message: 'The server sent a response School OS could not read.',
+        message: 'The server sent a response Zocampus could not read.',
         requestId: response.headers.get('x-request-id'),
         idempotencyKey: headers['idempotency-key'] ?? null,
       })
@@ -357,7 +357,7 @@ export function createApiClient({
         signal: options.signal,
       })
     } catch {
-      throw new ApiError({ code: 'network_error', status: 0, message: 'Could not reach School OS. Check the connection.' })
+      throw new ApiError({ code: 'network_error', status: 0, message: 'Could not reach Zocampus. Check the connection.' })
     }
     if (!response.ok) throw report(await toApiError(response, null))
     return response.blob()

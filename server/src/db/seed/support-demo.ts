@@ -158,7 +158,7 @@ export async function seedSupportDemo(
     await update(
       'notice-maintenance-past-1',
       'scheduled',
-      'We are upgrading the database. School OS may be unavailable for a few minutes during this window.',
+      'We are upgrading the database. Zocampus may be unavailable for a few minutes during this window.',
       new Date(starts.getTime() - 3 * DAY),
     )
     await update('notice-maintenance-past-2', 'in_progress', 'The upgrade has started.', starts)

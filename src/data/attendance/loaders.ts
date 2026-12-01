@@ -132,7 +132,7 @@ export function useMarkRegisterLoader(sectionId: string, date: string, period?: 
   return combineLoaders(fromQuery(roster), fromQuery(day), ready ? fromQuery(open) : WAITING)
 }
 
-/** Whether the opened register loaded as missing (refused, or not on School OS). */
+/** Whether the opened register loaded as missing (refused, or not on Zocampus). */
 export function useRegisterMissing(sectionId: string, date: string, period?: number): boolean {
   const source = useDataSource()
   const state = useAttendanceCache((s) => s.opened[slotKey(sectionId, date, period)])

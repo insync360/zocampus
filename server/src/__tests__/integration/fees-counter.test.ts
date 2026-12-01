@@ -605,7 +605,7 @@ describe('day-end', () => {
     const accountant = await p.as('accountant')
     // A day that took no money isn't closed after the fact.
     expect((await accountant.post('/api/v1/fees/day-end/close', { date: '2026-09-30' }, key())).status).toBe(400)
-    // 1 October: a receipt was taken (as if before School OS's clock moved on) and nobody closed the day.
+    // 1 October: a receipt was taken (as if before Zocampus's clock moved on) and nobody closed the day.
     await withSchool(p.h.appDb, p.h.a.id, (scope) =>
       collectPayment(scope, {
         studentId: students.dev,

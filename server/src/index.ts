@@ -1,4 +1,4 @@
-// School OS API server entry point (systemd runs `node --enable-source-maps dist/index.js` on each instance).
+// Zocampus API server entry point (systemd runs `node --enable-source-maps dist/index.js` on each instance).
 //
 // Startup order matters for the load balancer: the HTTP server listens first, so /api/health answers even while the
 // database is down (staging's database starts after the app servers in the morning). The job queue then starts in
@@ -40,7 +40,7 @@ async function main() {
   const http = startHttpServer(app, config.port, (port) => {
     log.info(
       { port, env: config.nodeEnv, node: process.version, sentry: Boolean(config.sentryDsn) },
-      'School OS API listening',
+      'Zocampus API listening',
     )
   })
   runtime.jobs.startInBackground()

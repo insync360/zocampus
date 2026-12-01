@@ -309,7 +309,7 @@ describe('actions in an API session', () => {
 
   it("addStudent refuses a section the API doesn't have", async () => {
     const { actions } = await setup()
-    await expect(actions.addStudent({ firstName: 'A', lastName: 'B', dob: '2012-01-01', gender: 'M', house: 'Ganga', sectionId: 'sec-3b', guardians: [], concessions: [] })).rejects.toThrow(/isn't on School OS/)
+    await expect(actions.addStudent({ firstName: 'A', lastName: 'B', dob: '2012-01-01', gender: 'M', house: 'Ganga', sectionId: 'sec-3b', guardians: [], concessions: [] })).rejects.toThrow(/isn't on Zocampus/)
   })
 
   it('updateStudent sends core fields to the API and keeps transport on the mock store', async () => {

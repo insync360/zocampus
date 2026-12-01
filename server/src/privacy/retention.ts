@@ -4,7 +4,7 @@
 // is kept; retention_rules holds the periods a school chose. THE DEFAULT IS TO KEEP: neither the prompt nor the PRD
 // gives a period for anything, so nothing is deleted until a school's leaders set one, and only for the three
 // categories the job can clear (students who left, in-app notifications, import spreadsheets). Fee, payroll and exam
-// records and the audit log have no period to set: School OS can't delete them at a real school, and this job never
+// records and the audit log have no period to set: Zocampus can't delete them at a real school, and this job never
 // tries (it sets no purge flag and names none of those tables).
 //
 // The job (privacy-retention, nightly) works each school in its own transactions; a dry run reports the same counts

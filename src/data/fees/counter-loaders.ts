@@ -29,7 +29,7 @@ const isNotFound = (error: unknown) => error instanceof ApiError && (error.statu
 export async function loadFeeAccount(studentAppId: string, api: FeesApi = feesApi): Promise<boolean> {
   const cache = loadCache()
   const apiId = apiIdOf(studentAppId)
-  if (!apiId) throw new NotOnSchoolOsError("This student isn't on School OS. Reload the page and try again.")
+  if (!apiId) throw new NotOnSchoolOsError("This student isn't on Zocampus. Reload the page and try again.")
   try {
     cache().putAccount(studentAppId, await api.account(apiId))
     return true

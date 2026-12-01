@@ -15,7 +15,7 @@ import { TicketThread } from './TicketThread'
 const LIST_POLL_MS = 60_000
 
 /**
- * Help & support (Prompt 33, BILL-6), at /admin/help and /staff/help: staff raise tickets with the School OS team and
+ * Help & support (Prompt 33, BILL-6), at /admin/help and /staff/help: staff raise tickets with the Zocampus team and
  * follow the answers. A person sees the tickets they raised; the admin and the principal see the whole school's.
  * `?ticket=<id>` opens one (the bell's "Support replied" links here).
  */

@@ -900,7 +900,7 @@ describe('the school’s settings, its own export and the retention schedule', {
     const link = await admin.post<{ url: string }>(`/api/v1/privacy/exports/${started.body.id}/link`, {})
     expect(link.status).toBe(200)
     const zip = readZip(await p.download(link.body.url))
-    expect(zip.get('README.txt')!.toString()).toContain('School OS: school data export')
+    expect(zip.get('README.txt')!.toString()).toContain('Zocampus: school data export')
     // Every school table is there (the catalogue decides, not a list someone must remember to extend).
     const students = readCsv(zip.get('data/students.csv')!)
     expect(students).toHaveLength(4)

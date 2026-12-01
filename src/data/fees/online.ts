@@ -202,7 +202,7 @@ export function apiOnlinePayActions(api: FeesApi = feesApi, client: QueryClient 
     onlineConfig: () => client.fetchQuery({ queryKey: onlineKeys.config, queryFn: () => loadOnlinePayConfig(api) }),
     startOnlinePayment: async (studentId, amountRupees, idempotencyKey = newIdempotencyKey()) => {
       const apiId = apiIdOf(studentId)
-      if (!apiId) throw new NotOnSchoolOsError("This student isn't on School OS. Reload the page and try again.")
+      if (!apiId) throw new NotOnSchoolOsError("This student isn't on Zocampus. Reload the page and try again.")
       return api.createOrder({ studentId: apiId, amountPaise: toPaise(amountRupees) }, idempotencyKey)
     },
     checkOrder: async (orderId) => settle(await api.order(orderId)),

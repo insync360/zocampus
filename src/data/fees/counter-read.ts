@@ -66,7 +66,7 @@ export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount 
   }
 }
 
-/** A payment on an account as the app's payment (a payment made before School OS has no receipt number). */
+/** A payment on an account as the app's payment (a payment made before Zocampus has no receipt number). */
 export function accountPaymentOf(p: ApiAccountPayment, studentId: string): Payment {
   return {
     id: p.id,
@@ -199,7 +199,7 @@ export function cachedFeeLedger(studentId: string): LedgerRow[] | undefined {
 
 /**
  * One line of the account's activity (the counter's Ledger list, the parent's refunds): a receipt or a payment made
- * before School OS (`payment`), money handed back from a receipt, a late fee charged, or a concession taken off.
+ * before Zocampus (`payment`), money handed back from a receipt, a late fee charged, or a concession taken off.
  */
 export type AccountActivity =
   | { kind: 'payment'; id: string; date: string; payment: Payment }

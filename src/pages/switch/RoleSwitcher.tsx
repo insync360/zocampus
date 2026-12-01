@@ -32,14 +32,14 @@ export default function RoleSwitcher() {
         <header className="flex items-center gap-3">
           <img src={school.logoUrl} alt="" className="size-10" />
           <div>
-            <p className="text-lg leading-tight font-extrabold tracking-tight">School OS</p>
+            <p className="text-lg leading-tight font-extrabold tracking-tight">Zocampus</p>
             <p className="text-sm text-ink3">
               {school.name} · {formatDateLong(TODAY)}
             </p>
           </div>
         </header>
 
-        <h1 className="mt-12 text-3xl font-extrabold tracking-tight text-ink">Who's using School OS?</h1>
+        <h1 className="mt-12 text-3xl font-extrabold tracking-tight text-ink">Who's using Zocampus?</h1>
         <p className="mt-2 text-ink3">Choose a role to explore. You can switch any time from the user menu.</p>
 
         <div className="mt-8 grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">

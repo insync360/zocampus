@@ -134,7 +134,7 @@ export function ServerImportDialog({
     try {
       await flow.undo(target)
       setLast(null)
-      toast.success('Import undone', { description: `${target.fileName} is no longer on School OS.` })
+      toast.success('Import undone', { description: `${target.fileName} is no longer on Zocampus.` })
     } catch (e) {
       toast.error('Import can’t be undone', { description: actionErrorMessage(e) })
     }
@@ -350,7 +350,7 @@ export function ServerImportDialog({
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-ink3">
-                  <th scope="col" className="py-2 font-semibold">School OS field</th>
+                  <th scope="col" className="py-2 font-semibold">Zocampus field</th>
                   <th scope="col" className="py-2 font-semibold">Your column</th>
                   <th scope="col" className="py-2 font-semibold">First row</th>
                 </tr>
@@ -396,7 +396,7 @@ export function ServerImportDialog({
               <StatusPill variant="good">
                 {formatNumber(created)} {created === 1 ? def.noun.one : def.noun.many} imported
               </StatusPill>
-              {(counts?.existing ?? 0) > 0 && <StatusPill variant="neutral">{formatNumber(counts!.existing)} already on School OS</StatusPill>}
+              {(counts?.existing ?? 0) > 0 && <StatusPill variant="neutral">{formatNumber(counts!.existing)} already on Zocampus</StatusPill>}
               {(counts?.errors ?? 0) > 0 && <StatusPill variant="bad">{formatNumber(counts!.errors)} skipped: need fixing</StatusPill>}
               {(counts?.errors ?? 0) > 0 && (
                 <button type="button" className="rounded-sm text-sm font-semibold text-role hover:underline" onClick={() => void downloadReport()}>
@@ -432,7 +432,7 @@ export function ServerImportDialog({
               Import undone
             </StatusPill>
             {error && !signedOut && <p className="text-xs font-medium text-bad">{error}</p>}
-            <p className="text-sm text-ink2">The {def.noun.many} from {batch?.fileName} are no longer on School OS. Check the file again to import it again.</p>
+            <p className="text-sm text-ink2">The {def.noun.many} from {batch?.fileName} are no longer on Zocampus. Check the file again to import it again.</p>
           </div>
         )}
 
@@ -440,7 +440,7 @@ export function ServerImportDialog({
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill variant="good">{formatNumber(counts?.new ?? 0)} valid</StatusPill>
-              {(counts?.existing ?? 0) > 0 && <StatusPill variant="neutral">{formatNumber(counts!.existing)} already on School OS</StatusPill>}
+              {(counts?.existing ?? 0) > 0 && <StatusPill variant="neutral">{formatNumber(counts!.existing)} already on Zocampus</StatusPill>}
               {(counts?.errors ?? 0) > 0 && <StatusPill variant="bad">{formatNumber(counts!.errors)} need fixing</StatusPill>}
               {(counts?.errors ?? 0) > 0 && (
                 <button type="button" className="rounded-sm text-sm font-semibold text-role hover:underline" onClick={() => void downloadReport()}>
@@ -475,7 +475,7 @@ export function ServerImportDialog({
                             {e.message}
                           </span>
                         ))}
-                        {r.status === 'existing' && <span className="mt-0.5 block text-xs text-ink3">Already on School OS: left as it is.</span>}
+                        {r.status === 'existing' && <span className="mt-0.5 block text-xs text-ink3">Already on Zocampus: left as it is.</span>}
                       </td>
                       {preview.cells(r.cells).map((value, i) => (
                         <td key={i} className="border-b border-line px-3 py-2 align-top whitespace-nowrap text-ink2 tabular-nums">

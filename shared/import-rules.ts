@@ -152,7 +152,7 @@ export function parseIndianDate(raw: string, today: string): Check<string> {
       return ok(`${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`)
     }
   }
-  return fail(`${value} is not a date School OS can read. Write it as DD/MM/YYYY.`)
+  return fail(`${value} is not a date Zocampus can read. Write it as DD/MM/YYYY.`)
 }
 
 /** Years from one ISO date to another, as a birthday counts them. */
@@ -203,7 +203,7 @@ export function parseGender(raw: string): Check<StudentGender> {
   const gender = GENDERS[raw.trim().toLowerCase()]
   return gender
     ? ok(gender)
-    : fail(raw.trim() ? `${raw.trim()} is not a gender School OS knows. Use M, F or O.` : 'Gender is missing.')
+    : fail(raw.trim() ? `${raw.trim()} is not a gender Zocampus knows. Use M, F or O.` : 'Gender is missing.')
 }
 
 /** "₹52,000", "1,20,000.50", "Rs. 30000" → paise. */
@@ -280,7 +280,7 @@ export function matchSection(
     if (!input.classSection.trim()) return fail('The class and section are missing.')
     parts = splitClassSection(input.classSection)
     if (!parts)
-      return fail(`${input.classSection.trim()} is not a class and section School OS can read. Write it like 10-A.`)
+      return fail(`${input.classSection.trim()} is not a class and section Zocampus can read. Write it like 10-A.`)
   } else {
     parts = { className: input.className ?? '', sectionName: input.sectionName ?? '' }
     if (!parts.className.trim()) return fail('The class is missing.')
@@ -314,7 +314,7 @@ export interface ImportRowResult<R> {
 }
 
 /**
- * An admission number or employee id School OS can store and continue: letters, digits and / . _ -, at most 30
+ * An admission number or employee id Zocampus can store and continue: letters, digits and / . _ -, at most 30
  * characters, and no run of more than 15 digits (the series counts in plain numbers; a longer run would lose precision
  * and hand out the same number twice).
  */
@@ -436,7 +436,7 @@ function relationOf(raw: string, fallback: GuardianRelation): Check<GuardianRela
   if (['mother', 'mom', 'mum', 'm'].includes(value)) return ok('mother')
   if (['guardian', 'parent', 'other', 'g', 'grandfather', 'grandmother', 'uncle', 'aunt'].includes(value))
     return ok('guardian')
-  return fail(`${raw.trim()} is not a relation School OS knows. Use Father, Mother or Guardian.`)
+  return fail(`${raw.trim()} is not a relation Zocampus knows. Use Father, Mother or Guardian.`)
 }
 
 function studentRow(row: RawImportRow, ctx: StudentImportContext): ImportRowResult<StudentImportRecord> {
@@ -446,7 +446,7 @@ function studentRow(row: RawImportRow, ctx: StudentImportContext): ImportRowResu
 
   const admissionRaw = cellOf(row, 'admissionNo')
   if (admissionRaw && !seriesSafe(admissionRaw)) {
-    problem('admissionNo', `${admissionRaw} is not an admission number School OS can store (${SERIES_RULE}).`)
+    problem('admissionNo', `${admissionRaw} is not an admission number Zocampus can store (${SERIES_RULE}).`)
   }
 
   // The name: first and last, or one cell that is split at the last space.
@@ -505,7 +505,7 @@ function studentRow(row: RawImportRow, ctx: StudentImportContext): ImportRowResu
   if (!language)
     problem(
       'language',
-      `${cellOf(row, 'language')} is not a language School OS offers parents (English, Hindi or Kannada).`,
+      `${cellOf(row, 'language')} is not a language Zocampus offers parents (English, Hindi or Kannada).`,
     )
 
   const guardians: ImportGuardian[] = []
@@ -654,7 +654,7 @@ export function validateStudentRows(
       if (same && !r.errors.length) {
         r.status = 'existing'
         r.matchId = onFile.id
-        r.notes.push(`Already on School OS; this row will be left as it is.`)
+        r.notes.push(`Already on Zocampus; this row will be left as it is.`)
         return
       }
       // The row's own student with another problem: that problem is enough.
@@ -673,7 +673,7 @@ export function validateStudentRows(
       if (twin) {
         r.errors.push({
           field: 'admissionNo',
-          message: `${name}, born ${record.dob}, is already on School OS as ${twin.admissionNo}. Use that admission number to leave the row as it is, or check the row.`,
+          message: `${name}, born ${record.dob}, is already on Zocampus as ${twin.admissionNo}. Use that admission number to leave the row as it is, or check the row.`,
           value: raw,
         })
       }
@@ -781,7 +781,7 @@ function staffRow(
 
   const employeeId = cellOf(row, 'employeeId') || null
   if (employeeId && !seriesSafe(employeeId)) {
-    problem('employeeId', `${employeeId} is not an employee id School OS can store (${SERIES_RULE}).`)
+    problem('employeeId', `${employeeId} is not an employee id Zocampus can store (${SERIES_RULE}).`)
   }
   const name = collapse(cellOf(row, 'name'))
   if (!name) problem('name', 'The name is missing.')
@@ -885,7 +885,7 @@ export function validateStaffRows(
       if (r.record && nameKey(r.record.name) === nameKey(onFile.name) && !r.errors.length) {
         r.status = 'existing'
         r.matchId = onFile.id
-        r.notes.push('Already on School OS; this row will be left as it is.')
+        r.notes.push('Already on Zocampus; this row will be left as it is.')
         return
       }
       r.errors.push({
@@ -902,7 +902,7 @@ export function validateStaffRows(
       if (twin) {
         r.status = 'existing'
         r.matchId = twin.id
-        r.notes.push(`${twin.name} (${twin.employeeId}) is already on School OS; this row will be left as it is.`)
+        r.notes.push(`${twin.name} (${twin.employeeId}) is already on Zocampus; this row will be left as it is.`)
         return
       }
     }

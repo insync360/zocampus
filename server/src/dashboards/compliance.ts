@@ -1,5 +1,5 @@
 // Compliance checklists on real data (Prompt 27; PRD CMP-5): each filing's readiness checks, worked out from the
-// school's own records. A check about something School OS doesn't hold yet (RTE seats, audited accounts) says so and
+// school's own records. A check about something Zocampus doesn't hold yet (RTE seats, audited accounts) says so and
 // asks the office to check its own records: it never passes on a number nobody recorded. The statutory payroll
 // filings (Prompt 30) are read from the latest LOCKED payroll month's statutory records: its EPF, ESI, professional
 // tax and TDS, and who is missing the identifier a file needs.
@@ -140,7 +140,7 @@ export async function complianceChecks(
     'School profile',
     c.board && c.address ? 'complete' : 'missing',
     c.board && c.address
-      ? `${c.board} · the school's address is on its profile. The UDISE code isn't kept on School OS: enter it on the portal.`
+      ? `${c.board} · the school's address is on its profile. The UDISE code isn't kept on Zocampus: enter it on the portal.`
       : 'The board or the address is missing from the school profile (Settings → School profile).',
   )
   if (sees.students) {
@@ -178,14 +178,14 @@ export async function complianceChecks(
       facts.staff.teaching > 0 ? 'complete' : 'missing',
       facts.staff.teaching > 0
         ? `${n(facts.staff.teaching, 'teacher')} on the rolls (${n(facts.staff.total, 'staff member')} in all).`
-        : 'No teaching staff are on School OS yet.',
+        : 'No teaching staff are on Zocampus yet.',
     )
   } else hidden('udise', 'teachers', 'Teachers')
   notHeld(
     'udise',
     'rte',
     'RTE admissions',
-    'RTE seats aren’t recorded on School OS yet (admissions arrive in v1.1). Use your own register.',
+    'RTE seats aren’t recorded on Zocampus yet (admissions arrive in v1.1). Use your own register.',
   )
 
   // ── Board registration list ──
@@ -193,7 +193,7 @@ export async function complianceChecks(
     'cbse-loc',
     'codes',
     'Affiliation and school number',
-    'The affiliation and school numbers aren’t kept on School OS. Enter them on the board’s portal.',
+    'The affiliation and school numbers aren’t kept on Zocampus. Enter them on the board’s portal.',
   )
   if (sees.students) {
     add(
@@ -203,7 +203,7 @@ export async function complianceChecks(
       c.board_students > 0 ? 'complete' : 'attention',
       c.board_students > 0
         ? `${n(c.board_students, 'candidate')} enrolled in Class ${BOARD_CLASS}.`
-        : `No students are enrolled in Class ${BOARD_CLASS} on School OS.`,
+        : `No students are enrolled in Class ${BOARD_CLASS} on Zocampus.`,
     )
     add(
       'cbse-loc',
@@ -238,7 +238,7 @@ export async function complianceChecks(
     'cbse-loc',
     'subjects',
     'Subject choices',
-    'Subject choices per candidate aren’t recorded on School OS yet. Check them against your own list.',
+    'Subject choices per candidate aren’t recorded on Zocampus yet. Check them against your own list.',
   )
 
   // ── RTE ──
@@ -246,7 +246,7 @@ export async function complianceChecks(
     'rte',
     'seats',
     'RTE seats and reimbursement claim',
-    'RTE seats, admissions under the quota and income certificates aren’t on School OS yet (admissions arrive in v1.1).',
+    'RTE seats, admissions under the quota and income certificates aren’t on Zocampus yet (admissions arrive in v1.1).',
   )
 
   // ── Statutory payroll filings ──
@@ -259,7 +259,7 @@ export async function complianceChecks(
         'payroll',
         'Payroll month',
         'attention',
-        'No payroll month is locked on School OS yet, so there is nothing to file from here.',
+        'No payroll month is locked on Zocampus yet, so there is nothing to file from here.',
         'payroll',
       )
     } else {
@@ -350,7 +350,7 @@ export async function complianceChecks(
       c.receipts > 0 ? 'complete' : 'attention',
       c.receipts > 0
         ? `${rupees(Number(c.collected_paise ?? 0))} collected on ${n(c.receipts, 'receipt')} since ${facts.yearStartsOn}.`
-        : 'No fees have been collected on School OS this year.',
+        : 'No fees have been collected on Zocampus this year.',
     )
   } else {
     hidden('fee-return', 'structure', 'Fee structure')
@@ -361,7 +361,7 @@ export async function complianceChecks(
     'fee-return',
     'audit',
     'Audited accounts',
-    'Audited accounts aren’t kept on School OS. Attach them from your own records.',
+    'Audited accounts aren’t kept on Zocampus. Attach them from your own records.',
   )
 
   // ── Inspection pack ──
@@ -386,7 +386,7 @@ export async function complianceChecks(
       'Teacher attendance',
       facts.staff.total === 0 || facts.staff.recorded === 0 ? 'attention' : 'complete',
       facts.staff.total === 0
-        ? 'No staff are on School OS yet.'
+        ? 'No staff are on Zocampus yet.'
         : facts.staff.recorded === 0
           ? `No staff check-ins are recorded for ${facts.today} yet.`
           : `${facts.staff.present} of ${n(facts.staff.total, 'staff member')} in school on ${facts.today}.`,
@@ -403,7 +403,7 @@ export async function complianceChecks(
       c.receipts > 0 ? 'complete' : 'attention',
       c.receipts > 0
         ? `${n(c.receipts, 'receipt')} issued this year; ${n(c.days_closed, 'day')} closed.`
-        : 'No receipts have been issued on School OS this year.',
+        : 'No receipts have been issued on Zocampus this year.',
     )
   } else hidden('inspection', 'daybook', 'Fee receipts and day book')
   if (sees.academics) {

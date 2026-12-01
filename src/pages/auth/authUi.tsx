@@ -30,7 +30,7 @@ export function AuthLayout({
       <main className="w-full max-w-md rounded-panel border border-line bg-paper p-6 shadow-xs sm:p-8">
         <div className="flex items-center gap-3">
           <img src="/logo.svg" alt="" className="size-9" />
-          <span className="text-lg font-extrabold tracking-tight text-ink">School OS</span> {/* i18n-ignore: product name */}
+          <span className="text-lg font-extrabold tracking-tight text-ink">Zocampus</span> {/* i18n-ignore: product name */}
         </div>
         <h1 className="mt-6 text-2xl font-extrabold tracking-tight text-ink">{title}</h1>
         {subtitle && <div className="mt-1 text-sm text-ink3">{subtitle}</div>}

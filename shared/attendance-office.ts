@@ -75,7 +75,7 @@ export interface ApiSectionMonth {
 
 // ── The console's Today (ATT-4) ───────────────────────────────────────────────────────────────────────────────────
 
-/** A section on School OS without students yet: the morning head count from the paper register. */
+/** A section on Zocampus without students yet: the morning head count from the paper register. */
 export interface ApiHeadcount {
   id: string
   sectionId: string
@@ -99,7 +99,7 @@ export interface RecordHeadcountBody {
 /** The largest class a head count takes. */
 export const MAX_HEADCOUNT = 500
 
-/** One section on a day: its morning register, or its head count when its students aren't on School OS. */
+/** One section on a day: its morning register, or its head count when its students aren't on Zocampus. */
 export interface ApiSectionDay {
   section: ApiRegisterSection
   classTeacher: ApiAttendanceActor | null

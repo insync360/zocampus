@@ -36,10 +36,10 @@ const hi: Translation<typeof EN> = {
   'staff.passwordLabel': 'पासवर्ड',
   'staff.remember': 'इस डिवाइस को 30 दिनों तक याद रखें',
   'staff.forgot': 'पासवर्ड भूल गए?',
-  'staff.needSchool': 'स्टाफ़ अपने स्कूल के School OS पते पर साइन इन करता है। स्कूल का भेजा हुआ लिंक खोलें।',
+  'staff.needSchool': 'स्टाफ़ अपने स्कूल के Zocampus पते पर साइन इन करता है। स्कूल का भेजा हुआ लिंक खोलें।',
 
   'totp.title': 'अपना ऑथेंटिकेटर कोड डालें',
-  'totp.subtitle': 'अपना ऑथेंटिकेटर ऐप खोलें और School OS के लिए दिखाया गया 6 अंकों का कोड डालें।',
+  'totp.subtitle': 'अपना ऑथेंटिकेटर ऐप खोलें और Zocampus के लिए दिखाया गया 6 अंकों का कोड डालें।',
   'totp.setupTitle': 'ऑथेंटिकेटर ऐप सेट करें',
   'totp.setupBody':
     'आपका स्कूल एडमिन और अकाउंटेंट खातों के लिए ऑथेंटिकेटर ऐप ज़रूरी रखता है। यह की Google Authenticator या Microsoft Authenticator जैसे ऐप में जोड़ें, फिर ऐप में दिखा कोड डालें।',
@@ -59,8 +59,8 @@ const hi: Translation<typeof EN> = {
   'forgot.done': 'पासवर्ड रीसेट हो गया। नए पासवर्ड से साइन इन करें।',
 
   'invite.title': 'अपना पासवर्ड सेट करें',
-  'invite.body': 'नमस्ते {name}। School OS पर {school} से जुड़ना पूरा करने के लिए पासवर्ड चुनें।',
-  'invite.existingBody': 'आपके पास पहले से School OS पासवर्ड है। इस स्कूल को अपने खाते में जोड़ने के लिए उसे डालें।',
+  'invite.body': 'नमस्ते {name}। Zocampus पर {school} से जुड़ना पूरा करने के लिए पासवर्ड चुनें।',
+  'invite.existingBody': 'आपके पास पहले से Zocampus पासवर्ड है। इस स्कूल को अपने खाते में जोड़ने के लिए उसे डालें।',
   'invite.confirm': 'पासवर्ड की पुष्टि करें',
   'invite.mismatch': 'दोनों पासवर्ड मेल नहीं खाते।',
   'invite.submit': 'पासवर्ड सेट करें और साइन इन करें',
@@ -68,7 +68,7 @@ const hi: Translation<typeof EN> = {
   'invite.invalid': 'इस आमंत्रण लिंक की अवधि खत्म हो गई है या इसका उपयोग हो चुका है। स्कूल कार्यालय से नया लिंक माँगें।',
 
   'platform.title': 'प्लेटफ़ॉर्म कंसोल',
-  'platform.subtitle': 'School OS टीम के लिए। स्कूल स्टाफ़ और अभिभावक अपने स्कूल के पते पर साइन इन करते हैं।',
+  'platform.subtitle': 'Zocampus टीम के लिए। स्कूल स्टाफ़ और अभिभावक अपने स्कूल के पते पर साइन इन करते हैं।',
   'platform.email': 'ईमेल',
   'platform.continue': 'आगे बढ़ें',
 
@@ -91,7 +91,7 @@ const hi: Translation<typeof EN> = {
   'error.rate_limited': 'बहुत ज़्यादा अनुरोध। कुछ मिनट रुककर फिर से कोशिश करें।',
   'error.school_not_found': 'इस पते पर कोई स्कूल नहीं है।',
   'error.school_unavailable': 'इस स्कूल के लिए अभी साइन इन उपलब्ध नहीं है।',
-  'error.network': 'School OS से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें।',
+  'error.network': 'Zocampus से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें।',
   'error.generic': 'कुछ गड़बड़ हो गई। फिर से कोशिश करें।',
   'error.contextPassword': 'अपना पासवर्ड अपने नाम या स्कूल के नाम पर न बनाएँ। अपने खुद के शब्द जोड़ें।',
   'error.weakPassword': 'यह पासवर्ड आसानी से अनुमान लगाया जा सकता है। कोई लंबा पासवर्ड चुनें जो आम शब्द या कुंजियों का क्रम न हो।',

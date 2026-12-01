@@ -116,7 +116,7 @@ export const FIXED_ACTIONS = {
   'academics.results.publish': ['admin', 'principal'],
   // Fee reminders and exports (Prompt 20, FEE-9). The office, the accountant and the principal send reminders to
   // families with fees overdue (through the message gateway: the school's channels, test mode and monthly cap) and
-  // take fee reports out of School OS as files (CSV, Tally XML; every export is audited). Both also need the school's
+  // take fee reports out of Zocampus as files (CSV, Tally XML; every export is audited). Both also need the school's
   // Finance view, so switching Finance off for a role switches these off too.
   'finance.remind': ['admin', 'principal', 'accountant'],
   'finance.export': ['admin', 'principal', 'accountant'],
@@ -129,7 +129,7 @@ export const FIXED_ACTIONS = {
   // Dashboards and reports (Prompt 27, ACA-6). The whole-school dashboard (the admin console's and the principal's
   // Today) is for the office, the principal and the accountant; each figure on it still needs its own module's View
   // (and fee dues the fee_dues rule), so a role sees only the tiles the school's table lets it. Taking a report out
-  // of School OS as a file is audited, and also needs the school's Reports view and the report's module.
+  // of Zocampus as a file is audited, and also needs the school's Reports view and the report's module.
   'dashboard.view': ['admin', 'principal', 'accountant'],
   'reports.export': ['admin', 'principal', 'accountant'],
   // Staff leave and claims (Prompt 28, HR-1, HR-2). Anyone on the staff applies for their own leave and submits their

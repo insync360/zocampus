@@ -13,7 +13,7 @@ import { AttachmentPicker, helpErrorText, TICKET_STATUS_VARIANT, whenText } from
 
 const POLL_MS = 20_000
 
-/** One ticket's conversation with the School OS team, the reply box, and "Close ticket". */
+/** One ticket's conversation with the Zocampus team, the reply box, and "Close ticket". */
 export function TicketThread({ id, myName, onChanged }: { id: string; myName: string; onChanged: (ticket: TicketDto) => void }) {
   const t = useT('help')
   const [ticket, setTicket] = useState<TicketDto | null>(null)

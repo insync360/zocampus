@@ -23,7 +23,7 @@ const SECTIONS: { id: string; label: string; icon: LucideIcon; body: (props: Sec
   { id: 'integrations', label: 'Integrations', icon: Plug, body: IntegrationsSection },
   { id: 'templates', label: 'Templates & languages', icon: Languages, body: TemplatesSection },
   { id: 'audit', label: 'Audit log', icon: History, body: AuditSection },
-  // Prompt 33: who from School OS support may view the school, and when they did.
+  // Prompt 33: who from Zocampus support may view the school, and when they did.
   { id: 'support', label: 'Support access', icon: LifeBuoy, body: SupportAccessSection },
   { id: 'data', label: 'Data', icon: Database, body: DataSection },
   // Prompt 35: consent, requests, the retention schedule, exports and the grievance officer, on real data.

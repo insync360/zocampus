@@ -168,13 +168,13 @@ export interface ApiFeeAccountInstalment {
   receiptNo: string | null
   /**
    * Who paid towards it at the counter, as the payments were taken (Prompt 18: two guardians may each pay part of one
-   * instalment); a payment that named no guardian is "Not named". Payments made before School OS aren't listed.
+   * instalment); a payment that named no guardian is "Not named". Payments made before Zocampus aren't listed.
    */
   paidBy: { name: string; amountPaise: number }[]
 }
 
 /**
- * A payment on the account (Prompt 17): a School OS receipt (counter), or a payment made before School OS (imported
+ * A payment on the account (Prompt 17): a Zocampus receipt (counter), or a payment made before Zocampus (imported
  * with the school's records: no receipt number, never a receipt).
  */
 export interface ApiAccountPayment {
@@ -187,7 +187,7 @@ export interface ApiAccountPayment {
   time: string | null
   amountPaise: number
   mode: PaymentMode | null
-  /** What it paid: "Term 3", "Term 1 · paid before School OS". */
+  /** What it paid: "Term 3", "Term 1 · paid before Zocampus". */
   head: string
   status: 'issued' | 'cancelled'
   collectedByName: string | null

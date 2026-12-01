@@ -33,7 +33,7 @@ const LAST_TERM = feeStructures[0].instalments[feeStructures[0].instalments.leng
 
 /**
  * The download for a fee report (Prompt 20's POST /v1/fees/exports: audited on the server), or undefined when this
- * role may not take fee reports out of School OS (the button is then not shown; the server refuses it too).
+ * role may not take fee reports out of Zocampus (the button is then not shown; the server refuses it too).
  */
 function useFeeExport(): ((body: ExportBody) => Promise<string>) | undefined {
   const canExport = useCan('finance.export')

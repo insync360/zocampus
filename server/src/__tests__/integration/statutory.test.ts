@@ -1060,7 +1060,7 @@ describe('school B', () => {
         })
       ).status,
     ).toBe(200)
-    // The school moves to a state with no slabs on School OS: a structure that carries professional tax can't be
+    // The school moves to a state with no slabs on Zocampus: a structure that carries professional tax can't be
     // locked with none taken. The school enters its slabs, or says professional tax does not apply.
     // Its own Karnataka slabs, entered while it was in Karnataka, are not Goa's: they are not applied either.
     const own = await put<ApiStatutoryRules>('adminB', '/statutory/rules/pt', {

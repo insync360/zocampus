@@ -128,12 +128,12 @@ export function apiActions(api: HrApi = hrApi, client: QueryClient = appQueryCli
 
   function requestApiId(id: string): string {
     const known = useHrCache.getState().requests[id]
-    if (!known) throw new NotOnSchoolOsError("This request isn't on School OS. Reload the page and try again.")
+    if (!known) throw new NotOnSchoolOsError("This request isn't on Zocampus. Reload the page and try again.")
     return known.id
   }
   function claimApiId(id: string): string {
     const known = useHrCache.getState().claims[id]
-    if (!known) throw new NotOnSchoolOsError("This claim isn't on School OS. Reload the page and try again.")
+    if (!known) throw new NotOnSchoolOsError("This claim isn't on Zocampus. Reload the page and try again.")
     return known.apiId
   }
   async function decideLeaveRequest(id: string, status: 'approved' | 'rejected', note: string | null, key?: string) {

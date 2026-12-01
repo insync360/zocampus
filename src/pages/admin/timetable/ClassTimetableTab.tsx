@@ -188,7 +188,7 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
         {slots.length === 0 ? (
           <EmptyState
             module="aca"
-            title={`${label}'s timetable isn't on School OS yet`}
+            title={`${label}'s timetable isn't on Zocampus yet`}
             description={`${label} has a subject teacher for ${mapped.length} of ${subjects.length} subjects${mapped.length ? ` (${mapped.map((s) => `${subjectShort(s.subjectId)}: ${teacherName(getSubjectTeacher(sectionId, s.subjectId))}`).join(', ')})` : ''}. Choose the rest in Settings, then Auto-fill gaps builds the week around the other sections with no clashes.`}
             action={{ label: 'Set subject teachers', onClick: () => onOpenSettings(sectionId) }}
           />

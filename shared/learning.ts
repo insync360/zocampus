@@ -242,7 +242,7 @@ export interface ApiSyllabusPlan {
   /** The teacher's last progress update (a new plan counts as updated the day it was made). */
   lastUpdated: ISODate | null
   /**
-   * Tracked from the teacher's weekly update, with no chapter plan on School OS (the demo school's other classes): the
+   * Tracked from the teacher's weekly update, with no chapter plan on Zocampus (the demo school's other classes): the
    * figures are the last reported ones and `chapters` is empty.
    */
   tracked: boolean

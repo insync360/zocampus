@@ -6,7 +6,7 @@ import { useRoleAccent } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { AuthLayout, authErrorText, CodeField, Field } from './authUi'
 
-/** /platform/sign-in: the School OS team (PLAT-1). Email + password, then an authenticator code, always. */
+/** /platform/sign-in: the Zocampus team (PLAT-1). Email + password, then an authenticator code, always. */
 export default function PlatformSignIn() {
   const t = useT('auth')
   const navigate = useNavigate()

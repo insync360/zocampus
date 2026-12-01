@@ -252,7 +252,7 @@ export function AdmitDialog({ enquiryId, open, onOpenChange }: AdmitDialogProps)
               <Checkbox checked={createLogin} onCheckedChange={(c) => setCreateLogin(c === true)} className="mt-0.5" />
               <span>
                 <span className="block text-sm font-semibold text-ink">Create parent login</span>
-                <span className="block text-xs text-ink3">Sends School OS login details to {e.phone} on WhatsApp.</span>
+                <span className="block text-xs text-ink3">Sends Zocampus login details to {e.phone} on WhatsApp.</span>
               </span>
             </label>
           </div>

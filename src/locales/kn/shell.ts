@@ -113,9 +113,9 @@ const kn: Translation<typeof en> = {
   'notice.claimRejected': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದನೆಯಾಗಿಲ್ಲ',
   'notice.claimPaid': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಪಾವತಿಸಲಾಗಿದೆ',
   'notice.payslip': '{monthName} ತಿಂಗಳ ನಿಮ್ಮ ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ',
-  'notice.supportRequest': 'School OS ಬೆಂಬಲ ತಂಡವು ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿ ನೋಡಲು ಅನುಮತಿ ಕೇಳಿದೆ: {name}',
-  'notice.supportBreakGlass': 'School OS ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
-  'notice.ticketReply': 'School OS ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ',
+  'notice.supportRequest': 'Zocampus ಬೆಂಬಲ ತಂಡವು ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿ ನೋಡಲು ಅನುಮತಿ ಕೇಳಿದೆ: {name}',
+  'notice.supportBreakGlass': 'Zocampus ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
+  'notice.ticketReply': 'Zocampus ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ',
   'notice.ticketResolved': 'ಟಿಕೆಟ್ {number} ಪರಿಹರಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ',
 
   language: 'ಭಾಷೆ',
@@ -124,8 +124,8 @@ const kn: Translation<typeof en> = {
   switchRole: 'ಪಾತ್ರ ಬದಲಿಸಿ',
   dev: 'Dev',
   installApp: 'ಅಪ್ಲಿಕೇಶನ್ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ',
-  installHint: 'School OS ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಲು ಬ್ರೌಸರ್ ಮೆನು ತೆರೆದು “ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ಗೆ ಸೇರಿಸಿ” ಆಯ್ಕೆಮಾಡಿ.',
-  installed: 'School OS ಇನ್‌ಸ್ಟಾಲ್ ಆಗಿದೆ',
+  installHint: 'Zocampus ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಲು ಬ್ರೌಸರ್ ಮೆನು ತೆರೆದು “ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ಗೆ ಸೇರಿಸಿ” ಆಯ್ಕೆಮಾಡಿ.',
+  installed: 'Zocampus ಇನ್‌ಸ್ಟಾಲ್ ಆಗಿದೆ',
 
   'push.title': 'ಈ ಸಾಧನದಲ್ಲಿ ಸೂಚನೆಗಳನ್ನು ಪಡೆಯಿರಿ',
   'push.body': 'ಗೈರುಹಾಜರಿ ಮತ್ತು ಶಾಲೆಯ ಸೂಚನೆಗಳನ್ನು ತಕ್ಷಣ ಪಡೆಯಲು ಅಧಿಸೂಚನೆಗಳನ್ನು ಆನ್ ಮಾಡಿ.',
@@ -167,7 +167,7 @@ const kn: Translation<typeof en> = {
   roleSwitched: 'ಈಗಿನ ಪಾತ್ರ: {role}',
 
   'suspended.title': 'ಈ ಶಾಲೆ ಸದ್ಯಕ್ಕೆ ನೋಡಲು ಮಾತ್ರ',
-  'suspended.body': 'ಶಾಲೆಯ School OS ಖಾತೆಯನ್ನು ಅಮಾನತುಗೊಳಿಸಲಾಗಿದೆ. ನೀವು ಎಲ್ಲವನ್ನೂ ನೋಡಬಹುದು, ಆದರೆ ಖಾತೆ ಮತ್ತೆ ಆರಂಭವಾಗುವವರೆಗೆ ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲು ಆಗುವುದಿಲ್ಲ.',
+  'suspended.body': 'ಶಾಲೆಯ Zocampus ಖಾತೆಯನ್ನು ಅಮಾನತುಗೊಳಿಸಲಾಗಿದೆ. ನೀವು ಎಲ್ಲವನ್ನೂ ನೋಡಬಹುದು, ಆದರೆ ಖಾತೆ ಮತ್ತೆ ಆರಂಭವಾಗುವವರೆಗೆ ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲು ಆಗುವುದಿಲ್ಲ.',
 
   'testMode.title.uat': 'ಪರೀಕ್ಷಾ ಮೋಡ್: ಈ ಶಾಲೆ UAT ಹಂತದಲ್ಲಿದೆ',
   'testMode.title.handover': 'ಪರೀಕ್ಷಾ ಮೋಡ್: ಈ ಶಾಲೆಯ ಹಸ್ತಾಂತರ ನಡೆಯುತ್ತಿದೆ',
@@ -175,13 +175,13 @@ const kn: Translation<typeof en> = {
   'testMode.body': 'ಸಂದೇಶಗಳು ಪರೀಕ್ಷಾ ಪಟ್ಟಿಗೆ ಮಾತ್ರ ಹೋಗುತ್ತವೆ, ಮತ್ತು ಪಾವತಿಗಳು ಪರೀಕ್ಷಾ ಪಾವತಿಗಳು. ಇಲ್ಲಿಂದ ಏನೂ ಪೋಷಕರನ್ನು ತಲುಪುವುದಿಲ್ಲ, ನಿಜವಾದ ಹಣವೂ ವರ್ಗಾವಣೆಯಾಗುವುದಿಲ್ಲ.',
   'testMode.openHandover': 'ಹಸ್ತಾಂತರ ತೆರೆಯಿರಿ',
   // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
-  'banner.maintenance.scheduled': 'ಯೋಜಿತ ನಿರ್ವಹಣೆ: {title}. {day}, {start} ರಿಂದ {end} ವರೆಗೆ. ಈ ಸಮಯದಲ್ಲಿ School OS ಸ್ವಲ್ಪ ಹೊತ್ತು ಲಭ್ಯವಿಲ್ಲದಿರಬಹುದು.',
+  'banner.maintenance.scheduled': 'ಯೋಜಿತ ನಿರ್ವಹಣೆ: {title}. {day}, {start} ರಿಂದ {end} ವರೆಗೆ. ಈ ಸಮಯದಲ್ಲಿ Zocampus ಸ್ವಲ್ಪ ಹೊತ್ತು ಲಭ್ಯವಿಲ್ಲದಿರಬಹುದು.',
   'banner.maintenance.inProgress': 'ನಿರ್ವಹಣೆ ನಡೆಯುತ್ತಿದೆ: {title}. ಸುಮಾರು {end} ವರೆಗೆ ಕೆಲವು ಸೌಲಭ್ಯಗಳು ನಿಧಾನವಾಗಿರಬಹುದು ಅಥವಾ ಲಭ್ಯವಿಲ್ಲದಿರಬಹುದು.',
   'banner.incident': 'ನಾವು ಒಂದು ಸಮಸ್ಯೆಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದ್ದೇವೆ: {title}.',
   'banner.statusPage': 'ಸ್ಥಿತಿ ಪುಟ',
   'banner.dismiss': 'ಈ ಸೂಚನೆಯನ್ನು ಮರೆಮಾಡಿ',
   'banner.more': '+{count} ಇನ್ನಷ್ಟು',
-  'banner.allTitle': 'School OS ಸೂಚನೆಗಳು',
+  'banner.allTitle': 'Zocampus ಸೂಚನೆಗಳು',
 }
 
 export default kn

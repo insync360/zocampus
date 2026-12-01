@@ -111,7 +111,7 @@ function FeesTabBody({ student }: { student: Student }) {
         )
       },
     },
-    { id: 'receipt', header: 'Receipt', cell: (i) => <span className="text-ink2 tabular-nums">{i.receiptNo ?? (i.status === 'paid' ? 'Before School OS' : '—')}</span> },
+    { id: 'receipt', header: 'Receipt', cell: (i) => <span className="text-ink2 tabular-nums">{i.receiptNo ?? (i.status === 'paid' ? 'Before Zocampus' : '—')}</span> },
   ]
 
   const ledgerColumns: Column<LedgerRow>[] = [

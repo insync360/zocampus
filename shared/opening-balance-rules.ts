@@ -1,7 +1,7 @@
 // The opening-balance import's rules (Prompt 16; PRD CORE-4): pure functions the dry run and the commit both run (the
 // commit runs them again against the records as they are then), like shared/import-rules.ts for students and staff.
 //
-// Each row is one student's balance from before School OS: what they owed (positive) or had paid in advance
+// Each row is one student's balance from before Zocampus: what they owed (positive) or had paid in advance
 // (negative: a minus sign, brackets or "Cr"). The commit writes it as one ledger entry of type opening_balance on the
 // student's fee account for the current year. Never a receipt: nothing was collected.
 import { parseIndianDate, type Check, type ImportRowResult, type RawImportRow } from './import-rules'
@@ -99,10 +99,10 @@ export function validateOpeningBalanceRows(
     const admissionNo = cell(row, 'admissionNo')
     const student = admissionNo ? byNo.get(admissionNo.toLowerCase()) : undefined
     if (!admissionNo) problem('admissionNo', 'The admission number is missing.')
-    else if (!student) problem('admissionNo', `No student with admission no ${admissionNo} is on School OS.`)
+    else if (!student) problem('admissionNo', `No student with admission no ${admissionNo} is on Zocampus.`)
     const given = collapse(cell(row, 'studentName'))
     if (student && given && nameKey(given) !== nameKey(student.name)) {
-      problem('studentName', `Admission no ${student.admissionNo} is ${student.name} on School OS, not ${given}.`)
+      problem('studentName', `Admission no ${student.admissionNo} is ${student.name} on Zocampus, not ${given}.`)
     }
     if (student && !student.accountId) {
       problem(

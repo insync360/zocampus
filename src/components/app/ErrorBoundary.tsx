@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { error: Error 
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // Mock app: no error reporting service, so the console is the log.
-    console.error('School OS page error', error, info.componentStack)
+    console.error('Zocampus page error', error, info.componentStack)
   }
 
   render() {

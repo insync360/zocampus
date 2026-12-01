@@ -72,9 +72,9 @@ export async function noticeSupportAccess(
   const emails = emailTo(leaders, {
     purpose: 'support_access',
     schoolName: grant.schoolName,
-    title: `${grant.schoolName}: School OS support opened read-only access`,
+    title: `${grant.schoolName}: Zocampus support opened read-only access`,
     text:
-      `${grant.requestedByName} from School OS support has opened read-only access to ${grant.schoolName} for up to ` +
+      `${grant.requestedByName} from Zocampus support has opened read-only access to ${grant.schoolName} for up to ` +
       `${grant.minutes} minutes, without waiting for approval. ` +
       'Nothing can be changed during this access, and everything that is viewed is recorded in your audit log. ' +
       'The school’s admin can see the reason and end the access at any moment in Settings → Support access.',
@@ -110,16 +110,16 @@ export async function noticeTicket(
     ON CONFLICT (school_id, user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
     RETURNING id`)
   const { rows: school } = await tx.execute<{ name: string }>(sql`SELECT name FROM schools WHERE id = ${schoolId}`)
-  const name = school[0]?.name ?? 'School OS'
+  const name = school[0]?.name ?? 'Zocampus'
   const emails = emailTo([raiser], {
     purpose: 'support_ticket',
     schoolName: name,
     title: reply
-      ? `School OS support replied to ticket ${ticket.number}`
+      ? `Zocampus support replied to ticket ${ticket.number}`
       : `Ticket ${ticket.number} was marked resolved`,
     text: reply
-      ? `School OS support has replied to your ticket ${ticket.number}. Open Help in School OS to read the reply and answer.`
-      : `School OS support marked your ticket ${ticket.number} as resolved. If it isn't, reply to it from Help in School OS and it opens again.`,
+      ? `Zocampus support has replied to your ticket ${ticket.number}. Open Help in Zocampus to read the reply and answer.`
+      : `Zocampus support marked your ticket ${ticket.number} as resolved. If it isn't, reply to it from Help in Zocampus and it opens again.`,
   })
   return { notificationIds: rows.map((r) => r.id), emails }
 }

@@ -237,7 +237,7 @@ export function payrollRoutes() {
       const schoolId = signedIn(c).schoolId
       const run: Transaction = (fn) => withSchool(db, schoolId, fn)
       const plan = await planBankFile(run, auth.secrets, runId)
-      // Audited before a byte leaves: who took which month's account numbers out of School OS, and how many.
+      // Audited before a byte leaves: who took which month's account numbers out of Zocampus, and how many.
       await withSchoolFor(c, (scope) =>
         audit(
           scope,

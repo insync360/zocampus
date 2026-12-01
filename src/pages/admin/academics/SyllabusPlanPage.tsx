@@ -43,7 +43,7 @@ function PlanPage() {
         <PageHeader title="Plan not found" back={{ to: '/admin/academics', label: 'Academics' }} />
         <EmptyState
           module="aca"
-          title="This syllabus plan isn't on School OS"
+          title="This syllabus plan isn't on Zocampus"
           description="The link may be wrong. Find the class and subject in the list."
           action={{ label: 'Back to academics', onClick: () => navigate('/admin/academics') }}
         />
@@ -139,8 +139,8 @@ function PlanPage() {
       ) : (
         <EmptyState
           module="aca"
-          title="No chapter plan on School OS for this class"
-          description={`${label} is tracked from ${teacher}'s weekly update: ${row.actualPct}% done against ${row.expectedPct}% expected. Chapter plans are kept for the classes that plan their syllabus on School OS.`}
+          title="No chapter plan on Zocampus for this class"
+          description={`${label} is tracked from ${teacher}'s weekly update: ${row.actualPct}% done against ${row.expectedPct}% expected. Chapter plans are kept for the classes that plan their syllabus on Zocampus.`}
           action={{ label: 'Nudge teacher', onClick: () => void nudge(), icon: Bell }}
         />
       )}

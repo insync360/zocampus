@@ -2,7 +2,6 @@
 // worker's fallback notification title, the Android (Trusted Web Activity) project, Digital Asset Links, the Play
 // listing and the install prompts all read these values, so the store name and the home-screen name can't drift.
 //
-// The screens still say "School OS" until the rename task (dec-brand) lands; these are the new surfaces only.
 // Changing packageId after the first Play release is not possible (a new id is a new app), so settle it before
 // uploading anything.
 

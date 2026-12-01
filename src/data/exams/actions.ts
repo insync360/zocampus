@@ -141,7 +141,7 @@ export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQu
     async addExam(exam, options = {}) {
       const apiId = (id: string) => {
         const found = learningApiIdOf(id) ?? cache().apiId[id]
-        if (!found) throw new Error('This class or subject isn’t on School OS yet. Reload the page and try again.')
+        if (!found) throw new Error('This class or subject isn’t on Zocampus yet. Reload the page and try again.')
         return found
       }
       const created = await api.createExam(
@@ -161,7 +161,7 @@ export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQu
     async setExamStatus(examId, status) {
       if (status !== 'marks_entry') throw new Error('Only opening marks entry is done here.')
       const id = examApiIdOf(examId)
-      if (!id) throw new Error('This exam isn’t on School OS yet. Reload the page and try again.')
+      if (!id) throw new Error('This exam isn’t on Zocampus yet. Reload the page and try again.')
       await api.openEntry(id)
       await refresh()
     },

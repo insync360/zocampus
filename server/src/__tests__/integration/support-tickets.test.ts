@@ -456,7 +456,7 @@ describe('internal notes never reach the school', { timeout: 120_000 }, () => {
         p.h.a.id,
         `INSERT INTO support_ticket_messages (id, school_id, ticket_id, author_type, author_id, author_name, body,
                                               internal, created_at)
-         VALUES (gen_random_uuid(), $1, $2, $3, gen_random_uuid(), 'School OS support', 'forged', $4, now())`,
+         VALUES (gen_random_uuid(), $1, $2, $3, gen_random_uuid(), 'Zocampus support', 'forged', $4, now())`,
         [p.h.a.id, ticket.id, authorType, internal],
       )
     expect(pgCode(await insert('platform', false))).toBe('42501')

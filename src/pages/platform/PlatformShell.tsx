@@ -9,7 +9,7 @@ import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
 /**
- * /platform/* (Prompt 7): the School OS team's console. The AppShell pattern (60px top bar, 240px sidebar, 28px
+ * /platform/* (Prompt 7): the Zocampus team's console. The AppShell pattern (60px top bar, 240px sidebar, 28px
  * content padding, max 1440px) with its own menu and the brand accent (indigo, the principal accent). English only,
  * like the school console. Reachable only with a platform session: anyone else (a school user, nobody) gets a 404.
  */
@@ -65,7 +65,7 @@ export default function PlatformShell() {
   if (me === 'error') {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-paper2 p-6 text-center">
-        <h1 className="text-lg font-bold text-ink">Can&apos;t reach School OS</h1>
+        <h1 className="text-lg font-bold text-ink">Can&apos;t reach Zocampus</h1>
         <p className="max-w-sm text-sm text-ink2">Check the connection and try again.</p>
         <Button
           onClick={() => {
@@ -86,7 +86,7 @@ export default function PlatformShell() {
         <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-line bg-paper px-4">
           <Link to="/platform/schools" className="flex items-center gap-2.5 rounded-control">
             <img src="/logo.svg" alt="" className="size-8 object-contain" />
-            <span className="text-sm font-bold whitespace-nowrap text-ink">School OS</span>
+            <span className="text-sm font-bold whitespace-nowrap text-ink">Zocampus</span>
             <span className="rounded-full bg-role-tint px-2 py-0.5 text-[11px] font-bold text-role">Platform</span>
           </Link>
           <div className="flex-1" />
@@ -162,7 +162,7 @@ export function PlatformNotFound() {
       <h1 className="text-lg font-bold text-ink">Page not found</h1>
       <p className="max-w-sm text-sm text-ink2">There is nothing at this address.</p>
       <Link to="/" className="mt-2 text-sm font-semibold text-brand hover:underline">
-        Go to School OS
+        Go to Zocampus
       </Link>
     </div>
   )

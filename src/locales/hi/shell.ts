@@ -113,9 +113,9 @@ const hi: Translation<typeof en> = {
   'notice.claimRejected': '{amount} का आपका दावा {number} स्वीकृत नहीं हुआ',
   'notice.claimPaid': '{amount} के आपके दावे {number} का भुगतान हो गया',
   'notice.payslip': '{monthName} की आपकी वेतन पर्ची तैयार है',
-  'notice.supportRequest': 'School OS सहायता टीम के {name} आपके विद्यालय का डेटा देखने की अनुमति चाहते हैं',
-  'notice.supportBreakGlass': 'School OS सहायता टीम के {name} ने स्वीकृति की प्रतीक्षा किए बिना आपके विद्यालय का डेटा केवल देखने के लिए खोला है',
-  'notice.ticketReply': 'School OS सहायता टीम ने टिकट {number} का उत्तर दिया',
+  'notice.supportRequest': 'Zocampus सहायता टीम के {name} आपके विद्यालय का डेटा देखने की अनुमति चाहते हैं',
+  'notice.supportBreakGlass': 'Zocampus सहायता टीम के {name} ने स्वीकृति की प्रतीक्षा किए बिना आपके विद्यालय का डेटा केवल देखने के लिए खोला है',
+  'notice.ticketReply': 'Zocampus सहायता टीम ने टिकट {number} का उत्तर दिया',
   'notice.ticketResolved': 'टिकट {number} हल के रूप में चिह्नित किया गया',
 
   language: 'भाषा',
@@ -124,8 +124,8 @@ const hi: Translation<typeof en> = {
   switchRole: 'भूमिका बदलें',
   dev: 'Dev',
   installApp: 'ऐप इंस्टॉल करें',
-  installHint: 'School OS इंस्टॉल करने के लिए ब्राउज़र मेन्यू खोलें और “होम स्क्रीन में जोड़ें” चुनें।',
-  installed: 'School OS इंस्टॉल हो गया',
+  installHint: 'Zocampus इंस्टॉल करने के लिए ब्राउज़र मेन्यू खोलें और “होम स्क्रीन में जोड़ें” चुनें।',
+  installed: 'Zocampus इंस्टॉल हो गया',
 
   'push.title': 'इस डिवाइस पर सूचनाएँ पाएँ',
   'push.body': 'अनुपस्थिति और स्कूल की सूचनाएँ तुरंत पाने के लिए नोटिफ़िकेशन चालू करें।',
@@ -167,7 +167,7 @@ const hi: Translation<typeof en> = {
   roleSwitched: 'अब इस भूमिका में: {role}',
 
   'suspended.title': 'यह स्कूल अभी केवल देखने के लिए है',
-  'suspended.body': 'स्कूल का School OS खाता निलंबित है। आप सब कुछ देख सकते हैं, लेकिन खाता फिर से चालू होने तक बदलाव सहेजे नहीं जा सकते।',
+  'suspended.body': 'स्कूल का Zocampus खाता निलंबित है। आप सब कुछ देख सकते हैं, लेकिन खाता फिर से चालू होने तक बदलाव सहेजे नहीं जा सकते।',
 
   'testMode.title.uat': 'टेस्ट मोड: यह स्कूल अभी UAT में है',
   'testMode.title.handover': 'टेस्ट मोड: इस स्कूल का हैंडओवर चल रहा है',
@@ -175,13 +175,13 @@ const hi: Translation<typeof en> = {
   'testMode.body': 'संदेश केवल टेस्ट सूची तक जाते हैं, और भुगतान टेस्ट भुगतान हैं। यहाँ से कुछ भी अभिभावकों तक नहीं पहुँचता और न ही असली पैसे का लेन-देन होता है।',
   'testMode.openHandover': 'हैंडओवर खोलें',
   // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
-  'banner.maintenance.scheduled': 'नियोजित रखरखाव: {title}। {day}, {start} से {end} तक। इस दौरान School OS थोड़ी देर के लिए उपलब्ध नहीं रह सकता।',
+  'banner.maintenance.scheduled': 'नियोजित रखरखाव: {title}। {day}, {start} से {end} तक। इस दौरान Zocampus थोड़ी देर के लिए उपलब्ध नहीं रह सकता।',
   'banner.maintenance.inProgress': 'रखरखाव चल रहा है: {title}। लगभग {end} तक कुछ चीज़ें धीमी या अनुपलब्ध रह सकती हैं।',
   'banner.incident': 'हम एक समस्या की जाँच कर रहे हैं: {title}।',
   'banner.statusPage': 'स्थिति पृष्ठ',
   'banner.dismiss': 'यह सूचना छिपाएँ',
   'banner.more': '+{count} और',
-  'banner.allTitle': 'School OS की सूचनाएँ',
+  'banner.allTitle': 'Zocampus की सूचनाएँ',
 }
 
 export default hi

@@ -144,7 +144,7 @@ export async function setUpTotp(c: Context<AppEnv>): Promise<{ secret: string; u
   const user = (await findUserById(db, session.userId))!
   const secret = newTotpSecret()
   await setPendingTotp(db, user.id, encryptSecret(auth.secrets, secret))
-  return { secret, uri: totpUri(secret, user.email ?? user.phone ?? user.id, 'School OS') }
+  return { secret, uri: totpUri(secret, user.email ?? user.phone ?? user.id, 'Zocampus') }
 }
 
 /** The authenticator step: a right code activates the session (with a new token) for its full lifetime. */

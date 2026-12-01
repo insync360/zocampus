@@ -51,12 +51,12 @@ interface RegisterPanelProps {
 }
 
 /**
- * The console's marking panel. Sections with students on School OS get the teachers' marking table (same statuses and
+ * The console's marking panel. Sections with students on Zocampus get the teachers' marking table (same statuses and
  * keyboard); sections still on paper get a head count. Everything is saved for today.
  */
 export function RegisterPanel({ open, sectionId, period, onClose }: RegisterPanelProps) {
   useLiveData()
-  // Today's row for the section (Prompt 14: from the API in a signed-in session): its students are on School OS and
+  // Today's row for the section (Prompt 14: from the API in a signed-in session): its students are on Zocampus and
   // marked by name, or it is still on paper and takes a head count.
   const section = getSchoolRegisters().find((s) => s.sectionId === sectionId)
   if (!open) return <SidePanel open={false} onOpenChange={() => onClose()} title="Register">{null}</SidePanel>
@@ -405,7 +405,7 @@ function RosterRegister({ sectionId, period, roster, onClose }: { sectionId: str
   )
 }
 
-/** Sections whose students aren't on School OS yet: record today's head count from the paper register. */
+/** Sections whose students aren't on Zocampus yet: record today's head count from the paper register. */
 function HeadcountForm({ sectionId, onClose }: { sectionId: string; onClose: () => void }) {
   const countLock = useYearWriteBlock()
   const { recordSectionHeadcount } = useAttendanceOfficeActions()
@@ -461,7 +461,7 @@ function HeadcountForm({ sectionId, onClose }: { sectionId: string; onClose: () 
     >
       <div className="flex flex-col gap-4">
         <p className="rounded-control bg-paper2 px-3 py-2.5 text-sm text-ink2">
-          {label}'s students aren't on School OS yet, so there's no class list to mark. Enter today's head count from the paper register. The dashboard and the
+          {label}'s students aren't on Zocampus yet, so there's no class list to mark. Enter today's head count from the paper register. The dashboard and the
           school total update straight away.
         </p>
         {!known && (

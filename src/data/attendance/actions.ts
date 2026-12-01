@@ -50,7 +50,7 @@ export interface CorrectInput {
   key?: string
 }
 
-/** 'sent': the register is on School OS. 'queued': saved on this phone, to be sent when it is back online. */
+/** 'sent': the register is on Zocampus. 'queued': saved on this phone, to be sent when it is back online. */
 export type SubmitOutcome = 'sent' | 'queued'
 
 export interface AttendanceActions {
@@ -123,7 +123,7 @@ export function ingestRegister(register: ApiRegister): void {
 
 const studentApiId = (appId: string) => {
   const id = useAttendanceCache.getState().ids.student[appId] ?? apiIdOf(appId)
-  if (!id) throw new NotOnSchoolOsError("A student on this register isn't on School OS. Reload the page and try again.")
+  if (!id) throw new NotOnSchoolOsError("A student on this register isn't on Zocampus. Reload the page and try again.")
   return id
 }
 
@@ -144,7 +144,7 @@ export function apiActions(
     async submitAttendance(input) {
       const who = queueIdentity()
       const sectionApiId = sectionApiIdOf(input.sectionId)
-      if (!who || !sectionApiId) throw new NotOnSchoolOsError("This class isn't on School OS. Reload the page and try again.")
+      if (!who || !sectionApiId) throw new NotOnSchoolOsError("This class isn't on Zocampus. Reload the page and try again.")
       const item: QueuedSubmission = {
         key: input.key,
         userId: who.userId,
@@ -183,7 +183,7 @@ export function apiActions(
 
     async correctAttendance(input) {
       const register = useAttendanceCache.getState().registers[slotKey(input.sectionId, input.date, input.period)]
-      if (!register) throw new NotOnSchoolOsError("This register isn't on School OS yet. Reload the page and try again.")
+      if (!register) throw new NotOnSchoolOsError("This register isn't on Zocampus yet. Reload the page and try again.")
       const updated = await api.correct(
         register.apiId,
         { reason: input.reason, marks: Object.entries(input.changed).map(([appId, status]) => ({ studentId: studentApiId(appId), status })) },

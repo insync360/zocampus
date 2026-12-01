@@ -249,7 +249,7 @@ function MoneyPage() {
           </SectionCard>
 
           {realSchool ? (
-            // Expenses aren't recorded on School OS yet: a real school never sees the demo's.
+            // Expenses aren't recorded on Zocampus yet: a real school never sees the demo's.
             <SectionCard title={cardTitle(t('money.expenses.title'))}>
               <EmptyState compact module="fin" title={t('money.expenses.notYet')} description={t('money.expenses.notYetDesc')} />
               {payrollLine}

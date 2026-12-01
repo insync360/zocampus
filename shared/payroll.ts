@@ -751,7 +751,7 @@ export const PAYROLL_TRANSITIONS: Record<PayrollRunStatus, readonly PayrollRunSt
 export const canMoveRun = (from: PayrollRunStatus, to: PayrollRunStatus) => PAYROLL_TRANSITIONS[from].includes(to)
 export const isRunFrozen = (status: PayrollRunStatus) => status === 'locked' || status === 'published'
 
-/** run: calculated here. history: payslips from before School OS, loaded as they were paid (never recalculated). */
+/** run: calculated here. history: payslips from before Zocampus, loaded as they were paid (never recalculated). */
 export type PayrollRunOrigin = 'run' | 'history'
 
 export const PAYROLL_EXCEPTION_CODES = [

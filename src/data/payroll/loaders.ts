@@ -177,7 +177,7 @@ export async function loadMyPayslips(api: PayrollApi = payrollApi): Promise<bool
   }
 }
 
-/** A staff member's locked payslips (the office's view). 0 when refused or when the person isn't on School OS. */
+/** A staff member's locked payslips (the office's view). 0 when refused or when the person isn't on Zocampus. */
 export async function loadStaffPayslips(staffId: string, api: PayrollApi = payrollApi): Promise<number> {
   const cache = payrollLoadCache()
   const apiId = hrStaffApiId(staffId)

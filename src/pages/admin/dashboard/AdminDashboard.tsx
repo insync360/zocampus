@@ -285,7 +285,7 @@ function AdminDashboard() {
   const staffTile = tileOf(
     figures.staff,
     (v) => (v.rate === null ? '—' : `${v.present}/${v.total}`),
-    (v) => (v.rate === null ? (v.total ? 'No check-ins yet today' : 'No staff on School OS yet') : `${pct(v.rate)} present`),
+    (v) => (v.rate === null ? (v.total ? 'No check-ins yet today' : 'No staff on Zocampus yet') : `${pct(v.rate)} present`),
   )
   const syllabusTile = tileOf(
     figures.syllabus,
@@ -394,7 +394,7 @@ function AdminDashboard() {
                 compact
                 module="fin"
                 title="No collections yet"
-                description="Shows here once fees are collected on School OS."
+                description="Shows here once fees are collected on Zocampus."
                 action={canOpen('/admin/fees') ? { label: 'Collect fee', onClick: () => navigate('/admin/fees?tab=counter') } : undefined}
               />
             </SectionCard>
@@ -423,7 +423,7 @@ function AdminDashboard() {
                 compact
                 module="aca"
                 title="No syllabus plans yet"
-                description="Classes that fall behind their syllabus plan appear here once plans are on School OS."
+                description="Classes that fall behind their syllabus plan appear here once plans are on Zocampus."
                 action={canOpen('/admin/academics') ? { label: 'Open academics', onClick: () => navigate('/admin/academics') } : undefined}
               />
             ) : (

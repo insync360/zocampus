@@ -14,7 +14,7 @@ import { setApiErrorListener } from './api'
 
 export const SUPPORT_VIEW_TEXT = {
   label: 'Support view',
-  team: 'School OS support',
+  team: 'Zocampus support',
   readOnly: 'read-only',
   viewing: 'is viewing',
   reason: 'Reason',

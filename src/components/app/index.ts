@@ -1,4 +1,4 @@
-// Shared School OS components. Import from '@/components/app'.
+// Shared Zocampus components. Import from '@/components/app'.
 export { AlertRow } from './AlertRow'
 export { AttachmentPreview } from './AttachmentPreview'
 export { BestOnLarger } from './BestOnLarger'

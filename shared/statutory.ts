@@ -6,7 +6,7 @@
 //
 // Every file is made from the statutory rows of a LOCKED run and nothing else (payslip_statutory, frozen with the
 // run), through Prompt 20's export pattern: POST, payroll.export, planned first, audited before the first byte, read
-// a page at a time, capped. School OS makes FILES: it never signs in to, uploads to or calls EPFO, ESIC, the
+// a page at a time, capped. Zocampus makes FILES: it never signs in to, uploads to or calls EPFO, ESIC, the
 // commercial-tax department, TRACES or any other service.
 //
 // Layouts (none could be checked against the portal it is for: say so wherever the file is offered):
@@ -622,7 +622,7 @@ export const esiHeader = () => BOM + csvRow([...ESI_COLUMNS])
 /**
  * One insured person. Wages are whole rupees. The reason code is 0 when wages were paid for at least one day; for a
  * month with no paid day it is left EMPTY for the office to fill in from ESIC's own list (and the person is listed as
- * an exception): School OS does not guess why someone was not paid.
+ * an exception): Zocampus does not guess why someone was not paid.
  */
 export function esiRow(r: EsiRow): string {
   return csvRow([

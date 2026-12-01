@@ -304,7 +304,7 @@ describe('enrolling through the link', () => {
     expect(again.body.secret).toBe(secret)
     expect(secret).toMatch(/^[A-Z2-7]{32}$/)
     expect(setup.body.uri).toBe(
-      `otpauth://totp/School%20OS%20Platform:founder%40zocampus.test?secret=${secret}&issuer=School%20OS%20Platform&algorithm=SHA1&digits=6&period=30`,
+      `otpauth://totp/Zocampus%20Platform:founder%40zocampus.test?secret=${secret}&issuer=Zocampus%20Platform&algorithm=SHA1&digits=6&period=30`,
     )
     // Stored sealed, never in the clear.
     const sealed = (await userRow())!.totp_secret!

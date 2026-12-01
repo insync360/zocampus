@@ -364,7 +364,7 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
           )}
           {st && people.length > 0 && people.length < st.recipients && (
             <p className="text-xs text-ink3">
-              Listing the {formatNumber(people.length)} {unit} in the classes on School OS. The figures count all {formatNumber(st.recipients)}.
+              Listing the {formatNumber(people.length)} {unit} in the classes on Zocampus. The figures count all {formatNumber(st.recipients)}.
             </p>
           )}
         </section>

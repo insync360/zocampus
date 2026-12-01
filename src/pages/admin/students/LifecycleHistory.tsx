@@ -203,7 +203,7 @@ export function LifecycleCertificatesTab({ view, status, canView, canIssue, canM
         )}
       </SectionCard>
 
-      <p className="text-xs text-ink3">Bonafide, study and conduct certificates are not on School OS yet for a signed-in school.</p>
+      <p className="text-xs text-ink3">Bonafide, study and conduct certificates are not on Zocampus yet for a signed-in school.</p>
     </div>
   )
 }

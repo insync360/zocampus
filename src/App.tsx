@@ -134,7 +134,7 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
   parent: [{ path: 'privacy', element: <ParentPrivacy /> }],
   staff: [
     { path: 'attendance/mark/:sectionId', element: <MarkAttendance /> },
-    // Prompt 33: Help & support (tickets with the School OS team), reached from the user menu.
+    // Prompt 33: Help & support (tickets with the Zocampus team), reached from the user menu.
     { path: 'help', element: <HelpPage /> },
     // #region track-staff extra routes
     { path: 'students/:id', element: <TeacherStudents /> },

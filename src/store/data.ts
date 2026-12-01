@@ -206,7 +206,7 @@ interface DataCollections {
   staffObservations: StaffObservation[]
   /** Manual attendance entries made in the console (override the biometric record for that day). */
   staffAttendanceEntries: StaffAttendanceEntry[]
-  /** Head counts for sections whose students aren't on School OS (paper registers). */
+  /** Head counts for sections whose students aren't on Zocampus (paper registers). */
   sectionHeadcounts: SectionHeadcount[]
   /** The weekly timetable. Starts as the timetableSlots fixture; getSectionTimetable, getTodayPeriods and getTeacherTimetable read it. */
   timetable: ConsoleTimetableSlot[]
@@ -392,7 +392,7 @@ interface DataActions {
   addStaffObservation: (o: Omit<StaffObservation, 'id'>) => void
   /** Manual entry for one day (upsert). Today's entry also updates staffToday. */
   recordStaffAttendance: (e: Omit<StaffAttendanceEntry, 'at'>) => void
-  /** Today's head count for a section without students on School OS (upsert by section + date). */
+  /** Today's head count for a section without students on Zocampus (upsert by section + date). */
   recordSectionHeadcount: (h: Omit<SectionHeadcount, 'markedAt'>) => void
   /** Per-student audit notes for a register correction made in the console (the records are saved separately). */
   logAttendanceAudit: (notes: Omit<AttendanceAuditNote, 'id' | 'at'>[]) => void

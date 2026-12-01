@@ -506,7 +506,7 @@ describe('the database holds the state machine whoever asks', () => {
       fromStatus: 'active',
       toStatus: 'withdrawn',
       reasonCode: 'other',
-      byName: 'School OS',
+      byName: 'Zocampus',
     })
     // One event per change, and none added when the writer brought its own.
     expect(history.body.events.filter((e) => e.kind === 'withdrawn')).toHaveLength(1)

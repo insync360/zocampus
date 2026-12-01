@@ -79,7 +79,7 @@ export function StatutoryIdentifiers() {
         getRowId={(r) => r.staff.id}
         defaultDensity="dense"
         pageSize={10}
-        emptyState={<EmptyState compact module="hr" title={query.isPending ? 'Loading…' : 'No staff yet'} description="Staff appear here once they are on School OS." />}
+        emptyState={<EmptyState compact module="hr" title={query.isPending ? 'Loading…' : 'No staff yet'} description="Staff appear here once they are on Zocampus." />}
       />
       {editing && <IdentifiersPanel key={editing.staff.id} row={items.find((i) => i.staff.id === editing.staff.id) ?? editing} onClose={() => setEditing(null)} />}
     </section>

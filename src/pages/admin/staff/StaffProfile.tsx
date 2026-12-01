@@ -48,7 +48,7 @@ function StaffProfileScreen({ id }: { id: string }) {
     return (
       <>
         <PageHeader title="Staff member not found" back={{ to: '/admin/staff', label: 'Staff' }} />
-        <EmptyState module="hr" title="This person isn't on School OS" description="The link may be wrong. Find them in the staff list." action={{ label: 'Back to staff', onClick: () => navigate('/admin/staff') }} />
+        <EmptyState module="hr" title="This person isn't on Zocampus" description="The link may be wrong. Find them in the staff list." action={{ label: 'Back to staff', onClick: () => navigate('/admin/staff') }} />
       </>
     )
   }

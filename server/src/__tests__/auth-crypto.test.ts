@@ -103,8 +103,8 @@ describe('TOTP (RFC 6238)', () => {
   })
 
   it('builds an otpauth URI', () => {
-    expect(totpUri('JBSWY3DP', 'priya@aarambh.edu.in', 'School OS')).toBe(
-      'otpauth://totp/School%20OS:priya%40aarambh.edu.in?secret=JBSWY3DP&issuer=School%20OS&algorithm=SHA1&digits=6&period=30',
+    expect(totpUri('JBSWY3DP', 'priya@aarambh.edu.in', 'Zocampus')).toBe(
+      'otpauth://totp/Zocampus:priya%40aarambh.edu.in?secret=JBSWY3DP&issuer=Zocampus&algorithm=SHA1&digits=6&period=30',
     )
   })
 })

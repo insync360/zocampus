@@ -25,7 +25,7 @@ export function useReportFilters(ids: string[]): [FilterValues, (v: FilterValues
 /**
  * A report's actions. A signed-in session downloads the report as a CSV file from the server (`onExport`: audited
  * there before the file is written; shown only to a role that may export it). Excel and PDF files and emailed
- * schedules aren't on School OS yet, so they show only in the demo: the dev switcher's mocked toasts, and "Schedule
+ * schedules aren't on Zocampus yet, so they show only in the demo: the dev switcher's mocked toasts, and "Schedule
  * email" for the demo school.
  */
 export function ReportActions({

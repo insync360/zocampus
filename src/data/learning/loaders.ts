@@ -46,7 +46,7 @@ export function idMapFor(refs: LearningRefs): LearningIdMap {
 /** An app id's API id, or an error the screen can show (a class the API doesn't know). */
 export function requireApiId(appId: string): string {
   const id = learningApiIdOf(appId)
-  if (!id) throw new Error('This class or subject isn’t on School OS yet. Reload the page and try again.')
+  if (!id) throw new Error('This class or subject isn’t on Zocampus yet. Reload the page and try again.')
   return id
 }
 

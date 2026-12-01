@@ -112,7 +112,7 @@ async function checkAudience(scope: SchoolScope, audience: CircularAudience): Pr
     case 'route':
       throw new AppError(
         'module_unavailable',
-        'Transport routes are not on School OS yet, so a route can’t be chosen. Choose the classes instead.',
+        'Transport routes are not on Zocampus yet, so a route can’t be chosen. Choose the classes instead.',
       )
     default:
       return null

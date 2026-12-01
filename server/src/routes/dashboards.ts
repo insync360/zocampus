@@ -250,7 +250,7 @@ export function dashboardRoutes(cache: SchoolFactsCache) {
         showPhones: canSeeField(principal, 'guardian_phones'),
       })
       const { report, ...filters } = input
-      // Audited before a byte leaves: who took which report out of School OS, as of which day, and how much of it.
+      // Audited before a byte leaves: who took which report out of Zocampus, as of which day, and how much of it.
       await withSchoolFor(c, (scope) =>
         audit(scope, auditContextOf(c), 'report.export', { type: 'report_export', key: report }, null, {
           report,

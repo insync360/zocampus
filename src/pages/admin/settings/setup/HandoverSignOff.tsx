@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label'
 const istDay = (iso: string) => new Date(Date.parse(iso) + 5.5 * 3600_000).toISOString().slice(0, 10)
 
 /**
- * Prompt 11 (PLAT-6): the handover, for a signed-in admin or principal. The School OS team ticks the go-live checklist;
+ * Prompt 11 (PLAT-6): the handover, for a signed-in admin or principal. The Zocampus team ticks the go-live checklist;
  * then the school's admin signs off here, which records the date and the signer, makes the school live and starts
  * billing. Only the admin can sign (the API and the database check it); the principal sees the checklist.
  */
@@ -62,7 +62,7 @@ export function HandoverSignOff() {
         Handover
       </h2>
       <p className="mt-0.5 text-sm text-ink2">
-        The School OS team ticks each item with you ({ticked} of {view.items.length} done). Then the school's admin signs off, and the school goes live with real messages and real payments.
+        The Zocampus team ticks each item with you ({ticked} of {view.items.length} done). Then the school's admin signs off, and the school goes live with real messages and real payments.
       </p>
       <ul className="mt-4 flex flex-col divide-y divide-line" aria-label="Go-live checklist">
         {view.items.map((item) => (

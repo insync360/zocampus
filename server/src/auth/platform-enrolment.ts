@@ -151,7 +151,7 @@ export async function enrolTotpSetup(c: Context<AppEnv>): Promise<{ secret: stri
   // The key already shown (a reload of the page) stays the same, so an app that scanned it keeps working.
   if (current.totpSecret) {
     const secret = decryptSecret(auth.secrets, current.totpSecret)
-    return { secret, uri: totpUri(secret, current.email, 'School OS Platform') }
+    return { secret, uri: totpUri(secret, current.email, 'Zocampus Platform') }
   }
   const secret = newTotpSecret()
   const [user] = await withPlatform(db, (tx) =>
@@ -169,7 +169,7 @@ export async function enrolTotpSetup(c: Context<AppEnv>): Promise<{ secret: stri
   )
   if (!user) throw new AppError('conflict', 'Your authenticator key changed. Reload the page to see it.')
   await auditPlatform(c, db, { action: 'auth.enrolment_totp_issued', platformUserId: session.platformUserId })
-  return { secret, uri: totpUri(secret, user.email, 'School OS Platform') }
+  return { secret, uri: totpUri(secret, user.email, 'Zocampus Platform') }
 }
 
 /** The code from the new authenticator: confirms it, and the enrolling session becomes a full platform session. */

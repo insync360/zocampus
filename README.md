@@ -1,8 +1,8 @@
-# School OS — UI demo
+# Zocampus — UI demo
 
 One app. One school. Everything in one place.
 
-School OS runs the day-to-day operation of an Indian K-12 school: a parent portal, a staff portal and an admin
+Zocampus runs the day-to-day operation of an Indian K-12 school: a parent portal, a staff portal and an admin
 console in one codebase, sharing one app shell. **This repository is the UI only.** There is no backend, no auth
 and no API calls: every screen is fully clickable and runs on mock data held in memory.
 

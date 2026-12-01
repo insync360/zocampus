@@ -1,4 +1,4 @@
-// The mocked School Copilot behind /staff/ask: a keyword matcher that answers only from School OS records.
+// The mocked School Copilot behind /staff/ask: a keyword matcher that answers only from Zocampus records.
 // Every figure comes from the same selectors the other screens use, so an answer always agrees with them.
 // No network calls, no real clock (answers are "as of" NOW_TIME).
 import { formatDate, formatINR, formatINRShort, formatTime, parseISODate, pct } from '@/lib/format'
@@ -170,8 +170,8 @@ function feesAnswer(q: string): CopilotAnswer {
       kind: 'fees',
       text:
         (list.length
-          ? `${plural(list.length, 'student has', 'students have')} ${formatINR(min)} or more overdue in the classes on School OS. ${fullName(top.student)} (${sectionLabel(top.student.sectionId)}) has the most overdue at ${formatINR(top.overdue)}.`
-          : `No student in the classes on School OS has ${formatINR(min)} or more overdue.`) +
+          ? `${plural(list.length, 'student has', 'students have')} ${formatINR(min)} or more overdue in the classes on Zocampus. ${fullName(top.student)} (${sectionLabel(top.student.sectionId)}) has the most overdue at ${formatINR(top.overdue)}.`
+          : `No student in the classes on Zocampus has ${formatINR(min)} or more overdue.`) +
         ` Across the school, ${lakh(outstanding)} is outstanding from ${outstandingStudents} students.`,
       table: list.length
         ? {
@@ -189,7 +189,7 @@ function feesAnswer(q: string): CopilotAnswer {
           }
         : undefined,
       link: { label: 'Open Money', to: '/staff/money' },
-      sourcesLine: `Based on ${accounts} fee accounts on School OS and the school's fee totals, ${asOf()}`,
+      sourcesLine: `Based on ${accounts} fee accounts on Zocampus and the school's fee totals, ${asOf()}`,
     }
   }
 
@@ -201,10 +201,10 @@ function feesAnswer(q: string): CopilotAnswer {
     kind: 'fees',
     text:
       `Total outstanding is ${lakh(outstanding)} across ${outstandingStudents} students.` +
-      (top && top.value > 0 ? ` Of the classes on School OS, ${top.label} has the highest amount overdue at ${formatINR(top.value)}.` : ''),
+      (top && top.value > 0 ? ` Of the classes on Zocampus, ${top.label} has the highest amount overdue at ${formatINR(top.value)}.` : ''),
     bars: byClass.map((b) => ({ label: b.label, value: b.value, display: formatINR(b.value) })),
     link: { label: 'Open Money', to: '/staff/money' },
-    sourcesLine: `Based on ${accounts} fee accounts on School OS and the school's fee totals, ${asOf()}`,
+    sourcesLine: `Based on ${accounts} fee accounts on Zocampus and the school's fee totals, ${asOf()}`,
   }
 }
 
@@ -267,7 +267,7 @@ function staffAnswer(q: string): CopilotAnswer {
     const absentTotal = rows.reduce((n, r) => n + r.absent, 0)
     const leaveTotal = rows.reduce((n, r) => n + r.leave, 0)
     text =
-      `Staff attendance today is ${pct(rate)} (${present} of ${total} present). ${week ? 'This week' : 'This month'} (${period}), the ${noun(people.length)} on School OS ` +
+      `Staff attendance today is ${pct(rate)} (${present} of ${total} present). ${week ? 'This week' : 'This month'} (${period}), the ${noun(people.length)} on Zocampus ` +
       `missed ${plural(absentTotal + leaveTotal, 'day', 'days')} in all: ${absentTotal} absent and ${leaveTotal} on leave.`
   }
 
@@ -290,8 +290,8 @@ function belowAnswer(): CopilotAnswer {
     text:
       `${STUDENTS_BELOW_75} students across the school are below 75% attendance this term. ` +
       (list.length
-        ? `${list.length} of them ${list.length === 1 ? 'is' : 'are'} in the classes on School OS (${classes}), listed here lowest first; the rest are in sections whose registers are still on paper.`
-        : `None of them are in the classes on School OS (${classes}); they are in sections whose registers are still on paper.`),
+        ? `${list.length} of them ${list.length === 1 ? 'is' : 'are'} in the classes on Zocampus (${classes}), listed here lowest first; the rest are in sections whose registers are still on paper.`
+        : `None of them are in the classes on Zocampus (${classes}); they are in sections whose registers are still on paper.`),
     table: {
       columns: [
         { id: 'student', header: 'Student' },
@@ -305,7 +305,7 @@ function belowAnswer(): CopilotAnswer {
       })),
     },
     link: { label: 'Open list', to: '/staff/people?tab=students&filter=below75' },
-    sourcesLine: `Based on ${HISTORY_DAYS.length} school days of attendance for ${onSchoolOS().length} students on School OS, ${asOf()}`,
+    sourcesLine: `Based on ${HISTORY_DAYS.length} school days of attendance for ${onSchoolOS().length} students on Zocampus, ${asOf()}`,
   }
 }
 
@@ -376,9 +376,9 @@ function improvedAnswer(): CopilotAnswer {
   return {
     kind: 'improved',
     text: top.length
-      ? `Comparing ${earlier.name} with ${later.name}, the last two published exams, ${changes.length} of the ${students.length} students on School OS improved. ` +
+      ? `Comparing ${earlier.name} with ${later.name}, the last two published exams, ${changes.length} of the ${students.length} students on Zocampus improved. ` +
         `${fullName(top[0].s)} (${sectionLabel(top[0].s.sectionId)}) improved the most, from ${Math.round(top[0].before)}% to ${Math.round(top[0].after)}%. The five biggest gains:`
-      : `No student on School OS scored higher in ${later.name} than in ${earlier.name}.`,
+      : `No student on Zocampus scored higher in ${later.name} than in ${earlier.name}.`,
     table: top.length
       ? {
           columns: [
@@ -411,7 +411,7 @@ function improvedAnswer(): CopilotAnswer {
 function fallback(): CopilotAnswer {
   return {
     kind: 'fallback',
-    text: 'I can only answer from records in School OS. Try one of these:',
+    text: 'I can only answer from records in Zocampus. Try one of these:',
     suggestions: COPILOT_SUGGESTIONS,
     sourcesLine: "Answers use only your school's records",
   }

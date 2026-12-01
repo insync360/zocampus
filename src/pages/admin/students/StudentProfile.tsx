@@ -84,7 +84,7 @@ function StudentProfileScreen({ id }: { id: string }) {
         <PageHeader title="Student not found" back={{ to: '/admin/students', label: 'Students' }} />
         <EmptyState
           module="stu"
-          title="This student isn't on School OS"
+          title="This student isn't on Zocampus"
           description="The link may be wrong, or the record was removed. Find the student in the list."
           action={{ label: 'Back to students', onClick: () => navigate('/admin/students') }}
         />

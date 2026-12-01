@@ -533,7 +533,7 @@ describe('authenticator codes (TOTP)', () => {
       // Half signed in: nothing else works yet.
       expect((await browser.get('/api/v1/me')).status).toBe(401)
       const setup = await browser.post<{ secret: string; uri: string }>('/api/v1/auth/totp/setup')
-      expect(setup.body.uri).toMatch(/^otpauth:\/\/totp\/School%20OS:/)
+      expect(setup.body.uri).toMatch(/^otpauth:\/\/totp\/Zocampus:/)
       const { rows } = await h.db.pool.query('SELECT totp_secret FROM user_credentials WHERE totp_secret IS NOT NULL')
       expect(JSON.stringify(rows)).not.toContain(setup.body.secret)
       const wrong = await browser.post('/api/v1/auth/totp/verify', { code: currentCode(newTotpSecret()) })

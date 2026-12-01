@@ -71,7 +71,7 @@ export function apiActions(api: OfficeApi = officeApi, client: QueryClient = app
   return {
     async applyStudentLeave({ studentId, from, to, reason, note, key }) {
       const apiId = officeStudentApiId(studentId)
-      if (!apiId) throw new NotOnSchoolOsError("This child isn't on School OS. Reload the page and try again.")
+      if (!apiId) throw new NotOnSchoolOsError("This child isn't on Zocampus. Reload the page and try again.")
       const cache = guardedCache()
       const created = await api.applyLeave({ studentId: apiId, from, to, reason, note: note ?? null }, key)
       cache()?.ingestLeave([leaveFrom(created, bridge())])
@@ -81,7 +81,7 @@ export function apiActions(api: OfficeApi = officeApi, client: QueryClient = app
     async setStudentLeaveStatus(id, status, key) {
       const cache = guardedCache()
       const leave = cache()?.leave[id]
-      if (!leave) throw new NotOnSchoolOsError("This request isn't on School OS. Reload the page and try again.")
+      if (!leave) throw new NotOnSchoolOsError("This request isn't on Zocampus. Reload the page and try again.")
       const decided = await api.decideLeave(leave.apiId, { decision: status === 'rejected' ? 'declined' : 'approved' }, key)
       cache()?.ingestLeave([leaveFrom(decided, bridge())])
       await refresh()
@@ -89,7 +89,7 @@ export function apiActions(api: OfficeApi = officeApi, client: QueryClient = app
 
     async recordSectionHeadcount({ sectionId, date, present, total, key }) {
       const apiId = officeSectionApiId(sectionId)
-      if (!apiId) throw new NotOnSchoolOsError("This section isn't on School OS. Reload the page and try again.")
+      if (!apiId) throw new NotOnSchoolOsError("This section isn't on Zocampus. Reload the page and try again.")
       await api.recordHeadcount({ sectionId: apiId, date, present, total }, key)
       await refresh()
     },
@@ -108,7 +108,7 @@ export function apiActions(api: OfficeApi = officeApi, client: QueryClient = app
 
     async recordStaffAttendance({ staffId, date, status, checkIn, checkOut, reason, key }) {
       const apiId = officeStaffApiId(staffId)
-      if (!apiId) throw new NotOnSchoolOsError("This staff member isn't on School OS. Reload the page and try again.")
+      if (!apiId) throw new NotOnSchoolOsError("This staff member isn't on Zocampus. Reload the page and try again.")
       const cache = guardedCache()
       const day = await api.recordStaffDay(
         apiId,

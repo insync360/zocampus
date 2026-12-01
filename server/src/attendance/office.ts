@@ -123,7 +123,7 @@ function checkHeadcountDate(clock: Clock, section: RegisterSectionInfo, date: st
 
 /**
  * Records a section's head count for a day (ATT-4), or replaces the day's count. Only for a section with no students
- * on School OS that day (a section with a roster is marked by name, in a register). Serialised per section and day.
+ * on Zocampus that day (a section with a roster is marked by name, in a register). Serialised per section and day.
  */
 export async function recordHeadcount(
   scope: SchoolScope,
@@ -136,7 +136,7 @@ export async function recordHeadcount(
   if (input.present > input.total) throw new AppError('bad_request', 'More present than in the class.')
   await lockSeries(scope, `headcount:${section.id}:${input.date}`)
   if ((await rosterOn(scope, section.id, input.date)).length) {
-    throw new AppError('conflict', "This section's students are on School OS: mark its register instead.", {
+    throw new AppError('conflict', "This section's students are on Zocampus: mark its register instead.", {
       details: { reason: 'has_roster' },
     })
   }

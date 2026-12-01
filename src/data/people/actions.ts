@@ -56,7 +56,7 @@ export function contentTypeOf(file: Pick<File, 'name' | 'type'>): (typeof DOCUME
 }
 
 function need(id: string | undefined, what: string): string {
-  if (!id) throw new NotOnSchoolOsError(`This ${what} isn't on School OS. Reload the page and try again.`)
+  if (!id) throw new NotOnSchoolOsError(`This ${what} isn't on Zocampus. Reload the page and try again.`)
   return id
 }
 

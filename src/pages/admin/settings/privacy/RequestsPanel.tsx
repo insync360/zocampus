@@ -69,7 +69,7 @@ function ErasurePlanView({ plan }: { plan: ErasurePlan }) {
         </ul>
         <p className="mt-2 text-xs text-ink3">
           Whether the law requires, allows or limits keeping these records, and for how long, is a question for the school’s
-          lawyer. School OS keeps them because it has no way to delete them.
+          lawyer. Zocampus keeps them because it has no way to delete them.
         </p>
       </div>
       {plan.guardians.length > 0 && (
