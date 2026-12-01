@@ -1,8 +1,8 @@
 // What a model's circular may say. It may only use facts it was given (what the office typed, the draft being changed,
 // the audience, the school) and dates that follow from them ("tomorrow", "Saturday"). A draft that names any other date,
 // day, time, number, amount, contact or blank is refused as a whole, with a reason, so the writer asks again: taking the
-// sentence out could leave a hole in a message to every family. Only a line that is nothing but a sign-off blank or a
-// contact detail ("[Principal]", "Phone: …") is dropped.
+// sentence out could leave a hole in a message to every family. Only a line that is nothing but a blank to fill in
+// ("[Principal's name]") is dropped.
 //
 // These are checks on facts that can be recognised, not a proof: a person reads every draft before it is sent.
 import { cleanDraft, type DraftLanguage } from '@shared/circular-draft'
@@ -41,11 +41,10 @@ const SCRIPTS: Record<DraftLanguage, RegExp> = {
 }
 
 const BLANK = /\[[^\]\n]*\]|X{3,}|_{3,}/g
-/** Emails, links (bare domains too) and phone-length numbers. */
+/** Emails, links (bare domains too) and phone numbers. */
 const CONTACT =
-  /[\w.+-]{1,64}@[\w-]+\.\w+|(?:https?:\/\/|www\.)[^\s)]+|\b[a-z0-9-]{1,63}\.(?:com|in|org|net|edu|co|ly|app)\b[^\s)]*|\+?\d(?:[ -]?\d){6,14}/gi
-const CONTACT_LINE = /^\W*(?:phone|tel|telephone|mobile|contact|call|email|e-mail|website|web)\b/i
-const ONLY_A_BLANK = /^\W*(?:\[[^\]\n]*\]|X{3,}|_{3,})\W*$/
+  /[\w.+-]{1,64}@[\w-]+\.\w+|(?:https?:\/\/|www\.)[^\s)।]+|\b[a-z0-9-]{1,63}\.(?:com|in|org|net|edu|co|ly|app)\b[^\s)।]*|(?:\+?91[ -]?|\b0)?\b[6-9]\d{4}[ -]?\d{5}\b|\b0?\d{2,5}-\d{6,8}\b|\b\d{7,15}\b/gi
+const ONLY_A_BLANK = /^[^\p{L}\p{N}]*(?:\[[^\]\n]*\]|X{3,}|_{3,})[^\p{L}\p{N}]*$/u
 
 // ── Dates ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -66,20 +65,40 @@ const MONTH_NAMES: string[][] = [
 const MONTH_OF = new Map(MONTH_NAMES.flatMap((names, i) => names.map((n) => [n, i + 1] as const)))
 const MONTH = [...MONTH_OF.keys()].sort((a, b) => b.length - a.length).join('|')
 const END = '(?![\\p{L}\\p{M}])'
+const START = '(?<![\\p{L}\\p{M}])'
+// "may" is also a verb: a month only before a year, punctuation, the end or a word that can follow a date.
+const MONTH_WORD = `(${MONTH})${END}(?<!${START}may(?! ?(?:\\d{4}|[,.;:!?)\\n-]|$|at|from|to|till|for|in|the|onwards|and)(?![\\p{L}])))`
+const WEEKDAYS: string[][] = [
+  ['sunday', 'sun', 'रविवार', 'ಭಾನುವಾರ'],
+  ['monday', 'mon', 'सोमवार', 'ಸೋಮವಾರ'],
+  ['tuesday', 'tues', 'tue', 'मंगलवार', 'ಮಂಗಳವಾರ'],
+  ['wednesday', 'weds', 'wed', 'बुधवार', 'ಬುಧವಾರ'],
+  ['thursday', 'thurs', 'thur', 'thu', 'गुरुवार', 'गुरूवार', 'ಗುರುವಾರ'],
+  ['friday', 'fri', 'शुक्रवार', 'ಶುಕ್ರವಾರ'],
+  ['saturday', 'sat', 'शनिवार', 'ಶನಿವಾರ'],
+]
+const WEEKDAY = WEEKDAYS.flat().join('|')
+const TO = '(?:to|till|until|through|upto|up to|-|से)'
 const DAY = '\\d{1,2}(?:st|nd|rd|th)?'
-/** "4 December 2026", "3rd to 5th of December", "2 and 3 दिसंबर". */
+const JOIN = `(?: ?(?:,|and|&|और|ಮತ್ತು|${TO}) ?(?:and )?(?:(?:${WEEKDAY}),? )?)`
+/** "4 December 2026", "3rd to 5th of December", "2 and Friday, 3 दिसंबर". */
 const DAY_MONTH = new RegExp(
-  `(?<![\\d:./])(${DAY}(?: ?(?:,|and|to|&|-|और|से|ಮತ್ತು) ?${DAY}){0,6}) (?:of )?(${MONTH})${END}\\.?(?:,? ?(\\d{4})(?!\\d))?`,
+  `(?<![\\d:./])(${DAY}(?:${JOIN}${DAY}){0,6}) (?:of )?${MONTH_WORD}\\.?(?:,? ?(\\d{4})(?!\\d))?`,
   'giu',
 )
-/** "December 4, 2026" */
+/** "December 4, 2026", "dec 14-18" */
 const MONTH_DAY = new RegExp(
-  `(?<![\\p{L}\\p{M}])(${MONTH})${END}\\.? (\\d{1,2})(?:st|nd|rd|th)?(?![\\d:])(?:,? ?(\\d{4})(?!\\d))?`,
+  `${START}${MONTH_WORD}\\.? (${DAY}(?: ?${TO} ?${DAY})?)(?![\\d:])(?:,? ?(\\d{4})(?!\\d))?`,
   'giu',
 )
 /** "04-12-2026", "4/12" (day first) and "2026-12-04". */
-const NUMERIC = /(?<!\d)(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}|\d{2}))(?!\d)/g
+const NUMERIC = /(?<![\d/])(\d{1,2})(?:[/.-](\d{1,2})[/.-](\d{4}|\d{2})|\/(\d{1,2}))(?![\d/])/g
 const ISO = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g
+/** Classes aren't days: "classes 1 to 5", "कक्षा 10". */
+const CLASSES = new RegExp(
+  `${START}(?:class(?:es)?|grades?|std|standards?|कक्षा(?:ओं|एँ)?|ತರಗತಿ(?:ಗಳು)?)[ :]+\\d{1,2}(?:${JOIN}\\d{1,2}(?![\\d]|(?:st|nd|rd|th)| (?:of )?(?:${MONTH})${END})){0,12}`,
+  'giu',
+)
 
 interface DayMonth {
   day: number
@@ -87,40 +106,55 @@ interface DayMonth {
   year?: number
 }
 
+const daysFrom = (a: Date, b: Date): Date[] => {
+  const n = Math.round((b.getTime() - a.getTime()) / 86_400_000)
+  return n > 0 && n <= 62 ? Array.from({ length: n + 1 }, (_, i) => new Date(a.getTime() + i * 86_400_000)) : [a, b]
+}
+
 /** Every date a text names, and the text without them. Ranges count every day in between. */
 export function datesIn(text: string): { dates: DayMonth[]; rest: string } {
   const dates: DayMonth[] = []
+  const classes: string[] = []
   const add = (days: string, month: number, year?: string) => {
     const ns = (days.match(/\d{1,2}/g) ?? []).map(Number)
-    const range = /(?:to|से|-)/i.test(days) && ns.length === 2 && ns[1]! > ns[0]! && ns[1]! <= 31
+    const range = new RegExp(TO, 'i').test(days) && ns.length === 2 && ns[1]! > ns[0]! && ns[1]! <= 31
     const all = range ? Array.from({ length: ns[1]! - ns[0]! + 1 }, (_, i) => ns[0]! + i) : ns
     const y = year ? Number(year.length === 2 ? `20${year}` : year) : undefined
     for (const day of all) dates.push({ day, month, ...(y ? { year: y } : {}) })
   }
+  const monthOf = (m: string) => MONTH_OF.get(m.toLowerCase())!
   const rest = text
-    .replace(ISO, (_m, y: string, mo: string, d: string) => (add(d, Number(mo), y), ' '))
-    .replace(NUMERIC, (_m, d: string, mo: string, y?: string) => (add(d, Number(mo), y), ' '))
-    .replace(DAY_MONTH, (_m, d: string, mo: string, y?: string) => (add(d, MONTH_OF.get(mo.toLowerCase())!, y), ' '))
-    .replace(MONTH_DAY, (_m, mo: string, d: string, y?: string) => (add(d, MONTH_OF.get(mo.toLowerCase())!, y), ' '))
-  return { dates, rest }
+    .replace(CLASSES, (m) => (classes.push(m), ' # '))
+    .replace(ISO, (_m, y: string, mo: string, d: string) => (add(d, Number(mo), y), ' @ '))
+    .replace(NUMERIC, (_m, d: string, mo: string | undefined, y: string | undefined, mo2: string | undefined) => {
+      add(d, Number(mo ?? mo2), y)
+      return ' @ '
+    })
+    .replace(DAY_MONTH, (_m, d: string, mo: string, y?: string) => (add(d, monthOf(mo), y), ' @ '))
+    .replace(MONTH_DAY, (_m, mo: string, d: string, y?: string) => (add(d, monthOf(mo), y), ' @ '))
+  // "14 December to Friday, 18 December": the days between two dates next to each other.
+  const last = dates.at(-1)
+  if (dates.length === 2 && last && new RegExp(`@ *,? *${TO} *(?:(?:${WEEKDAY}),? *)?@`, 'iu').test(rest)) {
+    const [a, b] = [dates[0]!, last]
+    const y = a.year ?? b.year ?? 2001
+    const from = new Date(Date.UTC(y, a.month - 1, a.day))
+    const to = new Date(Date.UTC(b.year ?? (b.month < a.month ? y + 1 : y), b.month - 1, b.day))
+    for (const d of daysFrom(from, to).slice(1, -1)) dates.push({ day: d.getUTCDate(), month: d.getUTCMonth() + 1 })
+  }
+  return { dates, rest: [rest, ...classes].join('\n') }
 }
 
-const WEEKDAYS: string[][] = [
-  ['sunday', 'sun', 'रविवार', 'ಭಾನುವಾರ'],
-  ['monday', 'mon', 'सोमवार', 'ಸೋಮವಾರ'],
-  ['tuesday', 'tue', 'मंगलवार', 'ಮಂಗಳವಾರ'],
-  ['wednesday', 'wed', 'बुधवार', 'ಬುಧವಾರ'],
-  ['thursday', 'thu', 'गुरुवार', 'गुरूवार', 'ಗುರುವಾರ'],
-  ['friday', 'fri', 'शुक्रवार', 'ಶುಕ್ರವಾರ'],
-  ['saturday', 'sat', 'शनिवार', 'ಶನಿವಾರ'],
-]
-
+/** The weekdays a text names, in the order it names them. */
 function weekdaysIn(text: string, { short }: { short: boolean }): number[] {
-  return WEEKDAYS.flatMap((names, i) =>
-    names.filter((n) => short || n.length > 3).some((n) => new RegExp(`(?<![\\p{L}\\p{M}])${n}${END}`, 'iu').test(text))
-      ? [i]
-      : [],
+  const found = WEEKDAYS.flatMap((names, i) =>
+    names
+      .filter((n) => short || n.length > 5 || !/^[a-z]/.test(n))
+      .flatMap((n) => {
+        const m = new RegExp(`${START}${n}${END}`, 'iu').exec(text)
+        return m ? [{ i, at: m.index }] : []
+      }),
   )
+  return [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.i))]
 }
 
 const addDays = (iso: string, n: number) => {
@@ -129,31 +163,45 @@ const addDays = (iso: string, n: number) => {
   return d
 }
 
-/** The dates that follow from what was given: today, "tomorrow", "Saturday", "Thursday to Saturday", "this week". */
+/** The dates that follow from what was given: today, "tomorrow", "Saturday", "Thursday to Saturday", "the 20th". */
 function impliedDates(given: string, todayISO: string): Date[] {
   const day = (n: number) => addDays(todayISO, n)
   const out = [day(0)]
-  if (/\btomorrow\b|कल|ನಾಳೆ/i.test(given)) out.push(day(1))
-  if (/\bday after\b|परसों|ನಾಡಿದ್ದು/i.test(given)) out.push(day(1), day(2))
+  if (/\b(?:tomorrow|tmrw|tmr|kal|naale)\b|कल|ನಾಳೆ/i.test(given)) out.push(day(1))
+  if (/\bday after\b|\bparso(?:n|m)?\b|परसों|ನಾಡಿದ್ದು/i.test(given)) out.push(day(1), day(2))
   if (/\bweek\b|सप्ताह|हफ्त|ವಾರ(?![\p{L}\p{M}])/iu.test(given)) for (let n = 1; n <= 13; n++) out.push(day(n))
+  // "the 20th": the next 20th.
+  for (const [, d] of datesIn(given).rest.matchAll(/(?<!\d)(\d{1,2})(?:st|nd|rd|th)\b/gi)) {
+    for (let n = 0; n <= 62; n++) {
+      if (day(n).getUTCDate() === Number(d)) {
+        out.push(day(n))
+        break
+      }
+    }
+  }
   const named = weekdaysIn(given, { short: true })
-  const upcoming = (w: number) => {
-    for (let n = 0; n <= 7; n++) if (day(n).getUTCDay() === w && (n > 0 || named.length === 1)) return n
-    return 0
+  const next = (w: number, after: number) => {
+    let n = after
+    while (day(n).getUTCDay() !== w) n++
+    return n
   }
   for (const w of named) {
-    const n = upcoming(w)
     // Said on that weekday, it may mean today or a week on.
-    out.push(day(n), ...(n === 0 ? [day(7)] : []))
-    if (/\bnext\b|अगले|ಮುಂದಿನ/i.test(given)) out.push(day(n + 7))
+    out.push(day(next(w, 0)), ...(next(w, 0) === 0 ? [day(7)] : []))
+    if (/\bnext\b|अगले|ಮುಂದಿನ/i.test(given)) out.push(day(next(w, 0) + 7))
   }
-  if (named.length === 2 && /\bto\b|\btill\b|\buntil\b|-|से/i.test(given)) {
-    const a = upcoming(named[0]!)
-    const b = upcoming(named[1]!)
-    for (let n = Math.min(a, b); n <= Math.max(a, b); n++) out.push(day(n))
+  if (named.length === 2 && new RegExp(`${WEEKDAY_TO}`, 'iu').test(given)) {
+    // The first one said, then the second after it.
+    const a = next(named[0]!, 0)
+    const b = next(named[1]!, a)
+    // The second one's nearer date isn't meant.
+    const wrong = day(next(named[1]!, 0)).getTime()
+    const keep = out.filter((d) => b === next(named[1]!, 0) || d.getTime() !== wrong)
+    return [...keep, ...daysFrom(day(a), day(b))]
   }
   return out
 }
+const WEEKDAY_TO = `(?:${WEEKDAY}) ?${TO} ?(?:${WEEKDAY})`
 
 // ── Numbers ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -195,19 +243,22 @@ function timesIn(text: string): { times: string[]; rest: string } {
   const times: string[] = []
   const rest = text.replace(/(?<![\d.:])(\d{1,2})[:.](\d{2})(?![\d])/g, (_m, h: string, m: string) => {
     times.push(`${Number(h)}:${m}`)
-    return ' '
+    // On the hour, the hour alone says the same.
+    return m === '00' ? ` ${h} ` : ' '
   })
   return { times, rest }
 }
 
 // ── The check ────────────────────────────────────────────────────────────────────────────────────────────────────
 
+const digits = (c: string) => c.replace(/\D/g, '')
 const key = (c: string) =>
-  c
-    .toLowerCase()
-    .replace(/[.,;:!?]+$/, '')
-    .replace(/^(?:https?:\/\/)?(?:www\.)?/, '')
-    .replace(/[ -]/g, '')
+  /^[+\d -]+$/.test(c)
+    ? digits(c).slice(-10)
+    : c
+        .toLowerCase()
+        .replace(/[.,;:!?]+$/, '')
+        .replace(/^(?:https?:\/\/)?(?:www\.)?/, '')
 
 /** Contacts in a text, dates set aside first so "04-12-2026" isn't read as a phone number. */
 const contactsIn = (text: string) => datesIn(text).rest.match(CONTACT) ?? []
@@ -227,9 +278,7 @@ export function checkDraft(raw: { title: string; body: string }, context: CheckC
   const strangeBlank = (line: string) => [...line.matchAll(BLANK)].some(([b]) => !given.includes(b))
   const kept = body
     .split('\n')
-    .filter(
-      (line) => !(ONLY_A_BLANK.test(line) && strangeBlank(line)) && !(CONTACT_LINE.test(line) && strangeContact(line)),
-    )
+    .filter((line) => !(ONLY_A_BLANK.test(line) && strangeBlank(line)))
     .join('\n')
   const all = unnamed(`${title}\n${kept}`)
   if (strangeBlank(all)) return { problem: 'blank' }
@@ -249,9 +298,9 @@ export function checkDraft(raw: { title: string; body: string }, context: CheckC
       if (g.day !== d.day || g.month !== d.month) return false
       if (!d.year || g.year === d.year) return true
       if (g.year) return false
-      // No year was given: the coming one of that date.
+      // No year was given: this year's, or next year's when this year's has passed.
       const past = Date.UTC(thisYear, d.month - 1, d.day) < today.getTime()
-      return d.year === (past ? thisYear + 1 : thisYear)
+      return d.year === thisYear || (past && d.year === thisYear + 1)
     })
   }
   if (!said.dates.every(allowedDate)) return { problem: 'date' }
@@ -269,7 +318,9 @@ export function checkDraft(raw: { title: string; body: string }, context: CheckC
 
   // Times as a whole ("10:30" isn't "class 10" plus "8:30"), then every other number.
   const givenTimes = timesIn(givenDates.rest)
-  const numbers = numbersIn(givenDates.rest)
+  const numbers = numbersIn(givenTimes.rest.replace(CONTACT, ' '))
+  // A zero says nothing new ("5,000.00").
+  numbers.add(0)
   const saidTimes = timesIn(said.rest.replace(CONTACT, ' '))
   const allowedTime = (t: string) => {
     const [h, m] = t.split(':').map(Number) as [number, number]

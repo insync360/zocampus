@@ -50,9 +50,7 @@ const message = (text: string, stopReason = 'end_turn') => ({
     usage: { inputTokens: 400, outputTokens: 90, totalTokens: 490 },
   },
 })
-const good = message(
-  'TITLE: Holiday today\n\nDear Parents,\n\nClosed for {reason}.\n[Principal]\nCall 9876543210\nTest School B',
-)
+const good = message('TITLE: Holiday today\n\nDear Parents,\n\nClosed for {reason}.\n[Principal]\nTest School B')
 
 describe('the AI circular writer', () => {
   it('signs each request with SigV4 for Bedrock, with no key, and drops what the model made up', async () => {
