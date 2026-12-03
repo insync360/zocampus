@@ -1,12 +1,13 @@
-// Draws the raster icons the installed app needs (Prompt 38) from the two vector logos in public/, in headless
-// Chromium. Run by hand when the logo changes; the PNGs it writes are committed:
+// Draws the icons the installed app needs (Prompt 38) from the owner's logo (brand/*.svg, traced from the PNGs the owner
+// supplied in Dec 2026): the two vector icons in public/, and in headless Chromium every PNG. Run by hand when the logo
+// changes; what it writes is committed:
 //
 //   PLAYWRIGHT_DIR=<a folder whose node_modules has playwright> [CHROMIUM_PATH=<chrome.exe>] node scripts/pwa/render-icons.mjs
 //
 // Playwright is not a dependency of this repo (the end-to-end suite is still to come), so the script takes it from
 // wherever it is installed. scripts/pwa/__tests__/install-files.test.ts checks every file's real pixel size.
 import { createRequire } from 'node:module'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -18,19 +19,34 @@ if (!from) {
 }
 const { chromium } = createRequire(join(resolve(from), 'package.json'))('playwright')
 
-const logo = readFileSync(join(root, 'public/logo.svg'), 'utf8')
-const maskable = readFileSync(join(root, 'public/icon-maskable.svg'), 'utf8')
-// The mark alone, white on nothing: Android tints it (themed icons, the status-bar badge). Drawn inside the
-// maskable safe zone (the middle 80%).
-const GLYPH = 'M32 19 44.4 47.5h-5.8l-2.5-6.2h-8.2l-2.5 6.2h-5.8L32 19Zm0 11.6-2.4 6.2h4.8L32 30.6Z'
-const monochrome = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#fff" fill-rule="evenodd" d="${GLYPH}"/></svg>`
+const BLUE = '#261CC1'
+/** A brand file's path and size. */
+function art(name) {
+  const svg = readFileSync(join(root, `scripts/pwa/brand/${name}.svg`), 'utf8')
+  const [, w, h] = /viewBox="0 0 (\d+) (\d+)"/.exec(svg)
+  return { d: / d="([^"]+)"/.exec(svg)[1], w: Number(w), h: Number(h) }
+}
+/** White artwork, `height` tall, centred in a box. */
+function centred({ d, w, h }, boxW, boxH, height) {
+  const k = height / h
+  const x = ((boxW - w * k) / 2).toFixed(3)
+  const y = ((boxH - height) / 2).toFixed(3)
+  return `<path fill="#fff" fill-rule="evenodd" transform="translate(${x} ${y}) scale(${k.toFixed(6)})" d="${d}"/>`
+}
+const SVG = 'xmlns="http://www.w3.org/2000/svg"'
+const mark = art('mark')
+const wordmark = art('wordmark')
+const logo = `<svg ${SVG} viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${BLUE}"/>${centred(mark, 64, 64, 47)}</svg>`
+// Maskable: the mark stays inside the safe circle (radius 40% of the side), whatever shape the launcher cuts.
+const maskable = `<svg ${SVG} viewBox="0 0 64 64"><rect width="64" height="64" fill="${BLUE}"/>${centred(mark, 64, 64, 38)}</svg>`
+// The mark alone, white on nothing: Android tints it (themed icons, the status-bar badge).
+const monochrome = `<svg ${SVG} viewBox="0 0 64 64">${centred(mark, 64, 64, 38)}</svg>`
 // The status-bar badge is tiny: the mark fills the square.
-const badge = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="15 15 34 36"><path fill="#fff" fill-rule="evenodd" d="${GLYPH}"/></svg>`
-// Play's feature graphic (1024 x 500): the mark and the name on the brand colour. No screenshots, no claims.
-const feature = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500"><rect width="1024" height="500" fill="#4338CA"/>
-<g transform="translate(140 122) scale(4)"><path fill="#fff" fill-rule="evenodd" d="M32 13 48.5 51h-7.7l-3.4-8.2H26.6L23.2 51h-7.7L32 13Zm0 15.5-3.2 8.3h6.4L32 28.5Z"/></g>
-<text x="420" y="255" font-family="'Plus Jakarta Sans','Noto Sans',Arial,sans-serif" font-weight="800" font-size="92" fill="#fff">Zocampus</text>
-<text x="424" y="318" font-family="'Plus Jakarta Sans','Noto Sans',Arial,sans-serif" font-weight="500" font-size="32" fill="#E0E7FF">Your school, in one app</text></svg>`
+const badge = `<svg ${SVG} viewBox="0 0 64 64">${centred(mark, 64, 64, 62)}</svg>`
+// Play's feature graphic (1024 x 500): the full logo on its blue. No screenshots, no claims.
+const feature = `<svg ${SVG} viewBox="0 0 1024 500"><rect width="1024" height="500" fill="${BLUE}"/>${centred(wordmark, 1024, 500, 200)}</svg>`
+writeFileSync(join(root, 'public/logo.svg'), `${logo}\n`)
+writeFileSync(join(root, 'public/icon-maskable.svg'), `${maskable}\n`)
 
 /** [file under the repo, svg, width, height, transparent background] */
 const OUTPUT = [
