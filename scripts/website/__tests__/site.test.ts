@@ -1,0 +1,96 @@
+// www.zocampus.in (docs/superpowers/specs/2026-12-03-landing-page-design.md): the school-address box, the WhatsApp
+// links, and that the page carries no tracking, no invented proof and nothing that leaves zocampus.in uninvited.
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { RESERVED_SUBDOMAINS, subdomainProblem } from '../../../shared/onboarding'
+// @ts-expect-error: plain JavaScript module served as is
+import { addressProblem, labelFrom, schoolUrl } from '../../../apps/website/site.js'
+
+const SITE = resolve(fileURLToPath(new URL('../../../apps/website', import.meta.url)))
+const html = readFileSync(join(SITE, 'index.html'), 'utf8')
+
+describe('Sign in to your school', () => {
+  it('goes to the school’s own address, however it was typed', () => {
+    for (const typed of [
+      'parul',
+      ' Parul ',
+      'parul.zocampus.in',
+      'https://parul.zocampus.in/',
+      'PARUL.ZOCAMPUS.IN/sign-in',
+    ]) {
+      expect(schoolUrl(typed), typed).toBe('https://parul.zocampus.in/')
+    }
+    expect(schoolUrl('parul-training')).toBe('https://parul-training.zocampus.in/')
+  })
+
+  it('refuses what is not a school address, and never builds a link elsewhere', () => {
+    for (const typed of [
+      '',
+      'ab',
+      'www',
+      'app',
+      'platform',
+      'evil.com',
+      'parul.evil.com',
+      'a b',
+      '-parul',
+      'pa--rul',
+      'javascript:alert(1)',
+      'parul.zocampus.in.evil.com',
+    ]) {
+      expect(schoolUrl(typed), typed).toBeNull()
+      expect(addressProblem(typed), typed).toMatch(/\S/)
+    }
+  })
+
+  it('agrees with the app’s own rule for every school address', () => {
+    for (const name of [
+      ...RESERVED_SUBDOMAINS,
+      'parul',
+      'st-marys',
+      'a1',
+      'abc',
+      'x'.repeat(40),
+      'x'.repeat(41),
+      'good-school-2',
+    ]) {
+      const appAllows = subdomainProblem(name) === null
+      expect([name, addressProblem(name) === null], name).toEqual([name, appAllows])
+    }
+    expect(labelFrom('Parul.Zocampus.in')).toBe('parul')
+  })
+})
+
+describe('the page', () => {
+  it('sends every WhatsApp button to the company number with a ready message', () => {
+    const links = [...html.matchAll(/href="(https:\/\/wa\.me\/[^"]+)"/g)].map((m) => m[1]!)
+    expect(links.length).toBeGreaterThanOrEqual(2)
+    for (const link of links) {
+      const url = new URL(link.replace(/&amp;/g, '&'))
+      expect(url.pathname).toBe('/919494548054')
+      expect(url.searchParams.get('text')).toMatch(/Zocampus/)
+    }
+  })
+
+  it('loads nothing from another site: no trackers, fonts or scripts from elsewhere', () => {
+    const external = [...html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((m) => m[1]!)
+    expect(external.filter((u) => !/^https:\/\/(wa\.me|www\.zocampus\.in|zocampus\.in)\//.test(u))).toEqual([])
+    expect(html).not.toMatch(/googletagmanager|google-analytics|gtag\(|fbq\(|clarity|hotjar/i)
+    expect(html).toContain("default-src 'self'")
+  })
+
+  it('claims nothing that is not true yet', () => {
+    expect(html).not.toMatch(/testimonial|trusted by \d|\d+\+?\s*(schools|users|students) (use|trust)|★|rating/i)
+    expect(html).toContain('ZoCollab Private Limited')
+    expect(html).toContain('306929358')
+    expect(html).not.toMatch(/School\s*OS/)
+  })
+
+  it('every local file it names exists', () => {
+    const local = [...html.matchAll(/(?:src|href|srcset)="(\/[^"#?]+)"/g)].map((m) => m[1]!.split(' ')[0]!)
+    const files = new Set(readdirSync(SITE, { recursive: true }).map((f) => `/${String(f).replace(/\\/g, '/')}`))
+    expect(local.filter((p) => p !== '/' && !files.has(p))).toEqual([])
+  })
+})
