@@ -4,7 +4,7 @@
 
 export const DOMAIN = 'zocampus.in'
 
-const RESERVED = new Set([
+export const RESERVED = new Set([
   'www',
   'api',
   'app',

@@ -119,6 +119,7 @@ a { color: var(--blue); }
 
 /* Closing call to action and the school sign-in. */
 .cta { padding: 88px 0; background: var(--blue); color: #fff; }
+.cta :focus-visible { outline-color: #fff; }
 .cta-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 56px; align-items: start; }
 .cta p { margin: 14px 0 26px; color: #dcdaf8; font-size: 1.1rem; }
 .cta .phone { margin: 14px 0 0; font-size: 0.95rem; }
@@ -144,7 +145,13 @@ a { color: var(--blue); }
   .moment img:not(.wide) { max-width: 260px; }
   .people-grid, .step-list { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .facts > div { grid-template-columns: 1fr; gap: 4px; }
-  .top-links a:not(.btn) { display: none; }
+  .top-links { gap: 14px; }
+  .top-links a:not(.btn):not(.keep) { display: none; }
+  .btn-small { padding: 0 12px; font-size: 0.9rem; white-space: nowrap; }
+}
+@media (max-width: 380px) {
+  .brand span { display: none; }
+  .wrap { padding: 0 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

@@ -18,7 +18,8 @@
     <meta name="theme-color" content="#261CC1" />
     <meta property="og:title" content="Zocampus: your school day, in one app" />
     <meta property="og:description" content="Attendance, fees, homework, marks and parent messages for Indian schools." />
-    <meta property="og:image" content="https://www.zocampus.in/assets/screens/office.webp" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://www.zocampus.in/assets/og.jpg" />
     <meta property="og:url" content="https://www.zocampus.in/" />
     <link rel="preload" href="/assets/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/styles.css" />
@@ -36,7 +37,7 @@
         <nav class="top-links" aria-label="Main">
           <a href="#day">How it works</a>
           <a href="#trust">About us</a>
-          <a href="#sign-in">Sign in</a>
+          <a class="keep" href="#sign-in">Sign in</a>
           <a
             class="btn btn-small"
             href="https://wa.me/919494548054?text=Hi%2C%20I%27d%20like%20a%20demo%20of%20Zocampus%20for%20my%20school."
@@ -72,7 +73,7 @@
               src="/assets/screens/parent-home.webp"
               width="390"
               height="845"
-              alt="The parent app: Rahul's day, with 94% attendance, ₹20,000 fees due by 15 September and his bus at 7:42 AM"
+              alt="The parent app: Rahul's day, with 94% attendance and ₹20,000 fees due by 15 September"
             />
             <figcaption>What a parent sees. Screens on this page come from our demo school; the people in them are invented.</figcaption>
           </figure>
@@ -86,15 +87,15 @@
           <ol class="timeline">
             <li class="moment">
               <div class="moment-copy">
-                <p class="time"><time>8:30</time> Morning register</p>
-                <h3>The class teacher marks 40 students in under a minute</h3>
+                <p class="time"><time datetime="08:30">8:30</time> Morning register</p>
+                <h3>The class teacher marks the register on their phone</h3>
                 <p>Everyone starts present. A tap marks a child absent or late, and students on approved leave are already marked.</p>
               </div>
               <img src="/assets/screens/attendance.webp" width="390" height="845" loading="lazy" alt="Marking attendance for class 10-A on a phone" />
             </li>
             <li class="moment">
               <div class="moment-copy">
-                <p class="time"><time>8:40</time> Absent alert</p>
+                <p class="time"><time datetime="08:40">8:40</time> Absent alert</p>
                 <h3>Parents of absent children hear about it straight away</h3>
                 <p>An app notification goes to the parent, in English, Hindi or Kannada. They can reply with a reason or apply for leave.</p>
               </div>
@@ -102,7 +103,7 @@
             </li>
             <li class="moment">
               <div class="moment-copy">
-                <p class="time"><time>11:15</time> Fees</p>
+                <p class="time"><time datetime="11:15">11:15</time> Fees</p>
                 <h3>A parent pays the term fee from the app</h3>
                 <p>The payment goes to the school's own account, and the receipt number comes from one series, so the counter and the app never disagree.</p>
               </div>
@@ -110,7 +111,7 @@
             </li>
             <li class="moment">
               <div class="moment-copy">
-                <p class="time"><time>1:10</time> Principal's view</p>
+                <p class="time"><time datetime="13:10">1:10</time> Principal's view</p>
                 <h3>The principal sees what needs attention, not a pile of reports</h3>
                 <p>Unmarked classes, syllabus running behind, leave waiting for approval: each with the action to take.</p>
               </div>
@@ -118,7 +119,7 @@
             </li>
             <li class="moment">
               <div class="moment-copy">
-                <p class="time"><time>4:00</time> The office</p>
+                <p class="time"><time datetime="16:00">4:00</time> The office</p>
                 <h3>The whole school on one screen</h3>
                 <p>Attendance by class, fees collected and outstanding, staff present and syllabus progress, updated through the day.</p>
               </div>
@@ -134,7 +135,7 @@
           <div class="people-grid">
             <div>
               <h3>Parents</h3>
-              <p>Attendance, homework, marks, fees, bus timing and messages with the class teacher, for every child, in one app.</p>
+              <p>Attendance, homework, marks, fees and messages with the class teacher, for every child, in one app.</p>
             </div>
             <div>
               <h3>Teachers</h3>
@@ -142,7 +143,7 @@
             </div>
             <div>
               <h3>Principal and office</h3>
-              <p>Admissions, students, staff, timetable, exams and report cards, fees counter, payroll, circulars and reports.</p>
+              <p>Students, staff, timetable, exams and report cards, fees counter, payroll, circulars and reports.</p>
             </div>
           </div>
         </div>
@@ -154,14 +155,14 @@
             <h2 id="trust-title">Who we are</h2>
             <p class="section-lead">
               Zocampus is built and run by ZoCollab Private Limited, a company registered in Tirupati, Andhra Pradesh.
-              You can check every fact below.
+              The company's details are public records you can look up.
             </p>
           </div>
           <dl class="facts">
             <div><dt>Company</dt><dd>ZoCollab Private Limited, Tirupati, Andhra Pradesh</dd></div>
             <div><dt>D-U-N-S number</dt><dd>306929358 (Dun &amp; Bradstreet)</dd></div>
             <div><dt>Where your data lives</dt><dd>In India, on Amazon Web Services in Mumbai</dd></div>
-            <div><dt>Your school's data</dt><dd>Kept separate from every other school's, and never sold or shown to advertisers</dd></div>
+            <div><dt>Your school's data</dt><dd>Kept separate from every other school's data</dd></div>
             <div><dt>Languages</dt><dd>English, हिन्दी and ಕನ್ನಡ for parents and teachers</dd></div>
             <div><dt>Phones</dt><dd>Works in any phone's browser today; our Android app is coming to Google Play</dd></div>
           </dl>
@@ -183,7 +184,7 @@
         <div class="wrap cta-grid">
           <div>
             <h2 id="cta-title">See Zocampus with your own school in mind</h2>
-            <p>Message us on WhatsApp. We'll show you the app and answer your questions.</p>
+            <p>Message us on WhatsApp to see the app and ask your questions.</p>
             <a
               class="btn btn-light"
               href="https://wa.me/919494548054?text=Hi%2C%20I%27d%20like%20a%20demo%20of%20Zocampus%20for%20my%20school."

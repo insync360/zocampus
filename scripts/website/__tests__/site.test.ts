@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { RESERVED_SUBDOMAINS, subdomainProblem } from '../../../shared/onboarding'
 // @ts-expect-error: plain JavaScript module served as is
-import { addressProblem, labelFrom, schoolUrl } from '../../../apps/website/site.js'
+import { addressProblem, labelFrom, RESERVED, schoolUrl } from '../../../apps/website/site.js'
 
 const SITE = resolve(fileURLToPath(new URL('../../../apps/website', import.meta.url)))
 const html = readFileSync(join(SITE, 'index.html'), 'utf8')
@@ -60,6 +60,14 @@ describe('Sign in to your school', () => {
       expect([name, addressProblem(name) === null], name).toEqual([name, appAllows])
     }
     expect(labelFrom('Parul.Zocampus.in')).toBe('parul')
+    // A training sandbox is the school's address plus -training, by the same rule.
+    for (const name of ['parul', 'ab', 'www', 'x'.repeat(40), 'x'.repeat(41)]) {
+      expect(addressProblem(`${name}-training`) === null, name).toBe(subdomainProblem(name) === null)
+    }
+  })
+
+  it('refuses exactly the names the app reserves', () => {
+    expect([...RESERVED].sort()).toEqual([...RESERVED_SUBDOMAINS].sort())
   })
 })
 
@@ -79,6 +87,10 @@ describe('the page', () => {
     expect(external.filter((u) => !/^https:\/\/(wa\.me|www\.zocampus\.in|zocampus\.in)\//.test(u))).toEqual([])
     expect(html).not.toMatch(/googletagmanager|google-analytics|gtag\(|fbq\(|clarity|hotjar/i)
     expect(html).toContain("default-src 'self'")
+    // The page's policy and the one CloudFront sends are the same, apart from frame-ancestors (header only).
+    const header = /csp = "([^"]+)"/.exec(readFileSync(join(SITE, '../../infra/envs/website/main.tf'), 'utf8'))![1]!
+    const meta = /Content-Security-Policy"\s+content="([^"]+)"/.exec(html)![1]!
+    expect(header.replace("; frame-ancestors 'none'", '')).toBe(meta)
   })
 
   it('claims nothing that is not true yet', () => {
@@ -86,6 +98,8 @@ describe('the page', () => {
     expect(html).toContain('ZoCollab Private Limited')
     expect(html).toContain('306929358')
     expect(html).not.toMatch(/School\s*OS/)
+    // Deferred to v1.1 (CLAUDE.md): not offered on the page.
+    expect(html).not.toMatch(/admission|\bbus\b|transport|library/i)
   })
 
   it('every local file it names exists', () => {

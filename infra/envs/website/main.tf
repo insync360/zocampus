@@ -8,6 +8,16 @@ variable "domain_name" {
   default     = "zocampus.in"
 }
 
+variable "attach_alias" {
+  description = <<-EOT
+    False on the first apply: the distribution is created without www, and DNS points www at it. True on the second:
+    www is added to the distribution. CloudFront refuses a more specific name while DNS still sends it to another
+    distribution (the app's *.zocampus.in), so the record must move first.
+  EOT
+  type        = bool
+  default     = true
+}
+
 locals {
   host = "www.${var.domain_name}"
   # The page's own Content-Security-Policy, also sent as a header so frame-ancestors applies.
@@ -130,7 +140,7 @@ resource "aws_cloudfront_distribution" "site" {
   http_version        = "http2and3"
   price_class         = "PriceClass_200"
   default_root_object = "index.html"
-  aliases             = [local.host]
+  aliases             = var.attach_alias ? [local.host] : []
   wait_for_deployment = true
 
   origin {
@@ -156,9 +166,18 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   viewer_certificate {
-    acm_certificate_arn      = aws_acm_certificate_validation.www.certificate_arn
-    ssl_support_method       = "sni-only"
-    minimum_protocol_version = "TLSv1.2_2021"
+    cloudfront_default_certificate = !var.attach_alias
+    acm_certificate_arn            = var.attach_alias ? aws_acm_certificate_validation.www.certificate_arn : null
+    ssl_support_method             = var.attach_alias ? "sni-only" : null
+    minimum_protocol_version       = var.attach_alias ? "TLSv1.2_2021" : null
+  }
+
+  # A path that doesn't exist answers 404 with the home page rather than S3's AccessDenied XML.
+  custom_error_response {
+    error_code            = 403
+    response_code         = 404
+    response_page_path    = "/index.html"
+    error_caching_min_ttl = 60
   }
 }
 
