@@ -4,7 +4,7 @@ Status: **waiting for the owner's approval**. Nothing here is installed, built o
 
 ## Intent
 
-Parents and school staff install Zocampus from Google Play and use it like any other app. The owner asked to turn the
+Parents and school staff install ZoCampus from Google Play and use it like any other app. The owner asked to turn the
 mobile-responsive web app into a mobile app, with store releases; on 1 Dec 2026 they chose Android first. iPhone is
 looked at later.
 
@@ -47,7 +47,7 @@ built or run on a phone.
 
 1. **Tools on this PC** (about 1–2 GB): Bubblewrap CLI 1.28.1, JDK 17 and the Android SDK, kept in `~/.bubblewrap`.
    The owner must agree to the download and to the Android SDK licence.
-2. **A separate test identity:** package `in.zocampus.app.staging`, name "Zocampus Test", host
+2. **A separate test identity:** package `in.zocampus.app.staging`, name "ZoCampus Test", host
    `app.staging.zocampus.in`, with its own generated definition. `npm run twa:manifest` learns a staging variant; the
    production definition stays byte for byte the same.
 3. **A test-only signing key,** generated here and kept outside the repo.
@@ -77,7 +77,7 @@ arrangements already in place; no number is added to the allowlist without the o
 - Privacy policy at a public address. The owner's text.
 - Production push keys (VAPID), prepared and applied only with the owner's OK.
 - Refresh the listing's screenshots after the rename; a speaker checks the Hindi and Kannada.
-- Confirm the name **Zocampus** and the package **`in.zocampus.app`**, which is permanent after the first upload.
+- Confirm the name **ZoCampus** and the package **`in.zocampus.app`**, which is permanent after the first upload.
 
 ## Stage 3: release
 

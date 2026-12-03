@@ -93,7 +93,7 @@ export function apiActions(api: FeesApi = feesApi, client: QueryClient = appQuer
     collectAtCounter: async (input, idempotencyKey = newIdempotencyKey()) => {
       const live = loadCache()
       const studentId = apiIdOf(input.studentId)
-      if (!studentId) throw new NotOnSchoolOsError("This student isn't on Zocampus. Reload the page and try again.")
+      if (!studentId) throw new NotOnSchoolOsError("This student isn't on ZoCampus. Reload the page and try again.")
       const body = {
         studentId,
         amountPaise: toPaise(input.amount),

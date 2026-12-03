@@ -132,7 +132,7 @@ export async function templatesOf(scope: SchoolScope): Promise<{ templates: Temp
       effectiveMonth: DEFAULT_TEMPLATE_MONTH,
       components: t.components,
       summary: null,
-      byName: 'Zocampus',
+      byName: 'ZoCampus',
       at: new Date(0),
     })),
   }
@@ -161,7 +161,7 @@ export async function ensureSalaryTemplates(
       INSERT INTO salary_template_versions (id, school_id, template_id, effective_month, components, created_by_name,
                                             created_at)
       VALUES (${uuidv7(now.getTime())}::uuid, ${scope.schoolId}::uuid, ${id}::uuid, ${DEFAULT_TEMPLATE_MONTH},
-              ${JSON.stringify(t.components)}::jsonb, 'Zocampus', ${now.toISOString()}::timestamptz)`)
+              ${JSON.stringify(t.components)}::jsonb, 'ZoCampus', ${now.toISOString()}::timestamptz)`)
   }
   return storedTemplates(scope)
 }

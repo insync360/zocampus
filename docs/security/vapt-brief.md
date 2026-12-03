@@ -1,12 +1,12 @@
 # VAPT brief: the external security test (Prompt 36)
 
-This brief is for the firm the owner chooses to run an external vulnerability assessment and penetration test (VAPT) of Zocampus before the first schools go live. **Nobody has been contacted.** The owner chooses the firm, signs the engagement, creates the test accounts on staging, and fills in the placeholders marked `‹…›`.
+This brief is for the firm the owner chooses to run an external vulnerability assessment and penetration test (VAPT) of ZoCampus before the first schools go live. **Nobody has been contacted.** The owner chooses the firm, signs the engagement, creates the test accounts on staging, and fills in the placeholders marked `‹…›`.
 
 Read with: `threat-model.md` (what we protect, from whom, and how), `asvs-l2.md` (our own OWASP ASVS L2 review and its open items), `zap-local.md` (our local DAST run and its triage).
 
 ## 1. What is being tested
 
-Zocampus runs the day-to-day of Indian K-12 schools: attendance, homework, marks and report cards, fees and online payment, messages, HR and payroll. It holds personal data of children and their families. Each school is a tenant on its own subdomain. The single most important property is that **no school, family, section or person can read or change another's data**.
+ZoCampus runs the day-to-day of Indian K-12 schools: attendance, homework, marks and report cards, fees and online payment, messages, HR and payroll. It holds personal data of children and their families. Each school is a tenant on its own subdomain. The single most important property is that **no school, family, section or person can read or change another's data**.
 
 ### In scope (staging only)
 

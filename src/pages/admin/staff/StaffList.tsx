@@ -158,7 +158,7 @@ function StaffListScreen() {
       <PageHeader
         title="Staff"
         module="hr"
-        subtitle={`${formatNumber(rows.length)} people on Zocampus · ${teaching} teaching · ${rows.length - teaching} non-teaching`}
+        subtitle={`${formatNumber(rows.length)} people on ZoCampus · ${teaching} teaching · ${rows.length - teaching} non-teaching`}
         actions={
           <>
             <Button variant="outline" onClick={() => toast.success(`Exported ${filtered.length} staff`, { description: `staff-${TODAY_ISO}.xlsx` })}>

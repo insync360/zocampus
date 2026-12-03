@@ -9,7 +9,7 @@ const launch = (over: Partial<Parameters<typeof launchAction>[0]> = {}) =>
 describe('the root address', () => {
   it('is app.<domain>, in production and on staging', () => {
     expect(rootDomainOf('app.zocampus.in')).toBe('zocampus.in')
-    expect(rootDomainOf('APP.Zocampus.in')).toBe('zocampus.in')
+    expect(rootDomainOf('APP.ZoCampus.in')).toBe('zocampus.in')
     expect(rootDomainOf('app.staging.zocampus.in')).toBe('staging.zocampus.in')
   })
 

@@ -539,7 +539,7 @@ function ReminderDialog({ rows, onOpenChange }: { rows: FeeDefaulter[] | null; o
             </p>
             <p className="rounded-card bg-paper2 px-4 py-3 text-sm text-ink2">
               Dear {sample.guardian?.name ?? 'parent'}, {formatINR(sample.overdue)} of {sample.student.firstName}'s school fees has been overdue since{' '}
-              {formatDayMonth(parseISODate(sample.since))}. Please pay in the Zocampus app or at the school office. – {school.name}
+              {formatDayMonth(parseISODate(sample.since))}. Please pay in the ZoCampus app or at the school office. – {school.name}
             </p>
           </div>
         )}

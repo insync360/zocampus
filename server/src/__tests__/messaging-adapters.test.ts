@@ -23,7 +23,7 @@ const otp: ResolvedTemplate = {
   id: '00000000-0000-4000-8000-000000000001',
   key: 'otp',
   language: 'en',
-  text: '482913 is your Zocampus sign-in code. Do not share it with anyone.',
+  text: '482913 is your ZoCampus sign-in code. Do not share it with anyone.',
   params: ['482913'],
   dltTemplateId: '1207160000000000001',
   whatsappTemplateName: 'zocampus_otp',
@@ -41,7 +41,7 @@ describe('SES email', () => {
   const calls: { url: string; init: RequestInit }[] = []
   const transport = (status: number, body: unknown, headers: Record<string, string> = {}) =>
     new SesEmailTransport({
-      settings: { from: 'Zocampus <no-reply@zocampus.in>', region: 'ap-south-1', configurationSet: 'events' },
+      settings: { from: 'ZoCampus <no-reply@zocampus.in>', region: 'ap-south-1', configurationSet: 'events' },
       now: () => NOW,
       credentials,
       fetch: (async (url: string, init: RequestInit) => {
@@ -63,7 +63,7 @@ describe('SES email', () => {
     expect(headers.host).toBeUndefined() // fetch sets it from the URL
     const body = JSON.parse(String(calls[0]!.init.body))
     expect(body).toMatchObject({
-      FromEmailAddress: 'Zocampus <no-reply@zocampus.in>',
+      FromEmailAddress: 'ZoCampus <no-reply@zocampus.in>',
       Destination: { ToAddresses: ['meera@school.in'] },
       ConfigurationSetName: 'events',
     })
@@ -92,7 +92,7 @@ describe('SES email', () => {
   })
 
   it('writes a plain-text email for each purpose', () => {
-    expect(renderEmail(email)).toMatchObject({ subject: 'Your Zocampus code (Aarambh)' })
+    expect(renderEmail(email)).toMatchObject({ subject: 'Your ZoCampus code (Aarambh)' })
     expect(renderEmail({ ...email, purpose: 'invite', code: undefined, link: 'https://x.test/i/abc' }).body).toContain(
       'https://x.test/i/abc',
     )

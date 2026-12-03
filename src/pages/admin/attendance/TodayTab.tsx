@@ -44,7 +44,7 @@ export function TodayTab({ unmarkedOnly, onUnmarkedOnly, onOpen }: TodayTabProps
   const now = getCurrentPeriod()
   const nowPeriod = typeof now === 'number' ? now : undefined
 
-  // Sections whose students are on Zocampus get a card; sections still on paper (head counts) a compact tile.
+  // Sections whose students are on ZoCampus get a card; sections still on paper (head counts) a compact tile.
   const show = (r: SchoolRegisterRow) => !unmarkedOnly || r.present == null
   const sampleRows = registers.filter((r) => r.onSchoolOs && show(r))
   const otherRows = registers.filter((r) => !r.onSchoolOs && show(r))
@@ -62,7 +62,7 @@ export function TodayTab({ unmarkedOnly, onUnmarkedOnly, onOpen }: TodayTabProps
         />
         <section aria-label="Absent today" className="flex min-w-0 flex-col gap-2 rounded-card bg-bad/[0.04] p-4 ring-1 ring-line ring-inset">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ink2">Absent today · sections on Zocampus</span>
+            <span className="text-xs font-semibold text-ink2">Absent today · sections on ZoCampus</span>
             <Button size="sm" variant="outline" className="bg-paper" disabled={!absentees.length} onClick={() => setNotifyOpen(true)}>
               <BellRing />
               Notify parents again

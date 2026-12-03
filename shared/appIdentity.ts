@@ -7,9 +7,9 @@
 
 export const APP_IDENTITY = {
   /** Under the home-screen icon, in the install dialog, and the Play listing title (30 characters at most). */
-  name: 'Zocampus',
+  name: 'ZoCampus',
   /** Where space is tight (12 characters at most, or launchers cut it). */
-  shortName: 'Zocampus',
+  shortName: 'ZoCampus',
   description: 'Attendance, homework, marks, fees and school notices for parents and school staff.',
   /** The Android application id. Reverse of the product domain; permanent once published. */
   packageId: 'in.zocampus.app',
@@ -45,8 +45,8 @@ export type AppIdentity = { readonly [K in keyof typeof APP_IDENTITY]: Widen<(ty
  */
 export const STAGING_APP_IDENTITY: AppIdentity = {
   ...APP_IDENTITY,
-  name: 'Zocampus Test',
-  shortName: 'Zocampus QA',
+  name: 'ZoCampus Test',
+  shortName: 'ZoCampus QA',
   packageId: 'in.zocampus.app.staging',
   baseDomain: 'staging.zocampus.in',
 }

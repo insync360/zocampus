@@ -426,7 +426,7 @@ export function subscriptionLine(
     return {
       kind: 'subscription',
       channel: null,
-      description: `Zocampus subscription, annual prepay, ${period}: 12 months at ${rupees(charge.monthlyPricePaise)} a month${discount}`,
+      description: `ZoCampus subscription, annual prepay, ${period}: 12 months at ${rupees(charge.monthlyPricePaise)} a month${discount}`,
       taxablePaise: charge.amountPaise,
       coverFrom: charge.from,
       coverTo: charge.to,
@@ -443,8 +443,8 @@ export function subscriptionLine(
     kind: 'subscription',
     channel: null,
     description: full
-      ? `Zocampus subscription, ${formatMonthYear(month, 'en')} (${period})`
-      : `Zocampus subscription, ${period}: ${charge.billedDays} of ${charge.daysInMonth} days of ${formatMonthYear(month, 'en')} at ${rupees(charge.monthlyPricePaise)} a month`,
+      ? `ZoCampus subscription, ${formatMonthYear(month, 'en')} (${period})`
+      : `ZoCampus subscription, ${period}: ${charge.billedDays} of ${charge.daysInMonth} days of ${formatMonthYear(month, 'en')} at ${rupees(charge.monthlyPricePaise)} a month`,
     taxablePaise: charge.amountPaise,
     coverFrom: charge.from,
     coverTo: charge.to,

@@ -356,7 +356,7 @@ function FeeStep({ complete, back, server }: StepProps) {
   if (!feesOn) {
     return (
       <>
-        <Panel title="The Fees module is switched off" description="This step is only needed when the school collects fees in Zocampus. Skip it now; switch Fees on in Settings → Modules later if you need it.">
+        <Panel title="The Fees module is switched off" description="This step is only needed when the school collects fees in ZoCampus. Skip it now; switch Fees on in Settings → Modules later if you need it.">
           <Button variant="outline" onClick={() => navigate('/admin/settings?section=modules')}>
             Open Settings → Modules
             <ArrowRight />
@@ -455,7 +455,7 @@ function MessagesStep({ complete, back, server }: StepProps) {
   const storeLanguages = useDataStore((s) => s.schoolProfile.languages)
   const update = useDataStore((s) => s.updateSetupDraft)
   const updateProfile = useDataStore((s) => s.updateSchoolProfile)
-  // Signed in: what the school saved before; paid channels only where the Zocampus team switched them on.
+  // Signed in: what the school saved before; paid channels only where the ZoCampus team switched them on.
   const saved = server?.progress.steps.messages?.data as { channels?: string[]; languages?: string[]; parentLanguage?: string } | undefined
   const enabled = (id: string) => !server || id === 'app' || (server.progress.structure.channels as string[]).includes(id)
   const draft = server ? { channels: (saved?.channels ?? ['app']).filter(enabled), parentLanguage: saved?.parentLanguage ?? 'English' } : storeDraft
@@ -464,7 +464,7 @@ function MessagesStep({ complete, back, server }: StepProps) {
   const [languages, setLanguages] = useState(profileLanguages)
   const [parentLanguage, setParentLanguage] = useState(draft.parentLanguage)
   const [touched, setTouched] = useState(false)
-  // Signed in, messages go out only in the languages the Zocampus team switched on.
+  // Signed in, messages go out only in the languages the ZoCampus team switched on.
   const appLanguage = (l: string) => !server || server.progress.structure.languages.some((k) => SCHOOL_LANGUAGE_LABEL[k] === l)
   const error = !languages.length ? 'Choose at least one language.' : !languages.includes(parentLanguage) ? "Choose the parents' language from the languages offered." : !appLanguage(parentLanguage) ? "Messages can't go out in that language for this school yet." : ''
 
@@ -484,7 +484,7 @@ function MessagesStep({ complete, back, server }: StepProps) {
                   />
                   <span>
                     <span className="block text-sm font-semibold text-ink">{c.label}</span>
-                    <span className="block text-xs text-ink2">{enabled(c.id) ? c.note : 'Not switched on for the school yet. Ask the Zocampus team.'}</span>
+                    <span className="block text-xs text-ink2">{enabled(c.id) ? c.note : 'Not switched on for the school yet. Ask the ZoCampus team.'}</span>
                   </span>
                 </label>
               </li>
@@ -623,7 +623,7 @@ function ServerClassesStep({ complete, back, server }: StepProps & { server: Ser
             </tbody>
           </table>
         ) : (
-          <p className="text-sm text-ink2">No classes yet. The Zocampus team sets them up during onboarding.</p>
+          <p className="text-sm text-ink2">No classes yet. The ZoCampus team sets them up during onboarding.</p>
         )}
       </Panel>
       <Footer back={back} note={touched && missing.length ? `Add subjects for Class ${missing.join(', ')}.` : undefined}>
@@ -659,7 +659,7 @@ function ServerImportStep({ kind, complete, back, server }: StepProps & { kind: 
           <FileSpreadsheet className="size-8 shrink-0 text-fin" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-ink">
-              {formatNumber(count)} {noun} on Zocampus
+              {formatNumber(count)} {noun} on ZoCampus
             </p>
             <p className="text-xs text-ink2">{canImport ? 'Import a spreadsheet, or add people one by one from the list.' : 'Add people one by one from the list.'}</p>
           </div>

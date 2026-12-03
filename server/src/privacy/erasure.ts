@@ -2,14 +2,14 @@
 // leaders, never self-service; the nightly retention job runs the same code for students who left long enough ago
 // (when the school set a period).
 //
-// WHAT GOES: everything Zocampus holds about the student that the PRD does not make permanent. The health record,
+// WHAT GOES: everything ZoCampus holds about the student that the PRD does not make permanent. The health record,
 // documents and their files, attendance marks, leave requests, homework ticks, messages and queries, PTM bookings,
 // remarks, last year's imported marks, marks still being entered, consent answers, earlier privacy requests and
 // exports, the import spreadsheets the student came in on, and the links to guardians. A guardian with no other child
 // here goes too, with their sign-in.
 //
 // WHAT STAYS, and why (shared/privacy.ts ERASURE_KEPT): fee records, exam results on submitted papers and published
-// report cards, the audit log. Zocampus can't delete these at a real school at all: database triggers refuse, and
+// report cards, the audit log. ZoCampus can't delete these at a real school at all: database triggers refuse, and
 // this code never asks them to (it sets no purge flag). Because those records refer to the student, a shell of the
 // student row stays too: name, admission number, date of birth, gender and class history, with the house and APAAR id
 // cleared and erased_at set. A guardian named as the payer on a fee receipt stays as a shell with the name, phone and

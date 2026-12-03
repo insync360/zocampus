@@ -122,7 +122,7 @@ describe('the service worker’s build facts', () => {
       version: 'abc123',
       entry: entryOf(html),
       precache: [...SHELL_FILES, ...entryOf(html)],
-      appName: 'Zocampus',
+      appName: 'ZoCampus',
     }
     const filled = fillServiceWorker(source, build)
     expect(filled).toContain(`const BUILD = ${JSON.stringify(build)}`)
@@ -134,7 +134,7 @@ describe('the service worker’s build facts', () => {
   })
 
   it('refuses a build with no entry files, odd paths or a worker without the markers', () => {
-    const build = { version: 'v', entry: ['/assets/a.js'], precache: ['/offline.html'], appName: 'Zocampus' }
+    const build = { version: 'v', entry: ['/assets/a.js'], precache: ['/offline.html'], appName: 'ZoCampus' }
     expect(() => fillServiceWorker(source, { ...build, entry: [] })).toThrow(/production build/)
     expect(() => fillServiceWorker(source, { ...build, precache: ['/a b'] })).toThrow(/plain paths/)
     expect(() => fillServiceWorker(source, { ...build, entry: ['/assets/../api/v1/me'] })).toThrow(/plain paths/)
@@ -193,7 +193,7 @@ describe('the Android project definition', () => {
     expect(staging).toBe(stagingTwaManifestText())
     expect(JSON.parse(staging)).toMatchObject({
       packageId: 'in.zocampus.app.staging',
-      name: 'Zocampus Test',
+      name: 'ZoCampus Test',
       host: 'app.staging.zocampus.in',
       additionalTrustedOrigins: ['aarambh.staging.zocampus.in'],
     })

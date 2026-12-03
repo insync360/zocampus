@@ -113,12 +113,12 @@ async function setUpFees(schoolId: string) {
   })
 }
 
-/** A payment made before Zocampus, straight into the ledger (the fixture's way to give each account a balance). */
+/** A payment made before ZoCampus, straight into the ledger (the fixture's way to give each account a balance). */
 async function paid(studentId: string, amount: number) {
   await p.h.db.pool.query(
     `INSERT INTO ledger_entries (id, school_id, account_id, entry_type, amount_paise, effective_on, description,
                                  payment_mode, created_by_name)
-     SELECT gen_random_uuid(), a.school_id, a.id, 'imported_payment', $2, '2026-07-01', 'Paid before Zocampus', 'cash',
+     SELECT gen_random_uuid(), a.school_id, a.id, 'imported_payment', $2, '2026-07-01', 'Paid before ZoCampus', 'cash',
             'Rollover Test'
        FROM fee_accounts a WHERE a.student_id = $1`,
     [studentId, -amount],
@@ -162,7 +162,7 @@ beforeAll(async () => {
   const adjusted = await admin.request(
     'POST',
     '/api/v1/hr/leave/adjustments',
-    { staffId: p.staffIds.teacher, typeCode: 'SL', halfDays: -6, reason: 'Sick leave taken before Zocampus' },
+    { staffId: p.staffIds.teacher, typeCode: 'SL', halfDays: -6, reason: 'Sick leave taken before ZoCampus' },
     key(),
   )
   expect(adjusted.status, JSON.stringify(adjusted.body)).toBe(201)

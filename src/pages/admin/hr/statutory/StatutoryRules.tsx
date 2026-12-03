@@ -67,7 +67,7 @@ export function StatutoryRules() {
         Rules {data ? `· in force in ${monthLabel(data.month)}` : ''}
       </h2>
       <p className="text-sm text-ink3">
-        Rates, wage ceilings and slabs are dated rules. A change applies from the month you choose, never to a month whose payroll is locked. The starting figures are Zocampus's defaults: have your
+        Rates, wage ceilings and slabs are dated rules. A change applies from the month you choose, never to a month whose payroll is locked. The starting figures are ZoCampus's defaults: have your
         chartered accountant confirm each one before the school files anything.
       </p>
       {rules.isPending ? (
@@ -77,7 +77,7 @@ export function StatutoryRules() {
           {(['epf', 'esi', 'pt'] as const).map((kind) => {
             const rule = data.inForce[kind]
             const origin = data.origins[kind]
-            // What is on record beyond the rule in force: later versions, and any Zocampus default dated after the
+            // What is on record beyond the rule in force: later versions, and any ZoCampus default dated after the
             // school's own rule (it is not applied while the school has its own, and must stay in view).
             const later = data.versions.filter(
               (v) => v.kind === kind && (v.effectiveMonth > data.month || (origin?.origin === 'school' && v.origin === 'platform' && v.effectiveMonth > origin.effectiveMonth)),
@@ -91,7 +91,7 @@ export function StatutoryRules() {
                   </h3>
                   {origin && (
                     <StatusPill variant="neutral" size="sm">
-                      {origin.origin === 'school' ? 'School’s own rule' : 'Zocampus default'} · from {monthLabel(origin.effectiveMonth)}
+                      {origin.origin === 'school' ? 'School’s own rule' : 'ZoCampus default'} · from {monthLabel(origin.effectiveMonth)}
                     </StatusPill>
                   )}
                 </div>
@@ -117,8 +117,8 @@ export function StatutoryRules() {
                     {v.origin === 'school'
                       ? `entered by ${v.byName ?? 'the school'}`
                       : data.versions.some((x) => x.kind === kind && x.origin === 'school')
-                        ? 'a newer Zocampus default: NOT applied, because the school has its own rule. Check it with your accountant and save a rule from that month to take it up'
-                        : 'Zocampus default'}
+                        ? 'a newer ZoCampus default: NOT applied, because the school has its own rule. Check it with your accountant and save a rule from that month to take it up'
+                        : 'ZoCampus default'}
                     ): {describe(kind, v.rule).join(' ')}
                   </p>
                 ))}
@@ -202,7 +202,7 @@ function RulePanel({ kind, data, onClose }: { kind: StatutoryKind; data: ApiStat
   const months = Array.from({ length: 13 }, (_, i) => addMonths(data.earliestEffectiveMonth ?? addMonths(data.month, -6), i)).filter((mo) => mo >= (data.earliestEffectiveMonth ?? '0000-00'))
   const [effectiveMonth, setEffectiveMonth] = useState(months.includes(first) ? first : months[0]!)
   // The form starts from the rule IN FORCE at the chosen month (the school's own when it has one, as payroll reads
-  // it), so a change is a change to what applies, never a Zocampus default quietly put in its place.
+  // it), so a change is a change to what applies, never a ZoCampus default quietly put in its place.
   const inForceAt = (versions: readonly ApiRuleVersion[]) =>
     ruleInForce(
       versions.filter((v) => v.kind === kind),

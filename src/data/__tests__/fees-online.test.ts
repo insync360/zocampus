@@ -180,7 +180,7 @@ describe('the parent pays online', () => {
   it('refuses a child the API doesn’t know, before any call', async () => {
     signInServer('parent')
     const { client, calls } = stubClient({})
-    await expect(apiOnlinePayActions(createFeesApi(client), queryClient).startOnlinePayment('stu-unknown', 100)).rejects.toThrow(/isn't on Zocampus/)
+    await expect(apiOnlinePayActions(createFeesApi(client), queryClient).startOnlinePayment('stu-unknown', 100)).rejects.toThrow(/isn't on ZoCampus/)
     expect(calls).toEqual([])
   })
 

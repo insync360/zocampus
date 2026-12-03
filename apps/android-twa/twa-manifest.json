@@ -1,8 +1,8 @@
 {
   "packageId": "in.zocampus.app",
   "host": "app.zocampus.in",
-  "name": "Zocampus",
-  "launcherName": "Zocampus",
+  "name": "ZoCampus",
+  "launcherName": "ZoCampus",
   "display": "standalone",
   "orientation": "default",
   "themeColor": "#4338CA",

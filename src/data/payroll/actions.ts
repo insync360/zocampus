@@ -105,12 +105,12 @@ export function apiActions(api: PayrollApi = payrollApi, client: QueryClient = a
   }
   function runId(month: string): string {
     const id = usePayrollCache.getState().runs?.find((r) => r.month === month)?.apiId
-    if (!id) throw new NotOnSchoolOsError("This month's payroll run isn't on Zocampus yet. Reload the page and try again.")
+    if (!id) throw new NotOnSchoolOsError("This month's payroll run isn't on ZoCampus yet. Reload the page and try again.")
     return id
   }
   function staffApiId(staffId: string): string {
     const id = hrStaffApiId(staffId)
-    if (!id) throw new NotOnSchoolOsError("This person isn't on Zocampus. Reload the page and try again.")
+    if (!id) throw new NotOnSchoolOsError("This person isn't on ZoCampus. Reload the page and try again.")
     return id
   }
   /** A cache writer the loaders' ingest can use: null (nothing written) once the session has changed. */
@@ -133,7 +133,7 @@ export function apiActions(api: PayrollApi = payrollApi, client: QueryClient = a
 
     async lockPayroll(month, _rows, _by, key, shown) {
       const run = shown ?? usePayrollCache.getState().runs?.find((r) => r.month === month)
-      if (!run?.apiId) throw new NotOnSchoolOsError("This month's payroll run isn't on Zocampus yet. Reload the page and try again.")
+      if (!run?.apiId) throw new NotOnSchoolOsError("This month's payroll run isn't on ZoCampus yet. Reload the page and try again.")
       if (!run.digest) throw new NotOnSchoolOsError('Preview the month first: there is nothing calculated to lock.')
       const cache = guardedCache()
       const detail = await orRefresh(
@@ -178,7 +178,7 @@ export function apiActions(api: PayrollApi = payrollApi, client: QueryClient = a
 
     async scheduleSalaryChange(templateId, change, key) {
       const existing = usePayrollCache.getState().templates?.find((t) => t.id === templateId)
-      if (!existing) throw new NotOnSchoolOsError("This salary structure isn't on Zocampus. Reload the page and try again.")
+      if (!existing) throw new NotOnSchoolOsError("This salary structure isn't on ZoCampus. Reload the page and try again.")
       await orRefresh(
         api.changeTemplate(
           templateId,

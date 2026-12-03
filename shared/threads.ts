@@ -267,7 +267,7 @@ export interface PtmBookingView {
   time: string
   student: PersonStudent
   guardianName: string | null
-  /** Booked by a parent in the app (else recorded before the school was on Zocampus). */
+  /** Booked by a parent in the app (else recorded before the school was on ZoCampus). */
   inApp: boolean
   bookedAt: string
 }

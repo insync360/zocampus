@@ -450,7 +450,7 @@ export async function readAccount(
     entries,
   )
   const paymentOfEntry = new Map(entries.flatMap((e) => (e.paymentId ? [[e.id, e.paymentId] as const] : [])))
-  // Who paid each due, as the ledger reads (oldest dues first): Zocampus payments by their payer.
+  // Who paid each due, as the ledger reads (oldest dues first): ZoCampus payments by their payer.
   const paidBy = (from: { entryId: string; amountPaise: number }[]) => {
     const out = new Map<string, number>()
     for (const f of from) {
@@ -529,8 +529,8 @@ export async function readAccount(
 const NOT_NAMED = 'Not named'
 
 /**
- * An account's payments, newest first: its Zocampus receipts (cancelled ones included, marked) and the payments made
- * before Zocampus (imported entries not reversed). Also the latest live receipt that paid towards each due, by
+ * An account's payments, newest first: its ZoCampus receipts (cancelled ones included, marked) and the payments made
+ * before ZoCampus (imported entries not reversed). Also the latest live receipt that paid towards each due, by
  * instalment id ('' for the brought-forward balance), from the payment entries' instalments.
  */
 async function accountPayments(

@@ -1,4 +1,4 @@
-# Zocampus for Android (Trusted Web Activity)
+# ZoCampus for Android (Trusted Web Activity)
 
 The Play Store app is the web app in a Trusted Web Activity (TWA): Chrome shows our pages full screen, under the app's
 own icon and name, with web push delivered as the app's own notifications. There is no second code base: a new web
@@ -67,7 +67,7 @@ installs on a phone with `adb install app/build/outputs/apk/debug/app-debug.apk`
 
 ## The staging test app
 
-`staging/` defines a second app, "Zocampus Test" (`in.zocampus.app.staging`), that opens `app.staging.zocampus.in`. It
+`staging/` defines a second app, "ZoCampus Test" (`in.zocampus.app.staging`), that opens `app.staging.zocampus.in`. It
 has its own key and is never uploaded to Play. `npm run twa:manifest` writes its `twa-manifest.json` and
 `assetlinks.json`. The links file is not part of the web build, because production is given the archive staging
 verified: `publish-app.sh activate` puts it on staging's app bucket and on no other.

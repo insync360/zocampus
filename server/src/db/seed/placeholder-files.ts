@@ -32,7 +32,7 @@ const PDF = `%PDF-1.4
 2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
 3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
 4 0 obj << /Length 66 >> stream
-BT /F1 18 Tf 72 760 Td (Zocampus demo document: placeholder) Tj ET
+BT /F1 18 Tf 72 760 Td (ZoCampus demo document: placeholder) Tj ET
 endstream endobj
 5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
 trailer << /Root 1 0 R >>

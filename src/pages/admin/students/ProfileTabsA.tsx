@@ -347,13 +347,13 @@ export function AttendanceTab({ student }: { student: Student }) {
   const leaves = getStudentLeaves(student.id)
   const audit = getAttendanceAudit(student.id)
 
-  // New admissions and imported records have no registers on Zocampus yet.
+  // New admissions and imported records have no registers on ZoCampus yet.
   if (getDailyAttendance(student.id, '').length === 0) {
     return (
       <EmptyState
         module="att"
         title="No attendance yet"
-        description={`${student.firstName} has no registers on Zocampus yet. Attendance appears here once the class teacher marks the register.`}
+        description={`${student.firstName} has no registers on ZoCampus yet. Attendance appears here once the class teacher marks the register.`}
       />
     )
   }

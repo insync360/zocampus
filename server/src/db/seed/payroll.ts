@@ -1,6 +1,6 @@
 // Loads a seed school's payroll (Prompt 29), inside loadSchool's withSchool transaction: the salary templates (the
 // defaults of shared/payroll.ts), each person's structure, salary bank accounts (sealed here, like the API seals
-// them; skipped when the loader has no secrets), loans, and the months paid before Zocampus as HISTORY runs: locked
+// them; skipped when the loader has no secrets), loans, and the months paid before ZoCampus as HISTORY runs: locked
 // and published, with their payslips exactly as they were paid.
 //
 // Everything is "where missing", and nothing in force in a locked month is written again (migration 0029 refuses it),
@@ -85,7 +85,7 @@ export async function loadPayroll(
         templateId: id('salary-template', t.key),
         effectiveMonth: DEFAULT_TEMPLATE_MONTH,
         components: t.components,
-        createdByName: 'Zocampus',
+        createdByName: 'ZoCampus',
         createdAt: new Date('2000-01-01T00:00:00+05:30'),
       })),
     )
@@ -112,7 +112,7 @@ export async function loadPayroll(
       templateId: s.templateKey ? (templateId.get(s.templateKey) ?? null) : null,
       basicPayPaise: paise(s.basicPay),
       tdsMonthlyPaise: paise(s.tdsMonthly ?? 0),
-      createdByName: 'Zocampus',
+      createdByName: 'ZoCampus',
       createdAt: at(`${s.effectiveMonth}-01`, '00:00'),
     }))
     .filter((s) => !existing.has(`${s.staffId}|${s.effectiveMonth}`) && (!locked || s.effectiveMonth > locked))
@@ -134,7 +134,7 @@ export async function loadPayroll(
             accountSealed: sealAccount(secrets, schoolId, staffId, b.accountNumber),
             accountLast4: b.accountNumber.slice(-4),
             accountFingerprint: accountFingerprint(secrets, schoolId, staffId, b.accountNumber),
-            updatedByName: 'Zocampus',
+            updatedByName: 'ZoCampus',
           }
         }),
       )
@@ -151,7 +151,7 @@ export async function loadPayroll(
           schoolId,
           tan: data.statutory.tan ?? null,
           ptRegistration: data.statutory.ptRegistration ?? null,
-          updatedByName: 'Zocampus',
+          updatedByName: 'ZoCampus',
         })
         .onConflictDoNothing()
     }
@@ -168,7 +168,7 @@ export async function loadPayroll(
           effectiveMonth: r.effectiveMonth,
           rule: r.rule,
           note: r.note ?? null,
-          createdByName: 'Zocampus',
+          createdByName: 'ZoCampus',
           createdAt: at(`${r.effectiveMonth}-01`, '00:00'),
         })
         .onConflictDoNothing()
@@ -194,7 +194,7 @@ export async function loadPayroll(
                 : []
             }),
           )
-          return { schoolId, staffId, updatedByName: 'Zocampus', ...sealed }
+          return { schoolId, staffId, updatedByName: 'ZoCampus', ...sealed }
         }),
       )
       .onConflictDoNothing()

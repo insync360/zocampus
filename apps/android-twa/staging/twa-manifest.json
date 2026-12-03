@@ -1,8 +1,8 @@
 {
   "packageId": "in.zocampus.app.staging",
   "host": "app.staging.zocampus.in",
-  "name": "Zocampus Test",
-  "launcherName": "Zocampus QA",
+  "name": "ZoCampus Test",
+  "launcherName": "ZoCampus QA",
   "display": "standalone",
   "orientation": "default",
   "themeColor": "#4338CA",

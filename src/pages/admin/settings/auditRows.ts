@@ -42,12 +42,12 @@ const SUPPORT_ACTION: Record<string, string> = {
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
-/** A support entry: who (marked as Zocampus support), what, which page, and with whose leave. */
+/** A support entry: who (marked as ZoCampus support), what, which page, and with whose leave. */
 function supportRow(e: AuditEntryDto, base: { id: string; at: string; user: string }): AuditEntry {
   const detail = e.after ?? {}
   const platform = e.actor.type === 'platform'
   const name = e.actor.name ?? text(detail.supportUser)
-  const user = platform ? (name ? `Zocampus support (${name})` : 'Zocampus support') : base.user
+  const user = platform ? (name ? `ZoCampus support (${name})` : 'ZoCampus support') : base.user
   const leave = detail.breakGlass === true ? 'without consent' : text(detail.onBehalfOf) ? `on behalf of ${text(detail.onBehalfOf)}` : undefined
   const viewed = e.action === 'support.view' || e.action === 'support.view_refused' || e.action === 'support.write_refused'
   const after = viewed
@@ -110,7 +110,7 @@ const PRIVACY_ACTION: Record<string, string> = {
 }
 
 export function toAuditRow(e: AuditEntryDto): AuditEntry {
-  const user = e.actor.name ?? (e.actor.type === 'system' ? 'System' : e.actor.type === 'platform' ? 'Zocampus support' : 'Unknown person')
+  const user = e.actor.name ?? (e.actor.type === 'system' ? 'System' : e.actor.type === 'platform' ? 'ZoCampus support' : 'Unknown person')
   const base = { id: e.id, at: istMinute(e.occurredAt), user }
   const [first = '', second = ''] = (e.entityKey ?? '').split('.')
 

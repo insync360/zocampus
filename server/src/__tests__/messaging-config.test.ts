@@ -18,7 +18,7 @@ const prod = {
 const ses = {
   EMAIL_PROVIDER: 'ses',
   EMAIL_PROVIDER_APPROVED: 'true',
-  SES_FROM_ADDRESS: 'Zocampus <no-reply@zocampus.in>',
+  SES_FROM_ADDRESS: 'ZoCampus <no-reply@zocampus.in>',
 }
 
 const problems = (env: Record<string, string>) => {
@@ -54,7 +54,7 @@ describe('messaging configuration', () => {
 
   it('wires SES only when it is configured and approved', () => {
     expect(loadConfig({ ...prod, ...ses }).messaging.email).toEqual({
-      from: 'Zocampus <no-reply@zocampus.in>',
+      from: 'ZoCampus <no-reply@zocampus.in>',
       region: 'ap-south-1',
       configurationSet: undefined,
     })
@@ -86,7 +86,7 @@ describe('messaging configuration', () => {
     const staging = { ...prod, APP_ENV: 'staging' }
     expect(loadConfig(staging).messaging.outboundAllowlist).toEqual({ phones: [], emails: [] })
     expect(
-      loadConfig({ ...staging, OUTBOUND_ALLOWLIST: '+919845022187, QA@Zocampus.in' }).messaging.outboundAllowlist,
+      loadConfig({ ...staging, OUTBOUND_ALLOWLIST: '+919845022187, QA@ZoCampus.in' }).messaging.outboundAllowlist,
     ).toEqual({ phones: ['+919845022187'], emails: ['qa@zocampus.in'] })
     expect(problems({ ...staging, OUTBOUND_ALLOWLIST: '+919845022187,98450' })).toContain('OUTBOUND_ALLOWLIST')
     expect(problems({ ...prod, OUTBOUND_ALLOWLIST: '+919845022187' })).toContain('staging only')

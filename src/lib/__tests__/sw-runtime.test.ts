@@ -8,7 +8,7 @@ import source from '../../../public/sw.js?raw'
 
 const ORIGIN = 'https://aarambh.zocampus.in'
 const ENTRY = ['/assets/index-new.js', '/assets/index-new.css']
-const BUILD = { version: 'v2', entry: ENTRY, precache: ['/offline.html', '/logo.svg', ...ENTRY], appName: 'Zocampus' }
+const BUILD = { version: 'v2', entry: ENTRY, precache: ['/offline.html', '/logo.svg', ...ENTRY], appName: 'ZoCampus' }
 // As Vite writes it (crossorigin included).
 const SHELL_V2 =
   '<div id="root"></div><script type="module" crossorigin src="/assets/index-new.js"></script><link rel="stylesheet" crossorigin href="/assets/index-new.css">'

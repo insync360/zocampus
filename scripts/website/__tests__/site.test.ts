@@ -59,7 +59,7 @@ describe('Sign in to your school', () => {
       const appAllows = subdomainProblem(name) === null
       expect([name, addressProblem(name) === null], name).toEqual([name, appAllows])
     }
-    expect(labelFrom('Parul.Zocampus.in')).toBe('parul')
+    expect(labelFrom('Parul.ZoCampus.in')).toBe('parul')
     // A training sandbox is the school's address plus -training, by the same rule.
     for (const name of ['parul', 'ab', 'www', 'x'.repeat(40), 'x'.repeat(41)]) {
       expect(addressProblem(`${name}-training`) === null, name).toBe(subdomainProblem(name) === null)
@@ -78,7 +78,7 @@ describe('the page', () => {
     for (const link of links) {
       const url = new URL(link.replace(/&amp;/g, '&'))
       expect(url.pathname).toBe('/919494548054')
-      expect(url.searchParams.get('text')).toMatch(/Zocampus/)
+      expect(url.searchParams.get('text')).toMatch(/ZoCampus/)
     }
   })
 

@@ -46,7 +46,7 @@ export function importContentTypeOf(fileName: string): ImportContentType | null 
 
 export interface ImportFieldDef {
   key: string
-  /** The Zocampus field, as the Match columns step shows it. */
+  /** The ZoCampus field, as the Match columns step shows it. */
   label: string
   /** The template's column header. */
   header: string
@@ -261,7 +261,7 @@ const STAFF_FIELDS: readonly ImportFieldDef[] = [
 ]
 
 /**
- * Opening fee balances (Prompt 16; PRD CORE-4): what each student owed (or had paid in advance) before Zocampus, as
+ * Opening fee balances (Prompt 16; PRD CORE-4): what each student owed (or had paid in advance) before ZoCampus, as
  * one ledger entry per student. A negative amount, or one marked "Cr", is an advance held for the family.
  */
 const OPENING_BALANCE_FIELDS: readonly ImportFieldDef[] = [

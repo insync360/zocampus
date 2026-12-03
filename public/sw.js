@@ -12,7 +12,7 @@
 // development default; this file is not registered in `npm run dev`.
 
 /* build:begin */
-const BUILD = { version: 'dev', entry: [], precache: [], appName: 'Zocampus' }
+const BUILD = { version: 'dev', entry: [], precache: [], appName: 'ZoCampus' }
 /* build:end */
 
 const CACHE_PREFIX = 'zocampus-app-'

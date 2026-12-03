@@ -47,7 +47,7 @@ describe('the install-files plugin', () => {
   it('emits the manifest and Digital Asset Links, and fills the worker in', () => {
     const root = project([FINGERPRINT])
     const emitted = run(root)
-    expect(JSON.parse(emitted.get('manifest.webmanifest')!).name).toBe('Zocampus')
+    expect(JSON.parse(emitted.get('manifest.webmanifest')!).name).toBe('ZoCampus')
     const links = JSON.parse(emitted.get('.well-known/assetlinks.json')!)
     expect(links[0].target).toEqual({
       namespace: 'android_app',

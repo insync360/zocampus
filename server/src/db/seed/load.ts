@@ -817,7 +817,7 @@ export async function loadSchool(
           staffId: r.staffKey ? id('staff', r.staffKey) : null,
           studentIds: r.studentKeys.map((k) => id('student', k)),
           channel: r.channel,
-          // Delivered before the school was on Zocampus (seed/data.ts): no message_log rows of their own.
+          // Delivered before the school was on ZoCampus (seed/data.ts): no message_log rows of their own.
           deliveredAt: at(c.sentAt),
           readAt: r.read ? at(c.sentAt) : null,
         })),
@@ -952,7 +952,7 @@ export async function loadSchool(
       currentYear: { id: currentYearId, startsOn: current.startsOn, endsOn: current.endsOn },
     })
 
-    // Payroll (Prompt 29): templates, structures, bank accounts, loans and the months paid before Zocampus.
+    // Payroll (Prompt 29): templates, structures, bank accounts, loans and the months paid before ZoCampus.
     await loadPayroll({ tx, schoolId }, data, { id, secrets })
 
     // Privacy (Prompt 35): the grievance officer and the seed guardians' consent answers, where missing.
@@ -1060,7 +1060,7 @@ export async function loadSchool(
           })
           .onConflictDoNothing()
         if (ptm.bookings.length) {
-          // Booked before the school was on Zocampus (booked_by is null): the console shows them, not "in the app".
+          // Booked before the school was on ZoCampus (booked_by is null): the console shows them, not "in the app".
           await tx
             .insert(ptmBookings)
             .values(
@@ -1081,7 +1081,7 @@ export async function loadSchool(
     }
 
     // Fees (Prompt 16): structures, routes, rules, every enrolled student's account (through the API's own
-    // generation) and the payments made before Zocampus.
+    // generation) and the payments made before ZoCampus.
     if (data.fees) {
       await loadFees({ tx, schoolId }, data.fees, {
         id,

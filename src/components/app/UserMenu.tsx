@@ -89,7 +89,7 @@ export function UserMenu() {
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        {/* Hidden once Zocampus is already running as an installed app. */}
+        {/* Hidden once ZoCampus is already running as an installed app. */}
         {!isStandalone() && (
           <DropdownMenuItem
             onSelect={async () => {
@@ -146,7 +146,7 @@ export function UserMenu() {
             {privacy('menu.myData')}
           </DropdownMenuItem>
         )}
-        {/* Prompt 33: tickets with the Zocampus team, for everyone on the staff (parents ask the school). */}
+        {/* Prompt 33: tickets with the ZoCampus team, for everyone on the staff (parents ask the school). */}
         {role !== 'parent' && (
           <DropdownMenuItem onSelect={() => navigate(helpPath(role), { state: { from: location.pathname } })}>
             <LifeBuoy />

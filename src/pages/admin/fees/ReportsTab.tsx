@@ -293,7 +293,7 @@ function Reports() {
       {fromApi ? (
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 className="text-base font-bold text-ink">This year's receipts</h2>
-          <span className="text-sm text-ink3">Receipts issued on Zocampus this academic year · cancelled receipts are left out</span>
+          <span className="text-sm text-ink3">Receipts issued on ZoCampus this academic year · cancelled receipts are left out</span>
         </div>
       ) : (
         <div className="flex flex-wrap items-baseline gap-2">

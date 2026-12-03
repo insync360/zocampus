@@ -4,7 +4,7 @@ Status: **approved by the owner, 3 Dec 2026** (WhatsApp +91 94945 48054; D-U-N-S
 
 ## Intent
 
-Principals and school owners who don't use Zocampus yet land on www.zocampus.in, trust what they see, and start a
+Principals and school owners who don't use ZoCampus yet land on www.zocampus.in, trust what they see, and start a
 WhatsApp chat with the team. Three schools have paid and are waiting to go live; they have not yet agreed to be named.
 
 ## Decided by the owner (3 Dec 2026)
@@ -19,10 +19,10 @@ WhatsApp chat with the team. Three schools have paid and are waiting to go live;
 ## Goals
 
 1. Load fast on a phone over mobile data; read well on a laptop.
-2. Show what Zocampus does with real screens from the demo school (invented people only).
+2. Show what ZoCampus does with real screens from the demo school (invented people only).
 3. Earn trust with checkable facts: ZoCollab Private Limited, Tirupati, Andhra Pradesh; D-U-N-S registered; data in
    India (AWS Mumbai); each school's data kept apart; English, Hindi and Kannada; Android app coming to Google Play.
-4. One clear action, repeated: "Chat on WhatsApp", with a ready message ("Hi, I'd like a demo of Zocampus for my
+4. One clear action, repeated: "Chat on WhatsApp", with a ready message ("Hi, I'd like a demo of ZoCampus for my
    school").
 5. "Sign in to your school": the visitor types their school's address label and goes to `<label>.zocampus.in`, using
    the same rule for valid labels as the app.

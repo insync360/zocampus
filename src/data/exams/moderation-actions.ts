@@ -90,7 +90,7 @@ export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQu
   const studentApiId = (appId: string) => cache().apiId[appId] ?? appId
   const examApiId = (examId: string) => {
     const id = examApiIdOf(examId)
-    if (!id) throw new Error('This exam isn’t on Zocampus yet. Reload the page and try again.')
+    if (!id) throw new Error('This exam isn’t on ZoCampus yet. Reload the page and try again.')
     return id
   }
 
@@ -166,14 +166,14 @@ export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQu
     },
     async saveReportCardRemark(examId, studentId, remark) {
       const student = resultsApiIdOf(studentId)
-      if (!student) throw new Error('This student isn’t on Zocampus yet. Reload the page and try again.')
+      if (!student) throw new Error('This student isn’t on ZoCampus yet. Reload the page and try again.')
       await api.saveNote(examApiId(examId), student, { remark }, newIdempotencyKey())
       await refreshResults()
     },
     async reissueReportCards(examId, studentIds, reason) {
       const ids = studentIds.map((id) => {
         const apiId = resultsApiIdOf(id)
-        if (!apiId) throw new Error('This student isn’t on Zocampus yet. Reload the page and try again.')
+        if (!apiId) throw new Error('This student isn’t on ZoCampus yet. Reload the page and try again.')
         return apiId
       })
       const done = await api.reissue(examApiId(examId), ids, reason, newIdempotencyKey())

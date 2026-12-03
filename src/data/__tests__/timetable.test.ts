@@ -300,7 +300,7 @@ describe('timetable actions', () => {
   it('refuses to send a record the cache doesn’t know (no mock id ever reaches the API)', async () => {
     signInServer('admin', U(99), 'real-school')
     const { client, calls } = stubClient({})
-    await expect(apiActions(createTimetableApi(client), new QueryClient()).setSubjectTeacher('sec-10a', 'sub-mat', 'stf-priya')).rejects.toThrow(/isn't on Zocampus/)
+    await expect(apiActions(createTimetableApi(client), new QueryClient()).setSubjectTeacher('sec-10a', 'sub-mat', 'stf-priya')).rejects.toThrow(/isn't on ZoCampus/)
     expect(calls).toEqual([])
   })
 })

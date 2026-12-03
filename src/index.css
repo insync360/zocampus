@@ -4,7 +4,7 @@
 /* No dark mode: `dark:` only applies inside a `.dark` ancestor, which the app never renders. */
 @custom-variant dark (&:is(.dark *));
 
-/* ───────────────────────── Design tokens (Zocampus) ─────────────────────────
+/* ───────────────────────── Design tokens (ZoCampus) ─────────────────────────
    Exact hex values from the product context. Use the named classes
    (bg-att, text-fin, bg-adm-tint, text-good, bg-role …), never raw hex in screens. */
 @theme {
@@ -82,7 +82,7 @@
 :root {
   --role-accent: #4338ca;
 
-  /* shadcn/ui semantic tokens mapped onto the Zocampus palette */
+  /* shadcn/ui semantic tokens mapped onto the ZoCampus palette */
   --background: #ffffff;
   --foreground: #14213d;
   --card: #ffffff;

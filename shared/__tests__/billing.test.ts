@@ -334,11 +334,11 @@ describe('proration', () => {
     const full = subscriptionCharge('2026-09', { from: '2026-09-01', to: '2026-09-30' }, school(), [])
     expect(full).toMatchObject({ kind: 'monthly', billedDays: 30, amountPaise: 1_000_000 })
     expect(subscriptionLine('2026-09', full as never).description).toBe(
-      'Zocampus subscription, September 2026 (1 Sep 2026 to 30 Sep 2026)',
+      'ZoCampus subscription, September 2026 (1 Sep 2026 to 30 Sep 2026)',
     )
     expect(subscriptionLine('2026-09', first as never)).toMatchObject({
       description:
-        'Zocampus subscription, 12 Sep 2026 to 30 Sep 2026: 19 of 30 days of September 2026 at ₹10,000.00 a month',
+        'ZoCampus subscription, 12 Sep 2026 to 30 Sep 2026: 19 of 30 days of September 2026 at ₹10,000.00 a month',
       taxablePaise: 633_333,
       coverFrom: '2026-09-12',
       coverTo: '2026-09-30',
@@ -383,7 +383,7 @@ describe('annual prepay', () => {
       amountPaise: 10_800_000,
     })
     expect(subscriptionLine('2026-09', term as never).description).toBe(
-      'Zocampus subscription, annual prepay, 12 Sep 2026 to 11 Sep 2027: 12 months at ₹10,000.00 a month, less 10% annual prepay discount (₹12,000.00)',
+      'ZoCampus subscription, annual prepay, 12 Sep 2026 to 11 Sep 2027: 12 months at ₹10,000.00 a month, less 10% annual prepay discount (₹12,000.00)',
     )
     const covered = [{ from: '2026-09-12', to: '2027-09-11' }]
     // The months inside the term carry no subscription.

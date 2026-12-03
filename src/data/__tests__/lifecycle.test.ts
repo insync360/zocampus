@@ -307,8 +307,8 @@ describe('lifecycle actions', () => {
   it('refuses an id the API was never given', async () => {
     const { actions, calls } = await setup()
     const before = calls.length
-    await expect(actions.withdrawStudent('stu-not-loaded', { reasonCode: 'other' })).rejects.toThrow(/isn't on Zocampus/)
-    await expect(actions.reinstateStudent(RAHUL, { sectionId: 'sec-unknown', note: 'Back' })).rejects.toThrow(/isn't on Zocampus/)
+    await expect(actions.withdrawStudent('stu-not-loaded', { reasonCode: 'other' })).rejects.toThrow(/isn't on ZoCampus/)
+    await expect(actions.reinstateStudent(RAHUL, { sectionId: 'sec-unknown', note: 'Back' })).rejects.toThrow(/isn't on ZoCampus/)
     expect(calls.length).toBe(before)
   })
 

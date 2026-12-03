@@ -138,7 +138,7 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
             <div>
               <p className="text-sm font-medium text-ink2">Logo</p>
               <p className="text-xs text-ink3">
-                {server ? 'Logo upload arrives with file storage; the Zocampus team can set it for you meanwhile.' : 'Square PNG, JPG or SVG under 1 MB. Shown in the top bar, receipts and certificates.'}
+                {server ? 'Logo upload arrives with file storage; the ZoCampus team can set it for you meanwhile.' : 'Square PNG, JPG or SVG under 1 MB. Shown in the top bar, receipts and certificates.'}
               </p>
               <input
                 ref={fileRef}

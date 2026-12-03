@@ -25,7 +25,7 @@ describe('requestedSubdomain', () => {
     const staging = { ...subdomainMode, schoolBaseDomain: 'staging.zocampus.in' }
     expect(requestedSubdomain('aarambh.staging.zocampus.in', undefined, staging)).toBe('aarambh')
     expect(requestedSubdomain('pilot-one.staging.zocampus.in', undefined, staging)).toBe('pilot-one')
-    expect(requestedSubdomain('Pilot-One.Staging.Zocampus.in:443', undefined, staging)).toBe('pilot-one')
+    expect(requestedSubdomain('Pilot-One.Staging.ZoCampus.in:443', undefined, staging)).toBe('pilot-one')
     // The root address: the parent's school picker and the platform console (/platform).
     expect(requestedSubdomain('staging.zocampus.in', undefined, staging)).toBeUndefined()
     // The old *.cloudfront.net name keeps working, as a root address.

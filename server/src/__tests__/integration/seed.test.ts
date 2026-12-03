@@ -284,7 +284,7 @@ describe('db:seed', () => {
         ['SL', 20, 20, 0],
         ['EL', 22, 30, 0],
       ])
-      // Her two approved casual leaves are debits; the rest of what she had used came before Zocampus.
+      // Her two approved casual leaves are debits; the rest of what she had used came before ZoCampus.
       const { rows: entries } = await scope.tx.execute<{ kind: string; half_days: number }>(sql`
         SELECT e.kind, e.half_days FROM leave_balance_entries e JOIN leave_types t ON t.id = e.leave_type_id
          WHERE e.staff_id = ${priya.id} AND t.code = 'CL' ORDER BY e.kind, e.half_days`)
@@ -502,14 +502,14 @@ describe('fees (Prompt 16): the demo school’s accounts are the mock’s', () =
       ['Term 2', '2026-07-10', rupees(20_000), 'paid', '2026-07-10'],
       ['Term 3', '2026-09-15', rupees(20_000), 'due', null],
     ])
-    // Paid before Zocampus: imported payments, labelled, never receipts.
+    // Paid before ZoCampus: imported payments, labelled, never receipts.
     expect(
       rahul.ledger
         .filter((e) => e.type === 'imported_payment')
         .map((e) => [e.effectiveOn, e.amountPaise, e.description]),
     ).toEqual([
-      ['2026-06-10', -rupees(20_000), 'Term 1 · paid before Zocampus'],
-      ['2026-07-10', -rupees(20_000), 'Term 2 · paid before Zocampus'],
+      ['2026-06-10', -rupees(20_000), 'Term 1 · paid before ZoCampus'],
+      ['2026-07-10', -rupees(20_000), 'Term 2 · paid before ZoCampus'],
     ])
   })
 
@@ -1036,7 +1036,7 @@ describe('payroll with the sealing key (Prompt 29)', () => {
     expect(flagged('leave_pending')).toEqual(['Anitha Rao', 'Ravi Kumar'])
     expect(flagged('loan')).toEqual(['Kiran Kumar'])
     // Eight people lose a day or two to absences and unapproved leave; nobody is settled against July or August
-    // (history: paid before Zocampus, never worked out again).
+    // (history: paid before ZoCampus, never worked out again).
     expect(run.rows.filter((r) => r.lop.lopHalfDays > 0)).toHaveLength(8)
     expect(run.rows.flatMap((r) => r.slip.lines).filter((l) => l.code === 'lop_trueup')).toEqual([])
     expect(run.netPaise).toBe(209_382_600)

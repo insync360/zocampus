@@ -2,7 +2,7 @@
 // commit runs them again against the records as they are then), like shared/opening-balance-rules.ts.
 //
 // Each row is one student's marks in one subject of one exam of an earlier year ("Annual examination 2025-26,
-// Mathematics, 68 of 80"), written to past_marks so a school's history comes with it to Zocampus. The student is
+// Mathematics, 68 of 80"), written to past_marks so a school's history comes with it to ZoCampus. The student is
 // matched by admission number (and name, when the file gives one); the subject by its code, name or short name among
 // the school's subjects. A row already on file with the same marks is "existing" (left alone); with different marks it
 // is an error (undo the earlier import first).
@@ -89,10 +89,10 @@ export function validatePastMarksRows(
     const admissionNo = cell(row, 'admissionNo')
     const student = admissionNo ? byNo.get(admissionNo.toLowerCase()) : undefined
     if (!admissionNo) problem('admissionNo', 'The admission number is missing.')
-    else if (!student) problem('admissionNo', `No student with admission no ${admissionNo} is on Zocampus.`)
+    else if (!student) problem('admissionNo', `No student with admission no ${admissionNo} is on ZoCampus.`)
     const given = collapse(cell(row, 'studentName'))
     if (student && given && key(given) !== key(student.name)) {
-      problem('studentName', `Admission no ${student.admissionNo} is ${student.name} on Zocampus, not ${given}.`)
+      problem('studentName', `Admission no ${student.admissionNo} is ${student.name} on ZoCampus, not ${given}.`)
     }
 
     let academicYear = defaultYear
@@ -187,7 +187,7 @@ export function validatePastMarksRows(
       r.status = 'existing'
       r.matchId = rec.studentId
       r.notes.push(
-        `${rec.studentName}’s ${rec.subjectName} marks for ${rec.exam} ${rec.academicYear} are already on Zocampus (${shown(found)}); this row will be left as it is.`,
+        `${rec.studentName}’s ${rec.subjectName} marks for ${rec.exam} ${rec.academicYear} are already on ZoCampus (${shown(found)}); this row will be left as it is.`,
       )
       continue
     }

@@ -35,7 +35,7 @@ function IssuedCertificate({ id }: { id: string }) {
       {certificate ? (
         <TransferCertificateSheet certificate={certificate} />
       ) : (
-        <NothingToPrint description="This certificate isn't on Zocampus, or your role can't open it. Open the student's profile and print it from there." />
+        <NothingToPrint description="This certificate isn't on ZoCampus, or your role can't open it. Open the student's profile and print it from there." />
       )}
     </LoadGate>
   )

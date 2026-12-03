@@ -8,7 +8,7 @@ build steps are in `apps/android-twa/README.md`.
 | Where | What the person sees |
 |---|---|
 | **Android Chrome** (before the Play app is public) | After signing in (or a few seconds into a later visit), parents and staff get a banner "Install the app for alerts" with **Install app**, which opens Chrome's own install dialog (with screenshots). "Install app" is also in the user menu. |
-| **Android Chrome** (after `playStoreLive` is switched on) | The same banner says "Get the Zocampus app from Google Play" with **Open Google Play**; the manifest names the Play app (`related_applications`), so Chrome itself prefers it. |
+| **Android Chrome** (after `playStoreLive` is switched on) | The same banner says "Get the ZoCampus app from Google Play" with **Open Google Play**; the manifest names the Play app (`related_applications`), so Chrome itself prefers it. |
 | **Desktop Chrome / Edge** | The banner with **Install app** (parent and staff portals); admin and accountant install from the user menu only. |
 | **iPhone / iPad Safari** | No install prompt exists on iOS, so the banner shows the steps: tap Share, then "Add to Home Screen". Web push on iOS works only in the installed app. |
 | **Inside an installed app** (home-screen app or the Play app) | No install offers at all. |
@@ -54,7 +54,7 @@ last path segment has a dot. **No Terraform change is needed.**
 
 | Surface | Options | Chosen (one constant: `shared/appIdentity.ts`) |
 |---|---|---|
-| Play title / home-screen name | "Zocampus", "School OS", "Zocampus School" | **Zocampus** (the agreed product name) |
+| Play title / home-screen name | "ZoCampus", "School OS", "ZoCampus School" | **ZoCampus** (the agreed product name) |
 | Package id | `in.zocampus.app`, `in.zocampus.parent`, `com.zocampus.app` | **`in.zocampus.app`** (reverse of zocampus.in; one app for parents and staff). Permanent once published. |
 | Host the app opens | `app.zocampus.in`, `zocampus.in` | **`app.zocampus.in`** (reserved name, already the root address, covered by the wildcard certificate and alias; works whether the bare domain later serves the app or a website) |
 | Play shown on Android | `playStoreLive` false / true | **false** until the listing is public |
@@ -69,7 +69,7 @@ last path segment has a dot. **No Terraform change is needed.**
    text for you (and your lawyer) to write; nothing here drafts it.
 3. **Create a Google Play developer account** (organisation account; one-time USD 25 fee; D-U-N-S number for an
    organisation; identity verification can take days). Not done here.
-4. **Create the app** in Play Console: name Zocampus, default language English (India), App, Free.
+4. **Create the app** in Play Console: name ZoCampus, default language English (India), App, Free.
 5. **Upload key**: create it and opt in to Play App Signing (`apps/android-twa/README.md`, "Signing"). Copy the SHA-256
    fingerprints into `apps/android-twa/signing-fingerprints.json`, deploy the web app, check `assetlinks.json`.
 6. **Build** the bundle (`bubblewrap build`) and upload it to **Internal testing** first. Install it on a test phone

@@ -393,7 +393,7 @@ describe('races', () => {
     const admin = await p.as('admin')
     const adjusted = await admin.post<ApiLeaveBalance>(
       `${LEAVE}/adjustments`,
-      { staffId: p.staffIds.otherTeacher, typeCode: 'CL', halfDays: -22, reason: 'Leave taken before Zocampus' },
+      { staffId: p.staffIds.otherTeacher, typeCode: 'CL', halfDays: -22, reason: 'Leave taken before ZoCampus' },
       key(),
     )
     expect(adjusted.status, JSON.stringify(adjusted.body)).toBe(201)

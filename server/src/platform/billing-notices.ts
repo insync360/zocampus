@@ -38,7 +38,7 @@ const pct = (bp: number) => `${bp / 100}%`
 export function invoiceEmail(view: InvoiceView, kind: InvoiceNoticeKind): { subject: string; text: string } {
   const { summary, document } = view
   const month = formatMonthYear(summary.month, 'en')
-  const supplier = document.supplier.name ?? 'Zocampus'
+  const supplier = document.supplier.name ?? 'ZoCampus'
   const lines = document.lines.map(
     (l) => `${l.lineNo}. ${l.description}: ${formatPaise(l.taxablePaise)} (SAC ${l.sac ?? ''})`,
   )

@@ -103,7 +103,7 @@ export async function schoolOfRequest(c: Context<AppEnv>): Promise<SchoolInfo | 
 /** The school, which sign-in here needs and which must be open for sign-in. */
 export async function requireOpenSchool(c: Context<AppEnv>): Promise<SchoolInfo> {
   const school = await schoolOfRequest(c)
-  if (!school) throw new AppError('school_required', "Open your school's Zocampus address to sign in.")
+  if (!school) throw new AppError('school_required', "Open your school's ZoCampus address to sign in.")
   assertOpen(school)
   return school
 }

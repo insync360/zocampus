@@ -119,9 +119,9 @@ export default {
   // Prompt 29: the same words as the push (PUSH_TEXT); the bell writes {monthName} in the reader's language from the
   // month the notice carries ("2026-09" → "September 2026"). Never an amount.
   'notice.payslip': 'Your payslip for {monthName} is ready',
-  'notice.supportRequest': '{name} from Zocampus support asks to view your school',
-  'notice.supportBreakGlass': '{name} from Zocampus support opened read-only access to your school without waiting for approval',
-  'notice.ticketReply': 'Zocampus support replied to ticket {number}',
+  'notice.supportRequest': '{name} from ZoCampus support asks to view your school',
+  'notice.supportBreakGlass': '{name} from ZoCampus support opened read-only access to your school without waiting for approval',
+  'notice.ticketReply': 'ZoCampus support replied to ticket {number}',
   'notice.ticketResolved': 'Ticket {number} was marked resolved',
 
   language: 'Language',
@@ -136,8 +136,8 @@ export default {
   and: ' and ',
 
   installApp: 'Install app',
-  installHint: 'Open your browser menu and choose “Add to Home screen” to install Zocampus.',
-  installed: 'Zocampus installed',
+  installHint: 'Open your browser menu and choose “Add to Home screen” to install ZoCampus.',
+  installed: 'ZoCampus installed',
 
   // Prompt 15: device notifications (after sign-in) and installing the app for alerts (parents).
   'push.title': 'Get alerts on this device',
@@ -176,7 +176,7 @@ export default {
   roleSwitched: 'Now working as: {role}',
 
   'suspended.title': 'This school is read-only',
-  'suspended.body': "The school's Zocampus account is suspended. You can view everything, but changes can't be saved until it is resumed.",
+  'suspended.body': "The school's ZoCampus account is suspended. You can view everything, but changes can't be saved until it is resumed.",
 
   'testMode.title.uat': 'Test mode: this school is in UAT',
   'testMode.title.handover': 'Test mode: this school is being handed over',
@@ -184,11 +184,11 @@ export default {
   'testMode.body': 'Messages go only to the test list, and payments are test payments. Nothing here reaches parents or moves real money.',
   'testMode.openHandover': 'Open the handover',
   // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
-  'banner.maintenance.scheduled': 'Planned maintenance: {title}. {day}, {start} to {end}. Zocampus may be unavailable for a short time.',
+  'banner.maintenance.scheduled': 'Planned maintenance: {title}. {day}, {start} to {end}. ZoCampus may be unavailable for a short time.',
   'banner.maintenance.inProgress': 'Maintenance in progress: {title}. Some things may be slow or unavailable until about {end}.',
   'banner.incident': 'We’re looking into a problem: {title}.',
   'banner.statusPage': 'Status page',
   'banner.dismiss': 'Hide this notice',
   'banner.more': '+{count} more',
-  'banner.allTitle': 'Notices from Zocampus',
+  'banner.allTitle': 'Notices from ZoCampus',
 } satisfies Dict

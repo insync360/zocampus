@@ -23,7 +23,7 @@ const CHECK_ICON: Record<ComplianceCheck['status'], { icon: typeof CircleCheck; 
 /**
  * /admin/setup: seven steps, the go-live checklist, then the success page. ?step=1…7 | checklist | done.
  * It opens at the real state. Signed in (Prompt 8), that is the school's progress on the API, saved step by step, so
- * a reload or another device opens at the same step; going live is the Zocampus team's move (the lifecycle), so the
+ * a reload or another device opens at the same step; going live is the ZoCampus team's move (the lifecycle), so the
  * last view says what happens next. The dev switcher keeps the store's setupStepsDone (5 of 7 at first).
  */
 export default function SetupWizard() {
@@ -200,7 +200,7 @@ function Checklist({ onBack, onLive }: { onBack: () => void; onLive: () => void 
   )
 }
 
-/** Signed in: all seven steps are saved. Going live is the Zocampus team's move (UAT, handover, then live). */
+/** Signed in: all seven steps are saved. Going live is the ZoCampus team's move (UAT, handover, then live). */
 function SetupComplete({ onBack }: { onBack: () => void }) {
   const navigate = useNavigate()
   return (
@@ -210,7 +210,7 @@ function SetupComplete({ onBack }: { onBack: () => void }) {
         Setup saved
       </h2>
       <p className="mt-1 text-sm text-ink2">
-        All {TOTAL} steps are done. Next, the Zocampus team takes the school through testing (UAT) and handover with you, then it goes live. You can review any step until then.
+        All {TOTAL} steps are done. Next, the ZoCampus team takes the school through testing (UAT) and handover with you, then it goes live. You can review any step until then.
       </p>
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-line pt-4">
         <Button variant="outline" onClick={onBack}>
@@ -268,7 +268,7 @@ function LiveScreen({ onReview }: { onReview: () => void }) {
         open={inviteOpen}
         onOpenChange={setInviteOpen}
         title="Invite parents to the app?"
-        description={`Parents of ${students} students get an SMS and WhatsApp link to download Zocampus and sign in with their phone number.`}
+        description={`Parents of ${students} students get an SMS and WhatsApp link to download ZoCampus and sign in with their phone number.`}
         confirmLabel="Send invitations"
         onConfirm={() => {
           logAudit({ area: 'Users', action: 'Parents invited', entity: 'All parents', after: `${students} students` })

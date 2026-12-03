@@ -338,7 +338,7 @@ export interface SchoolExport extends ExportSummary {
 // ── Erasure ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * What stays when a student's data is erased, and why. These are the records the PRD makes permanent; Zocampus has
+ * What stays when a student's data is erased, and why. These are the records the PRD makes permanent; ZoCampus has
  * no way to delete them at a real school (database triggers refuse), so erasure keeps them and says so. Whether the law
  * requires, allows or limits keeping each of them, and for how long, is for the school's lawyer: nothing here is a
  * legal retention period.
@@ -348,7 +348,7 @@ export const ERASURE_KEPT = [
     key: 'fees',
     label: 'Fee records',
     what: 'The fee account, charges, payments, receipts, concessions and refunds, with the payer’s name as written on each receipt',
-    why: 'Financial records are never edited or deleted in Zocampus (PRD FEE-2, FEE-4).',
+    why: 'Financial records are never edited or deleted in ZoCampus (PRD FEE-2, FEE-4).',
   },
   {
     key: 'results',
@@ -427,7 +427,7 @@ export interface ErasureOutcome {
 
 /**
  * The retention schedule's categories. `auto: true`: the school may set a period, and the nightly job deletes what is
- * older. Everything else is kept: either Zocampus cannot delete it (the PRD makes it permanent) or neither the prompt
+ * older. Everything else is kept: either ZoCampus cannot delete it (the PRD makes it permanent) or neither the prompt
  * nor the PRD gives a period, and the default is to keep.
  */
 export const RETENTION_CATEGORIES = [
@@ -464,7 +464,7 @@ export const RETENTION_CATEGORIES = [
     auto: false,
     counts: '',
     basis:
-      'Kept. Financial records are never edited or deleted in Zocampus (PRD FEE-2, FEE-4). The legal period is for the school’s lawyer to confirm.',
+      'Kept. Financial records are never edited or deleted in ZoCampus (PRD FEE-2, FEE-4). The legal period is for the school’s lawyer to confirm.',
   },
   {
     key: 'payroll',
@@ -499,7 +499,7 @@ export const RETENTION_CATEGORIES = [
     where: 'Student, guardian and staff records, attendance registers, timetable, homework, circulars',
     auto: false,
     counts: '',
-    basis: 'Kept while the school uses Zocampus. No period is given in the product requirements.',
+    basis: 'Kept while the school uses ZoCampus. No period is given in the product requirements.',
   },
   {
     key: 'privacy_records',

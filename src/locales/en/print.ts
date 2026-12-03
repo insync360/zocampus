@@ -10,7 +10,7 @@ export default {
   hint: 'Use your browser’s print dialogue to print this page or save it as a PDF.',
   affiliated: 'Affiliated to {board} · Academic year {year}',
   generated: 'Generated on {date}, {time}',
-  computerGenerated: 'Computer-generated document from Zocampus.',
+  computerGenerated: 'Computer-generated document from ZoCampus.',
   'missing.title': 'Nothing to print',
   'missing.action': 'Go back',
   'missing.receipt': 'This receipt is not in this session. Open the payment in Fees and print it again.',
@@ -18,7 +18,7 @@ export default {
   'missing.certificate': 'This certificate is not in this session. Issue it again from the student’s profile.',
   'missing.reportCard': 'This report card is not in this session. Open the exam and print it again.',
   'missing.timetable': 'This class has no timetable yet. Build it in Timetable and print it again.',
-  'missing.register': 'This section has no students on Zocampus, so there is no register to print.',
+  'missing.register': 'This section has no students on ZoCampus, so there is no register to print.',
 
   // Fee receipt
   'receipt.doc': 'Fee receipt',

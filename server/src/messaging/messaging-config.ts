@@ -24,7 +24,7 @@
 //   Email (Amazon SES, through SigV4-signed HTTPS with the instance role; no SDK, no keys):
 //     EMAIL_PROVIDER           ses | log (default log)
 //     EMAIL_PROVIDER_APPROVED  true once the SES domain identity is verified and production access granted
-//     SES_FROM_ADDRESS         e.g. "Zocampus <no-reply@zocampus.in>" (an address on the verified domain)
+//     SES_FROM_ADDRESS         e.g. "ZoCampus <no-reply@zocampus.in>" (an address on the verified domain)
 //     SES_REGION               default AWS_REGION (ap-south-1)
 //     SES_CONFIGURATION_SET    optional: the configuration set that publishes delivery events
 //   Staging:

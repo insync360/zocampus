@@ -16,7 +16,7 @@ export const OVERALL: Record<OverallStatus, { label: string; icon: LucideIcon; t
   operational: { label: 'All systems operational', icon: CircleCheck, tone: 'text-good', variant: 'good' },
   maintenance: { label: 'Planned maintenance in progress', icon: Wrench, tone: 'text-warn', variant: 'warn' },
   degraded: { label: 'Some features are affected', icon: TriangleAlert, tone: 'text-warn', variant: 'warn' },
-  outage: { label: 'Zocampus is unavailable', icon: CircleAlert, tone: 'text-bad', variant: 'bad' },
+  outage: { label: 'ZoCampus is unavailable', icon: CircleAlert, tone: 'text-bad', variant: 'bad' },
 }
 
 export const IMPACT_LABEL: Record<IncidentImpact, string> = {

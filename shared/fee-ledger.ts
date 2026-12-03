@@ -41,10 +41,10 @@ export const LEDGER_ENTRY_TYPES = [
 /**
  * charge            the fee for one instalment (positive)
  * concession        an approved concession on one instalment (negative), naming its rule
- * opening_balance   owed from before Zocampus (positive), or an advance held (negative); one per student, imported
- * imported_payment  a payment made before Zocampus, loaded with the school's records (negative). Not a receipt:
+ * opening_balance   owed from before ZoCampus (positive), or an advance held (negative); one per student, imported
+ * imported_payment  a payment made before ZoCampus, loaded with the school's records (negative). Not a receipt:
  *                   receipts are numbered by the counter (Prompt 17) and never invented for old payments
- * payment           a Zocampus payment's share of one due (negative; Prompt 17): one entry per instalment (or the
+ * payment           a ZoCampus payment's share of one due (negative; Prompt 17): one entry per instalment (or the
  *                   brought-forward balance, or the advance held as credit) the payment went to when it was taken,
  *                   naming the payment and its receipt
  * late_fee          a late fee on one overdue instalment for one period (positive; Prompt 18), naming the school's
@@ -320,7 +320,7 @@ export interface LedgerReading {
   refundedPaise: number
   /** Concessions by rule (positive amounts). */
   concessions: { ruleId: string | null; amountPaise: number }[]
-  /** Owed from before Zocampus (net of reversals; negative: an advance). */
+  /** Owed from before ZoCampus (net of reversals; negative: an advance). */
   openingBalancePaise: number
   /** Payments and credits applied to dues. */
   paidPaise: number

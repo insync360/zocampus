@@ -26,7 +26,7 @@ import { uuidv7 } from '../lib/uuid'
 import { OutboundRefusedError, type MessageGateway, type OutboundMessage } from '../messaging/gateway'
 import { requireOwner } from './onboarding'
 
-export const DEFAULT_TEST_MESSAGE = 'This is a test message from {school} on Zocampus. Please ignore it.'
+export const DEFAULT_TEST_MESSAGE = 'This is a test message from {school} on ZoCampus. Please ignore it.'
 
 export interface TestMessagePlan {
   schoolName: string

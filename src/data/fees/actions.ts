@@ -52,7 +52,7 @@ export function apiActions(api: FeesApi = feesApi, client: QueryClient = appQuer
   const refresh = () => client.invalidateQueries({ queryKey: feesKeys.all })
   const classOf = (className: string) => {
     const cls = cachedClassFees(className)
-    if (!cls) throw new NotOnSchoolOsError(`Class ${className} isn't on Zocampus. Reload the page and try again.`)
+    if (!cls) throw new NotOnSchoolOsError(`Class ${className} isn't on ZoCampus. Reload the page and try again.`)
     return cls
   }
   /** Saves a class's heads as a new version; a 409 (someone saved first) reloads the setup before it is thrown. */
@@ -110,7 +110,7 @@ export function apiActions(api: FeesApi = feesApi, client: QueryClient = appQuer
     updateRouteFee: async (routeId, amount) => {
       const live = loadCache()
       const row = live().setup?.routeFees.find((r) => routeAppId(r) === routeId)
-      if (!row) throw new NotOnSchoolOsError("This route isn't on Zocampus. Reload the page and try again.")
+      if (!row) throw new NotOnSchoolOsError("This route isn't on ZoCampus. Reload the page and try again.")
       const saved = await api.saveRouteFee(row.id, { amountPaise: toPaise(amount) })
       live().putRoute(saved)
       await refresh()

@@ -366,7 +366,7 @@ export const REPORT_IDS = [
 export type ReportId = (typeof REPORT_IDS)[number]
 
 /**
- * 'live': on real data. 'pending': its module isn't on Zocampus yet (the prompt that brings it is named). 'v1.1': a
+ * 'live': on real data. 'pending': its module isn't on ZoCampus yet (the prompt that brings it is named). 'v1.1': a
  * module that arrives after launch; real schools see "Coming in v1.1". The demo school keeps every report.
  */
 export type ReportAvailability = { state: 'live' } | { state: 'pending'; reason: string } | { state: 'v1.1' }
@@ -487,7 +487,7 @@ export type ComplianceFix =
 
 /**
  * One readiness check, worked out from the school's own records. The console is English, so the wording is the
- * server's. A check about something Zocampus doesn't hold yet says so (status `attention`) rather than passing.
+ * server's. A check about something ZoCampus doesn't hold yet says so (status `attention`) rather than passing.
  */
 export interface ApiComplianceCheck {
   /** Unique within its filing. */

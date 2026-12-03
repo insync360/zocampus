@@ -44,7 +44,7 @@ type Failure = { error?: { code: string; message: string; details?: Record<strin
 /** Obviously made-up supplier details (never a real entity): a GSTIN whose PAN part is ZZZZZ9999Z, in Karnataka. */
 const SUPPLIER: SupplierSettings = {
   legalName: 'Example Supplier Private Limited',
-  tradeName: 'Zocampus (test)',
+  tradeName: 'ZoCampus (test)',
   address: '1 Example Road',
   city: 'Bengaluru',
   state: 'Karnataka',

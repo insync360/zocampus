@@ -214,7 +214,7 @@ export async function undoBlockers(scope: SchoolScope, batchId: string, records:
   const parents = await parentAccountsOnlyThrough(scope, records.ids.get('guardians') ?? [])
   if (parents) {
     reasons.push(
-      `${parents} ${parents === 1 ? 'parent has' : 'parents have'} signed in to Zocampus with a number from this import.`,
+      `${parents} ${parents === 1 ? 'parent has' : 'parents have'} signed in to ZoCampus with a number from this import.`,
     )
   }
 
@@ -222,7 +222,7 @@ export async function undoBlockers(scope: SchoolScope, batchId: string, records:
     const ids = records.ids.get(fk.target)
     if (!ids?.length) continue
     if (!fk.readable) {
-      reasons.push(`Zocampus can’t check ${fk.table} for records from this import.`)
+      reasons.push(`ZoCampus can’t check ${fk.table} for records from this import.`)
       continue
     }
     // The batch's own rows in the referring table don't count.

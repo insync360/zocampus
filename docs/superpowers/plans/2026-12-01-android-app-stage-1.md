@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (native execution: the owner said "approved, start stage 1"). Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A signed "Zocampus Test" APK that opens staging full screen on the owner's phone.
+**Goal:** A signed "ZoCampus Test" APK that opens staging full screen on the owner's phone.
 
 **Architecture:** The Prompt 38 Trusted Web Activity definition gains a staging variant generated from the same code. Staging's copy of `assetlinks.json` is replaced at publish time, because the build archive itself is promoted to production.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Package `in.zocampus.app.staging`, name "Zocampus Test", host `app.staging.zocampus.in`.
+- Package `in.zocampus.app.staging`, name "ZoCampus Test", host `app.staging.zocampus.in`.
 - `apps/android-twa/twa-manifest.json` (production) stays byte for byte the same.
 - Production must never trust the test key. No key or password in the repo or in any output.
 - Target SDK 36, read back from the built APK.

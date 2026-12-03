@@ -28,7 +28,7 @@ export function schoolClassNames(): string[] {
 }
 
 /**
- * The download for a server-built report, or undefined when this role may not take reports out of Zocampus (the
+ * The download for a server-built report, or undefined when this role may not take reports out of ZoCampus (the
  * button is then not shown; the server refuses it too).
  */
 export function useReportExport(): ((body: ReportExportBody) => Promise<string>) | undefined {
@@ -125,7 +125,7 @@ export function BelowThresholdServerReport() {
             report === null ? (
               NOT_SHOWN
             ) : report && report.studentsCounted === 0 ? (
-              <EmptyState compact module="att" title="No registers yet" description="Attendance percentages appear once registers are marked on Zocampus." />
+              <EmptyState compact module="att" title="No registers yet" description="Attendance percentages appear once registers are marked on ZoCampus." />
             ) : (
               <EmptyState
                 compact
@@ -227,7 +227,7 @@ export function DataGapsServerReport() {
                 compact
                 module="stu"
                 title={report && report.students === 0 ? 'No students here yet' : 'Every student here has an APAAR ID'}
-                description={report && report.students === 0 ? 'Students appear here once they are enrolled on Zocampus.' : 'Nothing is missing for UDISE+ or the board list in this view.'}
+                description={report && report.students === 0 ? 'Students appear here once they are enrolled on ZoCampus.' : 'Nothing is missing for UDISE+ or the board list in this view.'}
                 action={className ? { label: 'Show every class', onClick: () => setValues({}) } : undefined}
               />
             )

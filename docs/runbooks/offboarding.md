@@ -1,6 +1,6 @@
 # Runbook: offboarding a school
 
-How a school leaves Zocampus (School OS): its data is exported and handed over, then deleted on a date agreed with
+How a school leaves ZoCampus (School OS): its data is exported and handed over, then deleted on a date agreed with
 the school, and a certificate of deletion is written. PRD: CMP-3. Code: `server/src/platform/offboarding.ts`,
 migration `0034_dpdp.sql`. Only a platform **owner** can do any step; support can read.
 

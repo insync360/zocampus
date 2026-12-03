@@ -1,4 +1,4 @@
-// The family export (Prompt 35; PRD CMP-2, CMP-3): everything Zocampus holds about a guardian and their children, as
+// The family export (Prompt 35; PRD CMP-2, CMP-3): everything ZoCampus holds about a guardian and their children, as
 // CSV files and the children's documents, for the guardian to keep (a request to see their data).
 //
 // WHAT IS IN IT is decided here, one query per file, and nowhere else. The rule: the family's own data, and nothing that
@@ -57,10 +57,10 @@ export interface FamilyExportInput {
   studentId: string | null
 }
 
-const README = (generatedAt: string, forGuardian: boolean) => `Zocampus data export
+const README = (generatedAt: string, forGuardian: boolean) => `ZoCampus data export
 Prepared: ${generatedAt}
 
-This archive holds the information Zocampus keeps about ${forGuardian ? 'you and your children' : 'this student'} at this school.
+This archive holds the information ZoCampus keeps about ${forGuardian ? 'you and your children' : 'this student'} at this school.
 
 Each .csv file is a table (open it in a spreadsheet, or read it with any program). The first line names the columns.
 Text that a spreadsheet could read as a formula (it starts with = + - or @, for example a phone number written

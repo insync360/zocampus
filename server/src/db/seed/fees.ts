@@ -1,6 +1,6 @@
 // Loads a seed school's fees (Prompt 16), inside loadSchool's withSchool transaction, through the same code the API
 // uses: structures through writeStructureVersion, accounts through generateAccounts (so the sibling rule is the API's),
-// then the payments made before Zocampus as imported_payment ledger entries (never receipts: those are Prompt 17's
+// then the payments made before ZoCampus as imported_payment ledger entries (never receipts: those are Prompt 17's
 // gapless series, which goes on from the school's last receipt number: receiptSeries). Ids derive from the seed's
 // keys, so a re-seed finds what it loaded and adds only what is missing; a structure, rule or route fee the school has
 // changed since stays as the school left it.
@@ -226,7 +226,7 @@ export async function loadFees(
       .onConflictDoNothing()
   }
 
-  // Payments made before Zocampus: one imported_payment entry each, on the student's account this year.
+  // Payments made before ZoCampus: one imported_payment entry each, on the student's account this year.
   if (fees.priorPayments.length) {
     const accounts = await tx
       .select({ id: feeAccounts.id, studentId: feeAccounts.studentId })
@@ -244,8 +244,8 @@ export async function loadFees(
           entryType: 'imported_payment' as const,
           amountPaise: -paise(p.amount),
           effectiveOn: p.date,
-          description: `${p.instalment} · paid before Zocampus`,
-          note: 'Loaded with the demo school’s records; not a Zocampus receipt.',
+          description: `${p.instalment} · paid before ZoCampus`,
+          note: 'Loaded with the demo school’s records; not a ZoCampus receipt.',
           paymentMode: p.mode,
           createdBy: null,
           createdByName: SEED_FEE_ACTOR.name,

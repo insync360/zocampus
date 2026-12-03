@@ -45,7 +45,7 @@ In the AWS console for `ap-south-1`, open SES, then Account dashboard, then "Req
 
 - **Mail type:** Transactional.
 - **Website URL:** `https://zocampus.in`.
-- **Use case:** School staff invites, password-reset codes and school notices to parents and staff of the schools that use Zocampus. Every recipient is a person the school registered. Nothing is marketing, and there is no purchased list.
+- **Use case:** School staff invites, password-reset codes and school notices to parents and staff of the schools that use ZoCampus. Every recipient is a person the school registered. Nothing is marketing, and there is no purchased list.
 - **Bounces and complaints:** these are tracked through an SES configuration set. Addresses that bounce or complain are suppressed through the SES account-level suppression list.
 - **Expected volume:** about 10 schools at launch, a few hundred emails a day.
 
@@ -58,7 +58,7 @@ AWS usually answers within a day. Until then, test only with verified addresses 
 3. **Parameter Store** (per environment, under `/school-os/<env>/`):
    - `EMAIL_PROVIDER=ses`
    - `EMAIL_PROVIDER_APPROVED=true` (set by hand once step 2 is done and production access is granted)
-   - `SES_FROM_ADDRESS="Zocampus <no-reply@zocampus.in>"`
+   - `SES_FROM_ADDRESS="ZoCampus <no-reply@zocampus.in>"`
    - optionally `SES_CONFIGURATION_SET`
    - `SES_REGION` defaults to `AWS_REGION`
 4. **Optional, later:** delivery events. Use a configuration set with an SNS event destination, and an HTTPS subscription to `/api/webhooks/messaging/ses` with SNS signature verification. This needs a `CallbackVerifier` for SES (`server/src/messaging/providers.ts`). Without it, email rows in `message_log` stay at "delivered to SES".

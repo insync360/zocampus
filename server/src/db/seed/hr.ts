@@ -5,7 +5,7 @@
 // Balances are loaded as the ledger the API would have written, never as a number:
 //   - each person's grant for the year, for each type with a quota (shared/hr.ts entitlementHalfDays);
 //   - each approved request's debit, with its days counted on the seed's own calendar (holidays and Sundays out);
-//   - one adjustment per person and type, "Leave taken before Zocampus", sized so the balance comes out at the days
+//   - one adjustment per person and type, "Leave taken before ZoCampus", sized so the balance comes out at the days
 //     the seed says are left today (the mock's leave balances).
 // So the demo school's tiles read what the mock's do, and every later request moves them through the same ledger.
 import { entitlementHalfDays, leaveDays, type ApiLeaveType, type LeaveCalendar } from '@shared/hr'
@@ -172,7 +172,7 @@ export async function loadHr(
         id: id('leave-entry', `grant:${b.staffKey}:${b.typeCode}`),
         kind: 'grant',
         halfDays: grant,
-        createdByName: 'Zocampus',
+        createdByName: 'ZoCampus',
         createdAt: at(year.startsOn, '00:00'),
       })
     }
@@ -183,8 +183,8 @@ export async function loadHr(
         id: id('leave-entry', `opening:${b.staffKey}:${b.typeCode}`),
         kind: 'adjustment',
         halfDays: opening,
-        reason: 'Leave taken before Zocampus',
-        createdByName: 'Zocampus',
+        reason: 'Leave taken before ZoCampus',
+        createdByName: 'ZoCampus',
         createdAt: at(year.startsOn, '00:00'),
       })
     }

@@ -200,7 +200,7 @@ export default function InvoicePage() {
               {formatDay(balance.graceEndsOn)}. Issued {formatInstant(view.issuedAt)}
               {view.issuedBy ? ` by ${view.issuedBy}` : ''}.
             </p>
-            {balance.creditDuePaise > 0 && <p className="mt-2 text-xs text-ink3">Refunds are made outside Zocampus: nothing here pays money out.</p>}
+            {balance.creditDuePaise > 0 && <p className="mt-2 text-xs text-ink3">Refunds are made outside ZoCampus: nothing here pays money out.</p>}
           </section>
 
           <section className={card} data-testid="invoice-payments">

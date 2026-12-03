@@ -265,7 +265,7 @@ export function feeReportRoutes() {
       today,
       showPhones: canSeeField(principal, 'guardian_phones'),
     })
-    // Audited before a byte leaves: who took which report out of Zocampus, for which dates, and how much of it.
+    // Audited before a byte leaves: who took which report out of ZoCampus, for which dates, and how much of it.
     await withSchoolFor(c, (scope) =>
       audit(scope, auditContextOf(c), 'fee_report.export', { type: 'fee_export', key: input.kind }, null, {
         report: input.kind,

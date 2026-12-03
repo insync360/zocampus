@@ -9,7 +9,7 @@
 // never logged. Someone a file can't carry (no UAN, no insured-person number) is counted in the plan, named in the
 // month's exceptions and, where the layout allows, listed in the file after its total: never dropped silently.
 //
-// Zocampus makes files only: nothing here calls EPFO, ESIC, TRACES or any other service.
+// ZoCampus makes files only: nothing here calls EPFO, ESIC, TRACES or any other service.
 import { sql, type SQL } from 'drizzle-orm'
 import { monthEnd, monthLabel, monthStart, rowColumns, type PayLine } from '@shared/payroll'
 import {

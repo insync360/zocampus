@@ -38,8 +38,8 @@ const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Try again.
 const MAX_SCHOOLS = 50
 
 const IMPACT_HELP: Record<IncidentImpact, string> = {
-  degraded: 'Zocampus works, but something is slow or not working.',
-  outage: 'People can’t use Zocampus at all.',
+  degraded: 'ZoCampus works, but something is slow or not working.',
+  outage: 'People can’t use ZoCampus at all.',
 }
 
 /** What an open notice can move to next. */

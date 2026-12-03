@@ -4,7 +4,7 @@
 (who must be told, in what form, by when), this runbook leaves a marked gap instead of guessing. Search for
 `LAWYER:` to find every one. PRD: CMP-4.
 
-A personal data breach here means: personal data held in Zocampus (School OS) was seen, copied, changed, lost or
+A personal data breach here means: personal data held in ZoCampus (School OS) was seen, copied, changed, lost or
 destroyed by someone who should not have been able to, or made unavailable when it should be available. It covers a
 mistake as well as an attack: a file sent to the wrong parent is a breach.
 

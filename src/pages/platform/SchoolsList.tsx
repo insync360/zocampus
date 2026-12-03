@@ -132,7 +132,7 @@ export default function SchoolsList() {
     <>
       <PageHeader
         title="Schools"
-        subtitle={data ? `${formatNumber(data.total)} schools` : 'Every school on Zocampus'}
+        subtitle={data ? `${formatNumber(data.total)} schools` : 'Every school on ZoCampus'}
         actions={
           user.role === 'owner' && (
             <Button onClick={() => setOnboarding(true)}>

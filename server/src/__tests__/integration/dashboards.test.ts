@@ -691,7 +691,7 @@ describe('reports and exports', { timeout: 60_000 }, () => {
     expect((await exportFile('admin', { report: 'below-threshold', threshold: 12 })).status).toBe(400)
   })
 
-  it('compliance checks read the school’s records, and say so where Zocampus holds nothing', async () => {
+  it('compliance checks read the school’s records, and say so where ZoCampus holds nothing', async () => {
     pastTheCache()
     const c = await ok<ApiCompliance>('admin', '/compliance')
     expect(c.today).toBe(TODAY)

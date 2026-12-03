@@ -205,7 +205,7 @@ export function SchoolSettingsTab({
         <p className="p-4 text-sm text-ink2">
           {invite
             ? `${invite.name} · by ${invite.channel === 'email' ? 'email' : 'SMS'} · sent ${formatInstant(invite.sentAt)}${invite.status === 'pending' ? ` · expires ${formatInstant(invite.expiresAt)}` : ''}`
-            : 'Invite the person who will run Zocampus at the school. They set a password from the link.'}
+            : 'Invite the person who will run ZoCampus at the school. They set a password from the link.'}
           {lifecycleState === 'draft' && !hasAdmin && ' Move the school to Setup to invite its admin: nobody can sign in to a Draft school.'}
         </p>
       </SectionCard>

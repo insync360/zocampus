@@ -298,7 +298,7 @@ export function payrollStatutoryRoutes() {
       const schoolId = signedIn(c).schoolId
       const run: Transaction = (fn) => withSchool(db, schoolId, fn)
       const plan = await planStatutoryFile(run, auth.secrets, input)
-      // Audited before a byte leaves: who took which file out of Zocampus, for which period, and what it carries.
+      // Audited before a byte leaves: who took which file out of ZoCampus, for which period, and what it carries.
       await withSchoolFor(c, (scope) =>
         audit(
           scope,

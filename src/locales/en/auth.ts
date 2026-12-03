@@ -37,10 +37,10 @@ export default {
   'staff.passwordLabel': 'Password',
   'staff.remember': 'Remember this device for 30 days',
   'staff.forgot': 'Forgot password?',
-  'staff.needSchool': "Staff sign in at their school's Zocampus address. Open the link your school sent you.",
+  'staff.needSchool': "Staff sign in at their school's ZoCampus address. Open the link your school sent you.",
 
   'totp.title': 'Enter your authenticator code',
-  'totp.subtitle': 'Open your authenticator app and enter the 6-digit code it shows for Zocampus.',
+  'totp.subtitle': 'Open your authenticator app and enter the 6-digit code it shows for ZoCampus.',
   'totp.setupTitle': 'Set up an authenticator app',
   'totp.setupBody':
     'Your school asks admin and accountant accounts to use an authenticator app. Add this key to an app such as Google Authenticator or Microsoft Authenticator, then enter the code it shows.',
@@ -60,8 +60,8 @@ export default {
   'forgot.done': 'Password reset. Sign in with your new password.',
 
   'invite.title': 'Set your password',
-  'invite.body': 'Hello {name}. Choose a password to finish joining {school} on Zocampus.',
-  'invite.existingBody': 'You already have a Zocampus password. Enter it to add this school to your account.',
+  'invite.body': 'Hello {name}. Choose a password to finish joining {school} on ZoCampus.',
+  'invite.existingBody': 'You already have a ZoCampus password. Enter it to add this school to your account.',
   'invite.confirm': 'Confirm password',
   'invite.mismatch': "The passwords don't match.",
   'invite.submit': 'Set password and sign in',
@@ -69,7 +69,7 @@ export default {
   'invite.invalid': 'This invite link has expired or was already used. Ask the school office for a new one.',
 
   'platform.title': 'Platform console',
-  'platform.subtitle': "For the Zocampus team. School staff and parents sign in at their school's address.",
+  'platform.subtitle': "For the ZoCampus team. School staff and parents sign in at their school's address.",
   'platform.email': 'Email',
   'platform.continue': 'Continue',
 
@@ -92,7 +92,7 @@ export default {
   'error.rate_limited': 'Too many requests. Please wait a few minutes and try again.',
   'error.school_not_found': 'There is no school at this address.',
   'error.school_unavailable': 'Sign-in is not available for this school right now.',
-  'error.network': 'Could not reach Zocampus. Check your connection.',
+  'error.network': 'Could not reach ZoCampus. Check your connection.',
   'error.generic': 'Something went wrong. Please try again.',
   'error.contextPassword': 'Don’t build your password on your own name or your school’s name. Add words of your own.',
   'error.weakPassword': 'That password is too easy to guess. Choose a longer one that isn’t a common word or a run of keys.',

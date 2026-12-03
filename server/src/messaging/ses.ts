@@ -31,18 +31,18 @@ export function renderEmail(message: Transmission): { subject: string; body: str
     case 'sign_in_code':
     case 'reset_code':
       return {
-        subject: `Your Zocampus code${school}`,
-        body: `Your code is ${message.code ?? ''}.\n\nIt works once and expires soon. Never share it: Zocampus will never ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.`,
+        subject: `Your ZoCampus code${school}`,
+        body: `Your code is ${message.code ?? ''}.\n\nIt works once and expires soon. Never share it: ZoCampus will never ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.`,
       }
     case 'invite':
       return {
-        subject: `You're invited to ${message.schoolName ?? 'your school'} on Zocampus`,
-        body: `You have been invited to ${message.schoolName ?? 'your school'} on Zocampus.\n\nSet your password here: ${message.link ?? ''}\n\nThe link works once. If you weren't expecting it, you can ignore this email.`,
+        subject: `You're invited to ${message.schoolName ?? 'your school'} on ZoCampus`,
+        body: `You have been invited to ${message.schoolName ?? 'your school'} on ZoCampus.\n\nSet your password here: ${message.link ?? ''}\n\nThe link works once. If you weren't expecting it, you can ignore this email.`,
       }
     default: {
       const lines = [message.text ?? message.template?.text ?? '']
       if (message.link) lines.push('', message.link)
-      return { subject: message.title ?? message.schoolName ?? 'Zocampus', body: lines.join('\n') }
+      return { subject: message.title ?? message.schoolName ?? 'ZoCampus', body: lines.join('\n') }
     }
   }
 }

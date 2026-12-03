@@ -1,4 +1,4 @@
-# Zocampus threat model (Prompt 36)
+# ZoCampus threat model (Prompt 36)
 
 Scope: the production system as built through Prompt 35. That is the React app (CloudFront + S3), the Hono API on EC2 behind an internal ALB, RDS Postgres 16, the private S3 files bucket, pg-boss jobs, the messaging gateway (push, SMS, WhatsApp, email adapters), the school's payment gateway (Razorpay, plus the simulated gateway outside production), the platform console (`/platform`) and support access.
 

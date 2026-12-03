@@ -472,7 +472,7 @@ export function getStudent(id: string): Student | undefined {
   return live().students.find((s) => s.id === id)
 }
 
-/** Every student on Zocampus (the students list). */
+/** Every student on ZoCampus (the students list). */
 export function getAllStudents(): Student[] {
   return api() && (studentsLoaded() || !demoFallback()) ? cachedStudents() : live().students
 }
@@ -1752,7 +1752,7 @@ export function getExamAnalytics(examId: string): { exam: Exam; byClass: ExamCla
   return { exam, byClass, bySubject }
 }
 
-/** The n students with the lowest attendance in the classes on Zocampus, lowest first. */
+/** The n students with the lowest attendance in the classes on ZoCampus, lowest first. */
 export function getLowestAttendance(n: number): Student[] {
   return [...live().students].sort((a, b) => a.attendancePct - b.attendancePct || a.sectionId.localeCompare(b.sectionId) || a.rollNo - b.rollNo).slice(0, n)
 }
@@ -1761,7 +1761,7 @@ export function getLowestAttendance(n: number): Student[] {
 export const ATTENDANCE_THRESHOLD = 75
 
 /**
- * Students on Zocampus with attendance records who are below 75% this term, lowest first: the one list behind the
+ * Students on ZoCampus with attendance records who are below 75% this term, lowest first: the one list behind the
  * dashboard and principal alert, the console's ?filter=below75, principal People, the Reports below-threshold report
  * and Ask AI. These are the sample sections' share (3 chronic absentees in 10-A) of the whole-school STUDENTS_BELOW_75.
  */
@@ -2208,7 +2208,7 @@ export function getPtmGrid(eventId: string) {
   const setup = getPtmSetups().find((p) => p.eventId === eventId)
   if (!setup) return undefined
   if (threadsFromApi('ptms')) {
-    // The API's grid: each teacher's slots with the family that booked it (in the app, or before Zocampus).
+    // The API's grid: each teacher's slots with the family that booked it (in the app, or before ZoCampus).
     const ptm = threadsCache().ptms.find((p) => p.eventId === eventId)!
     const times = ptmSlotTimes(ptm.start, ptm.end, ptm.slotMinutes)
     const rows = ptm.teachers.map((t) => ({
@@ -2383,7 +2383,7 @@ export interface SchoolRegisterRow {
   markedAt?: string
   /** Display name of whoever submitted it. */
   markedBy?: string
-  /** The section's students are on Zocampus (marked by name); otherwise it takes a head count. */
+  /** The section's students are on ZoCampus (marked by name); otherwise it takes a head count. */
   onSchoolOs?: boolean
 }
 
@@ -2408,7 +2408,7 @@ export function getSectionStrength(sectionId: string): number | undefined {
   return schoolSections.find((s) => s.id === sectionId)?.strength
 }
 
-/** Sections whose students are on Zocampus (the monthly register's choice), highest class first. */
+/** Sections whose students are on ZoCampus (the monthly register's choice), highest class first. */
 export function getRegisterSections(): { id: string; label: string }[] {
   const byClass = (a: { className: string; sectionName: string }, b: { className: string; sectionName: string }) =>
     Number(b.className) - Number(a.className) || a.sectionName.localeCompare(b.sectionName)
@@ -2460,7 +2460,7 @@ export function getSchoolRegisters(): SchoolRegisterRow[] {
   const headcounts = live().sectionHeadcounts.filter((h) => h.date === TODAY_ISO)
   return schoolSections.map((s) => {
     const base = { sectionId: s.id, label: `${s.className}-${s.sectionName}`, classTeacher: s.classTeacher, classTeacherId: s.classTeacherId, onSchoolOs: s.sample || getStudentsBySection(s.id).length > 0 }
-    // A register marked on Zocampus (sample sections, or students imported / admitted this session).
+    // A register marked on ZoCampus (sample sections, or students imported / admitted this session).
     const reg = getPeriodRegister(s.id)
     if (reg) {
       // Registers without a recorded marker were taken by the class teacher.
@@ -2907,7 +2907,7 @@ export function getFeeLedger(studentId: string): LedgerRow[] {
   const viaReceipts = pays.reduce((s, p) => s + p.amount, 0)
   if (acc.paid > viaReceipts) {
     const on = acc.instalments.filter((i) => i.status === 'paid' && !i.receiptNo).map((i) => i.paidOn ?? i.dueDate).sort().pop() ?? '2026-07-10'
-    entries.push({ id: 'brought-forward', date: on, particulars: 'Paid before Zocampus (brought forward)', credit: acc.paid - viaReceipts })
+    entries.push({ id: 'brought-forward', date: on, particulars: 'Paid before ZoCampus (brought forward)', credit: acc.paid - viaReceipts })
   }
   entries.push(...pays.map((p) => ({ id: p.id, date: p.date, particulars: `Receipt ${p.receiptNo} · ${consoleModeLabel[p.mode]} · ${p.head}`, credit: p.amount })))
   entries.sort((a, b) => a.date.localeCompare(b.date))
@@ -3139,9 +3139,9 @@ export function getTeachersAway(iso: string): TeacherAway[] {
       add(r.staffId, r.status === 'leave' ? 'leave' : 'absent', entry?.reason || (r.status === 'leave' ? 'On leave today' : 'Absent today · no leave applied'))
     }
   }
-  // In an API session, cover already assigned on Zocampus keeps its teacher on the list after a reload (leave and
+  // In an API session, cover already assigned on ZoCampus keeps its teacher on the list after a reload (leave and
   // check-ins are still session-only until they move to the API).
-  if (api()) for (const s of getSubstitutions(iso)) add(s.absentTeacherId, 'absent', 'Cover assigned on Zocampus')
+  if (api()) for (const s of getSubstitutions(iso)) add(s.absentTeacherId, 'absent', 'Cover assigned on ZoCampus')
   return [...out.values()].sort((a, b) => b.periods.length - a.periods.length || a.teacher.name.localeCompare(b.teacher.name))
 }
 

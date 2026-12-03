@@ -14,7 +14,7 @@ import { AttachmentPicker, Field, helpErrorText } from './helpUi'
 
 /**
  * Help → Raise a ticket. `page` is where the person was before they opened Help: it goes with the ticket, with the
- * window's size and the language, so the Zocampus team can see what they saw (the server adds the browser).
+ * window's size and the language, so the ZoCampus team can see what they saw (the server adds the browser).
  */
 export function RaiseTicketPanel({
   open,

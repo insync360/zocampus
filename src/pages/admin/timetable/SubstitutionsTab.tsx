@@ -377,7 +377,7 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                   const people = result ? result.substitutes : new Set(unsent.map((s) => s.substituteId)).size
                   const periods = result ? result.periods : unsent.length
                   if (!periods) {
-                    toast.error('Teachers not notified', { description: 'None of these substitutes has a phone or email on Zocampus.' })
+                    toast.error('Teachers not notified', { description: 'None of these substitutes has a phone or email on ZoCampus.' })
                     return
                   }
                   toast.success('Teachers notified', { description: `${people} ${people === 1 ? 'substitute' : 'substitutes'} · ${periods} ${periods === 1 ? 'period' : 'periods'} · ${result ? 'WhatsApp or email' : 'app and WhatsApp'}` })

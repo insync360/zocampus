@@ -66,7 +66,7 @@ function ExamPage() {
     return (
       <>
         <PageHeader title="Exam not found" back={{ to: '/admin/exams', label: 'Exams' }} />
-        <EmptyState module="aca" title="This exam isn't on Zocampus" description="The link may be wrong. Find the exam in the list." action={{ label: 'Back to exams', onClick: () => navigate('/admin/exams') }} />
+        <EmptyState module="aca" title="This exam isn't on ZoCampus" description="The link may be wrong. Find the exam in the list." action={{ label: 'Back to exams', onClick: () => navigate('/admin/exams') }} />
       </>
     )
   }

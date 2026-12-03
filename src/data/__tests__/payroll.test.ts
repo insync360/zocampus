@@ -522,7 +522,7 @@ describe('salary structures', () => {
     await expect(apiActions(api, client).assignSalaryTemplate('stf-priya', 'pgt', '2026-08-01')).rejects.toMatchObject({ status: 409 })
     expect(invalidated).toEqual([payrollKeys.all])
     // Someone the API doesn't know is never sent.
-    await expect(apiActions(api, client).assignSalaryTemplate('stf-nobody', 'pgt', '2026-10-01')).rejects.toThrow(/isn't on Zocampus/)
+    await expect(apiActions(api, client).assignSalaryTemplate('stf-nobody', 'pgt', '2026-10-01')).rejects.toThrow(/isn't on ZoCampus/)
   })
 })
 
@@ -645,15 +645,15 @@ describe('running the month', () => {
     expect(getPayrollRun('2026-09')?.status).toBe('open')
   })
 
-  it('a month with no run on Zocampus is never locked, published or discarded', async () => {
+  it('a month with no run on ZoCampus is never locked, published or discarded', async () => {
     signInServer()
     const { api, calls } = stub({ '/payroll/runs': runsList([AUGUST], '2026-09') })
     await loadPayrollRuns(api)
     const actions = apiActions(api, recordingClient().client)
-    await expect(actions.lockPayroll('2026-09', [], 'x')).rejects.toThrow(/isn't on Zocampus/)
-    await expect(actions.markPayslipsGenerated('2026-09')).rejects.toThrow(/isn't on Zocampus/)
-    await expect(actions.discardPayroll('2026-09')).rejects.toThrow(/isn't on Zocampus/)
-    await expect(actions.downloadBankSheet('2026-09')).rejects.toThrow(/isn't on Zocampus/)
+    await expect(actions.lockPayroll('2026-09', [], 'x')).rejects.toThrow(/isn't on ZoCampus/)
+    await expect(actions.markPayslipsGenerated('2026-09')).rejects.toThrow(/isn't on ZoCampus/)
+    await expect(actions.discardPayroll('2026-09')).rejects.toThrow(/isn't on ZoCampus/)
+    await expect(actions.downloadBankSheet('2026-09')).rejects.toThrow(/isn't on ZoCampus/)
     expect(calls).toHaveLength(1)
   })
 

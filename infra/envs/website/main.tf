@@ -94,7 +94,7 @@ resource "aws_acm_certificate_validation" "www" {
 
 resource "aws_cloudfront_origin_access_control" "site" {
   name                              = "school-os-website"
-  description                       = "Zocampus landing page bucket"
+  description                       = "ZoCampus landing page bucket"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
   signing_protocol                  = "sigv4"
@@ -106,7 +106,7 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
 
 resource "aws_cloudfront_response_headers_policy" "site" {
   name    = "school-os-website-headers"
-  comment = "Zocampus landing page: CSP, HSTS, no framing"
+  comment = "ZoCampus landing page: CSP, HSTS, no framing"
 
   security_headers_config {
     strict_transport_security {
@@ -135,7 +135,7 @@ resource "aws_cloudfront_response_headers_policy" "site" {
 
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
-  comment             = "Zocampus landing page (www)"
+  comment             = "ZoCampus landing page (www)"
   is_ipv6_enabled     = true
   http_version        = "http2and3"
   price_class         = "PriceClass_200"

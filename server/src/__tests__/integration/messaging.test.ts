@@ -620,7 +620,7 @@ describe('the sign-in code: WhatsApp first, SMS when WhatsApp fails', () => {
       schoolIds: [h.a.id],
     })
     expect(sent.map((m) => [m.channel, m.template?.key, m.template?.text])).toEqual([
-      ['sms', 'otp', '482913 is your Zocampus sign-in code. Do not share it with anyone.'],
+      ['sms', 'otp', '482913 is your ZoCampus sign-in code. Do not share it with anyone.'],
     ])
     expect(asSet((await rows(h.a.id)).map((r) => [r.channel, r.status, r.billed_paise, r.template_key]))).toEqual(
       asSet([

@@ -312,31 +312,31 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
   },
   // Prompt 33: support access (for the school's admins: who asks, never why) and tickets (for whoever raised it).
   'notice.supportRequest': {
-    en: { title: 'Support access request', body: '{name} from Zocampus support asks to view your school' },
+    en: { title: 'Support access request', body: '{name} from ZoCampus support asks to view your school' },
     hi: {
       title: 'सहायता पहुँच का अनुरोध',
-      body: 'Zocampus सहायता टीम के {name} आपके विद्यालय का डेटा देखने की अनुमति चाहते हैं',
+      body: 'ZoCampus सहायता टीम के {name} आपके विद्यालय का डेटा देखने की अनुमति चाहते हैं',
     },
-    kn: { title: 'ಬೆಂಬಲ ಪ್ರವೇಶ ವಿನಂತಿ', body: 'Zocampus ಬೆಂಬಲ ತಂಡವು ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿ ನೋಡಲು ಅನುಮತಿ ಕೇಳಿದೆ: {name}' },
+    kn: { title: 'ಬೆಂಬಲ ಪ್ರವೇಶ ವಿನಂತಿ', body: 'ZoCampus ಬೆಂಬಲ ತಂಡವು ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿ ನೋಡಲು ಅನುಮತಿ ಕೇಳಿದೆ: {name}' },
   },
   'notice.supportBreakGlass': {
     en: {
       title: 'Support access started',
-      body: '{name} from Zocampus support opened read-only access to your school without waiting for approval',
+      body: '{name} from ZoCampus support opened read-only access to your school without waiting for approval',
     },
     hi: {
       title: 'सहायता पहुँच शुरू',
-      body: 'Zocampus सहायता टीम के {name} ने स्वीकृति की प्रतीक्षा किए बिना आपके विद्यालय का डेटा केवल देखने के लिए खोला है',
+      body: 'ZoCampus सहायता टीम के {name} ने स्वीकृति की प्रतीक्षा किए बिना आपके विद्यालय का डेटा केवल देखने के लिए खोला है',
     },
     kn: {
       title: 'ಬೆಂಬಲ ಪ್ರವೇಶ ಆರಂಭವಾಗಿದೆ',
-      body: 'Zocampus ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
+      body: 'ZoCampus ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
     },
   },
   'notice.ticketReply': {
-    en: { title: 'Support replied', body: 'Zocampus support replied to ticket {number}' },
-    hi: { title: 'सहायता टीम का उत्तर', body: 'Zocampus सहायता टीम ने टिकट {number} का उत्तर दिया' },
-    kn: { title: 'ಬೆಂಬಲ ತಂಡದ ಉತ್ತರ', body: 'Zocampus ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ' },
+    en: { title: 'Support replied', body: 'ZoCampus support replied to ticket {number}' },
+    hi: { title: 'सहायता टीम का उत्तर', body: 'ZoCampus सहायता टीम ने टिकट {number} का उत्तर दिया' },
+    kn: { title: 'ಬೆಂಬಲ ತಂಡದ ಉತ್ತರ', body: 'ZoCampus ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ' },
   },
   'notice.ticketResolved': {
     en: { title: 'Ticket resolved', body: 'Ticket {number} was marked resolved' },

@@ -79,7 +79,7 @@ export default function StatusPage() {
 
   useEffect(() => {
     live.current = true
-    document.title = 'Zocampus status'
+    document.title = 'ZoCampus status'
     void load()
     const timer = setInterval(() => void load(), REFRESH_MS)
     return () => {
@@ -96,10 +96,10 @@ export default function StatusPage() {
       <header className="border-b border-line bg-paper">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-4 py-4">
           <p className="text-lg font-extrabold text-ink">
-            Zocampus <span className="font-semibold text-ink3">status</span>
+            ZoCampus <span className="font-semibold text-ink3">status</span>
           </p>
           <a href="/" className="text-sm font-semibold text-brand underline-offset-2 hover:underline">
-            Open Zocampus
+            Open ZoCampus
           </a>
         </div>
       </header>
@@ -118,7 +118,7 @@ export default function StatusPage() {
               <p className="mt-0.5 text-sm text-ink2">
                 {problem.reason === 'busy'
                   ? `Please wait ${problem.retryAfterSeconds ? `about ${problem.retryAfterSeconds} seconds` : 'a minute'} and refresh. This page also refreshes by itself every minute.`
-                  : 'Zocampus may be having a problem, or your connection may be down. This page keeps trying every minute. If your school can’t work, call your Zocampus contact.'}
+                  : 'ZoCampus may be having a problem, or your connection may be down. This page keeps trying every minute. If your school can’t work, call your ZoCampus contact.'}
               </p>
               {status && <p className="mt-1 text-xs text-ink3">Showing what was last loaded, at {formatIst(status.updatedAt)}.</p>}
             </div>

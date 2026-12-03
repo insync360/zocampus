@@ -16,7 +16,7 @@ let h: Harness
 /** Every token any run printed, for the final "never in a log" check. */
 const allTokens: string[] = []
 const ORIGIN = 'https://app.zocampus.test'
-const EMAIL = 'Founder@Zocampus.test'
+const EMAIL = 'Founder@ZoCampus.test'
 const PASSWORD = 'a long enough password'
 
 const env = (extra: Record<string, string> = {}) => ({
@@ -304,7 +304,7 @@ describe('enrolling through the link', () => {
     expect(again.body.secret).toBe(secret)
     expect(secret).toMatch(/^[A-Z2-7]{32}$/)
     expect(setup.body.uri).toBe(
-      `otpauth://totp/Zocampus%20Platform:founder%40zocampus.test?secret=${secret}&issuer=Zocampus%20Platform&algorithm=SHA1&digits=6&period=30`,
+      `otpauth://totp/ZoCampus%20Platform:founder%40zocampus.test?secret=${secret}&issuer=ZoCampus%20Platform&algorithm=SHA1&digits=6&period=30`,
     )
     // Stored sealed, never in the clear.
     const sealed = (await userRow())!.totp_secret!

@@ -164,7 +164,7 @@ export const seedDataSchema = z.object({
       }),
     )
     .default([]),
-  // Prompt 14. Head counts of sections still on paper (no students on Zocampus), by a staff member or a teacher known
+  // Prompt 14. Head counts of sections still on paper (no students on ZoCampus), by a staff member or a teacher known
   // only by name.
   sectionHeadcounts: z
     .array(
@@ -329,7 +329,7 @@ export const seedDataSchema = z.object({
   // Homework and syllabus (Prompt 24). Optional, so older files still load. Homework as the mock posted it (IST,
   // "YYYY-MM-DDTHH:mm"), with the students whose parents have opened it (the student's first guardian is recorded as
   // the reader), and the parents' Done ticks. Syllabus plans with their chapters in order; a plan with `tracked` has no
-  // chapter plan on Zocampus, only the figures the teacher last reported (the demo's other classes).
+  // chapter plan on ZoCampus, only the figures the teacher last reported (the demo's other classes).
   homework: z
     .array(
       z.object({
@@ -377,7 +377,7 @@ export const seedDataSchema = z.object({
   // Messages, queries and PTMs (Prompt 23). Times are IST, "YYYY-MM-DDTHH:mm". A thread is a child and a teacher; its
   // messages name their author (a guardian or a staff key). A query keeps its number (Q-1021 → 1021) and the team it is
   // with. A PTM is one of the calendar events (eventKey) with its times, teachers, classes and the slots other families
-  // booked before the school was on Zocampus.
+  // booked before the school was on ZoCampus.
   messageThreads: z
     .array(
       z.object({
@@ -565,7 +565,7 @@ export const seedDataSchema = z.object({
         })
         .optional(),
       /**
-       * Payments made before Zocampus (the demo's history), loaded as ledger entries of type imported_payment:
+       * Payments made before ZoCampus (the demo's history), loaded as ledger entries of type imported_payment:
        * never as receipts, which only the counter numbers (Prompt 17).
        */
       /**
@@ -590,7 +590,7 @@ export const seedDataSchema = z.object({
     .optional(),
   // Staff leave and claims (Prompt 28). The school's leave types (half days: a full day is 2); each person's days left
   // today per type (the loader turns them into ledger entries: the year's grant, the seeded approved requests' debits
-  // and one "taken before Zocampus" adjustment); leave requests (keys such as "lv-1"; a decided one names who
+  // and one "taken before ZoCampus" adjustment); leave requests (keys such as "lv-1"; a decided one names who
   // decided); reimbursement claims by their number ("CLM-0036" is 36), in rupees.
   leaveTypes: z
     .array(
@@ -650,7 +650,7 @@ export const seedDataSchema = z.object({
     .default([]),
   // Payroll (Prompt 29). Each person's salary structure (a template of shared/payroll.ts DEFAULT_SALARY_TEMPLATES, the
   // basic pay and monthly TDS in rupees, in force from a month); salary bank accounts (made-up numbers: the loader
-  // seals them); loans being repaid from pay; and the months paid before Zocampus, as their payslips were.
+  // seals them); loans being repaid from pay; and the months paid before ZoCampus, as their payslips were.
   salaryStructures: z
     .array(
       z.object({

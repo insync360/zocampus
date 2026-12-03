@@ -62,7 +62,7 @@ function RunTable({ run }: { run: RetentionRunResult }) {
 
 /**
  * The retention schedule: every category of record, where it lives, how long it is kept and why. A period can be set
- * only where Zocampus can delete (three categories); everything else is kept and says so. "Dry run" counts what
+ * only where ZoCampus can delete (three categories); everything else is kept and says so. "Dry run" counts what
  * tonight's job would delete without deleting anything.
  */
 export function RetentionPanel() {
@@ -131,7 +131,7 @@ export function RetentionPanel() {
     <div className="space-y-5">
       <Panel
         title="Retention schedule"
-        description="Everything is kept until you set a period. A period is a decision for the school and its lawyer: Zocampus does not know how long the law says a school must keep each record, so it suggests none."
+        description="Everything is kept until you set a period. A period is a decision for the school and its lawyer: ZoCampus does not know how long the law says a school must keep each record, so it suggests none."
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">

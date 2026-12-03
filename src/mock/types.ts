@@ -711,7 +711,7 @@ export interface AttendanceAuditNote {
   period?: number
 }
 
-/** A head count for a section whose students aren't on Zocampus yet (from the paper register). */
+/** A head count for a section whose students aren't on ZoCampus yet (from the paper register). */
 export interface SectionHeadcount {
   sectionId: string
   date: ISODate
@@ -766,7 +766,7 @@ export interface NewStudentInput {
   guardians: Omit<Guardian, 'id'>[]
   concessions: LineItem[]
   admissionNo?: string
-  /** Imported records: Terms 1 and 2 were paid before Zocampus. */
+  /** Imported records: Terms 1 and 2 were paid before ZoCampus. */
   paidBeforeSchoolOS?: boolean
 }
 

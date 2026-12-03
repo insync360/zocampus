@@ -86,7 +86,7 @@ function account(paidTerm3 = false): ApiFeeAccount {
         time: null,
         amountPaise: 2_000_000,
         mode: 'netbanking',
-        head: 'Term 2 · paid before Zocampus',
+        head: 'Term 2 · paid before ZoCampus',
         status: 'issued',
         collectedByName: null,
         reference: null,
@@ -267,7 +267,7 @@ describe('actions in an API session', () => {
     const { client, calls } = stubClient({})
     await expect(
       apiActions(createFeesApi(client), queryClient).collectAtCounter({ studentId: 'stu-unknown', amount: 1, mode: 'cash', collectedBy: '' }),
-    ).rejects.toThrow(/isn't on Zocampus/)
+    ).rejects.toThrow(/isn't on ZoCampus/)
     expect(calls).toEqual([])
   })
 

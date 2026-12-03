@@ -10,7 +10,7 @@
 
 resource "aws_route53_zone" "main" {
   name    = var.domain_name
-  comment = "Zocampus product domain (shared by staging and production; infra/envs/shared-dns)"
+  comment = "ZoCampus product domain (shared by staging and production; infra/envs/shared-dns)"
 
   lifecycle {
     prevent_destroy = true

@@ -83,7 +83,7 @@ export function StatutoryTds() {
         TDS for {monthLabel(month)}
       </h2>
       <p className="text-sm text-ink3">
-        TDS is entered by hand: Zocampus does not work tax out. An amount entered for the month replaces the standing amount on the person's salary structure for that month only.
+        TDS is entered by hand: ZoCampus does not work tax out. An amount entered for the month replaces the standing amount on the person's salary structure for that month only.
         {data && !data.editable && ` ${monthLabel(month)} is locked: nothing in it changes.`}
       </p>
       <DataTable

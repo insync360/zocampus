@@ -511,7 +511,7 @@ describe('review fixes', () => {
       )
       expect(r!.status).toBe('error')
       expect(r!.errors[0]!.message).toBe(
-        'Rahul Sharma, born 2011-03-14, is already on Zocampus as APS-2019-0001. Use that admission number to leave the row as it is, or check the row.',
+        'Rahul Sharma, born 2011-03-14, is already on ZoCampus as APS-2019-0001. Use that admission number to leave the row as it is, or check the row.',
       )
     }
   })

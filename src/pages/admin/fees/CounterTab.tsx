@@ -496,12 +496,12 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
                   const p = row.payment
                   return (
                   <li key={p.id}>
-                    {/* A payment made before Zocampus has no receipt to open (the API's ledger, Prompt 17). */}
+                    {/* A payment made before ZoCampus has no receipt to open (the API's ledger, Prompt 17). */}
                     <button
                       type="button"
                       onClick={() => p.receiptNo && onViewReceipt(p)}
                       disabled={!p.receiptNo}
-                      aria-label={p.receiptNo ? `View receipt ${p.receiptNo}` : `${p.head}, no Zocampus receipt`}
+                      aria-label={p.receiptNo ? `View receipt ${p.receiptNo}` : `${p.head}, no ZoCampus receipt`}
                       className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left text-sm hover:bg-paper2 disabled:cursor-default disabled:hover:bg-transparent"
                     >
                       <span className="w-24 shrink-0 font-semibold text-ink tabular-nums">{p.receiptNo || '—'}</span>

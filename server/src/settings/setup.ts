@@ -113,7 +113,7 @@ function checkStepData(
     })
   }
   if (step === 'messages') {
-    // Messages go out in the languages the Zocampus team switched on (the template languages).
+    // Messages go out in the languages the ZoCampus team switched on (the template languages).
     const offered = school.languages.map((l) => SCHOOL_LANGUAGE_LABEL[l as SchoolLanguage]).filter(Boolean)
     const parentLanguage = data.parentLanguage as string
     if (!offered.includes(parentLanguage)) {
@@ -125,7 +125,7 @@ function checkStepData(
     const channels = (data.channels as string[]).filter((c) => c !== 'app')
     const off = channels.filter((c) => !school.channels.includes(c))
     if (off.length) {
-      throw invalid('data.channels', `Not switched on for this school yet: ${off.join(', ')}. Ask the Zocampus team.`)
+      throw invalid('data.channels', `Not switched on for this school yet: ${off.join(', ')}. Ask the ZoCampus team.`)
     }
   }
 }

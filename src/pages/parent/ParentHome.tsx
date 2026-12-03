@@ -133,7 +133,7 @@ function ParentHome() {
   const classTeacher = section ? getStaff(section.classTeacherId) : undefined
   const account = getFeeAccount(child.id)
   const due = account?.due ?? 0
-  // No fee account on Zocampus for this child (yet): there is no figure to show, and nothing to say is paid.
+  // No fee account on ZoCampus for this child (yet): there is no figure to show, and nothing to say is paid.
   const noAccount = !account
   const nextDue = account?.instalments.find((i) => i.status !== 'paid')
   const overdue = account?.instalments.some((i) => i.status === 'overdue') ?? false

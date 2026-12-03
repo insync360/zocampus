@@ -206,7 +206,7 @@ export function SyllabusReport() {
       />
       <ReportNote>
         {fromApi
-          ? `Every plan on Zocampus, with expected progress worked out for ${formatDate(parseISODate(learningToday()))}. The same figures as Academics and the dashboard's Syllabus tile.`
+          ? `Every plan on ZoCampus, with expected progress worked out for ${formatDate(parseISODate(learningToday()))}. The same figures as Academics and the dashboard's Syllabus tile.`
           : "The sample classes' plans are live (they change when teachers update progress); the others come from the dashboard's snapshot."}
       </ReportNote>
     </div>

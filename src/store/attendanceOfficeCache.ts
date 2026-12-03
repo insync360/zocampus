@@ -26,7 +26,7 @@ export interface OverviewSection {
   sectionName: string
   classTeacher: string
   classTeacherId?: string
-  /** Students on Zocampus in the section that day (0: a section on paper, which takes a head count). */
+  /** Students on ZoCampus in the section that day (0: a section on paper, which takes a head count). */
   enrolled: number
   morning?: { present: number; total: number; markedAt: string; markedBy: string }
   /** A section on paper: its class size at its latest head count (the next count's default). */

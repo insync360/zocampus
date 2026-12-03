@@ -43,7 +43,7 @@ export function examIdMapFor(refs: LearningRefs): ExamIdMap {
 /** A paper's API id, or an error the screen can show. */
 export function requirePaperApiId(examId: string, sectionId: string, subjectId: string): string {
   const paper = cachedPaper(examId, sectionId, subjectId)
-  if (!paper) throw new Error('This paper isn’t on Zocampus yet. Reload the page and try again.')
+  if (!paper) throw new Error('This paper isn’t on ZoCampus yet. Reload the page and try again.')
   return paper.apiId
 }
 

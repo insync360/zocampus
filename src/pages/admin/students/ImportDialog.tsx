@@ -92,7 +92,7 @@ function MockImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     const count = importStudents(valid)
     onOpenChange(false)
     if (count === 0) {
-      toast.info('Nothing new to import', { description: 'These admission numbers are already on Zocampus.' })
+      toast.info('Nothing new to import', { description: 'These admission numbers are already on ZoCampus.' })
       return
     }
     toast.success(`${formatNumber(count)} students imported`, {
@@ -174,7 +174,7 @@ function MockImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-ink3">
-                <th scope="col" className="py-2 font-semibold">Zocampus field</th>
+                <th scope="col" className="py-2 font-semibold">ZoCampus field</th>
                 <th scope="col" className="py-2 font-semibold">Your column</th>
                 <th scope="col" className="py-2 font-semibold">First row</th>
               </tr>

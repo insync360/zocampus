@@ -178,7 +178,7 @@ export const CERTIFICATE_TYPES: Record<CertificateType, { label: string; short: 
 }
 export const certificateSerial = (type: CertificateType, n: number) => `APS/${CERTIFICATE_TYPES[type].code}/2026-27/${pad(n, 4)}`
 
-// ── Sample Excel import: four sections not yet on Zocampus ───────────────────
+// ── Sample Excel import: four sections not yet on ZoCampus ───────────────────
 const IMPORT_SECTION_IDS = ['sec-10b', 'sec-10c', 'sec-9a', 'sec-9c']
 const BOYS = ['Aarav', 'Karthik', 'Rohan', 'Nikhil', 'Vivaan', 'Sai', 'Arjun', 'Ishaan', 'Farhan', 'Joel', 'Pranav', 'Tejas', 'Harsh', 'Vignesh', 'Adarsh', 'Yash']
 const GIRLS = ['Saanvi', 'Meghana', 'Riya', 'Harini', 'Zoya', 'Tanvi', 'Aditi', 'Keerthi', 'Ishita', 'Maria', 'Nandana', 'Sravya', 'Avni', 'Deeksha', 'Simran', 'Pallavi']
@@ -280,7 +280,7 @@ export const ADMISSION_CLASSES = feeStructures.map((f) => f.className)
 
 /**
  * A new student's fee account from the class fee structure (Transport only with a route). Terms already past
- * their due date fall due on the admission date. Imported records count Terms 1 and 2 as paid before Zocampus.
+ * their due date fall due on the admission date. Imported records count Terms 1 and 2 as paid before ZoCampus.
  */
 export function feeAccountForAdmission(student: Student, className: string, concessions: LineItem[], paidBefore = false): FeeAccount | undefined {
   const structure = feeStructures.find((f) => f.className === className)

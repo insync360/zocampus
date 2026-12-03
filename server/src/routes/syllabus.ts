@@ -199,7 +199,7 @@ export function syllabusRoutes() {
         const row = await getPlanRow(scope, id, true)
         if (!row) throw new AppError('not_found', 'No such syllabus plan.')
         if (row.tracked_expected_pct !== null) {
-          throw new AppError('conflict', 'This class has no chapter plan on Zocampus to recalculate.')
+          throw new AppError('conflict', 'This class has no chapter plan on ZoCampus to recalculate.')
         }
         const day = await schoolDay(scope, c.var.deps.clock)
         const recalculated = await recalculatePlan(scope, id, day.today)

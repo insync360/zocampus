@@ -5,7 +5,7 @@ const kn: Translation<typeof en> = {
   hint: 'ಈ ಪುಟವನ್ನು ಮುದ್ರಿಸಲು ಅಥವಾ PDF ಆಗಿ ಉಳಿಸಲು ಬ್ರೌಸರ್‌ನ ಪ್ರಿಂಟ್ ಡೈಲಾಗ್ ಬಳಸಿ.',
   affiliated: '{board} ಸಂಯೋಜನೆ · ಶೈಕ್ಷಣಿಕ ವರ್ಷ {year}',
   generated: '{date}, {time} ಕ್ಕೆ ಸಿದ್ಧಪಡಿಸಲಾಗಿದೆ',
-  computerGenerated: 'Zocampus ನಿಂದ ಗಣಕ ಸಿದ್ಧಪಡಿಸಿದ ದಾಖಲೆ.',
+  computerGenerated: 'ZoCampus ನಿಂದ ಗಣಕ ಸಿದ್ಧಪಡಿಸಿದ ದಾಖಲೆ.',
   'missing.title': 'ಮುದ್ರಿಸಲು ಏನೂ ಇಲ್ಲ',
   'missing.action': 'ಹಿಂದಕ್ಕೆ',
   'missing.receipt': 'ಈ ರಸೀದಿ ಈ ಅವಧಿಯಲ್ಲಿ ಇಲ್ಲ. ಶುಲ್ಕ ವಿಭಾಗದಲ್ಲಿ ಪಾವತಿಯನ್ನು ತೆರೆದು ಮತ್ತೆ ಮುದ್ರಿಸಿ.',
@@ -13,7 +13,7 @@ const kn: Translation<typeof en> = {
   'missing.certificate': 'ಈ ಪ್ರಮಾಣಪತ್ರ ಈ ಅವಧಿಯಲ್ಲಿ ಇಲ್ಲ. ವಿದ್ಯಾರ್ಥಿಯ ಪ್ರೊಫೈಲ್‌ನಿಂದ ಮತ್ತೆ ನೀಡಿ.',
   'missing.reportCard': 'ಈ ಪ್ರಗತಿ ಪತ್ರ ಈ ಅವಧಿಯಲ್ಲಿ ಇಲ್ಲ. ಪರೀಕ್ಷೆಯನ್ನು ತೆರೆದು ಮತ್ತೆ ಮುದ್ರಿಸಿ.',
   'missing.timetable': 'ಈ ತರಗತಿಗೆ ಇನ್ನೂ ವೇಳಾಪಟ್ಟಿ ಇಲ್ಲ. ವೇಳಾಪಟ್ಟಿಯಲ್ಲಿ ಸಿದ್ಧಪಡಿಸಿ ಮತ್ತೆ ಮುದ್ರಿಸಿ.',
-  'missing.register': 'ಈ ವಿಭಾಗದ ವಿದ್ಯಾರ್ಥಿಗಳು Zocampus ನಲ್ಲಿ ಇಲ್ಲ, ಆದ್ದರಿಂದ ಮುದ್ರಿಸಲು ಹಾಜರಾತಿ ಪುಸ್ತಕ ಇಲ್ಲ.',
+  'missing.register': 'ಈ ವಿಭಾಗದ ವಿದ್ಯಾರ್ಥಿಗಳು ZoCampus ನಲ್ಲಿ ಇಲ್ಲ, ಆದ್ದರಿಂದ ಮುದ್ರಿಸಲು ಹಾಜರಾತಿ ಪುಸ್ತಕ ಇಲ್ಲ.',
 
   'receipt.doc': 'ಶುಲ್ಕ ರಸೀದಿ',
   'receipt.copy.school': 'ಶಾಲೆಯ ಪ್ರತಿ',

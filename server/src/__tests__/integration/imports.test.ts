@@ -488,7 +488,7 @@ describe('more things an undo must not throw away', { timeout: 30_000 }, () => {
     expect((await parent.post('/api/v1/auth/otp/request', { phone })).status).toBe(202)
     expect((await parent.post('/api/v1/auth/otp/verify', { phone, code: lastCode(p.h, phone) })).status).toBe(200)
     check = (await admin.get(`/${batch.id}`)).body
-    expect(check.undo!.reasons).toContain('1 parent has signed in to Zocampus with a number from this import.')
+    expect(check.undo!.reasons).toContain('1 parent has signed in to ZoCampus with a number from this import.')
     expect((await admin.write(`/${batch.id}/undo`)).status).toBe(409)
   })
 

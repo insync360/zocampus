@@ -200,7 +200,7 @@ function ParentFees({
       header: t('fees.col.receipt'),
       hideable: false,
       align: 'right',
-      // A payment made before Zocampus (API sessions) has no receipt to download or view.
+      // A payment made before ZoCampus (API sessions) has no receipt to download or view.
       cell: (p) =>
         p.receiptNo ? (
           <span className="inline-flex gap-1">

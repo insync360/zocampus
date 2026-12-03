@@ -76,7 +76,7 @@ function StaffToday() {
   const deviceRecords = schoolStats.staffAttendance.present - APP_CHECKIN_STAFF.length
 
   function sync() {
-    // A real school has no device on Zocampus yet: say so rather than show the demo's numbers.
+    // A real school has no device on ZoCampus yet: say so rather than show the demo's numbers.
     if (realSchool) {
       toast.info('No device connected', { description: 'Check-ins from a biometric device appear here once one is set up for the school.' })
       return
@@ -144,7 +144,7 @@ function StaffToday() {
         <StatusPill variant="bad">Absent {tally('absent')}</StatusPill>
         {tally('none') > 0 && <StatusPill>Not checked in {tally('none')}</StatusPill>}
         <span className="text-sm text-ink3">
-          of {rows.length} on Zocampus{realSchool ? '' : ` · school-wide ${schoolStats.staffAttendance.present} of ${schoolStats.staffAttendance.total} present`}
+          of {rows.length} on ZoCampus{realSchool ? '' : ` · school-wide ${schoolStats.staffAttendance.present} of ${schoolStats.staffAttendance.total} present`}
         </span>
       </div>
       <DataTable
