@@ -186,6 +186,8 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
         }
         onOpenChange(next)
       }}
+      // Wide enough that the receipt reads like the printed one and its four actions fit on one row on a laptop.
+      size="lg"
       title={payment ? `Receipt ${payment.receiptNo}` : 'Receipt'}
       description={
         payment
@@ -300,7 +302,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                     {f.decidedByName ? ` · ${f.status === 'approved' ? 'approved' : 'rejected'} by ${f.decidedByName}` : ''}
                   </span>
                   {f.status === 'pending' && canDecideRefund && (
-                    <span className="ml-auto flex gap-2">
+                    <span className="ml-auto flex flex-wrap gap-2">
                       <Button size="sm" variant="outline" disabled={saving || yearLock.blocked} onClick={() => void decide(f.id, 'rejected')}>
                         <X />
                         Reject
@@ -316,7 +318,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
             </section>
           )}
           {refunding && (
-            <div className="grid grid-cols-2 gap-3 rounded-control border border-line p-3">
+            <div className="grid grid-cols-1 gap-3 rounded-control border border-line p-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="refund-amount" className="text-ink2">
                   Amount to hand back (₹)
@@ -355,7 +357,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                 </Select>
               </div>
               {refunding.mode !== 'cash' && (
-                <div className="col-span-2 flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1.5 sm:col-span-2">
                   <Label htmlFor="refund-ref" className="text-ink2">
                     Reference <span className="font-normal text-ink3">(optional)</span>
                   </Label>
@@ -367,7 +369,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                   />
                 </div>
               )}
-              <div className="col-span-2 flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
                 <Label htmlFor="refund-reason" className="text-ink2">
                   Why is the money handed back?
                 </Label>
@@ -423,7 +425,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
             <header className="flex items-center gap-3 border-b border-line bg-paper2 px-4 py-3">
               <img src={school.logoUrl} alt="" className="size-10 shrink-0" />
               <div className="min-w-0">
-                <p className="font-bold text-ink">{school.name}</p>
+                <p className="font-bold break-words text-ink">{school.name}</p>
                 <p className="truncate text-xs text-ink3">{school.address}</p>
                 <p className="text-xs text-ink3">
                   {school.board} · Fee receipt · {school.academicYear}
@@ -450,7 +452,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                   <th scope="col" className="px-4 py-2 text-left font-semibold">
                     Particulars
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-semibold">
+                  <th scope="col" className="px-4 py-2 text-right font-semibold whitespace-nowrap">
                     Amount
                   </th>
                 </tr>
@@ -459,7 +461,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                 {(payment.lines ?? [{ label: payment.head, amount: payment.amount }]).map((line) => (
                   <tr key={line.label} className="border-t border-line">
                     <td className="px-4 py-2 text-ink">School fees · {line.label}</td>
-                    <td className="px-4 py-2 text-right text-ink tabular-nums">{formatINR(line.amount)}</td>
+                    <td className="px-4 py-2 text-right whitespace-nowrap text-ink tabular-nums">{formatINR(line.amount)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -468,7 +470,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                   <th scope="row" className="px-4 py-2 text-left font-bold text-ink">
                     Total received
                   </th>
-                  <td className="px-4 py-2 text-right text-base font-extrabold text-ink tabular-nums">{formatINR(payment.amount)}</td>
+                  <td className="px-4 py-2 text-right text-base font-extrabold whitespace-nowrap text-ink tabular-nums">{formatINR(payment.amount)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -498,7 +500,7 @@ function Field({ label, value, strong }: { label: string; value: string; strong?
   return (
     <div className="min-w-0">
       <dt className="text-xs text-ink3">{label}</dt>
-      <dd className={strong ? 'font-bold text-ink' : 'font-medium text-ink'}>{value}</dd>
+      <dd className={strong ? 'font-bold break-words text-ink' : 'font-medium break-words text-ink'}>{value}</dd>
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BellRing } from 'lucide-react'
+import { BellRing, MessageCircle } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { formatDate, formatDayMonth, formatINR, formatINRPaise, formatINRShort, formatMonthYear, parseISODate, pct } from '@/lib/format'
 import { newIdempotencyKey } from '@/lib/api'
@@ -10,7 +10,9 @@ import { LoadGate } from '@/data/LoadGate'
 import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
 import { feeCollectionRateKnown, feeSummaryDay } from '@/data/fees/reports-read'
-import { reportKeys, usePrincipalMoneyLoader, useReminderActions } from '@/data/fees/reports'
+import { reportKeys, usePrincipalMoneyLoader, useReminderActions, useReminderChannels } from '@/data/fees/reports'
+import { reminderKeys, reminderSentVia, whatsappBlock } from '@/data/fees/reminder-send'
+import type { ReminderSendChannel } from '@shared/fee-reports'
 import { canSeeSalaries, expensesThisMonth, fullName, getCalendarEvents, getFeeDefaulters, getFeeFiguresState, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { usePayrollStatus } from '@/data/payroll/loaders'
@@ -47,13 +49,16 @@ function MoneyPage() {
   const t = useT('principal')
   const tc = useT('common')
   const sendFeeReminders = useDataStore((s) => s.sendFeeReminders)
+  // The channel being confirmed ("Send in app" / "Send on WhatsApp"); kept while the dialog closes, so it doesn't flicker.
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [channel, setChannel] = useState<ReminderSendChannel>('app')
   const fromApi = useDataSource() === 'api'
   const realSchool = useIsRealSchool()
   const canRemind = useCan('finance.remind')
   const { estimateReminders, sendReminders } = useReminderActions()
   const [sending, setSending] = useState(false)
-  const [sendKey, setSendKey] = useState(() => newIdempotencyKey())
+  // One Idempotency-Key per send (channel and students), kept for retries of that send: never reused across channels.
+  const [keys] = useState(() => reminderKeys(newIdempotencyKey))
   const fees = getSchoolFeeStats()
   // A figure this role may not see reads "—" (never ₹0 or 100%).
   const feeState = getFeeFiguresState()
@@ -100,23 +105,40 @@ function MoneyPage() {
   const idsKey = defaulters.flatMap((d) => d.apiStudentId ?? []).join(',')
   const defaulterIds = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey])
   const estimate = useQuery({
-    queryKey: [...reportKeys.all, 'reminder-estimate', defaulterIds, true],
-    queryFn: () => estimateReminders(defaulterIds, true),
+    queryKey: [...reportKeys.all, 'reminder-estimate', defaulterIds, channel],
+    queryFn: () => estimateReminders(defaulterIds, channel),
     enabled: fromApi && confirmOpen && defaulterIds.length > 0,
     staleTime: 0,
   })
+  // Whether WhatsApp can carry a reminder (no provider is connected yet). The demo pretends it can.
+  const channels = useReminderChannels(fromApi && canRemind)
+  const whatsappState = fromApi ? channels.data?.whatsapp : 'available'
+  const whatsappReady = whatsappState === 'available'
+  const whatsappNote = !fromApi || whatsappReady || channels.isPending ? null : whatsappState === 'off_for_school' ? t('money.whatsappOff') : t('money.whatsappNotConnected')
+  const showSend = !fromApi || (canRemind && defaulters.length > 0)
+
+  function openConfirm(next: ReminderSendChannel) {
+    setChannel(next)
+    setConfirmOpen(true)
+  }
 
   async function sendApiReminders() {
     setSending(true)
     try {
-      const run = await sendReminders(defaulterIds, true, sendKey)
+      const run = await sendReminders(defaulterIds, channel, keys.keyFor(channel, defaulterIds))
+      keys.sent(channel, defaulterIds)
       setConfirmOpen(false)
-      setSendKey(newIdempotencyKey())
       const missed = run.skipped.not_reachable
+      // The toast says what the run reports: WhatsApp only when WhatsApp messages went out.
+      const via = reminderSentVia(channel, run)
       if (run.accounts === 0) toast.info(t('money.remindNone'), { description: missed ? t('money.unreachable', { count: missed }) : t('money.remindNoneDesc') })
       else
-        toast.success(t('money.reminded'), {
-          description: [t('money.remindedDesc', { count: run.accounts }), ...(missed ? [t('money.unreachable', { count: missed })] : [])].join(' · '),
+        toast.success(via === 'whatsapp' ? t('money.sentWhatsApp') : t('money.sentInApp'), {
+          description: [
+            t('money.remindedDesc', { count: run.accounts }),
+            ...(channel === 'whatsapp' && via === 'app' ? [t('money.noWhatsAppWent')] : []),
+            ...(missed ? [t('money.unreachable', { count: missed })] : []),
+          ].join(' · '),
         })
     } catch (error) {
       toast.error(t('money.remindFailed'), { description: actionErrorMessage(error) })
@@ -126,10 +148,20 @@ function MoneyPage() {
   }
 
   function queueReminders() {
+    if (channel === 'app') {
+      sendFeeReminders(defaulters.map((d) => ({ studentId: d.student.id, sentOn: TODAY_ISO, channel: 'app' })))
+      setConfirmOpen(false)
+      toast.success(t('money.sentInApp'), { description: t('money.remindedDesc', { count: defaulters.length }) })
+      return
+    }
     sendFeeReminders(defaulters.map((d) => ({ studentId: d.student.id, sentOn: TODAY_ISO, channel: d.guardian?.hasWhatsApp === false ? 'sms' : 'whatsapp' })))
     setConfirmOpen(false)
     toast.success(t('money.queued'), { description: t('money.queuedDesc', { count: fees.outstandingStudents }) })
   }
+
+  const apiBody = channel === 'whatsapp' ? t('money.dialog.bodyWhatsApp') : t('money.dialog.bodyApp')
+  // No WhatsApp message would go (test mode, the monthly cap, or no guardian with WhatsApp): Send stays off, and says why.
+  const block = fromApi && channel === 'whatsapp' && estimate.data ? whatsappBlock(estimate.data) : null
 
   const columns: Column<FeeDefaulter>[] = [
     {
@@ -282,14 +314,31 @@ function MoneyPage() {
           title={cardTitle(t('money.defaulters.title'))}
           aside={duesShown ? t('money.defaulters.aside', { count: defaulters.length }) : undefined}
           action={
-            (!fromApi || (canRemind && defaulters.length > 0)) && (
-              <Button size="sm" onClick={() => setConfirmOpen(true)}>
-                <BellRing />
-                {t('money.sendReminders')}
-              </Button>
+            showSend && (
+              <span className="flex flex-wrap justify-end gap-2" role="group" aria-label={t('money.sendReminders')}>
+                <Button size="sm" onClick={() => openConfirm('app')}>
+                  <BellRing />
+                  {t('money.sendInApp')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!whatsappReady}
+                  aria-describedby={whatsappNote ? 'money-whatsapp-note' : undefined}
+                  onClick={() => openConfirm('whatsapp')}
+                >
+                  <MessageCircle />
+                  {t('money.sendWhatsApp')}
+                </Button>
+              </span>
             )
           }
         >
+          {showSend && whatsappNote && (
+            <p id="money-whatsapp-note" className="border-b border-line px-5 py-2.5 text-xs text-ink3" data-testid="money-whatsapp-note">
+              {whatsappNote}
+            </p>
+          )}
           <div className="p-4">
             <DataTable
               label={t('money.defaulters.label')}
@@ -314,20 +363,25 @@ function MoneyPage() {
       <Dialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={t('money.dialog.title')}
+        title={channel === 'whatsapp' ? t('money.dialog.titleWhatsApp') : t('money.dialog.titleApp')}
         description={
           fromApi
             ? estimate.data
-              ? t('money.dialog.descApi', {
-                  count: estimate.data.accounts,
-                  inApp: estimate.data.inApp,
-                  paid: estimate.data.whatsapp + estimate.data.sms,
-                  cost: formatINRPaise(estimate.data.estimatedPaise / 100),
-                })
+              ? block
+                ? t(block === 'held_back' ? 'money.dialog.whatsappHeldBack' : 'money.dialog.whatsappNoGuardian')
+                : channel === 'whatsapp'
+                ? t('money.dialog.descWhatsApp', {
+                    count: estimate.data.whatsapp,
+                    inApp: estimate.data.inApp,
+                    cost: formatINRPaise(estimate.data.estimatedPaise / 100),
+                  })
+                : t('money.dialog.descApp', { count: estimate.data.inApp })
               : estimate.isError
                 ? actionErrorMessage(estimate.error)
                 : t('money.dialog.working')
-            : t('money.dialog.desc', { count: fees.outstandingStudents, cost: formatINR(reminderCost) })
+            : channel === 'whatsapp'
+              ? t('money.dialog.desc', { count: fees.outstandingStudents, cost: formatINR(reminderCost) })
+              : t('money.dialog.descApp', { count: defaulters.length })
         }
         footer={
           <>
@@ -335,11 +389,11 @@ function MoneyPage() {
               {tc('cancel')}
             </Button>
             {fromApi ? (
-              <Button disabled={!estimate.data || estimate.data.accounts === 0 || sending} onClick={() => void sendApiReminders()}>
-                {t('money.sendReminders')}
+              <Button disabled={!estimate.data || estimate.data.accounts === 0 || Boolean(block) || sending} onClick={() => void sendApiReminders()}>
+                {channel === 'whatsapp' ? t('money.sendWhatsApp') : t('money.sendInApp')}
               </Button>
             ) : (
-              <Button onClick={queueReminders}>{t('money.queue')}</Button>
+              <Button onClick={queueReminders}>{channel === 'whatsapp' ? t('money.queue') : t('money.sendInApp')}</Button>
             )}
           </>
         }
@@ -348,11 +402,13 @@ function MoneyPage() {
           {/* The fee-due event title is calendar data and stays as written. */}
           {fromApi
             ? estimate.data && estimate.data.skipped.not_reachable > 0
-              ? `${estimate.data.accounts > 0 ? `${t('money.dialog.bodyApi')} ` : ''}${t('money.unreachable', { count: estimate.data.skipped.not_reachable })}`
+              ? `${estimate.data.accounts > 0 ? `${apiBody} ` : ''}${t('money.unreachable', { count: estimate.data.skipped.not_reachable })}`
               : estimate.data && estimate.data.accounts === 0
                 ? t('money.remindNoneDesc')
-                : t('money.dialog.bodyApi')
-            : feeDue
+                : apiBody
+            : channel === 'app'
+              ? t('money.dialog.bodyApp')
+              : feeDue
               ? t('money.dialog.body', { event: feeDue.title, date: formatDate(parseISODate(feeDue.date)) })
               : t('money.dialog.bodyNoEvent')}
         </p>

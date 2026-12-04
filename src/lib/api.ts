@@ -54,6 +54,7 @@ export type ApiErrorCode =
   | 'already_booked'
   | 'already_invited'
   | 'counter_closed'
+  | 'channel_not_configured'
   | 'paper_locked'
   | 'marks_changed'
   | 'marks_invalid'

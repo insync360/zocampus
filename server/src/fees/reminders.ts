@@ -171,13 +171,19 @@ async function guardiansOf({ tx }: SchoolScope, studentIds: readonly string[]): 
   }))
 }
 
-/** The paid channels the school has switched on. */
-async function schoolPaidChannels({ tx, schoolId }: SchoolScope): Promise<('whatsapp' | 'sms')[]> {
+/** The paid channels the school has switched on (with `whatsappOnly`, at most WhatsApp: never SMS). */
+export async function schoolPaidChannels({ tx, schoolId }: SchoolScope): Promise<('whatsapp' | 'sms')[]> {
   const { rows } = await tx.execute<{ messaging_channels: string[] | null }>(
     sql`SELECT messaging_channels FROM schools WHERE id = ${schoolId}`,
   )
   const on = rows[0]?.messaging_channels ?? []
   return (['whatsapp', 'sms'] as const).filter((c) => on.includes(c))
+}
+
+/** The paid channels a send may use: the school's, cut to WhatsApp when the sender picked WhatsApp. */
+async function sendPaidChannels(scope: SchoolScope, whatsappOnly: boolean | undefined) {
+  const on = await schoolPaidChannels(scope)
+  return whatsappOnly ? on.filter((c) => c === 'whatsapp') : on
 }
 
 interface Family {
@@ -289,7 +295,7 @@ export async function estimateReminders(
   deps: ReminderDeps,
   schoolId: string,
   today: string,
-  input: { studentIds: readonly string[]; paid: boolean },
+  input: { studentIds: readonly string[]; paid: boolean; whatsappOnly?: boolean },
 ): Promise<ApiReminderEstimate & { paidUsable: boolean }> {
   const plan = await withSchool(deps.db, schoolId, async (scope) => {
     const year = await feeYear(scope)
@@ -304,7 +310,7 @@ export async function estimateReminders(
       skipped,
       guardians,
       userOfPhone: await appUsers(scope, guardians),
-      channels: input.paid ? await schoolPaidChannels(scope) : [],
+      channels: input.paid ? await sendPaidChannels(scope, input.whatsappOnly) : [],
       school: await schoolOf(scope, deps.config),
     }
   })
@@ -365,7 +371,11 @@ export async function estimateReminders(
     estimatedPaise: estimate.billedPaise,
     estimatedByChannel: { whatsapp: estimate.billedByChannel.whatsapp, sms: estimate.billedByChannel.sms },
     // Only the channels the sender asked for: with paid off, nothing is priced.
-    perMessagePaise: input.paid ? estimate.perMessagePaise : { whatsapp: null, sms: null },
+    perMessagePaise: !input.paid
+      ? { whatsapp: null, sms: null }
+      : input.whatsappOnly
+        ? { whatsapp: estimate.perMessagePaise.whatsapp, sms: null }
+        : estimate.perMessagePaise,
     overduePaise: reachable.reduce((sum, t) => sum + t.dues.overduePaise, 0),
     paidUsable,
   }
@@ -386,6 +396,8 @@ export async function sendReminders(
   input: {
     studentIds: readonly string[]
     paid: boolean
+    /** The sender picked WhatsApp: paid messages only by WhatsApp, never SMS. */
+    whatsappOnly?: boolean
     today: string
     now: Date
     actor: FeeActor
@@ -412,7 +424,7 @@ export async function sendReminders(
     owing.targets.map((t) => t.account.studentId),
   )
   const paid = input.paid && input.paidUsable !== false
-  const channels = paid ? await schoolPaidChannels(scope) : []
+  const channels = paid ? await sendPaidChannels(scope, input.whatsappOnly) : []
   const userOfPhone = await appUsers(scope, guardians)
   // Only families somebody can be told: the rest are not reminded, and nothing is recorded for them.
   const reach = reachableTargets(

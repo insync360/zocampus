@@ -2,7 +2,7 @@
 // Request validation only: responses are built by the queries in src/fees.
 import { z } from 'zod'
 import { MAX_AMOUNT_PAISE } from '@shared/fee-ledger'
-import { AGEING_BUCKETS, EXPORT_KINDS, REPORT_LIMITS } from '@shared/fee-reports'
+import { AGEING_BUCKETS, EXPORT_KINDS, REMINDER_SEND_CHANNELS, REPORT_LIMITS } from '@shared/fee-reports'
 import { isoDate } from './people-schemas'
 
 const days = z.coerce.number().int().min(1).max(3_650)
@@ -22,10 +22,18 @@ export const defaultersQuery = z.object({
   limit: z.coerce.number().int().min(1).max(REPORT_LIMITS.defaultersMax).default(REPORT_LIMITS.defaultersPage),
 })
 
-export const reminderBody = z.strictObject({
-  studentIds: z.array(z.uuid()).min(1).max(REPORT_LIMITS.reminderStudents),
-  paid: z.boolean().optional(),
-})
+export const reminderBody = z
+  .strictObject({
+    studentIds: z.array(z.uuid()).min(1).max(REPORT_LIMITS.reminderStudents),
+    // The console's Defaulters tab (paid channels where the school has them on)...
+    paid: z.boolean().optional(),
+    // ...or the channel picked (the principal's Money). Never both: one request says one thing.
+    channel: z.enum(REMINDER_SEND_CHANNELS).optional(),
+  })
+  .refine((b) => b.paid === undefined || b.channel === undefined, {
+    message: 'Send either a channel or paid, not both.',
+    path: ['channel'],
+  })
 
 export const rangeQuery = z.object({ from: isoDate.optional(), to: isoDate.optional() })
 

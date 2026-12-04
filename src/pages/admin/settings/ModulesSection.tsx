@@ -19,7 +19,7 @@ const DESCRIPTION: Record<ModuleKey, string> = {
   stu: 'Student records, profiles, documents and certificates.',
   att: 'Daily and period registers, corrections and student leave.',
   aca: 'Timetable, syllabus, homework, exams and marks.',
-  fin: 'Fee counter, dues, concessions, expenses and receipts.',
+  fin: 'Fee counter, dues, concessions and receipts.',
   hr: 'Staff records, leave, payroll and statutory filings.',
   com: 'Circulars, messages, PTMs and the parent inbox.',
   ops: 'Transport, library and the gate.',

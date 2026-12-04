@@ -23,20 +23,17 @@ type TypeOption = ReturnType<typeof getLeaveTypeOptions>[number]
 /** Leave type names by code; the codes (CL, SL, EL, LOP) stay as they are in every language. */
 const LEAVE_NAME = { CL: 'leaveType.CL', SL: 'leaveType.SL', EL: 'leaveType.EL', LOP: 'leaveType.LOP' } as const satisfies Record<LeaveType, string>
 
-/** Balance tiles, "Apply leave" and the requests table. New requests go to the principal (pending). */
-export function LeaveTab({ staffId }: { staffId: string }) {
-  const yearLock = useYearWriteBlock()
+/**
+ * The "Apply leave" flow: the panel (to render) and the function that opens it fresh. One flow for the Leave tab and the
+ * non-teaching staff's Today, so both apply the same way.
+ */
+export function useApplyLeave(staffId: string) {
   const t = useT('me')
-  const c = useT('common')
-  const { cancelLeaveRequest } = useHrActions()
-  const balance = getLeaveBalance(staffId)
   const options = getLeaveTypeOptions(staffId)
   const requests = getStaffLeaveRequests(staffId)
   const today = hrToday()
   const [open, setOpen] = useState(false)
   const [run, setRun] = useState(0)
-  const [cancelling, setCancelling] = useState<LeaveRequest | null>(null)
-  const [busy, setBusy] = useState(false)
   const openPanel = () => {
     setRun((n) => n + 1)
     setOpen(true)
@@ -44,6 +41,22 @@ export function LeaveTab({ staffId }: { staffId: string }) {
   const pendingDays = (type: LeaveType) => requests.filter((r) => r.type === type && r.status === 'pending').reduce((d, r) => d + leaveDays(r), 0)
   /** A code the app names is written in the reader's language; a school's own type keeps the name the school gave it. */
   const typeName = (type: LeaveType, fallback: string) => (LEAVE_NAME[type] ? t(LEAVE_NAME[type]) : fallback)
+  const panel = <StaffLeavePanel key={run} open={open} onOpenChange={setOpen} staffId={staffId} options={options} today={today} waiting={pendingDays} typeName={typeName} />
+  return { openPanel, panel, pendingDays, typeName }
+}
+
+/** Balance tiles, "Apply leave" and the requests table. New requests go to the principal (pending). */
+export function LeaveTab({ staffId }: { staffId: string }) {
+  const yearLock = useYearWriteBlock()
+  const t = useT('me')
+  const c = useT('common')
+  const { cancelLeaveRequest } = useHrActions()
+  const balance = getLeaveBalance(staffId)
+  const requests = getStaffLeaveRequests(staffId)
+  const today = hrToday()
+  const { openPanel, panel, pendingDays, typeName } = useApplyLeave(staffId)
+  const [cancelling, setCancelling] = useState<LeaveRequest | null>(null)
+  const [busy, setBusy] = useState(false)
   // The applicant withdraws a pending request, or an approved one that hasn't started (shared/hr.ts).
   const canCancel = (r: LeaveRequest) => cancelLeaveProblem({ status: r.status, from: r.from, staffId }, { staffId, mayDecide: false }, today) === null
 
@@ -142,7 +155,7 @@ export function LeaveTab({ staffId }: { staffId: string }) {
         }
       />
 
-      <StaffLeavePanel key={run} open={open} onOpenChange={setOpen} staffId={staffId} options={options} today={today} waiting={pendingDays} typeName={typeName} />
+      {panel}
       <ConfirmDialog
         open={Boolean(cancelling)}
         onOpenChange={(o) => !o && setCancelling(null)}

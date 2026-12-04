@@ -1,8 +1,8 @@
-import { Fragment, useState } from 'react'
+import { Fragment } from 'react'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { useExamsLoader } from '@/data/exams/loaders'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { BookOpen, CalendarCheck, LogOut, MapPin, NotebookPen } from 'lucide-react'
+import { BookOpen, CalendarCheck, NotebookPen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EVENT_STYLE, type StatusKey } from '@/lib/design'
 import { formatDate, formatDateLong, formatDayMonth, formatTime, parseISODate } from '@/lib/format'
@@ -16,7 +16,6 @@ import {
   getPendingMarkExams,
   getPeriodRegister,
   getStaff,
-  getStaffToday,
   getStudentsBySection,
   getSubject,
   getSubstitutions,
@@ -38,12 +37,11 @@ import { useLiveData, useSession } from '@/store'
 import { attendanceToday, schoolNowTime } from '@/data/attendance/today'
 import { useDataSource } from '@/data/source'
 import { useTeacherStudentsLoader } from '@/data/people/loaders'
-import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
 import { useThreadsLoader } from '@/data/threads/loaders'
 import { useMyLeaveStatus } from '@/data/hr/loaders'
 import { WaitingMessagesPanel } from './WaitingMessagesPanel'
-import { actionErrorMessage } from '@/data/people/actions'
-import { AlertRow, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
+import { CheckInCard } from './CheckInCard'
+import { AlertRow, EmptyState, SectionCard, StatTileLight, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
 const greetingKey = (time: string): Key<'teacher'> =>
@@ -69,8 +67,6 @@ export default function TeacherToday() {
   const t = useT('teacher')
   const c = useT('common')
   const user = useSession((s) => s.currentUser)
-  const { checkIn, checkOut } = useAttendanceOfficeActions()
-  const [checking, setChecking] = useState(false)
   // Prompt 24: her syllabus plans (the syllabus tile and the stale-progress reminder), without holding up the page.
   useSyllabusPlansLoader()
   // Prompt 25: her exams and papers (the pending-marks tile), ungated.
@@ -103,31 +99,12 @@ export default function TeacherToday() {
   if (!user) return null
 
   const teacherId = user.id
-  // Prompt 14: check-in and out go to the API in a signed-in session (the server's clock sets the time).
-  async function check(way: 'in' | 'out') {
-    if (checking) return
-    setChecking(true)
-    try {
-      if (way === 'in') {
-        await checkIn(teacherId)
-        toast.success(t('today.checkedIn'), { description: t('today.checkedInToast', { time: formatTime(getStaffToday(teacherId)?.checkIn ?? NOW_TIME) }) })
-      } else {
-        await checkOut(teacherId)
-        toast.success(t('today.checkedOut'), { description: t('today.checkedOutToast', { time: formatTime(getStaffToday(teacherId)?.checkOut ?? NOW_TIME) }) })
-      }
-    } catch (error) {
-      toast.error(t(way === 'in' ? 'today.checkInFailed' : 'today.checkOutFailed'), { description: actionErrorMessage(error) })
-    } finally {
-      setChecking(false)
-    }
-  }
   const teacher = getStaff(teacherId)
   const firstName = user.name.split(' ')[0]
   // Today's date for registers: the demo's fixed day, or the server's date for a real school (Prompt 13).
   const today = parseISODate(attendanceToday())
   const periods = getTodayPeriods(teacherId, today)
   const now = getCurrentPeriod()
-  const record = getStaffToday(teacherId)
 
   // ── Quick stats ──
   // A signed-in session: the classes she teaches are the timetable's, and her students are her own class's (the
@@ -207,38 +184,7 @@ export default function TeacherToday() {
           <p className="text-sm text-ink3">{formatDateLong(today, { year: false })}</p>
         </div>
 
-        <section aria-label={t('today.checkIn')} className="rounded-card border border-line bg-paper p-4">
-          {!record?.checkIn ? (
-            <>
-              <p className="text-sm font-semibold text-ink">{t('today.notCheckedIn')}</p>
-              <p className="text-xs text-ink3">{t('today.checkInHint')}</p>
-              <Button className="mt-3 w-full" disabled={checking} onClick={() => void check('in')}>
-                <MapPin />
-                {t('today.checkIn')}
-              </Button>
-            </>
-          ) : !record.checkOut ? (
-            <>
-              <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-                <MapPin className="size-4 shrink-0 text-role" aria-hidden />
-                {t('today.checkedInAt', { time: formatTime(record.checkIn) })}
-              </p>
-              <p className="pl-6 text-xs text-ink3">{t('today.insideSchool')}</p>
-              <Button variant="outline" className="mt-3 w-full" disabled={checking} onClick={() => void check('out')}>
-                <LogOut />
-                {t('today.checkOut')}
-              </Button>
-            </>
-          ) : (
-            <>
-              <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-                <MapPin className="size-4 shrink-0 text-ink3" aria-hidden />
-                {t('today.checkedOutAt', { time: formatTime(record.checkOut) })}
-              </p>
-              <p className="pl-6 text-xs text-ink3">{t('today.checkedInSummary', { time: formatTime(record.checkIn) })}</p>
-            </>
-          )}
-        </section>
+        <CheckInCard staffId={teacherId} />
 
         <div className="grid grid-cols-2 gap-3">
           <StatTileLight compact module="aca" label={t('myClasses')} value={String(classes.length)} sub={classes.map(sectionLabel).join(', ')} icon={false} onClick={() => navigate('/staff/class')} />

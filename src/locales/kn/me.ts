@@ -144,6 +144,19 @@ const kn: Translation<typeof en> = {
   'tt.free': 'ಬಿಡುವು',
   'tt.lunchBreak': 'ಊಟದ ವಿರಾಮ',
   'tt.note': 'ಇಂದಿನ ಕಾಲಮ್ ಅನ್ನು ಹೈಲೈಟ್ ಮಾಡಲಾಗಿದೆ. "ಈಗ" {time} ಕ್ಕೆ ನಡೆಯುತ್ತಿರುವ ಅವಧಿಯನ್ನು ತೋರಿಸುತ್ತದೆ.',
+
+  'home.month.title': 'ಈ ತಿಂಗಳ ನನ್ನ ಹಾಜರಾತಿ',
+  'home.month.empty': 'ಈ ತಿಂಗಳು ಇನ್ನೂ ಯಾವುದೇ ದಿನ ದಾಖಲಾಗಿಲ್ಲ.',
+  'home.leave.title': 'ನನ್ನ ರಜೆ',
+  'home.leave.see': 'ನನ್ನ ರಜೆ ನೋಡಿ',
+  'home.leave.waiting': {
+    one: '{count} ವಿನಂತಿ ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿದೆ',
+    other: '{count} ವಿನಂತಿಗಳು ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿವೆ',
+  },
+  'home.pay.title': 'ಇತ್ತೀಚಿನ ವೇತನ ಚೀಟಿ',
+  'home.pay.see': 'ವೇತನ ಚೀಟಿಗಳನ್ನು ನೋಡಿ',
+  'home.notices.title': 'ಸಿಬ್ಬಂದಿಗೆ ಸೂಚನೆಗಳು',
+  'home.holidays.title': 'ಮುಂಬರುವ ರಜೆಗಳು',
 }
 
 export default kn

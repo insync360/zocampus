@@ -56,8 +56,10 @@ const QUICK_ACTIONS: { label: string; icon: LucideIcon; to: string }[] = [
   { label: 'Add student', icon: UserPlus, to: '/admin/students?add=1' },
   { label: 'Add staff', icon: IdCard, to: '/admin/staff?add=1' },
   { label: 'Send circular', icon: Megaphone, to: '/admin/communication?compose=1' },
-  { label: 'Collect fee', icon: ReceiptIndianRupee, to: '/admin/fees?tab=counter' },
 ]
+
+/** The fees counter: its own primary button on the dashboard, for whoever may collect (the API's finance.edit). */
+const COLLECT_FEES_URL = '/admin/fees?tab=counter'
 
 const registerUrl = (sectionId: string) => `/admin/attendance?section=${sectionId}`
 const academicsUrl = (r: SyllabusGapRow) => `/admin/academics?section=${r.sectionId}&subject=${r.subjectId}`
@@ -111,6 +113,8 @@ function AdminDashboard() {
   // Signed in (Prompt 8): the setup count is the school's own (admin and principal may read it). Prompt 27: every
   // figure below is the school's own in a signed-in session; only the admissions funnel (v1.1) is the demo school's.
   const serverSetup = useServerSetup(useCan('settings.school.view'))
+  // POST /fees/counter/collect needs finance.edit; a role that can only look at fees gets no button.
+  const canCollectFees = useCan('finance.edit')
   const realSchool = useIsRealSchool()
   const serverName = useServerSchoolName()
   if (!role) return null
@@ -130,6 +134,7 @@ function AdminDashboard() {
   const feeState = getFeeFiguresState()
   const collected = feeState === 'ready' || feeState === 'no-dues'
   const quickActions = QUICK_ACTIONS.filter((q) => canOpen(q.to))
+  const showCollectFees = canCollectFees && canOpen(COLLECT_FEES_URL)
   // The dev switcher reads the store; a signed-in session the server (hidden until it has answered).
   const setupDone = server ? (serverSetup.status === 'ready' ? serverSetup.progress.done : null) : data.setupStepsDone
   const showSetup = setupDone !== null && setupDone < SETUP_STEPS.total && canOpen('/admin/setup')
@@ -139,7 +144,8 @@ function AdminDashboard() {
   const quickActionsMenu = quickActions.length > 0 && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button>
+        {/* Outline beside "Collect fees", which is the page's primary action when shown. */}
+        <Button variant={showCollectFees ? 'outline' : 'default'}>
           Quick actions
           <ChevronDown />
         </Button>
@@ -300,7 +306,17 @@ function AdminDashboard() {
       <PageHeader
         title="Dashboard"
         subtitle={`${formatDateLong(today)} · ${schoolName}`}
-        actions={quickActionsMenu}
+        actions={
+          <>
+            {quickActionsMenu}
+            {showCollectFees && (
+              <Button onClick={() => navigate(COLLECT_FEES_URL)}>
+                <ReceiptIndianRupee />
+                Collect fees
+              </Button>
+            )}
+          </>
+        }
       />
 
       <div className="flex flex-col gap-6">

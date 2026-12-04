@@ -24,6 +24,7 @@ import {
   type ApiFeeSummary,
   type ApiOutstandingReport,
   type ApiRefundReport,
+  type ApiReminderChannels,
   type ApiReminderEstimate,
   type ApiReminderRun,
 } from '@shared/fee-reports'
@@ -1496,3 +1497,82 @@ describe('school B', { timeout: 30_000 }, () => {
     expect(n).toBe(2)
   })
 })
+
+describe(
+  'the channel a reminder goes on (the principal’s "Send in app" / "Send on WhatsApp")',
+  { timeout: 60_000 },
+  () => {
+    const runs = async () =>
+      Number(
+        (await q<{ n: string }>(`SELECT count(*) AS n FROM fee_reminder_runs WHERE school_id = $1`, [p.h.a.id]))[0]!.n,
+      )
+
+    it('says which channels can be used: WhatsApp is not connected while no provider is wired', async () => {
+      await setMessaging(['whatsapp', 'sms'])
+      expect(await ok<ApiReminderChannels>('principal', '/fees/reminders/channels')).toEqual({
+        app: 'available',
+        whatsapp: 'not_connected',
+      })
+      expect(await ok<ApiReminderChannels>('accountant', '/fees/reminders/channels')).toMatchObject({
+        whatsapp: 'not_connected',
+      })
+      for (const person of ['teacher', 'counsellor', 'frontOffice'] as const) {
+        expect((await get(person, '/fees/reminders/channels')).status, person).toBe(403)
+      }
+      expect((await (await p.asParent()).get('/api/v1/fees/reminders/channels')).status).toBe(403)
+      await setMessaging([])
+    })
+
+    it('refuses "whatsapp" with channel_not_configured, writing nothing; refuses an unknown channel', async () => {
+      at('2026-10-26')
+      await setMessaging(['whatsapp', 'sms'])
+      const before = await runs()
+      const since = await loggedIds()
+      const estimate = await post('principal', '/fees/reminders/estimate', {
+        studentIds: everyone(),
+        channel: 'whatsapp',
+      })
+      expect(estimate.status, JSON.stringify(estimate.body)).toBe(409)
+      expect(estimate.body).toMatchObject({
+        error: { code: 'channel_not_configured', details: { channel: 'whatsapp', state: 'not_connected' } },
+      })
+      const sent = await post('principal', '/fees/reminders', { studentIds: everyone(), channel: 'whatsapp' })
+      expect(sent.status, JSON.stringify(sent.body)).toBe(409)
+      expect(sent.body).toMatchObject({ error: { code: 'channel_not_configured' } })
+      for (const body of [
+        { studentIds: everyone(), channel: 'sms' },
+        { studentIds: everyone(), channel: 'app', paid: true },
+      ]) {
+        const bad = await post('principal', '/fees/reminders', body)
+        expect(bad.status, JSON.stringify(body)).toBe(400)
+        expect(bad.body).toMatchObject({ error: { code: 'validation_failed' } })
+      }
+      expect(await runs()).toBe(before)
+      expect(await reminders('2026-10-26')).toEqual([])
+      expect(await logged('fee_reminder', since)).toEqual([])
+      await setMessaging([])
+    })
+
+    it('"app" is the app and push only, even where the school has WhatsApp and SMS on', async () => {
+      at('2026-10-27')
+      await setMessaging(['whatsapp', 'sms'])
+      const since = await loggedIds()
+      const estimate = await post<ApiReminderEstimate>('principal', '/fees/reminders/estimate', {
+        studentIds: everyone(),
+        channel: 'app',
+      })
+      expect(estimate.status, JSON.stringify(estimate.body)).toBe(200)
+      expect(estimate.body).toMatchObject({ whatsapp: 0, sms: 0, estimatedPaise: 0 })
+      const sent = await post<ApiReminderRun>('principal', '/fees/reminders', {
+        studentIds: everyone(),
+        channel: 'app',
+      })
+      expect(sent.status, JSON.stringify(sent.body)).toBe(201)
+      expect(sent.body).toMatchObject({ paidFamilies: 0, estimatedPaise: 0 })
+      expect(sent.body.accounts).toBe(estimate.body.accounts)
+      expect((await reminders('2026-10-27')).every((r) => r.channel === 'app')).toBe(true)
+      expect((await logged('fee_reminder', since)).filter((m) => m.channel !== 'push')).toEqual([])
+      await setMessaging([])
+    })
+  },
+)

@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { CalendarRange } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CalendarRange, Plus, X } from 'lucide-react'
+import { cleanSubjectName, MAX_SUBJECT_NAME, maxMarksProblem, subjectNameKey, subjectNameProblem } from '@shared/exam-subjects'
+import { MAX_EXAM_SUBJECTS, MAX_PAPER_MARKS, type CreateExamSubject } from '@shared/exams'
 import { formatDate, formatTime, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getAllExams, getHoliday, getSchoolSubjects, getStudentsBySection, getTimetableSections, sectionLabel, sections, subjects, TERMS, TODAY_ISO, type Subject } from '@/mock'
@@ -19,7 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Field } from '../students/studentsUi'
 import { addDaysISO, sectionsText } from './academicsUi'
 
-const EXAM_SUBJECTS = subjects.filter((s) => s.id !== 'sub-lib')
+/** The demo's subjects (and, in a mock session, any typed in "Add subject" this session), less the library period. */
+const examSubjectsOfDemo = () => [...subjects, ...useDataStore.getState().extraSubjects].filter((s) => s.id !== 'sub-lib')
 /** The core papers, by subject code (a real school's subjects have the API's ids). */
 const CORE_CODES = ['MAT', 'SCI', 'ENG', 'SST', 'HIN', 'KAN']
 const isCore = (s: Subject) => CORE_CODES.includes(s.code)
@@ -30,6 +33,8 @@ const EXAM_START = '09:00'
 type PaperRow = { on: boolean; max: string; date: string }
 const blankRows = (list: Subject[]): Record<string, PaperRow> => Object.fromEntries(list.map((s) => [s.id, { on: isCore(s), max: isCore(s) ? '80' : '50', date: '' }]))
 const NO_ROW: PaperRow = { on: false, max: '50', date: '' }
+/** A subject typed in "Add subject" (not on the school's list): its name, max marks and date. */
+type TypedRow = { key: number; name: string; max: string; date: string }
 
 /** Closed: Sundays and school holidays. */
 const closedReason = (iso: string) => (parseISODate(iso).getDay() === 0 ? 'Sunday' : getHoliday(iso))
@@ -53,13 +58,16 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
   useAdminTimetableLoader()
   // A real school's classes and subjects are its own (the API's); the demo keeps its four sample classes.
   const sectionOptions = fromApi && !demo ? getTimetableSections().map((x) => ({ id: x.id })) : sections
-  const examSubjects = fromApi && !demo ? getSchoolSubjects() : EXAM_SUBJECTS
+  const examSubjects = fromApi && !demo ? getSchoolSubjects() : examSubjectsOfDemo()
   const [creating, setCreating] = useState(false)
   const [createKey, setCreateKey] = useState(newIdempotencyKey)
   const [name, setName] = useState('')
   const [term, setTerm] = useState<string>(DEFAULT_TERM.name)
   const [sectionIds, setSectionIds] = useState<string[]>(sectionOptions.map((s) => s.id))
   const [rows, setRows] = useState<Record<string, PaperRow>>(() => blankRows(examSubjects))
+  const [typed, setTyped] = useState<TypedRow[]>([])
+  const nextKey = useRef(1)
+  const focusKey = useRef<number | null>(null)
   const [from, setFrom] = useState(nextSchoolDay(DEFAULT_TERM.start))
   const [send, setSend] = useState(true)
   const [tried, setTried] = useState(false)
@@ -71,6 +79,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
     setTerm(DEFAULT_TERM.name)
     setSectionIds(sectionOptions.map((s) => s.id))
     setRows(blankRows(examSubjects))
+    setTyped([])
     setFrom(nextSchoolDay(DEFAULT_TERM.start))
     setSend(true)
     setTried(false)
@@ -80,25 +89,45 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
   const setRow = (id: string, patch: Partial<PaperRow>) => setRows((r) => ({ ...r, [id]: { ...(r[id] ?? NO_ROW), ...patch } }))
   const rowOf = (id: string): PaperRow => rows[id] ?? NO_ROW
   const chosen = examSubjects.filter((s) => rowOf(s.id).on)
+  const setTypedRow = (key: number, patch: Partial<TypedRow>) => setTyped((list) => list.map((t) => (t.key === key ? { ...t, ...patch } : t)))
+  /** The listed subject a typed name is (ignoring case), if any: it is sent as that subject. */
+  const listedNamed = (name: string) => examSubjects.find((s) => subjectNameKey(s.name) === subjectNameKey(name))
 
-  function rowError(id: string) {
-    const r = rowOf(id)
-    if (!r.on) return ''
-    const max = Number(r.max)
-    if (!/^\d+$/.test(r.max.trim()) || max < 1 || max > 200) return 'Max marks: 1 to 200.'
+  /** Max marks and date: the same rules for a listed and a typed subject. */
+  function paperError(r: { max: string; date: string }) {
+    const max = maxMarksProblem(r.max)
+    if (max) return max
     if (!r.date) return 'Choose the date.'
     if (r.date < TODAY_ISO) return 'Choose a date from today.'
     const closed = closedReason(r.date)
     if (closed) return `School is closed on ${formatDate(parseISODate(r.date))} (${closed}).`
     return ''
   }
+  function rowError(id: string) {
+    const r = rowOf(id)
+    return r.on ? paperError(r) : ''
+  }
+  function typedError(t: TypedRow) {
+    const name = subjectNameProblem(t.name)
+    if (name) return name
+    const listed = listedNamed(t.name)
+    if (listed && rowOf(listed.id).on) return `${listed.name} is already in this exam.`
+    if (typed.some((o) => o.key < t.key && subjectNameKey(o.name) === subjectNameKey(t.name))) return 'This subject is added twice.'
+    return paperError(t)
+  }
+
+  function addTypedRow() {
+    const key = nextKey.current++
+    focusKey.current = key
+    setTyped((list) => [...list, { key, name: '', max: '100', date: '' }])
+  }
 
   const duplicate = getAllExams().some((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase())
   const errors = {
     name: !name.trim() ? 'Enter the exam name.' : duplicate ? 'An exam with this name already exists.' : '',
     classes: sectionIds.length ? '' : 'Choose at least one class.',
-    subjects: chosen.length ? '' : 'Choose at least one subject.',
-    rows: chosen.some((s) => rowError(s.id)) ? 'Fix the subjects marked below.' : '',
+    subjects: chosen.length + typed.length ? '' : 'Choose at least one subject.',
+    rows: chosen.some((s) => rowError(s.id)) || typed.some((t) => typedError(t)) ? 'Fix the subjects marked in red above.' : '',
   }
   const e = (k: keyof typeof errors) => (tried ? errors[k] : '')
 
@@ -117,19 +146,34 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
       next[s.id] = { ...next[s.id], date: d }
       d = nextSchoolDay(addDaysISO(d, 1))
     }
+    const nextTyped = typed.map((t) => {
+      const row = { ...t, date: d }
+      d = nextSchoolDay(addDaysISO(d, 1))
+      return row
+    })
     setRows(next)
-    toast.info(`Dates filled for ${chosen.length} papers`, { description: 'One paper a school day, skipping Sundays and holidays' })
+    setTyped(nextTyped)
+    toast.info(`Dates filled for ${chosen.length + typed.length} papers`, { description: 'One paper a school day, skipping Sundays and holidays' })
   }
 
   async function create() {
     setTried(true)
     if (creating || Object.values(errors).some(Boolean)) return
-    const papers = chosen.map((s) => ({ subjectId: s.id, maxMarks: Number(rowOf(s.id).max), date: rowOf(s.id).date })).sort((a, b) => a.date.localeCompare(b.date))
+    // A typed name that is one of the listed subjects goes as that subject; any other by name (the server makes it).
+    const papers: (CreateExamSubject & { label: string })[] = [
+      ...chosen.map((s) => ({ subjectId: s.id, maxMarks: Number(rowOf(s.id).max.trim()), date: rowOf(s.id).date, label: s.name })),
+      ...typed.map((t) => {
+        const listed = listedNamed(t.name)
+        const name = cleanSubjectName(t.name)
+        const paper = { maxMarks: Number(t.max.trim()), date: t.date }
+        return listed ? { ...paper, subjectId: listed.id, label: listed.name } : { ...paper, subjectName: name, label: name }
+      }),
+    ].sort((a, b) => a.date.localeCompare(b.date))
     const ordered = sectionOptions.map((s) => s.id).filter((id) => sectionIds.includes(id))
     setCreating(true)
     let exam
     try {
-      exam = await addExam({ name: name.trim(), term, sectionIds: ordered, subjects: papers }, { idempotencyKey: createKey })
+      exam = await addExam({ name: name.trim(), term, sectionIds: ordered, subjects: papers.map(({ label: _label, ...p }) => p) }, { idempotencyKey: createKey })
     } catch (error) {
       toast.error("The exam wasn't created", { description: actionErrorMessage(error) })
       setCreating(false)
@@ -137,7 +181,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
     }
     let sent = send
     if (send) {
-      const lines = papers.map((p) => `${formatDate(parseISODate(p.date))} · ${examSubjects.find((s) => s.id === p.subjectId)?.name} (${p.maxMarks} marks)`).join('\n')
+      const lines = papers.map((p) => `${formatDate(parseISODate(p.date))} · ${p.label} (${p.maxMarks} marks)`).join('\n')
       for (const id of ordered) {
         const notice = {
           title: `${exam.name}: exam timetable`,
@@ -235,7 +279,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
             <Field label="First paper on" htmlFor="exam-from">
               <Input id="exam-from" type="date" className="w-[170px] bg-paper" min={TODAY_ISO} value={from} onChange={(ev) => setFrom(ev.target.value)} />
             </Field>
-            <Button variant="outline" className="bg-paper" onClick={fillDates} disabled={!from || !chosen.length}>
+            <Button variant="outline" className="bg-paper" onClick={fillDates} disabled={!from || !(chosen.length + typed.length)}>
               <CalendarRange />
               Schedule one paper a day
             </Button>
@@ -272,6 +316,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
                       <td className="px-3 py-2">
                         <Input
                           inputMode="numeric"
+                          maxLength={4}
                           aria-label={`Max marks for ${s.name}`}
                           className="h-9 w-20 text-right tabular-nums"
                           disabled={!r.on}
@@ -285,8 +330,58 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
                     </tr>
                   )
                 })}
+                {typed.map((t, i) => {
+                  const err = tried ? typedError(t) : ''
+                  const label = cleanSubjectName(t.name) || `added subject ${i + 1}`
+                  return (
+                    <tr key={t.key} className="border-t border-line bg-aca-tint/40 align-top">
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            ref={(el) => {
+                              if (el && focusKey.current === t.key) {
+                                focusKey.current = null
+                                el.focus()
+                              }
+                            }}
+                            aria-label={`Subject name ${i + 1}`}
+                            placeholder="e.g. Computer Science"
+                            maxLength={MAX_SUBJECT_NAME}
+                            className="h-9 bg-paper"
+                            value={t.name}
+                            onChange={(ev) => setTypedRow(t.key, { name: ev.target.value })}
+                          />
+                          <Button variant="ghost" size="icon-sm" aria-label={`Remove ${label}`} onClick={() => setTyped((list) => list.filter((x) => x.key !== t.key))}>
+                            <X />
+                          </Button>
+                        </div>
+                        {err && <p className="mt-0.5 text-xs font-medium text-bad">{err}</p>}
+                      </td>
+                      <td className="px-3 py-2">
+                        <Input
+                          inputMode="numeric"
+                          maxLength={4}
+                          aria-label={`Max marks for ${label}`}
+                          className="h-9 w-20 bg-paper text-right tabular-nums"
+                          value={t.max}
+                          onChange={(ev) => setTypedRow(t.key, { max: ev.target.value.replace(/\D/g, '') })}
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <Input type="date" aria-label={`Date for ${label}`} className="h-9 w-[170px] bg-paper" min={TODAY_ISO} value={t.date} onChange={(ev) => setTypedRow(t.key, { date: ev.target.value })} />
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3 py-2">
+              <Button variant="outline" size="sm" onClick={addTypedRow} disabled={typed.length + chosen.length >= MAX_EXAM_SUBJECTS}>
+                <Plus />
+                Add subject
+              </Button>
+              <span className="text-xs text-ink3">Not in the list? Type its name, max marks (1 to {MAX_PAPER_MARKS}) and date. It's added to the school's subjects.</span>
+            </div>
           </div>
           {(e('subjects') || e('rows')) && <p className="mt-1.5 text-xs font-medium text-bad">{e('subjects') || e('rows')}</p>}
         </fieldset>
