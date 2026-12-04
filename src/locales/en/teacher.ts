@@ -35,7 +35,6 @@ export default {
   'today.checkOutFailed': "You weren't checked out",
   'today.checkedIn': 'Checked in',
   'today.checkedInAt': 'Checked in {time}',
-  'today.insideSchool': 'Inside school',
   'today.checkedInToast': '{time} · Inside school',
   'today.checkOut': 'Check out',
   'today.checkOutConfirmTitle': 'Check out now?',

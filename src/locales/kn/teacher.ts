@@ -33,7 +33,6 @@ const kn: Translation<typeof en> = {
   'today.checkOutFailed': 'ಚೆಕ್-ಔಟ್ ಆಗಲಿಲ್ಲ',
   'today.checkedIn': 'ಚೆಕ್ ಇನ್ ಆಗಿದೆ',
   'today.checkedInAt': '{time} ಕ್ಕೆ ಚೆಕ್ ಇನ್',
-  'today.insideSchool': 'ಶಾಲೆಯ ಆವರಣದಲ್ಲಿ',
   'today.checkedInToast': '{time} · ಶಾಲೆಯ ಆವರಣದಲ್ಲಿ',
   'today.checkOut': 'ಚೆಕ್ ಔಟ್ ಮಾಡಿ',
   'today.checkOutConfirmTitle': 'ಈಗ ಚೆಕ್ ಔಟ್ ಮಾಡಬೇಕೇ?',

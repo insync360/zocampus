@@ -33,7 +33,6 @@ const hi: Translation<typeof en> = {
   'today.checkOutFailed': 'चेक-आउट नहीं हुआ',
   'today.checkedIn': 'चेक इन हो गया',
   'today.checkedInAt': '{time} पर चेक इन',
-  'today.insideSchool': 'स्कूल परिसर में',
   'today.checkedInToast': '{time} · स्कूल परिसर में',
   'today.checkOut': 'चेक आउट करें',
   'today.checkOutConfirmTitle': 'अभी चेक आउट करें?',

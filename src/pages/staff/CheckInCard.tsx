@@ -8,7 +8,7 @@ import { useLiveData } from '@/store'
 import { schoolNowTime } from '@/data/attendance/today'
 import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
 import { actionErrorMessage } from '@/data/people/actions'
-import { toast } from '@/components/app'
+import { ConfirmDialog, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
 /**
@@ -21,6 +21,8 @@ export function CheckInCard({ staffId, large = false }: { staffId: string; large
   const t = useT('teacher')
   const { checkIn, checkOut } = useAttendanceOfficeActions()
   const [checking, setChecking] = useState(false)
+  // Checking out asks first: the server takes one check-out a day and refuses a second check-in (school feedback, Dec 2026).
+  const [confirmOut, setConfirmOut] = useState(false)
   const record = getStaffToday(staffId)
 
   async function check(way: 'in' | 'out') {
@@ -63,8 +65,7 @@ export function CheckInCard({ staffId, large = false }: { staffId: string; large
             <MapPin className="size-4 shrink-0 text-role" aria-hidden />
             {t('today.checkedInAt', { time: formatTime(record.checkIn) })}
           </p>
-          <p className={cn('pl-6', hint)}>{t('today.insideSchool')}</p>
-          <Button variant="outline" className={button} disabled={checking} onClick={() => void check('out')}>
+          <Button variant="outline" className={button} disabled={checking} onClick={() => setConfirmOut(true)}>
             <LogOut />
             {t('today.checkOut')}
           </Button>
@@ -78,6 +79,15 @@ export function CheckInCard({ staffId, large = false }: { staffId: string; large
           <p className={cn('pl-6', hint)}>{t('today.checkedInSummary', { time: formatTime(record.checkIn) })}</p>
         </>
       )}
+      <ConfirmDialog
+        open={confirmOut}
+        onOpenChange={setConfirmOut}
+        title={t('today.checkOutConfirmTitle')}
+        description={record?.checkIn ? t('today.checkOutConfirmDesc', { time: formatTime(record.checkIn) }) : t('today.checkOutConfirmDescNoTime')}
+        confirmLabel={t('today.checkOut')}
+        cancelLabel={t('today.checkOutStay')}
+        onConfirm={() => void check('out')}
+      />
     </section>
   )
 }
