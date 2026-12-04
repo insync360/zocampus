@@ -149,4 +149,18 @@ export default {
   'tt.free': 'Free',
   'tt.lunchBreak': 'Lunch break',
   'tt.note': 'Today\'s column is highlighted. "Now" marks the period in progress at {time}.',
+
+  // Non-teaching staff's Today (/staff): simple words, read on a phone
+  'home.month.title': 'My attendance this month',
+  'home.month.empty': 'No days recorded yet this month.',
+  'home.leave.title': 'My leave',
+  'home.leave.see': 'See my leave',
+  'home.leave.waiting': {
+    one: '{count} request waiting for approval',
+    other: '{count} requests waiting for approval',
+  },
+  'home.pay.title': 'Latest payslip',
+  'home.pay.see': 'See payslips',
+  'home.notices.title': 'Notices for staff',
+  'home.holidays.title': 'Coming holidays',
 } satisfies Dict
