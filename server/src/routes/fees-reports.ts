@@ -7,6 +7,9 @@
 //                                                                                   paged, with the list's totals
 //   POST /fees/reminders/estimate             finance.remind + fee_dues     who would be reminded, and the cost
 //   POST /fees/reminders                      finance.remind + fee_dues     201: reminders through the gateway
+//   GET  /fees/reminders/channels             finance.remind + fee_dues     can WhatsApp carry a reminder now
+//                                                                                   ({ channel: 'app' | 'whatsapp' }:
+//                                                                                   src/fees/reminder-channel.ts)
 //   GET  /fees/reports/collections?from=&to=  finance.view, whole school            by day, mode, class and head
 //   GET  /fees/reports/outstanding            finance.view + fee_dues               dues by section, aged
 //   GET  /fees/reports/concessions?from=&to=  finance.view, whole school
@@ -26,7 +29,16 @@
 import { Hono, type Context } from 'hono'
 import { canSeeField, type Principal } from '@shared/permissions'
 import { rupeesOfPaise } from '@shared/fee-ledger'
-import { RANGED_EXPORTS, REPORT_LIMITS, daysBetween, type ApiFeeSummary, type ReportRange } from '@shared/fee-reports'
+import {
+  RANGED_EXPORTS,
+  REPORT_LIMITS,
+  daysBetween,
+  type ApiFeeSummary,
+  type ApiReminderChannels,
+  type ReminderSendChannel,
+  type ReportRange,
+  type WhatsAppReminderState,
+} from '@shared/fee-reports'
 import { addDays } from '@shared/fee-adjustments'
 import { audit, auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
@@ -40,8 +52,10 @@ import {
   dispatchReminders,
   estimateReminders,
   sendReminders,
+  schoolPaidChannels,
   type ReminderDeps,
 } from '../fees/reminders'
+import { reminderChannelPlan, whatsappReminderState } from '../fees/reminder-channel'
 import {
   cancelledReport,
   chequeReport,
@@ -102,6 +116,21 @@ function reminderDeps(c: Context<AppEnv>): ReminderDeps {
   return { db, clock, log, gateway: messaging.gateway, config, recipientKey: messaging.recipientKey }
 }
 
+/** Whether WhatsApp can carry a reminder now: a wired provider, and the school has it on. */
+async function whatsappStateOf(c: Context<AppEnv>): Promise<WhatsAppReminderState> {
+  const wired = c.var.deps.messaging.gateway.wired('whatsapp')
+  // No provider: the answer doesn't depend on the school, so nothing is read.
+  if (!wired) return whatsappReminderState(false, [])
+  return readSchool(c, async (scope) => whatsappReminderState(true, await schoolPaidChannels(scope)))
+}
+
+/** What a reminder request may send; a channel that can't be used is refused before anything is read or written. */
+async function channelPlanOf(c: Context<AppEnv>, input: { paid?: boolean; channel?: ReminderSendChannel }) {
+  // Only a WhatsApp request needs to know whether WhatsApp is available.
+  const state = input.channel === 'whatsapp' ? await whatsappStateOf(c) : 'not_connected'
+  return reminderChannelPlan(input, state)
+}
+
 export function feeReportRoutes() {
   const r = new Hono<AppEnv>()
 
@@ -122,6 +151,12 @@ export function feeReportRoutes() {
     return c.json(hideFields(principal, page, DEFAULTER_FIELDS))
   })
 
+  r.get('/fees/reminders/channels', permission('finance.remind', SCHOOL_ONLY), async (c) => {
+    needDues(await principalOf(c))
+    const channels: ApiReminderChannels = { app: 'available', whatsapp: await whatsappStateOf(c) }
+    return c.json(channels)
+  })
+
   r.post(
     '/fees/reminders/estimate',
     permission('finance.remind', SCHOOL_ONLY),
@@ -129,15 +164,13 @@ export function feeReportRoutes() {
     async (c) => {
       const input = c.req.valid('json')
       needDues(await principalOf(c))
+      const plan = await channelPlanOf(c, input)
       const today = c.var.deps.clock.todayIST()
       const { paidUsable: _internal, ...estimate } = await estimateReminders(
         reminderDeps(c),
         signedIn(c).schoolId,
         today,
-        {
-          studentIds: input.studentIds,
-          paid: input.paid ?? false,
-        },
+        { studentIds: input.studentIds, ...plan },
       )
       return c.json(estimate)
     },
@@ -155,11 +188,15 @@ export function feeReportRoutes() {
       const { clock, jobs } = c.var.deps
       const schoolId = signedIn(c).schoolId
       const today = clock.todayIST()
-      const paid = input.paid ?? false
+      const plan = await channelPlanOf(c, input)
+      const { paid, whatsappOnly } = plan
       const accountName = (await findUserById(c.var.deps.db, ctx.actorId))?.name ?? null
       // Priced before the transaction opens (the gateway reads the month's spend on its own connection): the estimate
       // the sender was shown, kept with the run.
-      const estimate = await estimateReminders(reminderDeps(c), schoolId, today, { studentIds: input.studentIds, paid })
+      const estimate = await estimateReminders(reminderDeps(c), schoolId, today, {
+        studentIds: input.studentIds,
+        ...plan,
+      })
       const { run, next } = await withSchoolFor(c, async (scope) => {
         const sent = await sendReminders(
           scope,
@@ -167,6 +204,7 @@ export function feeReportRoutes() {
           {
             studentIds: input.studentIds,
             paid,
+            whatsappOnly,
             today,
             now: clock.now(),
             actor: await feeActor(scope, ctx.actorId, accountName),
@@ -180,6 +218,7 @@ export function feeReportRoutes() {
             students: sent.run.accounts,
             inApp: sent.run.inApp,
             paidChannels: paid,
+            ...(input.channel ? { channel: input.channel } : {}),
             paidFamilies: sent.run.paidFamilies,
             estimate: rupeesOfPaise(sent.run.estimatedPaise),
             ...(sent.run.skipped.already_today ? { alreadyRemindedToday: sent.run.skipped.already_today } : {}),

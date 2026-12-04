@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCan } from '@/lib/permissions'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader, useSchoolLeaveLoader } from '@/data/attendance/office-loaders'
@@ -104,7 +104,10 @@ function useTodayStatus(): Record<string, { label: string; variant: StatusKey }>
   }
 }
 
-/** /staff/people (?tab=students|staff, ?filter=below75|absent|fees): students and staff across the school, read-mostly. */
+/**
+ * /staff/people (?tab=students|staff, ?filter=below75|absent|fees, ?class=6-B; ?dept= on Staff): students and staff
+ * across the school, read-mostly.
+ */
 export default function PrincipalPeoplePage() {
   // Prompt 14: today's registers and head counts from the API, so the principal and the console agree.
   // And every leave request, for the read-only student profiles' Requests.
@@ -190,6 +193,8 @@ function StudentsTab({ principalId }: { principalId: string }) {
   const tc = useT('common')
   const todayStatus = useTodayStatus()
   const [rawFilter, setFilter] = useQueryParam('filter')
+  const [rawClass, setClassParam] = useQueryParam('class')
+  const [, setParams] = useSearchParams()
   const [, setProfileTab] = useQueryParam('profile')
   const filter: StudentFilter = rawFilter === 'below75' || rawFilter === 'absent' || rawFilter === 'fees' ? rawFilter : 'all'
   const [query, setQuery] = useState('')
@@ -204,12 +209,31 @@ function StudentsTab({ principalId }: { principalId: string }) {
     ? [...getAllStudents()].sort((a, b) => sectionLabel(a.sectionId).localeCompare(sectionLabel(b.sectionId), 'en', { numeric: true }) || a.rollNo - b.rollNo)
     : sections.flatMap((s) => getStudentsBySection(s.id))
   const absentToday = (s: Student) => getTodayAttendance(s.id)?.status === 'absent'
+  // The class selector (?class=6-B): each class-section the list holds, in class order. An unknown one reads as "All".
+  const classOptions = [...new Set(everyone.map((s) => sectionLabel(s.sectionId)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  const klass = rawClass && classOptions.includes(rawClass) ? rawClass : null
+  const inClass = (s: Student) => !klass || sectionLabel(s.sectionId) === klass
+  const below75All = getStudentsBelow75()
+  // The chips count within the chosen class.
   const lists: Record<StudentFilter, Student[]> = {
-    all: everyone,
-    below75: getStudentsBelow75(),
-    absent: everyone.filter(absentToday),
+    all: everyone.filter(inClass),
+    below75: below75All.filter(inClass),
+    absent: everyone.filter((s) => inClass(s) && absentToday(s)),
     // Only students whose fee status is known: an unknown one is never counted as pending.
-    fees: everyone.filter((s) => feeStatusKnown(s) && s.feeStatus !== 'paid'),
+    fees: everyone.filter((s) => inClass(s) && feeStatusKnown(s) && s.feeStatus !== 'paid'),
+  }
+  /** Clears the search, the chip and the class in one write (two writes in a row would undo each other). */
+  function clearAll() {
+    setQuery('')
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.delete('filter')
+        p.delete('class')
+        return p
+      },
+      { replace: true },
+    )
   }
   const q = query.trim().toLowerCase()
   const rows = lists[filter].filter(
@@ -296,21 +320,22 @@ function StudentsTab({ principalId }: { principalId: string }) {
           {fromApi
             ? figures.attendance.state === 'ready'
               ? t('people.below75NoteYear', {
-                  count: lists.below75.length,
+                  count: below75All.length,
                   counted: formatNumber(figures.attendance.value.studentsCounted),
                   threshold: figures.attendance.value.threshold,
                 })
               : t('fees.notShown')
             : t('people.below75Note', {
-                count: lists.below75.length,
+                count: below75All.length,
                 total: STUDENTS_BELOW_75,
                 all: formatNumber(schoolStats.students),
                 sections: sections.map((s) => sectionLabel(s.id)).join(', '),
               })}
+          {klass && (!fromApi || figures.attendance.state === 'ready') && ` ${t('people.below75InClass', { count: lists.below75.length, section: klass })}`}
         </p>
       )}
       <DataTable
-        key={filter}
+        key={`${filter}:${klass ?? ''}`}
         label={t('people.tab.students')}
         data={rows}
         columns={columns}
@@ -321,9 +346,16 @@ function StudentsTab({ principalId }: { principalId: string }) {
         }}
         toolbar={
           <FilterBar
-            filters={[{ type: 'search', id: 'q', label: t('people.searchStudents'), placeholder: t('people.searchStudentsPlaceholder') }]}
-            values={{ q: query || undefined }}
-            onChange={(v) => setQuery((v.q as string | undefined) ?? '')}
+            filters={[
+              { type: 'search', id: 'q', label: t('people.searchStudents'), placeholder: t('people.searchStudentsPlaceholder') },
+              { type: 'select', id: 'class', label: t('people.classFilter'), allLabel: t('people.allClasses'), options: classOptions.map((c) => ({ value: c, label: c })) },
+            ]}
+            values={{ q: query || undefined, class: klass ?? undefined }}
+            onChange={(v) => {
+              setQuery((v.q as string | undefined) ?? '')
+              const next = (v.class as string | undefined) ?? null
+              if (next !== klass) setClassParam(next)
+            }}
             actions={
               <FilterChips
                 label={t('people.filterStudents')}
@@ -345,13 +377,7 @@ function StudentsTab({ principalId }: { principalId: string }) {
             module="stu"
             title={query.trim() ? t('people.noStudentsQuery', { query: query.trim() }) : t('people.noStudents')}
             description={t('people.noStudentsDesc')}
-            action={{
-              label: tc('clearFilters'),
-              onClick: () => {
-                setQuery('')
-                setFilter(null)
-              },
-            }}
+            action={{ label: tc('clearFilters'), onClick: clearAll }}
           />
         }
       />
@@ -406,6 +432,10 @@ function StaffTab() {
     }
   }
   const [filters, setFilters] = useState<FilterValues>({})
+  // Departments are the staff's natural grouping (?dept=), offered when the school has more than one.
+  const [rawDept, setDept] = useQueryParam('dept')
+  const departments = [...new Set(getAllStaff().map((s) => s.department.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const dept = rawDept && departments.includes(rawDept) ? rawDept : null
   const registers = getSchoolRegisters()
   const marked = registers.filter((r) => r.present != null).length
   const unmarked = getAttentionAlerts().find((a) => a.kind === 'unmarked-registers')
@@ -417,7 +447,10 @@ function StaffTab() {
 
   const q = ((filters.q as string | undefined) ?? '').trim().toLowerCase()
   const rows = getAllStaff().filter(
-    (s) => (!filters.type || s.type === filters.type) && (!q || [s.name, s.designation, s.employeeId, s.department].some((v) => v.toLowerCase().includes(q))),
+    (s) =>
+      (!filters.type || s.type === filters.type) &&
+      (!dept || s.department.trim() === dept) &&
+      (!q || [s.name, s.designation, s.employeeId, s.department].some((v) => v.toLowerCase().includes(q))),
   )
 
   const columns: Column<Staff>[] = [
@@ -595,9 +628,16 @@ function StaffTab() {
                   { value: 'non-teaching', label: t('people.nonTeaching') },
                 ],
               },
+              ...(departments.length > 1
+                ? [{ type: 'select' as const, id: 'dept', label: t('people.department'), allLabel: t('people.allDepartments'), options: departments.map((d) => ({ value: d, label: d })) }]
+                : []),
             ]}
-            values={filters}
-            onChange={setFilters}
+            values={{ ...filters, dept: dept ?? undefined }}
+            onChange={({ dept: nextDept, ...rest }) => {
+              setFilters(rest)
+              const next = (nextDept as string | undefined) ?? null
+              if (next !== dept) setDept(next)
+            }}
           />
         }
         emptyState={
@@ -606,7 +646,13 @@ function StaffTab() {
             module="hr"
             title={q ? t('people.noStaffQuery', { query: (filters.q as string).trim() }) : t('people.noStaff')}
             description={t('people.noStaffDesc')}
-            action={{ label: tc('clearFilters'), onClick: () => setFilters({}) }}
+            action={{
+              label: tc('clearFilters'),
+              onClick: () => {
+                setFilters({})
+                setDept(null)
+              },
+            }}
           />
         }
       />

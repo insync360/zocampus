@@ -13,9 +13,12 @@ import {
   type ApiDefaultersPage,
   type ApiFeeSummary,
   type ApiOutstandingReport,
+  type ApiReminderChannels,
   type ApiReminderEstimate,
   type ApiReminderRun,
   type ExportBody,
+  type ReminderBody,
+  type ReminderSendChannel,
 } from '@shared/fee-reports'
 import { ApiError, newIdempotencyKey } from '@/lib/api'
 import { queryClient as appQueryClient } from '@/data/queryClient'
@@ -33,6 +36,7 @@ export const reportKeys = {
   collections: [...feesKeys.reports, 'collections'] as const,
   outstanding: [...feesKeys.reports, 'outstanding'] as const,
   cheques: [...feesKeys.reports, 'cheques'] as const,
+  reminderChannels: [...feesKeys.reports, 'reminder-channels'] as const,
 }
 
 /**
@@ -186,18 +190,27 @@ export function useChequesStatus(): void {
 
 // ── Actions ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * How a reminder goes: `true` / `false` is the console's "also by WhatsApp or SMS" switch; 'app' or 'whatsapp' is the
+ * channel the principal picked (Money's "Send in app" / "Send on WhatsApp").
+ */
+export type ReminderHow = boolean | ReminderSendChannel
+
+const reminderBodyOf = (studentIds: string[], how: ReminderHow): ReminderBody =>
+  typeof how === 'boolean' ? { studentIds: [...studentIds], paid: how } : { studentIds: [...studentIds], channel: how }
+
 export interface ReminderActions {
   /** Who a send would remind now, and what its paid messages would cost. The API's student ids (FeeDefaulter.apiStudentId). */
-  estimateReminders: (studentIds: string[], paid: boolean) => Promise<ApiReminderEstimate>
+  estimateReminders: (studentIds: string[], how: ReminderHow) => Promise<ApiReminderEstimate>
   /** Sends the reminders (one Idempotency-Key per opening of the dialog). */
-  sendReminders: (studentIds: string[], paid: boolean, idempotencyKey?: string) => Promise<ApiReminderRun>
+  sendReminders: (studentIds: string[], how: ReminderHow, idempotencyKey?: string) => Promise<ApiReminderRun>
 }
 
 export function reminderActions(api: FeesApi = feesApi, client: QueryClient = appQueryClient): ReminderActions {
   return {
-    estimateReminders: (studentIds, paid) => api.estimateReminders({ studentIds: [...studentIds], paid }),
-    sendReminders: async (studentIds, paid, idempotencyKey = newIdempotencyKey()) => {
-      const run = await api.sendReminders({ studentIds: [...studentIds], paid }, idempotencyKey)
+    estimateReminders: (studentIds, how) => api.estimateReminders(reminderBodyOf(studentIds, how)),
+    sendReminders: async (studentIds, how, idempotencyKey = newIdempotencyKey()) => {
+      const run = await api.sendReminders(reminderBodyOf(studentIds, how), idempotencyKey)
       // The list's "Last reminder" column.
       await client.invalidateQueries({ queryKey: reportKeys.defaulters })
       return run
@@ -208,6 +221,14 @@ export function reminderActions(api: FeesApi = feesApi, client: QueryClient = ap
 /** API sessions only: the Defaulters tab and the principal's Money send through the API; the mock keeps its store action. */
 export function useReminderActions(): ReminderActions {
   return useMemo(() => reminderActions(), [])
+}
+
+/**
+ * Which reminder channels can be used now (GET /v1/fees/reminders/channels): WhatsApp is `not_connected` until the
+ * platform wires a provider. Only asked for when `enabled` (an API session whose role may remind).
+ */
+export function useReminderChannels(enabled: boolean, api: FeesApi = feesApi): UseQueryResult<ApiReminderChannels> {
+  return useQuery({ queryKey: reportKeys.reminderChannels, queryFn: () => api.reminderChannels(), enabled, staleTime: 60_000 })
 }
 
 /** The period Fees → Reports' downloads cover by default: this academic year to the server's day. */

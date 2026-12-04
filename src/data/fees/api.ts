@@ -37,6 +37,7 @@ import type {
   ApiDefaultersPage,
   ApiFeeSummary,
   ApiOutstandingReport,
+  ApiReminderChannels,
   ApiReminderEstimate,
   ApiReminderRun,
   ExportBody,
@@ -93,6 +94,7 @@ export function createFeesApi(client: ApiClient = api) {
     summary: () => client.get<ApiFeeSummary>('/v1/fees/summary'),
     defaulters: (cursor?: string) =>
       client.get<ApiDefaultersPage>('/v1/fees/defaulters', { query: { cursor, limit: REPORT_LIMITS.defaultersMax } }),
+    reminderChannels: () => client.get<ApiReminderChannels>('/v1/fees/reminders/channels'),
     estimateReminders: (body: ReminderBody) => client.post<ApiReminderEstimate>('/v1/fees/reminders/estimate', body),
     sendReminders: (body: ReminderBody, idempotencyKey: string) =>
       client.post<ApiReminderRun>('/v1/fees/reminders', body, { idempotencyKey }),

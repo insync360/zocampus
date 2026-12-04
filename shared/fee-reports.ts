@@ -10,6 +10,7 @@
 //   GET  /v1/fees/defaulters?…                ApiDefaultersPage: accounts with something past its due date
 //   POST /v1/fees/reminders/estimate          ReminderBody → ApiReminderEstimate: who would be reminded, and the cost
 //   POST /v1/fees/reminders                   ReminderBody → ApiReminderRun (201): reminders through the message gateway
+//   GET  /v1/fees/reminders/channels          ApiReminderChannels: whether WhatsApp can carry a reminder now
 //   GET  /v1/fees/reports/collections?from=&to=        ApiCollectionReport: by day, mode, class and head
 //   GET  /v1/fees/reports/outstanding                  ApiOutstandingReport: dues by section, with ageing
 //   GET  /v1/fees/reports/concessions?from=&to=        ApiConcessionReport
@@ -505,11 +506,37 @@ export interface ApiDefaultersPage {
 /** How a family's reminder goes beyond the app: by a paid channel, or in the app (and its push) only. */
 export type ReminderChannel = 'app' | 'whatsapp' | 'sms'
 
+/**
+ * The channel a sender picks for a reminder (the principal's Money: "Send in app" / "Send on WhatsApp").
+ *   app       the bell item and a push only (free, never capped);
+ *   whatsapp  the app as well, plus one WhatsApp per family (never SMS), billed under the cap. Refused with
+ *             channel_not_configured unless WhatsApp is available (ApiReminderChannels).
+ */
+export const REMINDER_SEND_CHANNELS = ['app', 'whatsapp'] as const
+export type ReminderSendChannel = (typeof REMINDER_SEND_CHANNELS)[number]
+
+/**
+ * Whether WhatsApp can carry a reminder now: `not_connected` while the platform has no WhatsApp provider wired,
+ * `off_for_school` when one is wired but the school has WhatsApp switched off.
+ */
+export type WhatsAppReminderState = 'available' | 'not_connected' | 'off_for_school'
+
+/** GET /v1/fees/reminders/channels: which reminder channels can be used now (read-only). */
+export interface ApiReminderChannels {
+  app: 'available'
+  whatsapp: WhatsAppReminderState
+}
+
 export interface ReminderBody {
   /** The API's student ids (at most REPORT_LIMITS.reminderStudents). */
   studentIds: string[]
-  /** Also by WhatsApp or SMS where the school has them on (billed, under the monthly cap). Push and in-app always go. */
+  /**
+   * The console's Defaulters tab: also by WhatsApp or SMS where the school has them on (billed, under the monthly
+   * cap). Push and in-app always go. Not together with `channel`.
+   */
   paid?: boolean
+  /** The channel picked (see REMINDER_SEND_CHANNELS). Not together with `paid`. */
+  channel?: ReminderSendChannel
 }
 
 export type ReminderSkips = Record<ReminderSkip, number>

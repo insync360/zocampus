@@ -426,6 +426,28 @@ describe('reminders', () => {
     expect(queryClient.getQueryState(reportKeys.defaulters)?.isInvalidated).toBe(true)
   })
 
+  it('the principal’s channel goes as `channel` (never with `paid`); the channels are read from the API', async () => {
+    signInServer('principal')
+    const run = { id: U(91), sentOn: '2026-09-10', accounts: 1, skipped: {}, inApp: 1, paidFamilies: 0, estimatedPaise: 0 }
+    const { client, calls } = stubClient({
+      ...everything(),
+      'POST /v1/fees/reminders/estimate': () => ({ accounts: 1 }),
+      'POST /v1/fees/reminders': () => run,
+      'GET /v1/fees/reminders/channels': () => ({ app: 'available', whatsapp: 'not_connected' }),
+    })
+    const api = createFeesApi(client)
+    const actions = reminderActions(api, queryClient)
+    await actions.estimateReminders([RAHUL_API], 'whatsapp')
+    expect(calls.find((c) => c.path === '/v1/fees/reminders/estimate')?.body).toEqual({ studentIds: [RAHUL_API], channel: 'whatsapp' })
+    await actions.sendReminders([RAHUL_API], 'app', U(78))
+    expect(calls.find((c) => c.path === '/v1/fees/reminders')).toMatchObject({
+      body: { studentIds: [RAHUL_API], channel: 'app' },
+      options: { idempotencyKey: U(78) },
+    })
+    expect(calls.find((c) => c.path === '/v1/fees/reminders')?.body).not.toHaveProperty('paid')
+    expect(await api.reminderChannels()).toEqual({ app: 'available', whatsapp: 'not_connected' })
+  })
+
   it('a collection at the counter marks the fee figures stale, so the tiles and the list move', async () => {
     signInServer('accountant')
     const receipt: ApiReceipt = {
