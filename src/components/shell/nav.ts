@@ -69,6 +69,7 @@ const A = {
   exams: { label: 'Exams', labelKey: 'nav.exams', to: '/admin/exams', icon: ClipboardCheck, module: 'aca' },
   communication: { label: 'Communication', labelKey: 'nav.communication', to: '/admin/communication', icon: Megaphone, module: 'com' },
   fees: { label: 'Fees', labelKey: 'nav.fees', to: '/admin/fees', icon: ReceiptIndianRupee, module: 'fin' },
+  // Not in either menu until the expense register is built (owner, 4 Dec 2026: hide it until the first schools are live).
   expenses: { label: 'Expenses', labelKey: 'nav.expenses', to: '/admin/expenses', icon: Banknote, module: 'fin' },
   payroll: { label: 'Payroll', labelKey: 'nav.payroll', to: '/admin/hr', icon: HandCoins, module: 'hr' },
   transport: { label: 'Transport', labelKey: 'nav.transport', to: '/admin/transport', icon: Bus, module: 'ops' },
@@ -122,13 +123,13 @@ export const NAV: Record<AppRole, NavGroup[]> = {
     { label: 'Overview', items: [A.dashboard] },
     { label: 'Grow', items: [A.admissions] },
     { label: 'Run the day', items: [A.students, A.staff, A.attendance, A.timetable, A.academics, A.exams, A.communication] },
-    { label: 'Money', items: [A.fees, A.expenses, A.payroll] },
+    { label: 'Money', items: [A.fees, A.payroll] },
     { label: 'Operate', items: [A.transport, A.library, A.gate, A.reports] },
     { bottom: true, items: [A.settings, A.setup] },
   ],
   accountant: [
     { label: 'Overview', items: [A.dashboard] },
-    { label: 'Money', items: [A.fees, A.expenses, A.payroll] },
+    { label: 'Money', items: [A.fees, A.payroll] },
     { label: 'Operate', items: [A.reports] },
     { bottom: true, items: [A.settings] },
   ],
