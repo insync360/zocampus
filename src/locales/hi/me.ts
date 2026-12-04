@@ -144,6 +144,19 @@ const hi: Translation<typeof en> = {
   'tt.free': 'ख़ाली',
   'tt.lunchBreak': 'लंच ब्रेक',
   'tt.note': 'आज का कॉलम हाइलाइट है। "अभी" {time} पर चल रहा पीरियड दिखाता है।',
+
+  'home.month.title': 'इस महीने मेरी हाज़िरी',
+  'home.month.empty': 'इस महीने अभी कोई दिन दर्ज नहीं है।',
+  'home.leave.title': 'मेरी छुट्टी',
+  'home.leave.see': 'मेरी छुट्टी देखें',
+  'home.leave.waiting': {
+    one: '{count} अनुरोध मंज़ूरी के इंतज़ार में',
+    other: '{count} अनुरोध मंज़ूरी के इंतज़ार में',
+  },
+  'home.pay.title': 'नई वेतन पर्ची',
+  'home.pay.see': 'वेतन पर्चियाँ देखें',
+  'home.notices.title': 'स्टाफ़ के लिए सूचनाएँ',
+  'home.holidays.title': 'आने वाली छुट्टियाँ',
 }
 
 export default hi
