@@ -34,9 +34,11 @@ import type {
   PaymentMode,
   Student,
   StudentLeaveRequest,
+  Subject,
   SyllabusPlan,
 } from '@/mock/types'
-import { NOW_TIME, TODAY_ISO } from '@/mock/data/school'
+import { NOW_TIME, subjects as subjectsFixture, TODAY_ISO } from '@/mock/data/school'
+import { cleanSubjectName, subjectCodeFor, subjectNameKey } from '@shared/exam-subjects'
 import { instalmentRemaining, nextReceiptNo, PAYMENT_MODE_LABEL } from '@/lib/fees'
 import { formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
 import { attendanceRecords, feeAccounts, payments, studentLeaveRequests, students } from '@/mock/data/students'
@@ -199,6 +201,8 @@ interface DataCollections {
   certificatesIssued: IssuedCertificate[]
   /** Staff added with "Add staff" this session (getStaff and getAllStaff include them). */
   extraStaff: ConsoleStaffRecord[]
+  /** Subjects typed in Create exam's "Add subject" this session (getSubject and getSchoolSubjects include them). */
+  extraSubjects: Subject[]
   /** Added this session, newest first ("New" pill). */
   newStaffIds: string[]
   staffProfiles: StaffProfile[]
@@ -330,6 +334,8 @@ interface DataActions {
   setPlanChapters: (planId: string, chapters: Chapter[]) => void
   /** Console Exams: a new exam in "draft" (teachers can't enter marks yet). */
   addExam: (exam: Omit<Exam, 'id' | 'status'>) => Exam
+  /** The subject with this name (ignoring case and extra spaces), or a new one with a code the school doesn't use. */
+  addExamSubject: (name: string) => Subject
   /** The exam cell saves a paper's marks and approves it. The submission is kept (or created) as approved, so teachers stay locked out. */
   moderatePaper: (input: { examId: string; sectionId: string; subjectId: string; marks: Mark[]; by: string }) => void
   /** Publishes an exam's results to parents, dated today. */
@@ -543,6 +549,7 @@ function initial(): DataCollections {
     attendanceAudit: seededAttendanceAudit,
     certificatesIssued: [] as IssuedCertificate[],
     extraStaff: [] as ConsoleStaffRecord[],
+    extraSubjects: [] as Subject[],
     newStaffIds: [] as string[],
     staffProfiles,
     staffDocumentFiles,
@@ -864,6 +871,16 @@ export const useDataStore = create<DataState>()((set, get) => ({
   addExam: (exam) => {
     const created: Exam = { ...exam, id: newId('ex'), status: 'draft' }
     set((s) => ({ exams: [...s.exams, created] }))
+    return created
+  },
+  addExamSubject: (raw) => {
+    const all = [...subjectsFixture, ...get().extraSubjects]
+    const name = cleanSubjectName(raw)
+    const found = all.find((x) => subjectNameKey(x.name) === subjectNameKey(name))
+    if (found) return found
+    const created: Subject = { id: newId('sub'), name, code: subjectCodeFor(name, all.map((x) => x.code)) }
+    set((s) => ({ extraSubjects: [...s.extraSubjects, created] }))
+    get().logAudit({ area: 'Exams', action: 'Subject added', entity: name, after: created.code })
     return created
   },
   moderatePaper: ({ examId, sectionId, subjectId, marks, by }) => {

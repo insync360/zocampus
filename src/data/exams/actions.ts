@@ -5,7 +5,7 @@
 // the store action.
 import { useMemo } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
-import { MAX_MARKS_SHEET_BYTES, type MarkRowInput } from '@shared/exams'
+import { MAX_MARKS_SHEET_BYTES, type CreateExamSubject, type MarkRowInput } from '@shared/exams'
 import { ApiError, newIdempotencyKey } from '@/lib/api'
 import { queryClient as appQueryClient } from '@/data/queryClient'
 import { useDataSource, type DataSource } from '@/data/source'
@@ -15,8 +15,15 @@ import { useDataStore } from '@/store'
 import { useExamsCache } from '@/store/examsCache'
 import { learningApiIdOf } from '@/data/learning/read'
 import { examsApi, type ExamsApi } from './api'
+import { timetableKeys } from '@/data/timetable/loaders'
 import { examsKeys, ingestPaperMarks, notePaperWrite, requirePaperApiId } from './loaders'
 import { examApiIdOf } from './read'
+
+/**
+ * Create exam's input: each paper names one of the school's subjects (app id) or a subject typed in "Add subject"
+ * (subjectName: an existing subject by name, ignoring case, or a new one; shared/exam-subjects.ts).
+ */
+export type NewExam = Omit<Exam, 'id' | 'status' | 'subjects'> & { subjects: CreateExamSubject[] }
 
 export interface PaperRef {
   examId: string
@@ -32,7 +39,7 @@ export interface ExamsActions {
   /** The rows of an uploaded sheet, matched to the class (a mock session: the demo's sheet). */
   previewMarksImport(input: PaperRef & { file: File | null }): Promise<{ fileName: string; rows: MarksImportRow[] }>
   /** Create exam (a draft). */
-  addExam(exam: Omit<Exam, 'id' | 'status'>, options?: { idempotencyKey?: string }): Promise<Exam>
+  addExam(exam: NewExam, options?: { idempotencyKey?: string }): Promise<Exam>
   /** Open marks entry (the API moves a draft exam to marks entry only). */
   setExamStatus(examId: string, status: ExamStatus): Promise<void>
 }
@@ -54,7 +61,15 @@ function mockActions(): ExamsActions {
       fileName: 'Mid-term-marks.xlsx',
       rows: getMarksImportPreview(examId, sectionId, subjectId),
     }),
-    addExam: async (exam) => store().addExam(exam),
+    addExam: async (exam) =>
+      store().addExam({
+        ...exam,
+        subjects: exam.subjects.map((s) => ({
+          subjectId: s.subjectName !== undefined ? store().addExamSubject(s.subjectName).id : s.subjectId,
+          maxMarks: s.maxMarks,
+          date: s.date,
+        })),
+      }),
     setExamStatus: async (examId, status) => store().setExamStatus(examId, status),
   }
 }
@@ -149,13 +164,23 @@ export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQu
           name: exam.name,
           term: exam.term,
           sectionIds: exam.sectionIds.map(apiId),
-          subjects: exam.subjects.map((s) => ({ subjectId: apiId(s.subjectId), maxMarks: s.maxMarks, date: s.date })),
+          subjects: exam.subjects.map((s) =>
+            s.subjectName !== undefined
+              ? { subjectName: s.subjectName, maxMarks: s.maxMarks, date: s.date }
+              : { subjectId: apiId(s.subjectId), maxMarks: s.maxMarks, date: s.date },
+          ),
         },
         options.idempotencyKey ?? newIdempotencyKey(),
       )
-      await refresh()
-      // A new exam keeps the API's id (the list's next load names it so too).
-      return { ...exam, id: created.id, status: created.status }
+      // A typed subject may be new to the school: the timetable's subject list (Create exam's rows) loads again.
+      const typed = exam.subjects.some((s) => s.subjectName !== undefined)
+      await Promise.all([refresh(), ...(typed ? [client.invalidateQueries({ queryKey: timetableKeys.all })] : [])])
+      // A new exam keeps the API's id (the list's next load names it so too); its papers name the subjects it got.
+      const subjects = new Map<string, Exam['subjects'][number]>()
+      for (const p of created.papers) {
+        if (!subjects.has(p.subjectId)) subjects.set(p.subjectId, { subjectId: cache().appId[p.subjectId] ?? p.subjectId, maxMarks: p.maxMarks, date: p.date })
+      }
+      return { ...exam, subjects: [...subjects.values()], id: created.id, status: created.status }
     },
 
     async setExamStatus(examId, status) {

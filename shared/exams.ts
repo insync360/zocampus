@@ -158,8 +158,8 @@ export const MAX_APPROVE_ALL = 500
 
 // ── Marks ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The largest max marks a paper may have (Create exam allows 1 to 200). */
-export const MAX_PAPER_MARKS = 200
+/** The largest max marks a paper may have (Create exam allows 1 to 1000; marks are stored as numeric(5, 1) from 0039). */
+export const MAX_PAPER_MARKS = 1000
 export const MAX_EXAM_NAME = 80
 export const MAX_EXAM_TERM = 40
 /** The most sections and subjects an exam may have, and students a save may send. */
@@ -528,12 +528,21 @@ export interface MarkRowProblem {
   message: string
 }
 
+/**
+ * A paper of a new exam: one of the school's subjects by id, or a name typed in "Add subject" (a name that matches a
+ * subject of the school, ignoring case, is that subject; any other becomes a new subject: shared/exam-subjects.ts).
+ */
+export type CreateExamSubject = { maxMarks: number; date: ISODate } & (
+  | { subjectId: string; subjectName?: undefined }
+  | { subjectName: string; subjectId?: undefined }
+)
+
 /** POST /exams (the exam cell). The exam starts as a draft; papers are every section × subject. */
 export interface CreateExamBody {
   name: string
   term: string
   sectionIds: string[]
-  subjects: { subjectId: string; maxMarks: number; date: ISODate }[]
+  subjects: CreateExamSubject[]
 }
 
 /** POST /exam-papers/:id/import-preview: the file, base64. */

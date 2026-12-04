@@ -13,6 +13,7 @@ import {
   MAX_PAPER_MARKS,
   MIN_MODERATION_REASON,
 } from '@shared/exams'
+import { cleanSubjectName, MAX_SUBJECT_NAME, subjectNameKey, subjectNameProblem } from '@shared/exam-subjects'
 import { isISODate } from '@shared/learning'
 import {
   CO_SCHOLASTIC_GRADES,
@@ -46,24 +47,36 @@ export const saveMarksBody = z.strictObject({
   rows: z.array(markRow).max(MAX_MARK_ROWS),
 })
 
+/** A subject typed in Create exam ("Add subject"): cleaned, with letters, not too long (shared/exam-subjects.ts). */
+const typedSubjectName = z
+  .string()
+  .max(MAX_SUBJECT_NAME * 4)
+  .transform(cleanSubjectName)
+  .superRefine((name, ctx) => {
+    const problem = subjectNameProblem(name)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
+
+/** A paper of a new exam: the subject (by id, or a typed name), whole max marks from 1 to 1000, and its date. */
+const paperBy = <T extends z.ZodRawShape>(subject: T) =>
+  z.strictObject({ ...subject, maxMarks: z.number().int().min(1).max(MAX_PAPER_MARKS), date: isoDate })
+
 export const createExamBody = z
   .strictObject({
     name: z.string().trim().min(1, 'Enter the exam name.').max(MAX_EXAM_NAME),
     term: z.string().trim().min(1, 'Choose the term.').max(MAX_EXAM_TERM),
     sectionIds: z.array(z.uuid()).min(1, 'Choose at least one class.').max(MAX_EXAM_SECTIONS),
     subjects: z
-      .array(
-        z.strictObject({
-          subjectId: z.uuid(),
-          maxMarks: z.number().int().min(1).max(MAX_PAPER_MARKS),
-          date: isoDate,
-        }),
-      )
+      .array(z.union([paperBy({ subjectId: z.uuid() }), paperBy({ subjectName: typedSubjectName })]))
       .min(1, 'Choose at least one subject.')
       .max(MAX_EXAM_SUBJECTS),
   })
   .refine((b) => new Set(b.sectionIds).size === b.sectionIds.length, 'A class is chosen twice.')
-  .refine((b) => new Set(b.subjects.map((s) => s.subjectId)).size === b.subjects.length, 'A subject is chosen twice.')
+  .refine((b) => {
+    // By id, and by typed name ignoring case (the server also refuses a name that turns out to be a chosen id).
+    const keys = b.subjects.map((s) => ('subjectId' in s ? `id:${s.subjectId}` : `name:${subjectNameKey(s.subjectName)}`))
+    return new Set(keys).size === keys.length
+  }, 'A subject is chosen twice.')
 
 /** The sheet, base64 (4 characters for every 3 bytes, so the limit is a third over the file's). */
 export const marksSheetBody = z.strictObject({

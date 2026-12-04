@@ -21,6 +21,7 @@ import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { pgErrorCode } from '../people/common'
 import { currentYear, type PaperWithExam } from './read'
+import type { ResolvedPaper } from './subjects'
 
 /** A mark as the audit shows it: the marks, "AB", or null for a blank. */
 export type AuditMark = number | 'AB' | null
@@ -211,13 +212,14 @@ export async function markSubmitted(
 // ── Exams ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Create exam: a draft exam for this year with a paper for every chosen section × subject. Sections must be this
+ * Create exam: a draft exam for this year with a paper for every chosen section × subject (typed subjects already
+ * resolved to ids: ./subjects.ts). Sections must be this
  * year's; dates from the school's day to the end of the year, on a school day (not a Sunday or a holiday on the
  * school's list); the name not already used this year.
  */
 export async function createExam(
   scope: SchoolScope,
-  input: CreateExamBody,
+  input: Omit<CreateExamBody, 'subjects'> & { subjects: ResolvedPaper[] },
   options: { today: string; createdBy: string; nowMs: number },
 ): Promise<string> {
   const { tx, schoolId } = scope
