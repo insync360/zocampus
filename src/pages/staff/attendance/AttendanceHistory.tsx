@@ -1,21 +1,24 @@
-import { useState } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@/lib/format'
+import { formatDate, formatDateLong, formatMonthYear, formatTime, parseISODate, weekdayName } from '@/lib/format'
 import { useT, type TFunction } from '@/i18n'
 import {
+  getHoliday,
   getLeaveBalance,
   getPeriodSlot,
   getRegisterSummaries,
   getStaff,
   getStaffAttendanceDays,
+  getStaffLeaveRequests,
   getStaffToday,
   HISTORY_DAYS,
   school,
   sectionLabel,
   subjectShort,
   type AttendanceStatus,
+  type LeaveType,
   type RegisterSummary,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
@@ -38,7 +41,9 @@ import {
 import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { LoadGate } from '@/data/LoadGate'
-import { useAttendanceHistoryLoader } from '@/data/attendance/loaders'
+import { useAttendanceHistoryLoader, useTodayRegistersLoader } from '@/data/attendance/loaders'
+import { useMyTimetableLoader } from '@/data/timetable/loaders'
+import { TakeAttendance } from './TakeAttendance'
 import { useMyStaffDaysLoader, yearStartOf } from '@/data/attendance/office-loaders'
 import { isApiSource } from '@/data/source'
 import { combineLoaders } from '@/data/loader'
@@ -56,8 +61,9 @@ export default function AttendanceHistory() {
 /** Prompt 13: in an API session the last 30 school days of registers load first. */
 function LoadedTeacherAttendance() {
   const userId = useSession((s) => s.currentUser?.id)
-  // Prompt 14: My attendance (her check-ins this year) from the API too.
-  const loader = combineLoaders(useAttendanceHistoryLoader(), useMyStaffDaysLoader(userId))
+  // Prompt 14: My attendance (her check-ins this year) from the API too. "Take attendance" reads today's periods and
+  // registers, as Teacher Today does (the same queries, so they are shared with it).
+  const loader = combineLoaders(useAttendanceHistoryLoader(), useMyStaffDaysLoader(userId), useMyTimetableLoader(), useTodayRegistersLoader())
   return (
     <LoadGate loader={loader}>
       <TeacherAttendance />
@@ -84,6 +90,7 @@ function TeacherAttendance() {
           <TabsTrigger value="mine">{t('history.myAttendance')}</TabsTrigger>
         </TabsList>
         <TabsContent value="classes">
+          <TakeAttendance teacherId={teacher.id} sectionIds={teacher.sectionIds} />
           <ClassRegisters sectionIds={teacher.sectionIds} />
         </TabsContent>
         <TabsContent value="mine">
@@ -211,6 +218,25 @@ function shiftMonth(month: string, n: number) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
+/** The status pill colour for a day's status. */
+const STATUS_VARIANT: Record<AttendanceStatus, 'good' | 'warn' | 'bad' | 'neutral'> = {
+  present: 'good',
+  late: 'warn',
+  halfday: 'warn',
+  leave: 'neutral',
+  absent: 'bad',
+  holiday: 'neutral',
+}
+
+/** Leave type names by code (as Me → Leave names them); a school's own type keeps its code. */
+const LEAVE_NAME = { CL: 'leaveType.CL', SL: 'leaveType.SL', EL: 'leaveType.EL', LOP: 'leaveType.LOP' } as const satisfies Record<LeaveType, string>
+
+const shiftDay = (iso: string, n: number) => {
+  const d = parseISODate(iso)
+  d.setDate(d.getDate() + n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 function MyAttendance({ staffId }: { staffId: string }) {
   // Prompt 28: her own leave balances from the API's ledger (a real session), without holding the page.
   useMyLeaveStatus()
@@ -220,7 +246,15 @@ function MyAttendance({ staffId }: { staffId: string }) {
   // The demo's history, or (signed in) this academic year, up to this month.
   const CURRENT_MONTH = attendanceToday().slice(0, 7)
   const FIRST_MONTH = (isApiSource() ? yearStartOf(attendanceToday()) : HISTORY_DAYS[0]).slice(0, 7)
-  const [month, setMonth] = useState(CURRENT_MONTH)
+  const [month, setMonthState] = useState(CURRENT_MONTH)
+  // The day whose details show on the right: today to start with.
+  const [selected, setSelected] = useState(attendanceToday())
+  const gridRef = useRef<HTMLDivElement>(null)
+  /** Changing month selects today in this month, else the 1st. */
+  const setMonth = (next: string) => {
+    setMonthState(next)
+    setSelected(next === CURRENT_MONTH ? attendanceToday() : `${next}-01`)
+  }
   const today = getStaffToday(staffId)
   // The biometric history, today's live check-in, and any manual entry the office made (Staff console → Attendance).
   const records = getStaffAttendanceDays(staffId)
@@ -234,6 +268,19 @@ function MyAttendance({ staffId }: { staffId: string }) {
   const [y, m] = month.split('-').map(Number)
   const days = new Date(y, m, 0).getDate()
   const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7
+
+  /** Arrow keys move the selection within the month (a week up or down), Home and End to its ends. */
+  function onDayKey(e: KeyboardEvent<HTMLButtonElement>, iso: string) {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]
+    let next: string | undefined
+    if (step) next = shiftDay(iso, step)
+    else if (e.key === 'Home') next = `${month}-01`
+    else if (e.key === 'End') next = `${month}-${String(days).padStart(2, '0')}`
+    if (!next || !next.startsWith(month)) return
+    e.preventDefault()
+    setSelected(next)
+    gridRef.current?.querySelector<HTMLButtonElement>(`[data-day="${next}"]`)?.focus()
+  }
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -250,7 +297,7 @@ function MyAttendance({ staffId }: { staffId: string }) {
           </Button>
         </header>
         <div className="p-4">
-          <div className="grid grid-cols-7 gap-1.5">
+          <div ref={gridRef} className="grid grid-cols-7 gap-1.5" role="group" aria-label={t('history.day.pick')}>
             {WEEK.map((d) => (
               <div key={d} className="pb-1 text-center text-xs font-semibold text-ink3">
                 {weekdayName(d)}
@@ -274,21 +321,31 @@ function MyAttendance({ staffId }: { staffId: string }) {
                     .filter(Boolean)
                     .join(' · ')
                 : t(iso > attendanceToday() ? 'history.upcoming' : d.getDay() === 0 ? 'history.sunday' : 'history.noRecord', { date: formatDate(d) })
+              const isSelected = iso === selected
               return (
-                <div
+                <button
+                  type="button"
                   key={iso}
+                  data-day={iso}
                   title={label}
                   aria-label={label}
+                  aria-pressed={isSelected}
+                  aria-current={iso === attendanceToday() ? 'date' : undefined}
+                  // One tab stop for the grid: the selected day; arrow keys move within it.
+                  tabIndex={isSelected ? 0 : -1}
+                  onClick={() => setSelected(iso)}
+                  onKeyDown={(e) => onDayKey(e, iso)}
                   className={cn(
-                    'flex h-14 flex-col items-center justify-center gap-1.5 rounded-control text-sm tabular-nums',
+                    'flex h-14 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-control text-sm tabular-nums transition-colors hover:bg-paper2',
                     d.getDay() === 0 && 'bg-paper2/70',
                     rec ? 'font-semibold text-ink' : 'text-ink3/70',
                     iso === attendanceToday() && 'ring-2 ring-role ring-inset',
+                    isSelected && 'bg-role-tint text-role hover:bg-role-tint',
                   )}
                 >
                   {i + 1}
                   <span aria-hidden className={cn('size-2.5 rounded-full', rec ? DOT[rec.status] : 'bg-transparent')} />
-                </div>
+                </button>
               )
             })}
           </div>
@@ -304,6 +361,7 @@ function MyAttendance({ staffId }: { staffId: string }) {
       </section>
 
       <div className="flex min-w-0 flex-col gap-4">
+        <DayDetails staffId={staffId} iso={selected} />
         <section className="rounded-card border border-line bg-paper p-5">
           <p className="text-sm font-semibold text-ink2">{formatMonthYear(month)}</p>
           <p className="mt-1 text-3xl font-extrabold tracking-tight text-ink">
@@ -344,5 +402,83 @@ function MyAttendance({ staffId }: { staffId: string }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** The selected day on My attendance: status, check-in and out, where the record came from, and the leave type. */
+function DayDetails({ staffId, iso }: { staffId: string; iso: string }) {
+  const t = useT('teacher')
+  const c = useT('common')
+  const me = useT('me')
+  const d = parseISODate(iso)
+  const today = attendanceToday()
+  const rec = getStaffAttendanceDays(staffId).find((r) => r.date === iso)
+  const holiday = getHoliday(iso)
+  const status: AttendanceStatus | undefined = rec?.status ?? (holiday ? 'holiday' : undefined)
+  // The approved leave that covers the day, for its type (a leave day, or half a day's leave).
+  const leave =
+    status === 'leave' || status === 'halfday'
+      ? getStaffLeaveRequests(staffId).find((l) => l.status === 'approved' && l.from <= iso && iso <= l.to)
+      : undefined
+  const statusLabel = (s: AttendanceStatus) => (s === 'leave' ? t('history.onLeave') : c(s === 'halfday' ? 'att.halfDay' : `att.${s}`))
+  const source = rec?.manual
+    ? t('history.day.byOffice', { name: rec.manual.by })
+    : rec?.source === 'device'
+      ? t('history.day.device')
+      : rec?.source === 'app'
+        ? t('history.day.app')
+        : rec?.source === 'manual'
+          ? t('history.manual')
+          : undefined
+  const empty = iso > today ? t('history.day.upcoming') : d.getDay() === 0 ? t('history.day.sunday') : t('history.day.none')
+  const away = status === 'leave' || status === 'absent' || status === 'holiday'
+
+  return (
+    <section className="rounded-card border border-line bg-paper p-5" aria-live="polite" aria-label={t('history.day.aria', { date: formatDate(d) })}>
+      <p className="text-sm font-semibold text-ink2">
+        {formatDateLong(d, { year: false })}
+        {iso === today && <span className="ml-1.5 text-xs font-semibold text-role">{c('today')}</span>}
+      </p>
+      {status ? (
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <StatusPill variant={STATUS_VARIANT[status]}>{statusLabel(status)}</StatusPill>
+            {status === 'holiday' && holiday && <span className="text-sm text-ink3">{holiday}</span>}
+          </div>
+          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+            {!away && (
+              <>
+                <dt className="text-ink3">{t('history.day.checkIn')}</dt>
+                <dd className="font-semibold text-ink tabular-nums">{rec?.checkIn ? formatTime(rec.checkIn) : '—'}</dd>
+                <dt className="text-ink3">{t('history.day.checkOut')}</dt>
+                <dd className="font-semibold text-ink tabular-nums">
+                  {rec?.checkOut ? formatTime(rec.checkOut) : rec?.checkIn && iso === today ? t('history.day.notYet') : '—'}
+                </dd>
+              </>
+            )}
+            {leave && (
+              <>
+                <dt className="text-ink3">{t('history.day.leaveType')}</dt>
+                <dd className="font-semibold text-ink">{LEAVE_NAME[leave.type] ? me(LEAVE_NAME[leave.type]) : leave.type}</dd>
+              </>
+            )}
+            {source && (
+              <>
+                <dt className="text-ink3">{t('history.day.recorded')}</dt>
+                <dd className="text-ink">{source}</dd>
+              </>
+            )}
+            {rec?.manual?.reason && (
+              <>
+                <dt className="text-ink3">{t('history.day.reason')}</dt>
+                <dd className="text-ink">{rec.manual.reason}</dd>
+              </>
+            )}
+          </dl>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-ink3">{empty}</p>
+      )}
+    </section>
   )
 }

@@ -43,7 +43,7 @@ import { useThreadsLoader } from '@/data/threads/loaders'
 import { useMyLeaveStatus } from '@/data/hr/loaders'
 import { WaitingMessagesPanel } from './WaitingMessagesPanel'
 import { actionErrorMessage } from '@/data/people/actions'
-import { AlertRow, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
+import { AlertRow, ConfirmDialog, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
 const greetingKey = (time: string): Key<'teacher'> =>
@@ -71,6 +71,8 @@ export default function TeacherToday() {
   const user = useSession((s) => s.currentUser)
   const { checkIn, checkOut } = useAttendanceOfficeActions()
   const [checking, setChecking] = useState(false)
+  // Checking out asks first: the server takes one check-out a day and refuses a second check-in (teacher feedback).
+  const [confirmOut, setConfirmOut] = useState(false)
   // Prompt 24: her syllabus plans (the syllabus tile and the stale-progress reminder), without holding up the page.
   useSyllabusPlansLoader()
   // Prompt 25: her exams and papers (the pending-marks tile), ungated.
@@ -224,7 +226,7 @@ export default function TeacherToday() {
                 {t('today.checkedInAt', { time: formatTime(record.checkIn) })}
               </p>
               <p className="pl-6 text-xs text-ink3">{t('today.insideSchool')}</p>
-              <Button variant="outline" className="mt-3 w-full" disabled={checking} onClick={() => void check('out')}>
+              <Button variant="outline" className="mt-3 w-full" disabled={checking} onClick={() => setConfirmOut(true)}>
                 <LogOut />
                 {t('today.checkOut')}
               </Button>
@@ -432,6 +434,15 @@ export default function TeacherToday() {
         </SectionCard>
       </div>
       <WaitingMessagesPanel staffId={teacherId} open={messagesOpen} onOpenChange={setMessagesOpen} />
+      <ConfirmDialog
+        open={confirmOut}
+        onOpenChange={setConfirmOut}
+        title={t('today.checkOutConfirmTitle')}
+        description={record?.checkIn ? t('today.checkOutConfirmDesc', { time: formatTime(record.checkIn) }) : t('today.checkOutConfirmDescNoTime')}
+        confirmLabel={t('today.checkOut')}
+        cancelLabel={t('today.checkOutStay')}
+        onConfirm={() => void check('out')}
+      />
     </div>
   )
 }
