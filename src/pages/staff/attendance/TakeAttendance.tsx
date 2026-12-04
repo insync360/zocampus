@@ -5,7 +5,11 @@ import { useT } from '@/i18n'
 import { getHoliday, getPeriodRegister, getScopedSectionIds, getTodayPeriods, sectionLabel, sections, subjectShort } from '@/mock'
 import { useDataSource } from '@/data/source'
 import { attendanceToday, schoolNowTime } from '@/data/attendance/today'
-import { takeAttendanceTarget, takeRegisterUrl, type TodayRegister } from '@/data/attendance/due'
+import { takeAttendanceTarget, takeRegisterUrl, todayRegisters, type TodayRegister } from '@/data/attendance/due'
+import { useTodayRegistersLoader } from '@/data/attendance/loaders'
+import { useMyTimetableLoader } from '@/data/timetable/loaders'
+import { combineLoaders } from '@/data/loader'
+import { Skeleton } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -18,28 +22,40 @@ import {
 } from '@/components/ui/dropdown-menu'
 
 /**
- * Today's registers for the teacher: the morning register of her own class (on a school day) and each period she
- * teaches today, with whether it is marked. The same selectors Teacher Today reads, so both screens agree.
+ * Today's registers for the teacher: the morning register of her own class and each period she teaches today (on a
+ * school day), with whether each is marked. The same selectors Teacher Today reads, so both screens agree.
  */
 function useTodayRegisters(teacherId: string, fallbackSectionIds: string[]): TodayRegister[] {
   const fromApi = useDataSource() === 'api'
   const todayIso = attendanceToday()
   const today = parseISODate(todayIso)
-  const schoolDay = today.getDay() !== 0 && !getHoliday(todayIso)
   // Her own class: the sections the API scopes her to in a signed-in session, the class she is class teacher of otherwise.
   const own = fromApi ? (getScopedSectionIds() ?? []) : sections.filter((s) => s.classTeacherId === teacherId).map((s) => s.id)
-  const morning: TodayRegister[] = schoolDay ? own.map((sectionId) => ({ sectionId, marked: Boolean(getPeriodRegister(sectionId)) })) : []
-  const periods: TodayRegister[] = getTodayPeriods(teacherId, today).map((p) => ({
-    sectionId: p.sectionId,
-    period: p.period,
-    startTime: p.startTime,
-    subjectId: p.subjectId,
-    marked: Boolean(getPeriodRegister(p.sectionId, p.period)),
-  }))
-  const registers = [...morning, ...periods]
-  // Nothing on the timetable today (a Sunday, a holiday, no timetable yet): her classes' morning registers, to mark or edit.
-  if (registers.length) return registers
-  return (own.length ? own : fallbackSectionIds).map((sectionId) => ({ sectionId, marked: Boolean(getPeriodRegister(sectionId)) }))
+  return todayRegisters({
+    schoolDay: today.getDay() !== 0 && !getHoliday(todayIso),
+    ownSectionIds: own,
+    fallbackSectionIds,
+    periods: getTodayPeriods(teacherId, today).map((p) => ({ sectionId: p.sectionId, period: p.period, startTime: p.startTime, subjectId: p.subjectId })),
+    isMarked: (sectionId, period) => Boolean(getPeriodRegister(sectionId, period)),
+  })
+}
+
+/**
+ * The card waits for today's timetable and registers on its own (a placeholder while they load) and hides if they
+ * fail, so the rest of the attendance page never waits on them.
+ */
+export function TakeAttendanceCard(props: { teacherId: string; sectionIds: string[] }) {
+  const loader = combineLoaders(useMyTimetableLoader(), useTodayRegistersLoader())
+  if (loader.status === 'error') return null
+  if (loader.status === 'pending') {
+    return (
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3" aria-busy="true">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-control w-40" />
+      </div>
+    )
+  }
+  return <TakeAttendance {...props} />
 }
 
 /** "Take attendance" at the top of My classes: opens the one register due now, or lists today's registers to pick from. */
@@ -67,13 +83,14 @@ export function TakeAttendance({ teacherId, sectionIds }: { teacherId: string; s
           { key: 'due', title: t('takeAtt.due'), items: target.due.map((r) => item(r, r.startTime && formatTime(r.startTime))) },
           { key: 'later', title: t('takeAtt.later'), items: target.later.map((r) => item(r, r.startTime && t('takeAtt.startsAt', { time: formatTime(r.startTime) }))) },
           { key: 'marked', title: t('takeAtt.markedGroup'), items: target.marked.map((r) => item(r, t('history.marked'))) },
+          { key: 'optional', title: t('takeAtt.offDayGroup'), items: target.optional.map((r) => item(r)) },
         ].filter((g) => g.items.length)
       : []
 
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3">
       <p className="text-sm text-ink2" aria-live="polite">
-        {dueCount ? t('takeAtt.dueCount', { count: dueCount }) : t('takeAtt.noneDue')}
+        {dueCount ? t('takeAtt.dueCount', { count: dueCount }) : registers.some((r) => r.offDay) ? t('takeAtt.offDay') : t('takeAtt.noneDue')}
       </p>
       {target.kind === 'open' ? (
         <Button onClick={() => navigate(takeRegisterUrl(target.register))}>

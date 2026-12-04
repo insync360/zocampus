@@ -181,6 +181,8 @@ const kn: Translation<typeof en> = {
   'takeAtt.later': 'ಇಂದು ನಂತರ',
   'takeAtt.markedGroup': 'ದಾಖಲಿಸಲಾಗಿದೆ · ಬದಲಿಸಲು ತೆರೆಯಿರಿ',
   'takeAtt.startsAt': '{time} ಕ್ಕೆ ಆರಂಭ',
+  'takeAtt.offDay': 'ಇಂದು ಶಾಲೆಗೆ ರಜೆ, ಆದ್ದರಿಂದ ಏನೂ ದಾಖಲಿಸಬೇಕಿಲ್ಲ. ತೆರೆಯಲು ಅಥವಾ ಬದಲಿಸಲು ಒಂದು ರಿಜಿಸ್ಟರ್ ಆರಿಸಿ.',
+  'takeAtt.offDayGroup': 'ನಿಮ್ಮ ತರಗತಿಗಳು',
   'history.day.pick': 'ವಿವರ ನೋಡಲು ಒಂದು ದಿನ ಆರಿಸಿ',
   'history.day.aria': '{date} ರ ವಿವರ',
   'history.day.checkIn': 'ಚೆಕ್-ಇನ್',

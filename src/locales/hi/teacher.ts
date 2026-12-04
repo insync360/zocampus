@@ -181,6 +181,8 @@ const hi: Translation<typeof en> = {
   'takeAtt.later': 'आज बाद में',
   'takeAtt.markedGroup': 'दर्ज · बदलने के लिए खोलें',
   'takeAtt.startsAt': '{time} से',
+  'takeAtt.offDay': 'आज स्कूल बंद है, इसलिए कुछ भरना ज़रूरी नहीं। खोलने या बदलने के लिए कोई रजिस्टर चुनें।',
+  'takeAtt.offDayGroup': 'आपकी कक्षाएँ',
   'history.day.pick': 'विवरण देखने के लिए कोई दिन चुनें',
   'history.day.aria': '{date} का विवरण',
   'history.day.checkIn': 'चेक-इन',

@@ -291,6 +291,9 @@ export default {
   'money.dialog.bodyWhatsApp': "Each family with fees past the due date gets one WhatsApp message, billed within the school's monthly messaging limit, and the reminder in the app too. Parents who don't use WhatsApp get it in the app only. Families already reminded today are left out.",
   'money.sentInApp': 'Sent in the app',
   'money.sentWhatsApp': 'Sent on WhatsApp',
+  'money.noWhatsAppWent': 'No WhatsApp message went, only the app',
+  'money.dialog.whatsappHeldBack': "No WhatsApp message can go now: the school is in test mode or has reached this month's messaging limit. Send in the app instead.",
+  'money.dialog.whatsappNoGuardian': 'None of these families has a guardian on WhatsApp. Send in the app instead.',
   'money.unreachable': { one: '{count} family cannot be reached: no guardian has the app, and WhatsApp and SMS are off. It is not marked as reminded.', other: '{count} families cannot be reached: no guardian has the app, and WhatsApp and SMS are off. They are not marked as reminded.' },
 
   // Ask AI

@@ -183,6 +183,8 @@ export default {
   'takeAtt.later': 'Later today',
   'takeAtt.markedGroup': 'Marked · open to edit',
   'takeAtt.startsAt': 'starts {time}',
+  'takeAtt.offDay': 'No school today, so nothing is due. Pick a register to open or edit.',
+  'takeAtt.offDayGroup': 'Your classes',
   'history.day.pick': 'Pick a day to see its details',
   'history.day.aria': 'Details for {date}',
   'history.day.checkIn': 'Check-in',

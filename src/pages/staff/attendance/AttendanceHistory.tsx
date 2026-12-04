@@ -41,9 +41,8 @@ import {
 import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { LoadGate } from '@/data/LoadGate'
-import { useAttendanceHistoryLoader, useTodayRegistersLoader } from '@/data/attendance/loaders'
-import { useMyTimetableLoader } from '@/data/timetable/loaders'
-import { TakeAttendance } from './TakeAttendance'
+import { useAttendanceHistoryLoader } from '@/data/attendance/loaders'
+import { TakeAttendanceCard } from './TakeAttendance'
 import { useMyStaffDaysLoader, yearStartOf } from '@/data/attendance/office-loaders'
 import { isApiSource } from '@/data/source'
 import { combineLoaders } from '@/data/loader'
@@ -61,9 +60,9 @@ export default function AttendanceHistory() {
 /** Prompt 13: in an API session the last 30 school days of registers load first. */
 function LoadedTeacherAttendance() {
   const userId = useSession((s) => s.currentUser?.id)
-  // Prompt 14: My attendance (her check-ins this year) from the API too. "Take attendance" reads today's periods and
-  // registers, as Teacher Today does (the same queries, so they are shared with it).
-  const loader = combineLoaders(useAttendanceHistoryLoader(), useMyStaffDaysLoader(userId), useMyTimetableLoader(), useTodayRegistersLoader())
+  // Prompt 14: My attendance (her check-ins this year) from the API too. "Take attendance" loads today's periods and
+  // registers itself (TakeAttendanceCard), so a failure there never blocks the page.
+  const loader = combineLoaders(useAttendanceHistoryLoader(), useMyStaffDaysLoader(userId))
   return (
     <LoadGate loader={loader}>
       <TeacherAttendance />
@@ -90,7 +89,7 @@ function TeacherAttendance() {
           <TabsTrigger value="mine">{t('history.myAttendance')}</TabsTrigger>
         </TabsList>
         <TabsContent value="classes">
-          <TakeAttendance teacherId={teacher.id} sectionIds={teacher.sectionIds} />
+          <TakeAttendanceCard teacherId={teacher.id} sectionIds={teacher.sectionIds} />
           <ClassRegisters sectionIds={teacher.sectionIds} />
         </TabsContent>
         <TabsContent value="mine">

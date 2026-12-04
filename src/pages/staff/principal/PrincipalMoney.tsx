@@ -11,6 +11,7 @@ import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
 import { feeCollectionRateKnown, feeSummaryDay } from '@/data/fees/reports-read'
 import { reportKeys, usePrincipalMoneyLoader, useReminderActions, useReminderChannels } from '@/data/fees/reports'
+import { reminderKeys, reminderSentVia, whatsappBlock } from '@/data/fees/reminder-send'
 import type { ReminderSendChannel } from '@shared/fee-reports'
 import { canSeeSalaries, expensesThisMonth, fullName, getCalendarEvents, getFeeDefaulters, getFeeFiguresState, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
@@ -56,7 +57,8 @@ function MoneyPage() {
   const canRemind = useCan('finance.remind')
   const { estimateReminders, sendReminders } = useReminderActions()
   const [sending, setSending] = useState(false)
-  const [sendKey, setSendKey] = useState(() => newIdempotencyKey())
+  // One Idempotency-Key per send (channel and students), kept for retries of that send: never reused across channels.
+  const [keys] = useState(() => reminderKeys(newIdempotencyKey))
   const fees = getSchoolFeeStats()
   // A figure this role may not see reads "—" (never ₹0 or 100%).
   const feeState = getFeeFiguresState()
@@ -123,14 +125,20 @@ function MoneyPage() {
   async function sendApiReminders() {
     setSending(true)
     try {
-      const run = await sendReminders(defaulterIds, channel, sendKey)
+      const run = await sendReminders(defaulterIds, channel, keys.keyFor(channel, defaulterIds))
+      keys.sent(channel, defaulterIds)
       setConfirmOpen(false)
-      setSendKey(newIdempotencyKey())
       const missed = run.skipped.not_reachable
+      // The toast says what the run reports: WhatsApp only when WhatsApp messages went out.
+      const via = reminderSentVia(channel, run)
       if (run.accounts === 0) toast.info(t('money.remindNone'), { description: missed ? t('money.unreachable', { count: missed }) : t('money.remindNoneDesc') })
       else
-        toast.success(channel === 'whatsapp' ? t('money.sentWhatsApp') : t('money.sentInApp'), {
-          description: [t('money.remindedDesc', { count: run.accounts }), ...(missed ? [t('money.unreachable', { count: missed })] : [])].join(' · '),
+        toast.success(via === 'whatsapp' ? t('money.sentWhatsApp') : t('money.sentInApp'), {
+          description: [
+            t('money.remindedDesc', { count: run.accounts }),
+            ...(channel === 'whatsapp' && via === 'app' ? [t('money.noWhatsAppWent')] : []),
+            ...(missed ? [t('money.unreachable', { count: missed })] : []),
+          ].join(' · '),
         })
     } catch (error) {
       toast.error(t('money.remindFailed'), { description: actionErrorMessage(error) })
@@ -152,6 +160,8 @@ function MoneyPage() {
   }
 
   const apiBody = channel === 'whatsapp' ? t('money.dialog.bodyWhatsApp') : t('money.dialog.bodyApp')
+  // No WhatsApp message would go (test mode, the monthly cap, or no guardian with WhatsApp): Send stays off, and says why.
+  const block = fromApi && channel === 'whatsapp' && estimate.data ? whatsappBlock(estimate.data) : null
 
   const columns: Column<FeeDefaulter>[] = [
     {
@@ -357,7 +367,9 @@ function MoneyPage() {
         description={
           fromApi
             ? estimate.data
-              ? channel === 'whatsapp'
+              ? block
+                ? t(block === 'held_back' ? 'money.dialog.whatsappHeldBack' : 'money.dialog.whatsappNoGuardian')
+                : channel === 'whatsapp'
                 ? t('money.dialog.descWhatsApp', {
                     count: estimate.data.whatsapp,
                     inApp: estimate.data.inApp,
@@ -377,7 +389,7 @@ function MoneyPage() {
               {tc('cancel')}
             </Button>
             {fromApi ? (
-              <Button disabled={!estimate.data || estimate.data.accounts === 0 || sending} onClick={() => void sendApiReminders()}>
+              <Button disabled={!estimate.data || estimate.data.accounts === 0 || Boolean(block) || sending} onClick={() => void sendApiReminders()}>
                 {channel === 'whatsapp' ? t('money.sendWhatsApp') : t('money.sendInApp')}
               </Button>
             ) : (

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -225,8 +225,8 @@ function useLeaveDecision(l: LeaveRequest) {
   return { canDecide, disabled: saving || yearLock.blocked, decide }
 }
 
-/** The note and Reject / Approve under a waiting request. */
-function DecideControls({ request: l, compact = false }: { request: LeaveRequest; compact?: boolean }) {
+/** The note and Reject / Approve under a waiting request. `onDecided` runs after a decision is saved. */
+function DecideControls({ request: l, compact = false, onDecided }: { request: LeaveRequest; compact?: boolean; onDecided?: () => void }) {
   const { canDecide, disabled, decide } = useLeaveDecision(l)
   const [note, setNote] = useState('')
   if (!canDecide) return null
@@ -242,11 +242,11 @@ function DecideControls({ request: l, compact = false }: { request: LeaveRequest
         className="min-h-9"
       />
       <div className={cn('flex gap-2', compact && 'justify-end')}>
-        <Button variant="outline" size={compact ? 'sm' : 'default'} disabled={disabled} onClick={() => void decide('rejected', note)}>
+        <Button variant="outline" size={compact ? 'sm' : 'default'} disabled={disabled} onClick={() => void decide('rejected', note).then((ok) => ok && onDecided?.())}>
           <X />
           Reject
         </Button>
-        <Button size={compact ? 'sm' : 'default'} disabled={disabled} onClick={() => void decide('approved', note)}>
+        <Button size={compact ? 'sm' : 'default'} disabled={disabled} onClick={() => void decide('approved', note).then((ok) => ok && onDecided?.())}>
           <Check />
           Approve
         </Button>
@@ -284,7 +284,7 @@ function QueueItem({ request: l }: { request: LeaveRequest }) {
 }
 
 /** One leave in the calendar's details: who (links to the staff profile), type, dates, days, status and reason. */
-function LeaveDetail({ request: l }: { request: LeaveRequest }) {
+function LeaveDetail({ request: l, onDecided }: { request: LeaveRequest; onDecided?: () => void }) {
   const navigate = useNavigate()
   const s = getStaff(l.staffId)
   const waiting = l.status === 'pending'
@@ -314,7 +314,7 @@ function LeaveDetail({ request: l }: { request: LeaveRequest }) {
           </dl>
         </div>
       </div>
-      {waiting && <DecideControls request={l} compact />}
+      {waiting && <DecideControls request={l} compact onDecided={onDecided} />}
     </li>
   )
 }
@@ -329,13 +329,40 @@ function LeaveCalendar() {
   const [selected, setSelected] = useState<Selected | null>(null)
   // The name or "+N more" that opened the details gets the focus back when they close.
   const opener = useRef<HTMLElement | null>(null)
+  // After an approve or reject the details close and the focus goes to that day's cell (the name that opened them may
+  // be gone with the decision, and the focus would drop to the page otherwise).
+  // (A cell that re-renders replaces its entry; one that is gone fails the isConnected checks below.)
+  const dayCells = useRef(new Map<string, HTMLElement>())
+  const dayCellRef = (iso: string) => (el: HTMLElement | null) => {
+    if (el) dayCells.current.set(iso, el)
+  }
+  // The day to focus once, right after the decision closes the details; and the day the details' close returns to.
+  const focusDay = useRef<string | null>(null)
+  const decidedDay = useRef<string | null>(null)
+  const select = (next: Selected | null) => {
+    focusDay.current = null
+    decidedDay.current = null
+    setSelected(next)
+  }
+  const decided = (iso: string) => {
+    opener.current = null
+    focusDay.current = iso
+    decidedDay.current = iso
+    setSelected(null)
+  }
+  // When the day's last leave went with the decision, its popover is gone with it: focus the plain cell it became.
+  useEffect(() => {
+    if (!focusDay.current || selected) return
+    dayCells.current.get(focusDay.current)?.focus()
+    focusDay.current = null
+  })
   const index = months.indexOf(month)
   const [y, m] = month.split('-').map(Number)
   const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7
   const days = new Date(y, m, 0).getDate()
   const cells: (string | null)[] = [...Array.from({ length: offset }, () => null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)]
   const pickMonth = (next: string) => {
-    setSelected(null)
+    select(null)
     setMonth(next)
   }
 
@@ -376,7 +403,7 @@ function LeaveCalendar() {
             const dayNumber = <span className={cn('text-[11px] font-semibold tabular-nums', iso === today ? 'text-role' : 'text-ink3')}>{Number(iso.slice(8))}</span>
             if (!leaves.length) {
               return (
-                <li key={iso} className={cellClass} title={holiday?.name}>
+                <li key={iso} ref={dayCellRef(iso)} tabIndex={-1} aria-label={holiday ? `${dayName}, ${holiday.name}` : dayName} className={cellClass} title={holiday?.name}>
                   {dayNumber}
                   {holiday && <span className="truncate text-[10px] font-medium text-ink3">{holiday.name}</span>}
                 </li>
@@ -387,13 +414,15 @@ function LeaveCalendar() {
             const shown = one.length ? one : leaves
             return (
               <li key={iso}>
-                <Popover open={open} onOpenChange={(next) => setSelected(next ? { iso, leaveId: null } : null)}>
+                <Popover open={open} onOpenChange={(next) => select(next ? { iso, leaveId: null } : null)}>
                   <PopoverAnchor asChild>
                     <div
+                      ref={dayCellRef(iso)}
+                      tabIndex={-1}
                       // A click anywhere on the day opens everyone on leave that day (the names and "+N more" are the keyboard's way in).
                       onClick={() => {
                         opener.current = null
-                        setSelected({ iso, leaveId: null })
+                        select({ iso, leaveId: null })
                       }}
                       className={cn(cellClass, 'h-full cursor-pointer transition-colors hover:border-hr/50', open && 'border-hr ring-1 ring-hr/40')}
                     >
@@ -410,7 +439,7 @@ function LeaveCalendar() {
                             onClick={(e) => {
                               e.stopPropagation()
                               opener.current = e.currentTarget
-                              setSelected({ iso, leaveId: l.id })
+                              select({ iso, leaveId: l.id })
                             }}
                             className={cn(
                               'flex min-w-0 cursor-pointer items-center gap-1 rounded px-1 text-left text-[10px] font-semibold hover:underline',
@@ -430,7 +459,7 @@ function LeaveCalendar() {
                           onClick={(e) => {
                             e.stopPropagation()
                             opener.current = e.currentTarget
-                            setSelected({ iso, leaveId: null })
+                            select({ iso, leaveId: null })
                           }}
                           className="cursor-pointer rounded text-left text-[10px] text-ink3 hover:text-ink hover:underline"
                         >
@@ -444,9 +473,10 @@ function LeaveCalendar() {
                     className="w-80 rounded-card border-line bg-paper p-4"
                     aria-label={`Leave on ${dayName}`}
                     onCloseAutoFocus={(e) => {
-                      if (opener.current?.isConnected) {
+                      const target = decidedDay.current ? dayCells.current.get(decidedDay.current) : opener.current
+                      if (target?.isConnected) {
                         e.preventDefault()
-                        opener.current.focus()
+                        target.focus()
                       }
                     }}
                   >
@@ -456,11 +486,11 @@ function LeaveCalendar() {
                     </div>
                     <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto">
                       {shown.map((l) => (
-                        <LeaveDetail key={l.id} request={l} />
+                        <LeaveDetail key={l.id} request={l} onDecided={() => decided(iso)} />
                       ))}
                     </ul>
                     {shown.length < leaves.length && (
-                      <Button variant="link" size="sm" className="mt-2 h-auto px-0" onClick={() => setSelected({ iso, leaveId: null })}>
+                      <Button variant="link" size="sm" className="mt-2 h-auto px-0" onClick={() => select({ iso, leaveId: null })}>
                         Show everyone on leave this day ({leaves.length})
                       </Button>
                     )}
