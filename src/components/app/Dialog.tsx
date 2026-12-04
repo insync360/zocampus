@@ -39,14 +39,17 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
       <DialogContent
         {...(description ? {} : { 'aria-describedby': undefined })}
         showCloseButton={false}
+        // A flex column, never the primitive's grid: a grid track grows to its widest child's min-content (a footer of
+        // four buttons, say), which pushed the body and footer past the dialog's right edge. The dialog fits the
+        // window and the body is the only part that scrolls.
         className={cn(
-          'gap-0 p-0',
+          'flex flex-col gap-0 p-0',
           phone
-            ? 'top-0 left-0 flex h-dvh max-h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col rounded-none border-0 sm:max-w-none'
-            : cn('rounded-panel', SIZES[size]),
+            ? 'top-0 left-0 h-dvh max-h-dvh w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 sm:max-w-none'
+            : cn('max-h-[calc(100dvh-2rem)] rounded-panel', SIZES[size]),
         )}
       >
-        <div className={cn('pb-4', phone ? 'shrink-0 px-4 pt-4' : 'px-6 pt-6')}>
+        <div className={cn('shrink-0 pb-4', phone ? 'px-4 pt-4' : 'px-6 pt-6')}>
           {steps && <StepIndicator steps={steps} current={currentStep} className="mb-5 pr-8" />}
           <DialogHeader className="pr-8 text-left">
             <DialogTitle className="text-lg font-bold text-ink">{title}</DialogTitle>
@@ -54,13 +57,13 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           </DialogHeader>
         </div>
         {children && (
-          <div className={cn('overflow-y-auto pb-5', phone ? 'min-h-0 flex-1 px-4' : 'max-h-[60vh] px-6')}>{children}</div>
+          <div className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto pb-5', phone ? 'px-4' : 'px-6')}>{children}</div>
         )}
         {footer && (
           <DialogFooter
             className={cn(
-              'border-t border-line',
-              phone ? 'shrink-0 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'px-6 py-4',
+              'shrink-0 border-t border-line sm:flex-wrap',
+              phone ? 'px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'px-6 py-4',
             )}
           >
             {footer}
