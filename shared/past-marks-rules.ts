@@ -114,7 +114,7 @@ export function validatePastMarksRows(
     const maxText = cell(row, 'maxMarks')
     let maxMarks: number | null = null
     if (!maxText) problem('maxMarks', 'The maximum marks are missing.')
-    else if (!/^\d{1,3}$/.test(maxText) || Number(maxText) < 1 || Number(maxText) > MAX_PAPER_MARKS) {
+    else if (!/^\d{1,4}$/.test(maxText) || Number(maxText) < 1 || Number(maxText) > MAX_PAPER_MARKS) {
       problem('maxMarks', `${maxText} is not a maximum from 1 to ${MAX_PAPER_MARKS}.`)
     } else maxMarks = Number(maxText)
 

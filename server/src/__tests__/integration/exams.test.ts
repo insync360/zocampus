@@ -119,9 +119,170 @@ describe('Create exam and open marks entry (the exam cell)', () => {
     expect((await admin.post('/api/v1/exams', past, key())).status).toBe(400)
     const over = createBody({
       name: 'Over',
-      subjects: [{ subjectId: subjects.mat, maxMarks: 201, date: '2026-10-05' }],
+      subjects: [{ subjectId: subjects.mat, maxMarks: 1001, date: '2026-10-05' }],
     })
     expect((await admin.post('/api/v1/exams', over, key())).status).toBe(400)
+    const fraction = createBody({
+      name: 'Fraction',
+      subjects: [{ subjectId: subjects.mat, maxMarks: 12.5, date: '2026-10-05' }],
+    })
+    expect((await admin.post('/api/v1/exams', fraction, key())).status).toBe(400)
+  })
+
+  it('takes max marks up to 1000, and a mark of 999.5 or 1000 on such a paper', async () => {
+    const admin = await p.as('admin')
+    const r = await admin.post<ApiExam>(
+      '/api/v1/exams',
+      createBody({
+        name: 'Project 1000',
+        sectionIds: [p.sections.own],
+        subjects: [{ subjectId: subjects.mat, maxMarks: 1000, date: '2026-10-07' }],
+      }),
+      key(),
+    )
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    expect(r.body.papers[0]).toMatchObject({ maxMarks: 1000 })
+    expect((await admin.post(`/api/v1/exams/${r.body.id}/open`, {}, key())).status).toBe(200)
+    const saved = await save(await p.as('teacher'), r.body.papers[0]!.id, [
+      mark(roster.own[0]!, 1000),
+      mark(roster.own[1]!, 999.5),
+    ])
+    expect(saved).toBeTruthy()
+    const rows = await q<{ marks: string }>(`SELECT m.marks::text AS marks FROM marks m WHERE m.paper_id = $1 ORDER BY m.marks`, [
+      r.body.papers[0]!.id,
+    ])
+    expect(rows.map((x) => x.marks)).toEqual(['999.5', '1000.0'])
+  })
+
+  // Create exam with typed subjects ("Add subject").
+  const subjectsNamed = (schoolId: string, name: string) =>
+    q<{ id: string; name: string; code: string }>(
+      `SELECT id, name, code FROM subjects WHERE school_id = $1 AND lower(name) = lower($2)`,
+      [schoolId, name],
+    )
+
+  it('a new name becomes a subject of the school, with its own code; audited', async () => {
+    const admin = await p.as('admin')
+    const r = await admin.post<ApiExam>(
+      '/api/v1/exams',
+      createBody({
+        name: 'Typed subjects',
+        sectionIds: [p.sections.own],
+        subjects: [
+          { subjectName: '  Computer   Science ', maxMarks: 100, date: '2026-10-05' },
+          { subjectId: subjects.mat, maxMarks: 80, date: '2026-10-06' },
+        ],
+      }),
+      key(),
+    )
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    const [cs] = await subjectsNamed(p.h.a.id, 'Computer Science')
+    expect(cs).toMatchObject({ name: 'Computer Science', code: 'CS' })
+    expect(r.body.papers.map((x) => x.subjectId).sort()).toEqual([cs!.id, subjects.mat].sort())
+    expect(r.body.papers.find((x) => x.subjectId === cs!.id)).toMatchObject({ maxMarks: 100 })
+    const [entry] = await q(`SELECT action, after FROM audit_log WHERE entity_type = 'subject' AND entity_id = $1`, [
+      cs!.id,
+    ])
+    expect(entry).toMatchObject({ action: 'subject.create', after: { name: 'Computer Science', code: 'CS' } })
+  })
+
+  it('a name the school already has (any case) is that subject: no duplicate', async () => {
+    const admin = await p.as('admin')
+    const r = await admin.post<ApiExam>(
+      '/api/v1/exams',
+      createBody({
+        name: 'Typed again',
+        sectionIds: [p.sections.own],
+        subjects: [
+          { subjectName: 'computer science', maxMarks: 50, date: '2026-10-05' },
+          { subjectName: 'MATHEMATICS', maxMarks: 50, date: '2026-10-06' },
+        ],
+      }),
+      key(),
+    )
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    const cs = await subjectsNamed(p.h.a.id, 'Computer Science')
+    expect(cs).toHaveLength(1)
+    const [maths] = await q<{ name: string }>(`SELECT name FROM subjects WHERE id = $1`, [subjects.mat])
+    if (maths!.name.toLowerCase() === 'mathematics') {
+      expect(r.body.papers.map((x) => x.subjectId)).toContain(subjects.mat)
+    }
+    expect(r.body.papers.map((x) => x.subjectId)).toContain(cs[0]!.id)
+  })
+
+  it('refuses the same subject twice (by name, or by name and id), a blank name, and both id and name', async () => {
+    const admin = await p.as('admin')
+    const before = (await q<{ n: number }>(`SELECT count(*)::int AS n FROM subjects WHERE school_id = $1`, [p.h.a.id]))[0]!.n
+    const bodies = [
+      [
+        { subjectName: 'Drawing', maxMarks: 50, date: '2026-10-05' },
+        { subjectName: ' drawing ', maxMarks: 50, date: '2026-10-06' },
+      ],
+      [
+        { subjectName: 'Computer science', maxMarks: 50, date: '2026-10-05' },
+        { subjectId: (await subjectsNamed(p.h.a.id, 'Computer Science'))[0]!.id, maxMarks: 50, date: '2026-10-06' },
+      ],
+      [{ subjectName: '   ', maxMarks: 50, date: '2026-10-05' }],
+      [{ subjectName: '12345', maxMarks: 50, date: '2026-10-05' }],
+      [{ subjectName: 'x'.repeat(61), maxMarks: 50, date: '2026-10-05' }],
+      [{ subjectId: subjects.mat, subjectName: 'Drawing', maxMarks: 50, date: '2026-10-05' }],
+    ]
+    for (const [i, list] of bodies.entries()) {
+      const r = await admin.post('/api/v1/exams', createBody({ name: `Bad typed ${i}`, subjects: list }), key())
+      expect(r.status, `${i}: ${JSON.stringify(r.body)}`).toBe(400)
+    }
+    // A refused exam leaves no subject behind (it's one transaction).
+    const sunday = createBody({
+      name: 'Sunday typed',
+      subjects: [{ subjectName: 'Pottery', maxMarks: 50, date: '2026-10-04' }],
+    })
+    expect((await admin.post('/api/v1/exams', sunday, key())).status).toBe(400)
+    const after = (await q<{ n: number }>(`SELECT count(*)::int AS n FROM subjects WHERE school_id = $1`, [p.h.a.id]))[0]!.n
+    expect(after).toBe(before)
+  })
+
+  it('only the exam cell may add subjects this way', async () => {
+    const teacher = await p.as('teacher')
+    const r = await teacher.post(
+      '/api/v1/exams',
+      createBody({ name: 'Teacher typed', subjects: [{ subjectName: 'Gardening', maxMarks: 20, date: '2026-10-05' }] }),
+      key(),
+    )
+    expect(r.status).toBe(403)
+    expect(await subjectsNamed(p.h.a.id, 'Gardening')).toEqual([])
+  })
+
+  it('school isolation: names match only the school’s own subjects, and B never adds to A', async () => {
+    // School B has a "Sanskrit"; school A typing it gets a Sanskrit of its own.
+    const bSanskrit = '0195f000-0000-7000-8000-00000000b5a1'
+    await p.h.db.pool.query(`INSERT INTO subjects (id, school_id, name, code) VALUES ($1, $2, 'Sanskrit', 'SAN')`, [
+      bSanskrit,
+      p.h.b.id,
+    ])
+    const admin = await p.as('admin')
+    const r = await admin.post<ApiExam>(
+      '/api/v1/exams',
+      createBody({
+        name: 'Sanskrit test',
+        sectionIds: [p.sections.own],
+        subjects: [{ subjectName: 'sanskrit', maxMarks: 40, date: '2026-10-05' }],
+      }),
+      key(),
+    )
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    const [aSanskrit] = await subjectsNamed(p.h.a.id, 'Sanskrit')
+    expect(aSanskrit!.id).not.toBe(bSanskrit)
+    expect(r.body.papers[0]!.subjectId).toBe(aSanskrit!.id)
+    expect(await subjectsNamed(p.h.b.id, 'Sanskrit')).toHaveLength(1)
+    // School B's admin, naming A's sections, adds no subject anywhere.
+    const b = await p.as('adminB')
+    const cross = await b.post(
+      '/api/v1/exams',
+      createBody({ name: 'Cross typed', subjects: [{ subjectName: 'Origami', maxMarks: 20, date: '2026-10-05' }] }),
+      key(),
+    )
+    expect(cross.status).toBe(400)
+    expect(await q(`SELECT id FROM subjects WHERE lower(name) = 'origami'`)).toEqual([])
   })
 
   it('only the exam cell creates exams and opens marks entry', async () => {

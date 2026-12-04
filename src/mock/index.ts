@@ -406,7 +406,8 @@ export const sectionLabel = (id: string) => {
   const s = getSection(id) ?? schoolSections.find((x) => x.id === id)
   return s ? `${s.className}-${s.sectionName}` : id
 }
-export const getSubject = (id: string) => (api() ? (cachedTimetableSubject(id) ?? cachedExamSubject(id)) : undefined) ?? subjects.find((s) => s.id === id)
+export const getSubject = (id: string) =>
+  (api() ? (cachedTimetableSubject(id) ?? cachedExamSubject(id)) : undefined) ?? subjects.find((s) => s.id === id) ?? live().extraSubjects.find((s) => s.id === id)
 /** Fixture staff, then staff added in the console this session. */
 export const getStaff = (id: string) => {
   if (api()) {
@@ -3039,7 +3040,7 @@ export function getSectionSubjects(sectionId: string): { subjectId: string; perW
 
 /** The school's subjects: a real school's from the API (the timetable's), the demo's and the mock's fixture list. */
 export function getSchoolSubjects(): Subject[] {
-  return api() && !demoFallback() ? cachedTimetableSubjects() : subjects
+  return api() && !demoFallback() ? cachedTimetableSubjects() : [...subjects, ...live().extraSubjects]
 }
 
 /** Who takes a subject in a section (Timetable → Settings). */

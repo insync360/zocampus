@@ -53,6 +53,7 @@ import {
 } from '../exams/read'
 import { previewMarksSheet } from '../exams/sheet'
 import { assertOpen, blankStudents, createExam, markSubmitted, openMarksEntry, saveRows } from '../exams/write'
+import { resolveExamSubjects } from '../exams/subjects'
 import { byId, createExamBody, marksSheetBody, saveMarksBody } from './exams-schemas'
 
 const SCHOOL_ONLY = { scope: 'school-only' } as const
@@ -178,17 +179,28 @@ export function examRoutes() {
       const { clock } = c.var.deps
       const body = await withSchoolFor(c, async (scope) => {
         const day = await schoolDay(scope, clock)
-        const examId = await createExam(scope, input, {
-          today: day.today,
-          createdBy: ctx.actorId,
-          nowMs: clock.now().getTime(),
-        })
+        const nowMs = clock.now().getTime()
+        // Subjects typed in "Add subject" become the school's (an existing one by name, or a new one), in this
+        // transaction: a refused exam leaves no subject behind.
+        const { papers, created } = await resolveExamSubjects(scope, input.subjects, nowMs)
+        const examId = await createExam(
+          scope,
+          { ...input, subjects: papers },
+          { today: day.today, createdBy: ctx.actorId, nowMs },
+        )
+        for (const s of created) {
+          await audit(scope, ctx, 'subject.create', { type: 'subject', id: s.id }, null, {
+            name: s.name,
+            code: s.code,
+            from: 'create_exam',
+          })
+        }
         await audit(scope, ctx, 'exam.create', { type: 'exam', id: examId }, null, {
           name: input.name,
           term: input.term,
           sections: input.sectionIds.length,
-          papers: input.sectionIds.length * input.subjects.length,
-          subjects: input.subjects.map((s) => ({ subjectId: s.subjectId, maxMarks: s.maxMarks, date: s.date })),
+          papers: input.sectionIds.length * papers.length,
+          subjects: papers.map((s) => ({ subjectId: s.subjectId, maxMarks: s.maxMarks, date: s.date })),
         })
         const exam = (await listExams(scope, null, examId))[0]!
         await completeIdempotentIn(c, scope.tx, 201, exam)

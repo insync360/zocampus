@@ -337,6 +337,73 @@ describe('the exam cell', () => {
     expect(matrix.readyToPublish).toBe(false)
     expect(getExamProgress('ex-mid')).toEqual({ done: 2, total: 4 })
   })
+
+  it('Create exam sends a listed subject by its API id and a typed one by name', async () => {
+    signInServer('aarambh', 'admin')
+    await loadExams(stub({ '/v1/exams': list([]) }).api)
+    const DRAWING = U(12)
+    const created: ApiExam = {
+      id: U(42),
+      name: 'Unit Test 2',
+      term: 'Term 2',
+      status: 'draft',
+      publishedOn: null,
+      papers: [
+        paper({ id: U(320), examId: U(42), subjectId: MATHS, maxMarks: 250, date: '2026-09-15', entered: 0 }),
+        paper({ id: U(321), examId: U(42), subjectId: DRAWING, maxMarks: 50, date: '2026-09-16', entered: 0 }),
+      ],
+    }
+    const posts: { body: unknown; key?: string }[] = []
+    const client = {
+      get: async () => list([]),
+      post: async (_path: string, body: unknown, options?: { idempotencyKey?: string }) => {
+        posts.push({ body, key: options?.idempotencyKey })
+        return created
+      },
+    } as unknown as ApiClient
+    const exam = await apiActions(createExamsApi(client), queryClient).addExam(
+      {
+        name: 'Unit Test 2',
+        term: 'Term 2',
+        sectionIds: ['sec-10a'],
+        subjects: [
+          { subjectId: 'sub-mat', maxMarks: 250, date: '2026-09-15' },
+          { subjectName: 'Drawing', maxMarks: 50, date: '2026-09-16' },
+        ],
+      },
+      { idempotencyKey: 'key-1' },
+    )
+    expect(posts).toEqual([
+      {
+        key: 'key-1',
+        body: {
+          name: 'Unit Test 2',
+          term: 'Term 2',
+          sectionIds: [SEC_10A],
+          subjects: [
+            { subjectId: MATHS, maxMarks: 250, date: '2026-09-15' },
+            { subjectName: 'Drawing', maxMarks: 50, date: '2026-09-16' },
+          ],
+        },
+      },
+    ])
+    expect(exam).toMatchObject({ id: U(42), status: 'draft' })
+    expect(exam.subjects.map((s) => s.subjectId)).toEqual(['sub-mat', DRAWING])
+  })
+})
+
+describe('Create exam in a mock session (Add subject)', () => {
+  it('a typed name is the listed subject when it matches (any case), else a new subject with its own code', () => {
+    const store = useDataStore.getState()
+    expect(store.addExamSubject('  mathematics ').id).toBe('sub-mat')
+    expect(store.addExamSubject('computer science').id).toBe('sub-cs')
+    const san = store.addExamSubject('Sanskrit  Literature')
+    expect(san).toMatchObject({ name: 'Sanskrit Literature', code: 'SL' })
+    expect(useDataStore.getState().addExamSubject('sanskrit literature').id).toBe(san.id)
+    // The code never repeats one the school has: Social Science is SST, Physical Education PE.
+    expect(useDataStore.getState().addExamSubject('Psychology Education')).toMatchObject({ code: 'PE2' })
+    expect(useDataStore.getState().extraSubjects).toHaveLength(2)
+  })
 })
 
 describe('grading per the school’s scheme', () => {
