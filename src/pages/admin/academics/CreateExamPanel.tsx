@@ -127,7 +127,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
     name: !name.trim() ? 'Enter the exam name.' : duplicate ? 'An exam with this name already exists.' : '',
     classes: sectionIds.length ? '' : 'Choose at least one class.',
     subjects: chosen.length + typed.length ? '' : 'Choose at least one subject.',
-    rows: chosen.some((s) => rowError(s.id)) || typed.some((t) => typedError(t)) ? 'Fix the subjects marked below.' : '',
+    rows: chosen.some((s) => rowError(s.id)) || typed.some((t) => typedError(t)) ? 'Fix the subjects marked in red above.' : '',
   }
   const e = (k: keyof typeof errors) => (tried ? errors[k] : '')
 
