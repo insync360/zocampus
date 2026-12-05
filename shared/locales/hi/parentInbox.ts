@@ -130,6 +130,12 @@ const hi: Translation<typeof en> = {
   'queries.field.message': 'आपका संदेश',
   'queries.field.categoryPlaceholder': 'श्रेणी चुनें',
   'queries.field.messagePlaceholder': 'आपको किस बारे में मदद चाहिए?',
+  // Native app (Phase 1): the phone's Inbox
+  'native.inbox.openFile': 'फ़ाइल खोलें',
+  'native.inbox.noFile': 'विद्यालय ने फ़ाइल संलग्न नहीं की है।',
+  'native.inbox.tooLong': 'संदेश अधिकतम {max} अक्षरों का हो सकता है। भेजने के लिए इसे छोटा करें।',
+  'native.inbox.counter': '{count} / {max}',
+  'native.inbox.gone': 'यह अब आपके इनबॉक्स में नहीं है।',
 }
 
 export default hi

@@ -7,7 +7,8 @@
 import { useDataStore } from '@/store/data'
 import { usePeopleCache } from '@/store/peopleCache'
 import { useThreadsCache } from '@/store/threadsCache'
-import { ptmSlotTimes, responsePill } from '@shared/threads'
+import { ptmSlotStatuses, ptmSlotTimes, responsePill } from '@shared/threads'
+import { fillCircularTranslation } from '@shared/circulars'
 import { useSession } from '@/store/session'
 import { isApiSource } from '@/data/source'
 import { DEMO_SCHOOL } from '@/data/people/bridge'
@@ -935,14 +936,17 @@ export function getCircularTranslation(a: Announcement, lang: 'hi' | 'kn', stude
   if (!template || !s) return undefined
   const next = getFeeAccount(studentId)?.instalments.find((i) => i.status !== 'paid')
   const dateIn = (iso?: string) => (iso ? i18nFormatDate(i18nParseISODate(iso), { lang }) : '')
-  const vars: Record<string, string> = {
-    student_name: fullName(s),
-    class: sectionLabel(s.sectionId),
-    due_amount: next ? i18nFormatINR(Math.max(0, next.amount - (next.paidAmount ?? 0))) : '',
-    due_date: dateIn(next?.dueDate),
-    ...Object.fromEntries(Object.entries(a.templateVars ?? {}).map(([k, v]) => [k, /^\d{4}-\d{2}-\d{2}$/.test(v) ? dateIn(v) : v])),
-  }
-  return template.bodies[lang].replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)
+  return fillCircularTranslation(
+    template.bodies[lang],
+    {
+      studentName: fullName(s),
+      classLabel: sectionLabel(s.sectionId),
+      dueAmount: next ? i18nFormatINR(Math.max(0, next.amount - (next.paidAmount ?? 0))) : '',
+      dueDate: dateIn(next?.dueDate),
+    },
+    a.templateVars ?? {},
+    dateIn,
+  )
 }
 
 /** The student's marks in the most recent published exam for their section. */
@@ -1344,15 +1348,8 @@ export function getPtmBooking(studentId: string, eventId: string = PTM.eventId) 
 export function getPtmSlots(staffId: string, studentId: string, eventId: string = PTM.eventId) {
   if (threadsFromApi('ptms')) {
     const ptm = threadsCache().ptms.find((p) => p.eventId === eventId)
-    if (!ptm) return []
-    const others = ptm.taken[staffId] ?? []
-    const own = ptm.bookings.filter((b) => b.staffId === staffId)
-    return ptmSlotTimes(ptm.start, ptm.end, ptm.slotMinutes).map((time) => {
-      const mine = own.some((b) => b.time === time && b.studentId === studentId)
-      // A sibling's slot with the same teacher is taken too.
-      const taken = others.includes(time) || own.some((b) => b.time === time && b.studentId !== studentId)
-      return { time, status: (mine ? 'mine' : taken ? 'taken' : 'free') as 'free' | 'taken' | 'mine' }
-    })
+    // A sibling's slot with the same teacher is taken too (shared/threads.ts).
+    return ptm ? ptmSlotStatuses(ptm, staffId, studentId) : []
   }
   const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
   const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`

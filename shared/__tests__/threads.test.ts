@@ -7,6 +7,7 @@ import {
   MESSAGING_HOURS,
   nextQueryNumber,
   ptmSlotTimes,
+  ptmSlotStatuses,
   isPtmSlot,
   queryAgeHours,
   queryRef,
@@ -117,5 +118,32 @@ describe('PTM slots (COM-7)', () => {
     expect(isPtmSlot('12:30', '09:00', '12:30', 15)).toBe(false)
     expect(isPtmSlot('08:45', '09:00', '12:30', 15)).toBe(false)
     expect(isPtmSlot('9:00', '09:00', '12:30', 15)).toBe(false)
+  })
+})
+
+describe('PTM slot statuses (shared by the web and the app)', () => {
+  const ptm = {
+    start: '09:00',
+    end: '10:00',
+    slotMinutes: 15,
+    taken: { t1: ['09:15'], t2: ['09:00'] },
+    bookings: [
+      { staffId: 't1', studentId: 'kid-a', time: '09:30' },
+      { staffId: 't1', studentId: 'kid-b', time: '09:45' },
+    ],
+  }
+
+  it("marks each slot free, taken by another family or a sibling, or this child's own", () => {
+    expect(ptmSlotStatuses(ptm, 't1', 'kid-a')).toEqual([
+      { time: '09:00', status: 'free' },
+      { time: '09:15', status: 'taken' },
+      { time: '09:30', status: 'mine' },
+      { time: '09:45', status: 'taken' },
+    ])
+  })
+
+  it("reads only the asked teacher's slots", () => {
+    expect(ptmSlotStatuses(ptm, 't2', 'kid-a').map((s) => s.status)).toEqual(['taken', 'free', 'free', 'free'])
+    expect(ptmSlotStatuses({ ...ptm, taken: {} }, 't3', 'kid-a').every((s) => s.status === 'free')).toBe(true)
   })
 })

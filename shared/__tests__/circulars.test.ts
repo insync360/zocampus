@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   audienceLabel,
+  CALENDAR_EVENT_TONE,
+  CALENDAR_EVENT_TYPES,
+  fillCircularTranslation,
   eventNoticeAudience,
   indianMobile,
   isCalendarAudience,
@@ -106,5 +109,36 @@ describe('the calendar', () => {
     expect(isCalendarAudience('Whole school')).toBe(true)
     expect(isCalendarAudience('Class 6 parents')).toBe(true)
     expect(isCalendarAudience('Everyone in Bengaluru')).toBe(false)
+  })
+})
+
+describe('circular translations (Translate / Show original)', () => {
+  const family = { studentName: 'Rahul Sharma', classLabel: '10-A', dueAmount: '₹12,000', dueDate: '15 ಅಕ್ಟೋ' }
+  const day = (iso: string) => `day(${iso})`
+
+  it("fills the family, the fee due and the circular's own values; dates through formatDay", () => {
+    const text = '{student_name} ({class}) {due_amount} {due_date} — {event} on {when}'
+    expect(fillCircularTranslation(text, family, { event: 'PTM', when: '2026-09-12' }, day)).toBe(
+      'Rahul Sharma (10-A) ₹12,000 15 ಅಕ್ಟೋ — PTM on day(2026-09-12)',
+    )
+  })
+
+  it("the circular's values win over the family's, and an unknown name stays as written", () => {
+    expect(fillCircularTranslation('{class} {receipt_no} {nope}', family, { class: '9-B', receipt_no: 'AY26-0001' }, day)).toBe(
+      '9-B AY26-0001 {nope}',
+    )
+  })
+})
+
+describe('calendar event colours', () => {
+  it("every event type has its tone (the web's EVENT_STYLE and the app read it)", () => {
+    expect(Object.keys(CALENDAR_EVENT_TONE).sort()).toEqual([...CALENDAR_EVENT_TYPES].sort())
+    expect(CALENDAR_EVENT_TONE).toEqual({
+      holiday: 'neutral',
+      exam: 'academics',
+      ptm: 'communication',
+      event: 'operations',
+      fee_due: 'finance',
+    })
   })
 })

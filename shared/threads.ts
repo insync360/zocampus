@@ -232,6 +232,33 @@ export function ptmSlotTimes(start: string, end: string, slotMinutes: number): s
   return out
 }
 
+export type PtmSlotStatus = 'free' | 'taken' | 'mine'
+
+/**
+ * Every slot of one teacher on a PTM as a family sees it (the web's getPtmSlots and the app read this): the child's
+ * own booking, taken (by another family, or by a sibling with the same teacher), or free. `taken` holds other
+ * families' times by teacher; `bookings` the caller's children's.
+ */
+export function ptmSlotStatuses(
+  ptm: {
+    start: string
+    end: string
+    slotMinutes: number
+    taken: Record<string, string[]>
+    bookings: readonly { staffId: string; studentId: string; time: string }[]
+  },
+  staffId: string,
+  studentId: string,
+): { time: string; status: PtmSlotStatus }[] {
+  const others = ptm.taken[staffId] ?? []
+  const own = ptm.bookings.filter((b) => b.staffId === staffId)
+  return ptmSlotTimes(ptm.start, ptm.end, ptm.slotMinutes).map((time) => {
+    const mine = own.some((b) => b.time === time && b.studentId === studentId)
+    const taken = others.includes(time) || own.some((b) => b.time === time && b.studentId !== studentId)
+    return { time, status: mine ? 'mine' : taken ? 'taken' : 'free' }
+  })
+}
+
 export function isPtmSlot(time: string, start: string, end: string, slotMinutes: number): boolean {
   return TIME_PATTERN.test(time) && ptmSlotTimes(start, end, slotMinutes).includes(time)
 }

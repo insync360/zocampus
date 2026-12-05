@@ -130,6 +130,12 @@ const kn: Translation<typeof en> = {
   'queries.field.message': 'ನಿಮ್ಮ ಸಂದೇಶ',
   'queries.field.categoryPlaceholder': 'ವರ್ಗ ಆಯ್ಕೆಮಾಡಿ',
   'queries.field.messagePlaceholder': 'ನಿಮಗೆ ಯಾವುದರಲ್ಲಿ ಸಹಾಯ ಬೇಕು?',
+  // Native app (Phase 1): the phone's Inbox
+  'native.inbox.openFile': 'ಫೈಲ್ ತೆರೆಯಿರಿ',
+  'native.inbox.noFile': 'ಶಾಲೆ ಫೈಲ್ ಅನ್ನು ಲಗತ್ತಿಸಿಲ್ಲ.',
+  'native.inbox.tooLong': 'ಸಂದೇಶ ಗರಿಷ್ಠ {max} ಅಕ್ಷರಗಳವರೆಗೆ ಇರಬಹುದು. ಕಳುಹಿಸಲು ಅದನ್ನು ಚಿಕ್ಕದಾಗಿಸಿ.',
+  'native.inbox.counter': '{count} / {max}',
+  'native.inbox.gone': 'ಇದು ಈಗ ನಿಮ್ಮ ಇನ್‌ಬಾಕ್ಸ್‌ನಲ್ಲಿ ಇಲ್ಲ.',
 }
 
 export default kn

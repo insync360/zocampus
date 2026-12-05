@@ -228,6 +228,37 @@ export interface ApiInboxCircular {
   translations: { hi: string; kn: string } | null
 }
 
+/** What a translated circular fills in for one family (formatted for the translation's language). */
+export interface TranslationFamily {
+  studentName: string
+  /** "10-A" */
+  classLabel: string
+  /** The next fee due, formatted ("₹20,000"); empty when nothing is due. */
+  dueAmount: string
+  dueDate: string
+}
+
+/**
+ * A circular's Hindi or Kannada template text filled for one family ("Translate" in the parent's Inbox, web and app):
+ * {student_name}, {class}, {due_amount} and {due_date} from the family, then the circular's own values (which win);
+ * a value that is a date (YYYY-MM-DD) goes through formatDay. An unknown name stays as written.
+ */
+export function fillCircularTranslation(
+  text: string,
+  family: TranslationFamily,
+  templateVars: Record<string, string>,
+  formatDay: (iso: string) => string,
+): string {
+  const vars: Record<string, string> = {
+    student_name: family.studentName,
+    class: family.classLabel,
+    due_amount: family.dueAmount,
+    due_date: family.dueDate,
+    ...Object.fromEntries(Object.entries(templateVars).map(([k, v]) => [k, /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatDay(v) : v])),
+  }
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)
+}
+
 export interface InboxPage {
   entries: ApiInboxCircular[]
   unread: number
@@ -308,6 +339,18 @@ export function templateProblem(body: TemplateUpdateBody): string | null {
 
 export const CALENDAR_EVENT_TYPES = ['holiday', 'exam', 'ptm', 'event', 'fee_due'] as const
 export type CalendarEventType = (typeof CALENDAR_EVENT_TYPES)[number]
+
+/**
+ * The colour each event type takes (the web's EVENT_STYLE in src/lib/design.ts and the app's calendar): holiday
+ * grey, exam Academics violet, PTM Communication rose, event Operations green, fee due Finance green.
+ */
+export const CALENDAR_EVENT_TONE: Record<CalendarEventType, 'neutral' | 'academics' | 'communication' | 'operations' | 'finance'> = {
+  holiday: 'neutral',
+  exam: 'academics',
+  ptm: 'communication',
+  event: 'operations',
+  fee_due: 'finance',
+}
 
 /**
  * One entry on the school calendar. Holidays come from the school's one holiday list (the holidays table HR edits and

@@ -138,4 +138,10 @@ export default {
   'queries.field.message': 'Your message',
   'queries.field.categoryPlaceholder': 'Choose a category',
   'queries.field.messagePlaceholder': 'What do you need help with?',
+  // Native app (Phase 1): the phone's Inbox
+  'native.inbox.openFile': 'Open the file',
+  'native.inbox.noFile': 'The school has not attached the file itself.',
+  'native.inbox.tooLong': 'A message can be up to {max} characters. Shorten it to send.',
+  'native.inbox.counter': '{count} / {max}',
+  'native.inbox.gone': 'This is no longer in your Inbox.',
 } satisfies Dict

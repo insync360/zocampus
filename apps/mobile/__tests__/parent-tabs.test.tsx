@@ -34,7 +34,26 @@ beforeEach(async () => {
     },
   }))
   server.on('GET', '/v1/students', () => ({ status: 200, body: { items: [], total: 0, page: 1, limit: 100 } }))
-  server.on('GET', '/v1/notifications/unread-count', () => ({ status: 200, body: { unread: 3 } }))
+  // The badge: 2 unread circulars and 1 unread message from a teacher.
+  server.on('GET', '/v1/circulars/inbox', () => ({ status: 200, body: { entries: [], unread: 2 } }))
+  server.on('GET', '/v1/threads', () => ({
+    status: 200,
+    body: {
+      canMessageNow: true,
+      threads: [
+        {
+          id: 'th1',
+          student: { id: 'c1', admissionNo: 'APS-1', firstName: 'Rahul', lastName: 'Sharma', sectionLabel: '10-A' },
+          staff: { id: 's1', employeeId: 'T1', name: 'Priya Sharma' },
+          guardian: null,
+          messages: [],
+          unread: 1,
+          lastMessageAt: null,
+          waiting: false,
+        },
+      ],
+    },
+  }))
   globalThis.fetch = server.fetch as unknown as typeof fetch
 })
 
@@ -50,7 +69,7 @@ describe('parent tabs', () => {
     for (const name of ['Home', 'Attendance', 'Fees', 'Learning', 'More']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeTruthy()
     }
-    // Inbox carries the unread count from /v1/notifications/unread-count.
+    // Inbox carries the unread circulars plus unread messages (src/data/unread.ts).
     await waitFor(() => expect(screen.getByRole('button', { name: /^Inbox, 3 unread/ })).toBeTruthy())
 
     await fireEvent.press(screen.getByRole('button', { name: /^Fees/ }))

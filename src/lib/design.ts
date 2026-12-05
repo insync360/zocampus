@@ -12,6 +12,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
+import type { CalendarEventType } from '@shared/circulars'
 import type { StatusKey } from '@shared/types/status'
 
 export type ModuleKey = 'adm' | 'stu' | 'att' | 'aca' | 'fin' | 'hr' | 'com' | 'ops' | 'rep' | 'ai'
@@ -62,8 +63,13 @@ export const ROLE_ACCENTS: Record<AccentRole, { key: AccentRole; label: string; 
   accountant: { key: 'accountant', label: 'Accountant', hex: '#047857', bg: 'bg-role-accountant', text: 'text-role-accountant' },
 }
 
-/** Calendar event colours: holiday grey, exam Academics violet, PTM Communication rose, event Operations green, fee due Finance green. */
-export type EventTypeKey = 'holiday' | 'exam' | 'ptm' | 'event' | 'fee_due'
+/**
+ * Calendar event colours: holiday grey, exam Academics violet, PTM Communication rose, event Operations green, fee due
+ * Finance green. Which colour each type takes is CALENDAR_EVENT_TONE in shared/circulars.ts (the native app reads it
+ * too); these are its Tailwind classes, written out in full so Tailwind sees them (src/data/__tests__/event-style.test.ts
+ * keeps the two in step).
+ */
+export type EventTypeKey = CalendarEventType
 export const EVENT_STYLE: Record<EventTypeKey, { label: string; dot: string; chip: string }> = {
   holiday: { label: 'Holiday', dot: 'bg-ink3/50', chip: 'bg-paper2 text-ink2' },
   exam: { label: 'Exam', dot: 'bg-aca', chip: 'bg-aca-tint text-aca' },
