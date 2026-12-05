@@ -401,3 +401,19 @@ export function addDaysIso(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number) as [number, number, number]
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
 }
+
+/** Monday of the week that holds `iso` (a Sunday belongs to the week before it, as the timetable's days run Monday to Saturday). */
+export function mondayOf(iso: string): string {
+  return addDaysIso(iso, -((weekdayOf(iso) || 7) - 1))
+}
+
+/** The window a section's or a teacher's timetable is read for: this week and the next (Monday plus 13 days). */
+export function weekRange(todayIso: string): { from: string; to: string } {
+  const from = mondayOf(todayIso)
+  return { from, to: addDaysIso(from, 13) }
+}
+
+/** The period in progress at `time` ("HH:mm", IST) under the school's bells, or null between periods and outside the day. */
+export function periodAt(bells: readonly Bell[], time: string): number | null {
+  return bells.find((b) => b.startTime <= time && time < b.endTime)?.period ?? null
+}

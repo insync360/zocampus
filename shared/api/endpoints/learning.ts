@@ -42,6 +42,9 @@ export function createLearningApi(client: EndpointClient) {
   return {
     sectionHomework: (sectionId: string) =>
       allPages((cursor) => client.get<HomeworkList>('/v1/homework', { query: cursor ? { sectionId, cursor } : { sectionId } })),
+    /** One page of a child's homework (newest first); pass `nextCursor` back for the next, older page. The app scrolls through these. */
+    childHomeworkPage: (studentId: string, cursor?: string | null) =>
+      client.get<HomeworkList>(`/v1/homework/child/${enc(studentId)}`, cursor ? { query: { cursor } } : undefined),
     childHomework: (studentId: string) =>
       allPages((cursor) => client.get<HomeworkList>(`/v1/homework/child/${enc(studentId)}`, cursor ? { query: { cursor } } : undefined)),
     requestAttachment: (body: { fileName: string; contentType: HomeworkAttachmentType; sizeBytes: number }, idempotencyKey?: string) =>

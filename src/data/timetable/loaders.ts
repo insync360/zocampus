@@ -5,7 +5,7 @@
 // The windows of substitutions are counted from the Monday of the timetable's "today": the demo's fixed day (10 Sep
 // 2026) for the demo school, the real date for any other school (timetableTodayIso).
 import { useQuery } from '@tanstack/react-query'
-import { addDaysIso, MAX_RANGE_DAYS } from '@shared/timetable'
+import { addDaysIso, MAX_RANGE_DAYS, mondayOf, weekRange as weekRangeOf } from '@shared/timetable'
 import { useSession } from '@/store/session'
 import { useTimetableCache } from '@/store/timetableCache'
 import { useDataSource } from '@/data/source'
@@ -26,20 +26,13 @@ export const timetableKeys = {
   free: (date: string, period: number, subjectApiId: string) => ['timetable', 'free', date, period, subjectApiId] as const,
 }
 
-const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
 /** Monday of the current week (the demo's fixed week for the demo school). */
-export function thisMonday(todayIso: string = timetableTodayIso()): string {
-  const [y, m, d] = todayIso.split('-').map(Number) as [number, number, number]
-  const date = new Date(y, m - 1, d)
-  date.setDate(date.getDate() - ((date.getDay() || 7) - 1))
-  return isoOf(date)
-}
+export const thisMonday = (todayIso: string = timetableTodayIso()): string => mondayOf(todayIso)
 
 /** The console's window: this week and the next eight (the grid shows four; Substitutions picks dates ahead). */
 export const consoleRange = (): Range => ({ from: thisMonday(), to: addDaysIso(thisMonday(), MAX_RANGE_DAYS) })
 /** A teacher's or a section's window: this week and next. */
-export const weekRange = (): Range => ({ from: thisMonday(), to: addDaysIso(thisMonday(), 13) })
+export const weekRange = (): Range => weekRangeOf(timetableTodayIso())
 
 function datesOf(range: Range): string[] {
   const out: string[] = []

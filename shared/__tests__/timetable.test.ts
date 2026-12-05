@@ -5,7 +5,10 @@ import {
   duplicateCells,
   findClashes,
   freeTeachers,
+  mondayOf,
+  periodAt,
   settingsProblems,
+  weekRange,
   weekdayOf,
   type Lesson,
 } from '../timetable'
@@ -200,5 +203,50 @@ describe('weekdayOf', () => {
     expect(weekdayOf('2026-09-10')).toBe(4)
     expect(weekdayOf('2026-09-13')).toBe(0)
     expect(weekdayOf('2026-09-14')).toBe(1)
+  })
+})
+
+describe('mondayOf and weekRange', () => {
+  it('finds the Monday of the week, a Sunday belonging to the week before', () => {
+    expect(mondayOf('2026-09-10')).toBe('2026-09-07')
+    expect(mondayOf('2026-09-07')).toBe('2026-09-07')
+    expect(mondayOf('2026-09-13')).toBe('2026-09-07')
+    expect(mondayOf('2026-09-14')).toBe('2026-09-14')
+    expect(mondayOf('2026-03-01')).toBe('2026-02-23')
+  })
+
+  it("gives the web's old thisMonday answer for every day of two years", () => {
+    // The web's own function, as it was before it moved here: local-date arithmetic.
+    const legacyThisMonday = (todayIso: string): string => {
+      const [y, m, d] = todayIso.split('-').map(Number) as [number, number, number]
+      const date = new Date(y, m - 1, d)
+      date.setDate(date.getDate() - ((date.getDay() || 7) - 1))
+      const pad = (n: number) => String(n).padStart(2, '0')
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    }
+    expect(mondayOf('2026-10-04')).toBe('2026-09-28') // a Sunday, the case the web's own test pinned
+    for (let t = Date.UTC(2026, 0, 1); t < Date.UTC(2028, 0, 1); t += 86_400_000) {
+      const day = new Date(t).toISOString().slice(0, 10)
+      expect(mondayOf(day)).toBe(legacyThisMonday(day))
+    }
+  })
+
+  it('reads this Monday plus 13 days', () => {
+    expect(weekRange('2026-09-10')).toEqual({ from: '2026-09-07', to: '2026-09-20' })
+    expect(weekRange('2026-12-31')).toEqual({ from: '2026-12-28', to: '2027-01-10' })
+  })
+})
+
+describe('periodAt', () => {
+  const bells = DEFAULT_TIMETABLE_SETTINGS.bells
+  it('names the period in progress, start inclusive and end exclusive', () => {
+    expect(periodAt(bells, '08:30')).toBe(1)
+    expect(periodAt(bells, '09:14')).toBe(1)
+    expect(periodAt(bells, '09:15')).toBe(2)
+  })
+  it('is null before the day, after it and in a break', () => {
+    expect(periodAt(bells, '08:00')).toBeNull()
+    expect(periodAt(bells, '15:45')).toBeNull()
+    expect(periodAt([{ period: 1, startTime: '08:00', endTime: '08:45' }, { period: 2, startTime: '09:00', endTime: '09:45' }], '08:50')).toBeNull()
   })
 })
