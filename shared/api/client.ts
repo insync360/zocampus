@@ -51,8 +51,11 @@ export interface AuthAdapter {
   /** Extra headers for a call (lowercase names). A header the caller set on the call itself wins over these. */
   headers(method: string): Record<string, string> | Promise<Record<string, string>>
   credentials: 'include' | 'omit'
-  /** Called on a 401. Return true after refreshing the login, and the request is sent once more. */
-  onUnauthorized?(): Promise<boolean>
+  /**
+   * Called on a 401, with the headers that request was sent with (so a token that was already replaced since can be
+   * told from one the server refused). Return true after refreshing the login, and the request is sent once more.
+   */
+  onUnauthorized?(refused: { headers: Record<string, string> }): Promise<boolean>
 }
 
 export interface ApiCoreOptions {
@@ -138,6 +141,12 @@ async function toApiError(response: ResponseLike, idempotencyKey: string | null)
   })
 }
 
+/** One attempt: the answer, and the headers it was sent with. */
+interface Sent {
+  response: ResponseLike
+  headers: Record<string, string>
+}
+
 const isOk = (response: ResponseLike) => response.status >= 200 && response.status < 300
 
 export function createApiCore({
@@ -176,16 +185,16 @@ export function createApiCore({
   }
 
   /** Runs `attempt`; on a 401 asks the adapter to refresh the login and, if it did, runs it once more. */
-  async function withRetry(attempt: () => Promise<ResponseLike>): Promise<ResponseLike> {
-    const response = await attempt()
-    if (response.status !== 401 || !auth.onUnauthorized) return response
+  async function withRetry(attempt: () => Promise<Sent>): Promise<ResponseLike> {
+    const first = await attempt()
+    if (first.response.status !== 401 || !auth.onUnauthorized) return first.response
     let refreshed = false
     try {
-      refreshed = await auth.onUnauthorized()
+      refreshed = await auth.onUnauthorized({ headers: { ...first.headers } })
     } catch {
       refreshed = false
     }
-    return refreshed ? attempt() : response
+    return refreshed ? (await attempt()).response : first.response
   }
 
   /** Sends once and returns the answer. Throws ApiError when nothing arrived. */
@@ -232,11 +241,11 @@ export function createApiCore({
     const url = buildUrl(baseUrl, path, options.query)
     const payload = body === undefined ? undefined : JSON.stringify(body)
 
-    const attempt = async (): Promise<ResponseLike> => {
+    const attempt = async (): Promise<Sent> => {
       const headers = { ...base }
       await withAuth(headers, method)
       addYear(headers, options)
-      return send(method, url, payload, headers, options, true)
+      return { headers, response: await send(method, url, payload, headers, options, true) }
     }
 
     const response = await withRetry(attempt)
@@ -269,11 +278,11 @@ export function createApiCore({
     for (const [name, value] of Object.entries(options.headers ?? {})) base[name.toLowerCase()] = value
     const url = buildUrl(baseUrl, path, options.query)
     const payload = JSON.stringify(body ?? {})
-    const attempt = async (): Promise<ResponseLike> => {
+    const attempt = async (): Promise<Sent> => {
       const headers = { ...base }
       await withAuth(headers, 'POST')
       addYear(headers, options)
-      return send('POST', url, payload, headers, options, false)
+      return { headers, response: await send('POST', url, payload, headers, options, false) }
     }
     const response = await withRetry(attempt)
     if (!isOk(response)) throw report(await toApiError(response, null))
@@ -286,7 +295,9 @@ export function createApiCore({
     post: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options),
     put: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PUT', path, body, options),
     patch: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body, options),
-    delete: <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options),
+    // `body`: a JSON body for the few DELETEs that name what to remove (DELETE /v1/push/devices { fcmToken }).
+    delete: <T>(path: string, options?: RequestOptions & { body?: unknown }) =>
+      request<T>('DELETE', path, options?.body, options),
   }
 }
 

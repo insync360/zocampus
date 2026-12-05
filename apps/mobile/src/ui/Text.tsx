@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import { Text as RNText, type TextProps as RNTextProps } from 'react-native'
 import { colors, fontFamily, type FontWeight, type Script } from '../theme'
 
@@ -23,12 +24,16 @@ const TONES: Record<Exclude<Tone, 'accent'>, string> = {
   bad: colors.bad,
 }
 
+/** The script of the app's language (set once at the root), so Hindi and Kannada get their Noto faces. */
+export const ScriptContext = createContext<Script>('latin')
+
 export interface TextProps extends RNTextProps {
   variant?: TextVariant
   tone?: Tone
   /** Overrides the colour for `tone="accent"`. */
   accent?: string
   weight?: FontWeight
+  /** Defaults to the app language's script (ScriptContext). */
   script?: Script
 }
 
@@ -36,7 +41,9 @@ export interface TextProps extends RNTextProps {
  * The only text component. It never sets allowFontScaling to false, so it follows the phone's font size
  * setting; line heights are fixed, so large settings wrap rather than clip (no numberOfLines by default).
  */
-export function Text({ variant = 'body', tone = 'ink', accent, weight, script = 'latin', style, ...rest }: TextProps) {
+export function Text({ variant = 'body', tone = 'ink', accent, weight, script: own, style, ...rest }: TextProps) {
+  const appScript = useContext(ScriptContext)
+  const script = own ?? appScript
   const v = VARIANTS[variant]
   const color = tone === 'accent' ? (accent ?? colors.brand) : TONES[tone]
   return (

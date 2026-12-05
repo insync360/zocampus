@@ -54,6 +54,32 @@ describe('createApiCore', () => {
     expect(sent[0]!.url).toBe('https://api.test/v1/a')
   })
 
+  it('tells onUnauthorized the headers the refused request was sent with', async () => {
+    const { fetch } = fakeFetch(reply(401, { error: { code: 'unauthorized', message: 'no' } }))
+    const seen: Record<string, string>[] = []
+    let token = 'old'
+    const auth: AuthAdapter = {
+      credentials: 'omit',
+      headers: () => ({ authorization: `Bearer ${token}` }),
+      onUnauthorized: async (refused) => {
+        seen.push(refused.headers)
+        token = 'new'
+        return seen.length === 1
+      },
+    }
+    await expect(core(fetch, auth).get('/v1/a')).rejects.toBeInstanceOf(ApiError)
+    expect(seen.map((h) => h.authorization)).toEqual(['Bearer old'])
+  })
+
+  it('sends a JSON body with a DELETE when given one (the app unregistering its push device)', async () => {
+    const { fetch, sent } = fakeFetch(reply(204, undefined))
+    await core(fetch).delete('/v1/push/devices', { body: { fcmToken: 't' } })
+    expect(sent[0]!.method).toBe('DELETE')
+    expect(sent[0]!.body).toBe('{"fcmToken":"t"}')
+    expect(sent[0]!.headers['content-type']).toBe('application/json')
+    expect(sent[0]!.headers['idempotency-key']).toBe('key-1')
+  })
+
   it('uses a caller-supplied key and puts query parameters in the URL', async () => {
     const { fetch, sent } = fakeFetch(reply(200, {}))
     await core(fetch).post('/v1/p', {}, { idempotencyKey: 'mine', query: { a: 1, b: undefined, c: "x y!'()~é&=" } })

@@ -7,6 +7,8 @@ export interface AppConfig {
   /** Fixed per build variant; there is no runtime switch. */
   apiBase: string
   versionCode: number
+  /** The Android package (in.zocampus.app or in.zocampus.app.staging): the Play Store listing to update from. */
+  packageId: string
 }
 
 interface Extra {
@@ -24,6 +26,7 @@ function read(): AppConfig {
     variant: extra.variant,
     apiBase: extra.apiBase,
     versionCode: Constants.expoConfig?.android?.versionCode ?? 0,
+    packageId: Constants.expoConfig?.android?.package ?? 'in.zocampus.app',
   }
 }
 

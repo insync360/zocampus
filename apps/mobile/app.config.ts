@@ -61,13 +61,20 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: v.packageId,
       versionCode: ANDROID_VERSION_CODE,
       adaptiveIcon: { foregroundImage: v.adaptiveForeground, backgroundColor: '#261CC1' },
+      // FCM: the variant's own Firebase project (staging builds the staging one). The owner provides the file as an
+      // EAS file secret; without it the app runs, and push registration just reports that it failed.
+      ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
     },
     ios: { bundleIdentifier: v.packageId, supportsTablet: false },
     plugins: [
       'expo-router',
       'expo-font',
+<<<<<<< HEAD
       // React Native 0.88's Gradle plugin needs this exact NDK; Gradle's default (27.x) crashes clang on reanimated.
       ['expo-build-properties', { android: { ndkVersion: '28.2.13676358' } }],
+=======
+      'expo-notifications',
+>>>>>>> be/app/native-0d2
       ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 160, backgroundColor: '#FFFFFF' }],
     ],
     experiments: { typedRoutes: true },

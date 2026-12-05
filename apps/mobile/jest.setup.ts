@@ -1,0 +1,57 @@
+// Native modules the app's own code calls, replaced by in-memory fakes for Jest (no device behind them).
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+)
+
+// The Keystore-backed store: a Map per test run. `__store` lets a test look inside.
+jest.mock('expo-secure-store', () => {
+  const store = new Map<string, string>()
+  return {
+    __store: store,
+    setItemAsync: jest.fn(async (key: string, value: string) => {
+      store.set(key, value)
+    }),
+    getItemAsync: jest.fn(async (key: string) => store.get(key) ?? null),
+    deleteItemAsync: jest.fn(async (key: string) => {
+      store.delete(key)
+    }),
+  }
+})
+
+// Node's Web Crypto (Jest runs on Node 22), typed by hand because the app has no Node or DOM types.
+interface MockCrypto {
+  randomUUID(): string
+  getRandomValues(bytes: Uint8Array): Uint8Array
+}
+
+jest.mock('expo-crypto', () => {
+  const nodeCrypto = (globalThis as unknown as { crypto: MockCrypto }).crypto
+  return {
+    randomUUID: jest.fn(() => nodeCrypto.randomUUID()),
+    getRandomValues: jest.fn(<T extends Uint8Array>(bytes: T): T => {
+      nodeCrypto.getRandomValues(bytes)
+      return bytes
+    }),
+  }
+})
+
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: { DEFAULT: 3 },
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true, status: 'undetermined' })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: false, status: 'denied' })),
+  getDevicePushTokenAsync: jest.fn(async () => ({ type: 'android', data: 'fcm-token-1' })),
+}))
+
+// What app.config.ts gives a staging build (src/config.ts reads it).
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: {
+    expoConfig: {
+      extra: { variant: 'staging', apiBase: 'https://api.staging.zocampus.in' },
+      android: { versionCode: 2, package: 'in.zocampus.app.staging' },
+    },
+  },
+}))
