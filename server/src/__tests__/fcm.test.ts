@@ -20,6 +20,7 @@ import {
   type FcmSend,
 } from '../messaging/fcm'
 import { createMessaging } from '../messaging'
+import { parseServiceAccount } from '../messaging/push-config'
 import { DeliveryGoneError, DeliveryRefusedError, type Transmission } from '../messaging/transports'
 
 const message: Transmission = {
@@ -242,3 +243,22 @@ describe('makeFcmSend', () => {
     await expect(send()('tok', payload)).rejects.toMatchObject({ status: 404, code: 'UNREGISTERED' })
   })
 })
+
+describe('FCM_SERVICE_ACCOUNT_JSON encodings', () => {
+  const key = {
+    client_email: 'push@zocampus-staging.iam.gserviceaccount.com',
+    private_key: '-----BEGIN\nKEY\n-----END\n',
+  }
+  it('reads the key as JSON, pretty-printed JSON, or base64 of either', () => {
+    const expected = { client_email: key.client_email, private_key: key.private_key }
+    expect(parseServiceAccount(JSON.stringify(key))).toEqual(expected)
+    expect(parseServiceAccount(JSON.stringify(key, null, 2))).toEqual(expected)
+    expect(parseServiceAccount(Buffer.from(JSON.stringify(key, null, 2)).toString('base64'))).toEqual(expected)
+    expect(parseServiceAccount(`  ${Buffer.from(JSON.stringify(key)).toString('base64')}\n`)).toEqual(expected)
+  })
+  it('refuses base64 of something that is not the key', () => {
+    expect(parseServiceAccount(Buffer.from('hello').toString('base64'))).toBeUndefined()
+    expect(parseServiceAccount('{')).toBeUndefined()
+  })
+})
+

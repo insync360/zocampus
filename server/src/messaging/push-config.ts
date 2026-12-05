@@ -7,7 +7,8 @@
 //   VAPID_SUBJECT      a mailto: or https: contact the push services can reach (required with the keys).
 //   FCM_PROJECT_ID     the Firebase project the native app's pushes go through (HTTP v1; native app Phase 0). Staging
 //                      and production each have their own project, so a staging build's token only reaches staging.
-//   FCM_SERVICE_ACCOUNT_JSON  that project's service-account key, as JSON with at least client_email and private_key.
+//   FCM_SERVICE_ACCOUNT_JSON  that project's service-account key (JSON with at least client_email and private_key), stored
+//                      base64-encoded so it is one line in the server's env file; plain JSON is accepted too.
 //                      A SecureString in Parameter Store; never in the repo.
 //   PUSH_DELIVERY      webpush | fcm | log. webpush sends through the browsers' push services (web-push, in the
 //                      gateway's transports only); fcm does that and also sends the app's devices through Firebase
@@ -88,7 +89,14 @@ export function pushConfigProblems(env: PushEnv, nodeEnv: string): [string, stri
 }
 
 /** The key's two fields, or undefined when it isn't JSON carrying both (never echoes the key). */
-export function parseServiceAccount(json: string): FcmServiceAccount | undefined {
+/**
+ * The key as Firebase downloads it (JSON, possibly pretty-printed) or base64 of that JSON. Parameter Store values reach
+ * the server through a one-line-per-variable env file (infra/modules/compute user_data), so the deployed value is the
+ * base64 form: one line, no quotes or backslashes for the env file to reinterpret.
+ */
+export function parseServiceAccount(value: string): FcmServiceAccount | undefined {
+  const trimmed = value.trim()
+  const json = trimmed.startsWith('{') ? trimmed : Buffer.from(trimmed, 'base64').toString('utf8')
   try {
     const key = JSON.parse(json) as { client_email?: unknown; private_key?: unknown }
     return typeof key.client_email === 'string' &&
