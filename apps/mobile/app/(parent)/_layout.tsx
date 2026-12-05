@@ -1,6 +1,7 @@
 import { Redirect } from 'expo-router'
 import { Tabs } from 'expo-router/tabs'
 import { BookOpen, CalendarCheck, Ellipsis, House, Inbox, Wallet, type LucideIcon } from 'lucide-react-native'
+import { ConsentGate } from '../../src/components/ConsentGate'
 import { useChildren } from '../../src/data/children'
 import { useUnreadCount } from '../../src/data/unread'
 import { useScript, useT } from '../../src/i18n'
@@ -27,7 +28,9 @@ export default function ParentLayout() {
   if (role !== 'parent') return <Redirect href="/(staff)" />
   return (
     <RoleProvider role="parent">
-      <ParentTabs />
+      <ConsentGate>
+        <ParentTabs />
+      </ConsentGate>
     </RoleProvider>
   )
 }
@@ -69,6 +72,8 @@ function ParentTabs() {
           />
         )
       })}
+      {/* Opened from More, not a tab of its own. */}
+      <Tabs.Screen name="more/privacy/index" options={{ tabBarButton: () => null }} />
     </Tabs>
   )
 }

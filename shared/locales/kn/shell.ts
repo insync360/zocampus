@@ -182,6 +182,17 @@ const kn: Translation<typeof en> = {
   'banner.dismiss': 'ಈ ಸೂಚನೆಯನ್ನು ಮರೆಮಾಡಿ',
   'banner.more': '+{count} ಇನ್ನಷ್ಟು',
   'banner.allTitle': 'ZoCampus ಸೂಚನೆಗಳು',
+  // Native app (Phase 1): More and Privacy.
+  'native.more.profile': 'ನಿಮ್ಮ ವಿವರಗಳು',
+  'native.more.phone': 'ಫೋನ್',
+  'native.more.noPhone': 'ದಾಖಲಾಗಿಲ್ಲ',
+  'native.more.children': 'ನಿಮ್ಮ ಮಕ್ಕಳು',
+  'native.more.noChildren': 'ನಿಮ್ಮ ಸಂಖ್ಯೆಗೆ ಇನ್ನೂ ಯಾವ ಮಗುವೂ ಜೋಡಣೆಯಾಗಿಲ್ಲ.',
+  'native.more.privacyHint': 'ನಿಮ್ಮ ಆಯ್ಕೆಗಳು, ನಿಮ್ಮ ಕೋರಿಕೆಗಳು ಮತ್ತು ಶಾಲೆಯಲ್ಲಿ ಯಾರನ್ನು ಸಂಪರ್ಕಿಸಬೇಕು.',
+  'native.more.helpHint': 'ಶಾಲೆಯ ಸಹಾಯ ಪುಟ ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತೆರೆಯುತ್ತದೆ.',
+  'native.more.version': 'ಆವೃತ್ತಿ {version}',
+  'native.more.back': 'ಹಿಂದೆ',
+  'native.more.offline': 'ಇದಕ್ಕೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು. ಇಂಟರ್ನೆಟ್ ಬಂದಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
 }
 
 export default kn

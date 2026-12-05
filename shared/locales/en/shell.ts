@@ -191,4 +191,15 @@ export default {
   'banner.dismiss': 'Hide this notice',
   'banner.more': '+{count} more',
   'banner.allTitle': 'Notices from ZoCampus',
+  // Native app (Phase 1): More and Privacy.
+  'native.more.profile': 'Your details',
+  'native.more.phone': 'Phone',
+  'native.more.noPhone': 'Not on file',
+  'native.more.children': 'Your children',
+  'native.more.noChildren': 'No children are linked to your number yet.',
+  'native.more.privacyHint': 'Your choices, your requests and who to contact at the school.',
+  'native.more.helpHint': 'Opens the school’s help page in your browser.',
+  'native.more.version': 'Version {version}',
+  'native.more.back': 'Back',
+  'native.more.offline': 'This needs an internet connection. Try again when you are online.',
 } satisfies Dict

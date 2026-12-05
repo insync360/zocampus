@@ -182,6 +182,17 @@ const hi: Translation<typeof en> = {
   'banner.dismiss': 'यह सूचना छिपाएँ',
   'banner.more': '+{count} और',
   'banner.allTitle': 'ZoCampus की सूचनाएँ',
+  // Native app (Phase 1): More and Privacy.
+  'native.more.profile': 'आपका विवरण',
+  'native.more.phone': 'फ़ोन',
+  'native.more.noPhone': 'दर्ज नहीं है',
+  'native.more.children': 'आपके बच्चे',
+  'native.more.noChildren': 'आपके नंबर से अभी कोई बच्चा जुड़ा नहीं है।',
+  'native.more.privacyHint': 'आपके विकल्प, आपके अनुरोध और स्कूल में किससे संपर्क करें।',
+  'native.more.helpHint': 'स्कूल का सहायता पृष्ठ आपके ब्राउज़र में खुलता है।',
+  'native.more.version': 'संस्करण {version}',
+  'native.more.back': 'वापस',
+  'native.more.offline': 'इसके लिए इंटरनेट चाहिए। इंटरनेट आने पर फिर कोशिश करें।',
 }
 
 export default hi
