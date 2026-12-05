@@ -22,6 +22,7 @@ viewer --HTTPS--> CloudFront (*.cloudfront.net certificate, or the product domai
   - No error responses are cached, so the stale-`index.html` concern in `docs/backend/deploy.md` does not arise.
   - Cost: $0.10 per million invocations, after 2 million free.
 - **`/api/*`:** HTTPS-only for viewers, all methods, no caching, and every viewer header except Host, plus all cookies and query strings, forwarded (`Managed-AllViewerExceptHostHeader`).
+- **The native app's API host (`api.<domain>`, native-app Phase 0):** needs no resource of its own. `api.<domain>` is one label under the domain, so the existing `*.<domain>` alias, the wildcard ACM certificate and the wildcard Route 53 alias records already cover it, and the native app calls `https://api.<domain>/api/...`, which the `/api/*` behaviour sends to the ALB with no caching, every viewer header (`Authorization`, `X-School`, `X-Device-Id` included) and `X-Forwarded-Host` set to `api.<domain>`. The server tells the host apart through `APP_API_HOST` (`modules/params`). The name `api` is reserved so no school can take it (`RESERVED_SUBDOMAINS`). A non-`/api/` path on this host falls to the S3 app origin like on any school host; the app never requests one.
 - **Security headers** (a response headers policy on both behaviours):
   - HSTS (2 years, includeSubDomains);
   - `Content-Security-Policy: frame-ancestors 'none'`, unless the app sends its own CSP;

@@ -72,7 +72,12 @@ locals {
       TRUST_FORWARDED_HOST = var.trust_forwarded_host ? "true" : "false"
       AUTH_LOG_CODES       = var.auth_log_codes ? "true" : "false"
     },
-    var.school_base_domain == null ? {} : { SCHOOL_BASE_DOMAIN = var.school_base_domain },
+    var.school_base_domain == null ? {} : {
+      SCHOOL_BASE_DOMAIN = var.school_base_domain
+      # The native app's dedicated API host (api.<school_base_domain>): the server reads bearer sessions only on this
+      # host and cookie sessions only on school hosts. The edge needs nothing new for it (modules/edge README).
+      APP_API_HOST = "api.${var.school_base_domain}"
+    },
     var.default_school == null ? {} : { DEFAULT_SCHOOL = var.default_school },
   )
 }

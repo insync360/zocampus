@@ -67,7 +67,7 @@ variable "extra_app_params" {
   validation {
     # Generated SecureStrings and the sign-in settings have their own variables.
     condition = length(setintersection(keys(var.extra_app_params), [
-      "AUTH_SECRET", "AUTH_SECRET_PREVIOUS", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN",
+      "AUTH_SECRET", "AUTH_SECRET_PREVIOUS", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN", "APP_API_HOST",
       "DEFAULT_SCHOOL", "APP_BASE_URL", "APP_ORIGINS", "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST", "FILE_STORE",
       "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT",
     ])) == 0

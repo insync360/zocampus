@@ -19,6 +19,7 @@ SSM Parameter Store layout for one environment. Standard-tier parameters and Sec
 /school-os/<env>/app/AUTH_SECRET         SecureString, 64 random characters (sign-in keys; generated like IP_HASH_SECRET)
 /school-os/<env>/app/SCHOOL_RESOLUTION   subdomain | default   (staging: subdomain since 3 Oct 2026)
 /school-os/<env>/app/SCHOOL_BASE_DOMAIN  <domain>               (with subdomain; staging: staging.zocampus.in)
+/school-os/<env>/app/APP_API_HOST       api.<domain>           (with subdomain: the native app's API host, e.g. api.staging.zocampus.in)
 /school-os/<env>/app/DEFAULT_SCHOOL      aarambh                (with default)
 /school-os/<env>/app/APP_BASE_URL        https://<cloudfront domain or domain_name>   (invite links)
 /school-os/<env>/app/AUTH_LOG_CODES      true                   (staging only: sign-in codes in the log)
