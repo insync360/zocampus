@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Notifications from 'expo-notifications'
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library'
-import { Linking } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import { CACHE_KEY, queryClient } from '../src/api/queryClient'
 import { clearTokens, readTokens, saveTokens } from '../src/api/tokens'
 import { usePrefs } from '../src/store/prefs'
@@ -203,6 +203,7 @@ describe('sign-in', () => {
 
 describe('push and sign-out', () => {
   it('push registers after sign-in when permission granted', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
     usePrefs.setState({ school: AARAMBH })
     notifications.getPermissionsAsync.mockResolvedValue({
       granted: false,

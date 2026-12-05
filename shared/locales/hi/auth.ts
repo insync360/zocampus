@@ -126,6 +126,8 @@ const hi: Translation<typeof EN> = {
   'app.retry': 'फिर से कोशिश करें',
   'app.signOut': 'साइन आउट करें',
   'app.signedOut': 'साइन आउट हो गया',
+  // Native app (Phase 1): the parent shell.
+  'app.updatedAt': 'अपडेट: {time}',
 }
 
 export default hi

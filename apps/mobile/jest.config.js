@@ -6,6 +6,8 @@ module.exports = {
   moduleNameMapper: {
     '^@shared/(.*)$': '<rootDir>/../../shared/$1',
     '^@/(.*)$': '<rootDir>/src/$1',
+    // Jest resolves the package's react-native condition to an .mjs build it can't load; the CJS build is the same.
+    '^lucide-react-native$': '<rootDir>/../../node_modules/lucide-react-native/dist/cjs/lucide-react-native.js',
   },
   // shared/ sits outside the package, so it has to be transformed too.
   transformIgnorePatterns: [

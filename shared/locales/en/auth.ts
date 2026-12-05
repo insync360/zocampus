@@ -129,4 +129,6 @@ export default {
   'app.retry': 'Try again',
   'app.signOut': 'Sign out',
   'app.signedOut': 'Signed out',
+  // Native app (Phase 1): the parent shell.
+  'app.updatedAt': 'Updated {time}',
 } satisfies Dict

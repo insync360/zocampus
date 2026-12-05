@@ -126,6 +126,8 @@ const kn: Translation<typeof EN> = {
   'app.retry': 'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ',
   'app.signOut': 'ಸೈನ್ ಔಟ್ ಮಾಡಿ',
   'app.signedOut': 'ಸೈನ್ ಔಟ್ ಆಗಿದೆ',
+  // Native app (Phase 1): the parent shell.
+  'app.updatedAt': 'ನವೀಕರಣ: {time}',
 }
 
 export default kn

@@ -1,24 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ActivityIndicator, Linking, View } from 'react-native'
-import type { MeResponse } from '@shared/auth'
-import { api } from '../api/client'
+import { useMe } from '../data/me'
 import { useT } from '../i18n'
 import { schoolWebAddress, signOut } from '../session'
 import { usePrefs } from '../store/prefs'
 import { colors } from '../theme'
 import { Button, Card, Screen, Text, useToast } from '../ui'
 import { LanguageSwitch } from './LanguageSwitch'
-
-export const ME_QUERY_KEY = ['me'] as const
-
-/** Who is signed in (GET /v1/me), for the homes' greeting. */
-export function useMe() {
-  return useQuery({
-    queryKey: ME_QUERY_KEY,
-    queryFn: () => api.get<MeResponse>('/v1/me', { currentYear: true }),
-  })
-}
 
 /**
  * Phase 0's homes: the person's name, then "Coming soon" for parents, or for staff "Use the website for now" with the

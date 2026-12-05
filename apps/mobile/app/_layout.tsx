@@ -7,8 +7,12 @@ import { useEffect } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { appApi } from '../src/api/client'
 import { clearQueryCache, persistOptions, queryClient } from '../src/api/queryClient'
+import { config } from '../src/config'
 import { fontAssets } from '../src/fonts'
 import { useScript } from '../src/i18n'
+import { useNotificationTaps, usePendingLink } from '../src/notificationTaps'
+import { watchPushToken } from '../src/push'
+import { usePrefs } from '../src/store/prefs'
 import { colors } from '../src/theme'
 import { ScriptContext, ToastProvider } from '../src/ui'
 
@@ -28,10 +32,16 @@ export default function RootLayout() {
     () =>
       appApi.onSignedOut(() => {
         void clearQueryCache()
+        usePendingLink.getState().set(null)
         router.replace('/sign-in')
       }),
     [],
   )
+
+  // A tapped notification opens its screen once the session is ready (src/notificationTaps.ts), and a replaced FCM
+  // token is registered again while someone is signed in.
+  useNotificationTaps()
+  useEffect(() => watchPushToken({ api: appApi.api, prefs: usePrefs, variant: config.variant }), [])
 
   if (!loaded && !error) return null
 
