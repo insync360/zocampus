@@ -90,7 +90,7 @@ beforeEach(async () => {
 afterEach(() => queryClient.clear())
 
 /** Starts at Home (the launch gate's own route) and opens More, as a parent does. */
-async function openMore(hello = 'Hello, Suresh Sharma', more = /^More/) {
+async function openMore(hello = "Rahul's day", more = /^More/) {
   const r = await renderRouter('./app', { initialUrl: '/(parent)' })
   await screen.findByText(hello)
   await fireEvent.press(screen.getByRole('button', { name: more }))
@@ -129,7 +129,7 @@ describe('consent gate', () => {
     // The draft label and the notice's own wording are shown, and no tab is.
     expect(screen.getByText('Draft: needs lawyer review')).toBeTruthy()
     expect(screen.getByText('Photographs')).toBeTruthy()
-    expect(screen.queryByText('Hello, Suresh Sharma')).toBeNull()
+    expect(screen.queryByText("Rahul's day")).toBeNull()
     expect(screen.queryByRole('button', { name: /^Fees/ })).toBeNull()
 
     // Saving with a question open sends nothing.
@@ -142,7 +142,7 @@ describe('consent gate', () => {
     await fireEvent.press(screen.getAllByRole('radio', { name: 'No' })[1]!)
     await fireEvent.press(screen.getByRole('button', { name: 'Save my choices' }))
 
-    expect(await screen.findByText('Hello, Suresh Sharma')).toBeTruthy()
+    expect(await screen.findByText("Rahul's day")).toBeTruthy()
     const put = server.callsTo('PUT', '/v1/privacy/me/consents')
     expect(put).toHaveLength(1)
     expect(put[0]!.body).toEqual({
@@ -159,7 +159,7 @@ describe('consent gate', () => {
   it('answered notice passes through', async () => {
     server.on('GET', '/v1/privacy/me', () => ({ status: 200, body: ANSWERED }))
     await renderRouter('./app', { initialUrl: '/(parent)' })
-    expect(await screen.findByText('Hello, Suresh Sharma')).toBeTruthy()
+    expect(await screen.findByText("Rahul's day")).toBeTruthy()
     expect(screen.queryByText('Before you continue')).toBeNull()
   })
 
@@ -268,7 +268,7 @@ describe('privacy screen safety and wording', () => {
     usePrefs.setState({ language: 'kn' })
     server.on('GET', '/v1/privacy/me', () => ({ status: 200, body: ANSWERED }))
     server.on('GET', '/v1/privacy/me/requests', () => ({ status: 200, body: { requests: [] } }))
-    await openPrivacy('ನಮಸ್ಕಾರ, Suresh Sharma', /^ಇನ್ನಷ್ಟು/, /^ನನ್ನ ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ/)
+    await openPrivacy('Rahul ಅವರ ದಿನ', /^ಇನ್ನಷ್ಟು/, /^ನನ್ನ ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ/)
     expect(await screen.findByText('ನನ್ನ ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ')).toBeTruthy()
     expect(screen.getByText('ನಿಮ್ಮ ಆಯ್ಕೆಗಳು, ನಿಮ್ಮ ವಿನಂತಿಗಳು ಮತ್ತು ನಿಮ್ಮ ಕುಟುಂಬದ ಮಾಹಿತಿಯ ಬಗ್ಗೆ ಶಾಲೆಯನ್ನು ಸಂಪರ್ಕಿಸುವ ವಿಧಾನ.')).toBeTruthy()
     expect(await screen.findByRole('button', { name: 'ಹೊಸ ವಿನಂತಿ' })).toBeTruthy()
