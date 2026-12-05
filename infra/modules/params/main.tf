@@ -31,7 +31,7 @@ locals {
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"
-  }, local.auth_params, local.file_params, local.push_params, local.platform_params, local.ai_params, var.extra_app_params)
+  }, local.auth_params, local.file_params, local.push_params, local.platform_params, local.ai_params, local.fcm_params, var.extra_app_params)
 
   # The platform console's role (Prompt 7; server/src/config.ts DB_PLATFORM_USER): without it the API has no
   # platform_app pool and every /api/platform/* route answers 503 "not configured". It also needs rds-db:connect for
@@ -43,6 +43,14 @@ locals {
     AI_PROVIDER          = "bedrock"
     AI_PROVIDER_APPROVED = "true"
     AI_MODEL             = var.ai_model
+  }
+
+  # Native app push (FCM; server/src/messaging/push-config.ts): on when fcm_project_id is set in tfvars. The service-account
+  # key itself (FCM_SERVICE_ACCOUNT_JSON, base64 of the JSON) is a SecureString the owner puts into Parameter Store by
+  # hand; it is never in Terraform state. PUSH_DELIVERY=fcm keeps web push on and adds the app's devices.
+  fcm_params = var.fcm_project_id == null ? {} : {
+    FCM_PROJECT_ID = var.fcm_project_id
+    PUSH_DELIVERY  = "fcm"
   }
 
   # Documents (Prompt 9; server/src/config.ts): the API stores them in the files bucket (FILES_BUCKET, AWS_REGION) and

@@ -371,3 +371,14 @@ variable "ai_model" {
     error_message = "ai_model must be openai.gpt-oss-… or a global. or in. inference profile of an OpenAI GPT model."
   }
 }
+
+variable "fcm_project_id" {
+  description = "Firebase project id for native-app push (FCM). null = app push off. The key (FCM_SERVICE_ACCOUNT_JSON) is put into Parameter Store by hand."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.fcm_project_id == null || can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.fcm_project_id))
+    error_message = "fcm_project_id must be a Firebase/Google Cloud project id."
+  }
+}

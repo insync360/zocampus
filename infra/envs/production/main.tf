@@ -98,6 +98,9 @@ module "params" {
   # "Write with AI".
   ai_model = var.ai_model
 
+  # Native app push.
+  fcm_project_id = var.fcm_project_id
+
   # Web push (Prompt 15): on when vapid_public_key is set in tfvars; the private key comes from TF_VAR_vapid_private_key.
   vapid_public_key  = var.vapid_public_key
   vapid_subject     = var.vapid_subject

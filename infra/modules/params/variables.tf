@@ -69,7 +69,7 @@ variable "extra_app_params" {
     condition = length(setintersection(keys(var.extra_app_params), [
       "AUTH_SECRET", "AUTH_SECRET_PREVIOUS", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN", "APP_API_HOST",
       "DEFAULT_SCHOOL", "APP_BASE_URL", "APP_ORIGINS", "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST", "FILE_STORE",
-      "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT",
+      "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "FCM_PROJECT_ID", "PUSH_DELIVERY", "FCM_SERVICE_ACCOUNT_JSON",
     ])) == 0
     error_message = "Sign-in settings, FILE_STORE and secrets have their own variables in this module; don't set them in extra_app_params."
   }
@@ -263,5 +263,16 @@ variable "ai_model" {
   validation {
     condition     = var.ai_model == null || can(regex("^(openai\\.gpt-oss-[0-9a-z-]{1,20}(:[0-9])?|(global|in)\\.openai\\.gpt-[a-z0-9.-]{1,60})$", var.ai_model))
     error_message = "ai_model must be openai.gpt-oss-… or a global. or in. inference profile of an OpenAI GPT model."
+  }
+}
+
+variable "fcm_project_id" {
+  description = "Firebase project id for native-app push (FCM). null = app push off. The key (FCM_SERVICE_ACCOUNT_JSON) is put into Parameter Store by hand."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.fcm_project_id == null || can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.fcm_project_id))
+    error_message = "fcm_project_id must be a Firebase/Google Cloud project id."
   }
 }

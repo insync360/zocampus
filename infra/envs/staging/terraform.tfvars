@@ -86,3 +86,6 @@ vapid_subject    = "mailto:support@zocampus.in"
 
 # "Write with AI" (approved by the user, 1 Dec 2026): OpenAI's open-weight model, run by Bedrock in Mumbai.
 ai_model = "openai.gpt-oss-120b-1:0"
+
+# Native app push (FCM): the staging Firebase project. Its key is in Parameter Store (FCM_SERVICE_ACCOUNT_JSON).
+fcm_project_id = "zocampus-stagging"
