@@ -2,16 +2,22 @@
 // percentages, "sections marked", leave dates and staff check-ins.
 import { describe, expect, it } from 'vitest'
 import {
+  attendanceBand,
   attendancePercent,
   checkInStatus,
+  DAY_META,
+  dayKindOf,
   daysBetween,
   isSectionMarked,
   latestOfDay,
+  leaveCoveringDay,
   leaveCovers,
   leaveDatesProblem,
+  leaveDatesProblemKind,
   rangesOverlap,
   sectionsMarked,
   staffDayProblem,
+  yearStartOf,
 } from '../attendance-office'
 
 describe('the daily view: the latest register of the day', () => {
@@ -100,5 +106,65 @@ describe('staff check-in', () => {
     expect(staffDayProblem({ status: 'late', checkIn: '09:00', checkOut: '08:00' })).toMatch(/after/)
     expect(staffDayProblem({ status: 'leave' })).toBeNull()
     expect(staffDayProblem({ status: 'absent', checkIn: '08:00' })).toMatch(/no check-in/)
+  })
+})
+
+describe('the parent calendar rules', () => {
+  it('the academic year starts on 1 April', () => {
+    expect(yearStartOf('2026-12-05')).toBe('2026-04-01')
+    expect(yearStartOf('2026-04-01')).toBe('2026-04-01')
+    expect(yearStartOf('2027-03-31')).toBe('2026-04-01')
+    expect(yearStartOf('2027-01-15')).toBe('2026-04-01')
+  })
+
+  it('status bands: 90 and over good, 75 to 89 attention, under 75 bad', () => {
+    expect(attendanceBand(100)).toBe('good')
+    expect(attendanceBand(90)).toBe('good')
+    expect(attendanceBand(89)).toBe('warn')
+    expect(attendanceBand(75)).toBe('warn')
+    expect(attendanceBand(74)).toBe('bad')
+    expect(attendanceBand(0)).toBe('bad')
+  })
+
+  it('an approved leave turns an absence into leave; a waiting one does not', () => {
+    expect(dayKindOf('absent', { status: 'approved' })).toBe('leave')
+    expect(dayKindOf('leave', { status: 'approved' })).toBe('leave')
+    expect(dayKindOf('absent', { status: 'pending' })).toBe('absent')
+    expect(dayKindOf('absent')).toBe('absent')
+    expect(dayKindOf('present', { status: 'approved' })).toBe('present')
+    expect(dayKindOf('halfday')).toBe('halfday')
+  })
+
+  it('a declined request covers nothing; dates are inclusive', () => {
+    const leaves = [
+      { from: '2026-12-01', to: '2026-12-03', status: 'declined' },
+      { from: '2026-12-02', to: '2026-12-04', status: 'pending' },
+    ]
+    expect(leaveCoveringDay(leaves, '2026-12-01')).toBeUndefined()
+    expect(leaveCoveringDay(leaves, '2026-12-02')?.status).toBe('pending')
+    expect(leaveCoveringDay(leaves, '2026-12-04')?.status).toBe('pending')
+    expect(leaveCoveringDay(leaves, '2026-12-05')).toBeUndefined()
+  })
+
+  it('dot colours: status colours, blue leave, grey holiday, half-filled half day', () => {
+    expect(DAY_META.present).toEqual({ pill: 'good', dot: 'good' })
+    expect(DAY_META.absent.dot).toBe('bad')
+    expect(DAY_META.late.pill).toBe('warn')
+    expect(DAY_META.leave).toEqual({ pill: 'neutral', dot: 'leave' })
+    expect(DAY_META.halfday.dot).toBe('halfday')
+    expect(DAY_META.holiday).toEqual({ pill: 'neutral', dot: 'holiday' })
+  })
+})
+
+describe('leave date problems by kind', () => {
+  const today = '2026-12-05'
+  it('names the rule that is broken, and the message follows it', () => {
+    expect(leaveDatesProblemKind({ from: '2026-12-06', to: '2026-12-05' }, today)).toBe('order')
+    expect(leaveDatesProblemKind({ from: '2026-12-05', to: '2027-01-10' }, today)).toBe('span')
+    expect(leaveDatesProblemKind({ from: '2026-09-01', to: '2026-09-02' }, today)).toBe('past')
+    expect(leaveDatesProblemKind({ from: '2027-03-30', to: '2027-03-31' }, today)).toBe('future')
+    expect(leaveDatesProblemKind({ from: '2026-12-05', to: '2026-12-07' }, today)).toBeNull()
+    expect(leaveDatesProblem({ from: '2026-12-06', to: '2026-12-05' }, today)).toMatch(/before the first/)
+    expect(leaveDatesProblem({ from: '2026-12-05', to: '2026-12-07' }, today)).toBeNull()
   })
 })

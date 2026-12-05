@@ -4,6 +4,7 @@
 //
 // Ids in requests and responses are the API's ids. Dates are YYYY-MM-DD (IST days); `…At` fields are instants (ISO)
 // and `…Time` / `markedAt` fields the same instants as IST clock times ("08:55"), which is what the screens show.
+import type { StatusKey } from './types/status'
 import type {
   ApiAttendanceActor,
   ApiCorrection,
@@ -150,6 +151,51 @@ export interface ApiCorrectionEntry extends ApiCorrection {
   students: ApiRegisterStudent[]
 }
 
+// ── What a parent's calendar shows (moved here from the web's AttendanceCalendar and office-loaders) ───────────────
+
+/** The academic year's first day (1 April) for a date. */
+export function yearStartOf(date: string): string {
+  const year = Number(date.slice(0, 4))
+  return `${Number(date.slice(5, 7)) >= 4 ? year : year - 1}-04-01`
+}
+
+/** The status band of an attendance percentage: 90 and over is good, 75 up to 90 needs attention, under 75 is bad. */
+export function attendanceBand(pct: number): 'good' | 'warn' | 'bad' {
+  if (pct >= 90) return 'good'
+  if (pct >= 75) return 'warn'
+  return 'bad'
+}
+
+/** What a calendar day is: a register status, or a holiday (no register). */
+export type DayKind = MarkStatus | 'holiday'
+
+/** Which colour a day's dot takes. `leave` is the Students module's blue; `halfday` a half-filled green dot. */
+export type DayDot = 'good' | 'bad' | 'warn' | 'leave' | 'halfday' | 'holiday'
+
+/** A day's pill colour and dot colour: status colours, blue for approved leave, grey for holidays. */
+export const DAY_META: Record<DayKind, { pill: StatusKey; dot: DayDot }> = {
+  present: { pill: 'good', dot: 'good' },
+  absent: { pill: 'bad', dot: 'bad' },
+  late: { pill: 'warn', dot: 'warn' },
+  leave: { pill: 'neutral', dot: 'leave' },
+  halfday: { pill: 'warn', dot: 'halfday' },
+  holiday: { pill: 'neutral', dot: 'holiday' },
+}
+
+/** The request (not declined) that covers a date, if any. */
+export function leaveCoveringDay<T extends { from: string; to: string; status: string }>(
+  leaves: readonly T[],
+  date: string,
+): T | undefined {
+  return leaves.find((l) => l.status !== 'declined' && leaveCovers(l, date))
+}
+
+/** An absence covered by an approved request shows as approved leave; every other day is its register status. */
+export function dayKindOf(status: MarkStatus, leave?: { status: string }): DayKind {
+  if ((status === 'absent' || status === 'leave') && leave?.status === 'approved') return 'leave'
+  return status
+}
+
 // ── Student leave (ATT-5) ─────────────────────────────────────────────────────────────────────────────────────────
 
 export const LEAVE_STATUSES = ['pending', 'approved', 'declined'] as const
@@ -224,16 +270,31 @@ export function rangesOverlap(a: { from: string; to: string }, b: { from: string
   return a.from <= b.to && b.from <= a.to
 }
 
+/** Which rule a leave request's dates break on `today` (the screens translate it), or null. */
+export type LeaveDatesProblemKind = 'order' | 'span' | 'past' | 'future'
+
+export function leaveDatesProblemKind(range: { from: string; to: string }, today: string): LeaveDatesProblemKind | null {
+  if (range.to < range.from) return 'order'
+  if (daysBetween(range.from, range.to) > LEAVE_MAX_SPAN_DAYS) return 'span'
+  if (daysBetween(range.from, today) > LEAVE_PAST_DAYS) return 'past'
+  if (daysBetween(today, range.to) > LEAVE_FUTURE_DAYS) return 'future'
+  return null
+}
+
 /** Why a leave request's dates can't be accepted on `today`, or null. */
 export function leaveDatesProblem(range: { from: string; to: string }, today: string): string | null {
-  if (range.to < range.from) return 'The last day is before the first.'
-  if (daysBetween(range.from, range.to) > LEAVE_MAX_SPAN_DAYS)
-    return `Apply for at most ${LEAVE_MAX_SPAN_DAYS + 1} days at a time.`
-  if (daysBetween(range.from, today) > LEAVE_PAST_DAYS)
-    return `Leave can be explained up to ${LEAVE_PAST_DAYS} days back.`
-  if (daysBetween(today, range.to) > LEAVE_FUTURE_DAYS)
-    return `Leave can be applied up to ${LEAVE_FUTURE_DAYS} days ahead.`
-  return null
+  switch (leaveDatesProblemKind(range, today)) {
+    case 'order':
+      return 'The last day is before the first.'
+    case 'span':
+      return `Apply for at most ${LEAVE_MAX_SPAN_DAYS + 1} days at a time.`
+    case 'past':
+      return `Leave can be explained up to ${LEAVE_PAST_DAYS} days back.`
+    case 'future':
+      return `Leave can be applied up to ${LEAVE_FUTURE_DAYS} days ahead.`
+    case null:
+      return null
+  }
 }
 
 // ── Staff check-in and out (ATT-6) ────────────────────────────────────────────────────────────────────────────────

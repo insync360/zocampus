@@ -59,3 +59,14 @@ jest.mock('expo-constants', () => ({
     },
   },
 }))
+
+// The native date picker: a plain view that keeps the props the sheet gives it (limits, value) and lets a test call
+// onChange as the system dialog would. The Android dialog is a jest.fn a test can read.
+jest.mock('@react-native-community/datetimepicker', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native')
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require('react')
+  const DateTimePicker = (props: Record<string, unknown>) => React.createElement(View, props)
+  return { __esModule: true, default: DateTimePicker, DateTimePickerAndroid: { open: jest.fn(), dismiss: jest.fn() } }
+})

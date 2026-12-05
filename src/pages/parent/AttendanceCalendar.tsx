@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@/lib/format'
+import { DAY_META as SHARED_DAY_META, dayKindOf, type DayDot, type DayKind } from '@shared/attendance-office'
 import { getDailyAttendance, getHoliday, getStudentLeaves, type AttendanceRecord, type StudentLeaveRequest } from '@/mock'
 import { attendanceToday } from '@/data/attendance/today'
 import { useT, type CommonKey } from '@/i18n'
@@ -12,20 +13,36 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLeaveReasonLabel } from '@/components/parent/ApplyLeavePanel'
 
-export type DayKind = 'present' | 'absent' | 'late' | 'halfday' | 'leave' | 'holiday'
+export type { DayKind }
 
 /**
  * Dot colours: status colours, blue (Students) for approved leave, grey for holidays. Half day is a half-filled green dot.
  * The English labels stay for screens that import them; parent screens print useDayLabel() instead.
  */
-export const DAY_META: Record<DayKind, { label: string; pill: StatusKey; dot: string }> = {
-  present: { label: 'Present', pill: 'good', dot: 'bg-good' }, // i18n-ignore: translated by useDayLabel
-  absent: { label: 'Absent', pill: 'bad', dot: 'bg-bad' }, // i18n-ignore
-  late: { label: 'Late', pill: 'warn', dot: 'bg-warn' }, // i18n-ignore
-  leave: { label: 'Approved leave', pill: 'neutral', dot: 'bg-stu' }, // i18n-ignore
-  halfday: { label: 'Half day', pill: 'warn', dot: 'bg-[linear-gradient(90deg,var(--color-good)_50%,transparent_50%)] ring-1 ring-good ring-inset' }, // i18n-ignore
-  holiday: { label: 'Holiday', pill: 'neutral', dot: 'bg-ink3/40' }, // i18n-ignore
+const DOT_CLASS: Record<DayDot, string> = {
+  good: 'bg-good',
+  bad: 'bg-bad',
+  warn: 'bg-warn',
+  leave: 'bg-stu',
+  halfday: 'bg-[linear-gradient(90deg,var(--color-good)_50%,transparent_50%)] ring-1 ring-good ring-inset',
+  holiday: 'bg-ink3/40',
 }
+const ENGLISH_LABEL: Record<DayKind, string> = {
+  present: 'Present', // i18n-ignore: translated by useDayLabel
+  absent: 'Absent', // i18n-ignore
+  late: 'Late', // i18n-ignore
+  leave: 'Approved leave', // i18n-ignore
+  halfday: 'Half day', // i18n-ignore
+  holiday: 'Holiday', // i18n-ignore
+}
+// The pill and dot colours are shared/attendance-office.ts's DAY_META (the app prints the same ones); the web adds its
+// Tailwind class for each dot.
+export const DAY_META = Object.fromEntries(
+  (Object.keys(SHARED_DAY_META) as DayKind[]).map((k) => [
+    k,
+    { label: ENGLISH_LABEL[k], pill: SHARED_DAY_META[k].pill, dot: DOT_CLASS[SHARED_DAY_META[k].dot] },
+  ]),
+) as Record<DayKind, { label: string; pill: StatusKey; dot: string }>
 
 /** English labels kept for other importers; parent screens print useLeaveStatusLabel() instead. */
 export const LEAVE_STATUS: Record<StudentLeaveRequest['status'], { label: string; pill: StatusKey }> = {
@@ -64,8 +81,7 @@ export function leaveCovering(leaves: StudentLeaveRequest[], iso: string) {
 
 /** An absence covered by an approved leave shows as approved leave. */
 export function kindOf(record: AttendanceRecord, leave?: StudentLeaveRequest): DayKind {
-  if ((record.status === 'absent' || record.status === 'leave') && leave?.status === 'approved') return 'leave'
-  return record.status
+  return record.status === 'holiday' ? 'holiday' : dayKindOf(record.status, leave)
 }
 
 /** "2026-09" shifted by n months. */

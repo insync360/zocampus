@@ -12,6 +12,7 @@ import {
   sectionLabel,
 } from '@/mock'
 import { LoadGate } from '@/data/LoadGate'
+import { attendanceBand } from '@shared/attendance-office'
 import { useChildAttendanceLoader, yearStartOf } from '@/data/attendance/office-loaders'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { attendanceToday } from '@/data/attendance/today'
@@ -32,10 +33,15 @@ import {
 } from './AttendanceCalendar'
 
 
+const BAND_KEY: Record<'good' | 'warn' | 'bad', Key<'parentCore'>> = {
+  good: 'att.band.good',
+  warn: 'att.band.warn',
+  bad: 'att.band.bad',
+}
+
 function band(pct: number): { variant: StatusKey; key: Key<'parentCore'> } {
-  if (pct >= 90) return { variant: 'good', key: 'att.band.good' }
-  if (pct >= 75) return { variant: 'warn', key: 'att.band.warn' }
-  return { variant: 'bad', key: 'att.band.bad' }
+  const variant = attendanceBand(pct)
+  return { variant, key: BAND_KEY[variant] }
 }
 
 /** /parent/attendance: month calendar (60%) and summary (40%) for the selected child. */

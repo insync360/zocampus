@@ -6,7 +6,7 @@
 //
 // The fetch-and-fill functions (load*) are plain async functions, so they are unit-tested without React.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { attendancePercent } from '@shared/attendance-office'
+import { attendancePercent, yearStartOf } from '@shared/attendance-office'
 import { ApiError } from '@/lib/api'
 import { useAttendanceCache } from '@/store/attendanceCache'
 import { useAttendanceOfficeCache } from '@/store/attendanceOfficeCache'
@@ -45,11 +45,8 @@ function officeLoadCache() {
   }
 }
 
-/** The academic year's first day (1 April) for a date. */
-export function yearStartOf(date: string): string {
-  const year = Number(date.slice(0, 4))
-  return `${Number(date.slice(5, 7)) >= 4 ? year : year - 1}-04-01`
-}
+// yearStartOf moved to shared/attendance-office.ts (the native app uses it too); kept exported from here.
+export { yearStartOf }
 
 /** A section's API id: from the console's Today, the registers seen, or the caller's sections (people). */
 export function officeSectionApiId(sectionId: string): string | undefined {

@@ -175,8 +175,8 @@ describe('sign-in', () => {
 
     await fireEvent.changeText(screen.getByLabelText('6-digit code'), '123456')
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByText('Hello, Suresh Sharma')).toBeTruthy()
-    expect(screen.getByText('Coming soon')).toBeTruthy()
+    // Home is the parent's real home now: this parent has no child linked yet.
+    expect(await screen.findByText('No children linked yet')).toBeTruthy()
     expect(await readTokens()).toEqual({ access: 'ACCESS-SECRET-1', refresh: 'REFRESH-SECRET-1' })
     expect(usePrefs.getState().role).toBe('parent')
     expect(server.callsTo('GET', '/v1/me')[0]!.headers.authorization).toBe('Bearer ACCESS-SECRET-1')

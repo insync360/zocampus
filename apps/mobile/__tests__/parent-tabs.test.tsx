@@ -65,7 +65,7 @@ afterEach(() => {
 describe('parent tabs', () => {
   it('tabs render six routes for a parent', async () => {
     const r = await renderRouter('./app', { initialUrl: '/(parent)' })
-    expect(await screen.findByText('Hello, Suresh Sharma')).toBeTruthy()
+    expect(await screen.findByText("Rahul's day")).toBeTruthy()
     for (const name of ['Home', 'Attendance', 'Fees', 'Learning', 'More']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeTruthy()
     }
@@ -94,7 +94,7 @@ describe('notification taps', () => {
     usePendingLink.setState({ link: '/parent/fees?child=not-mine' })
     const r = await renderRouter('./app', { initialUrl: '/(parent)' })
     await waitFor(() => expect(usePendingLink.getState().link).toBeNull())
-    expect(await screen.findByText('Hello, Suresh Sharma')).toBeTruthy()
+    expect(await screen.findByText("Rahul's day")).toBeTruthy()
     expect(r.getPathname()).toBe('/')
     expect(usePrefs.getState().selectedChildId).toBe('c1')
   })

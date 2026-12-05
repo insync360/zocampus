@@ -72,6 +72,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // React Native 0.88's Gradle plugin needs this exact NDK; Gradle's default (27.x) crashes clang on reanimated.
       ['expo-build-properties', { android: { ndkVersion: '28.2.13676358' } }],
       'expo-notifications',
+      // The native date picker for the apply-leave sheet.
+      '@react-native-community/datetimepicker',
       ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 160, backgroundColor: '#FFFFFF' }],
     ],
     experiments: { typedRoutes: true },
