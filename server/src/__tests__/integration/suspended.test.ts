@@ -3,6 +3,7 @@
 // automatically, and an exemption must be added to SUSPENDED_ALLOWED_WRITES (pinned below).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SchoolStatus } from '@shared/platform'
+import { isAppOnlyPath } from '../../auth/middleware'
 import { routeRegistrations } from '../../http/route-gates'
 import { SUSPENDED_ALLOWED_WRITES } from '../../http/read-only'
 import { seedSchoolUsers } from '../../db/seed/users'
@@ -69,7 +70,8 @@ const WRITE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const writeRoutes = () => [
   ...new Set(
     routeRegistrations(h.app.routes)
-      .filter((r) => WRITE.has(r.method) && r.path.startsWith('/api/v1/'))
+      // The native app's own routes are served on the API host only (404 on a school's address).
+      .filter((r) => WRITE.has(r.method) && r.path.startsWith('/api/v1/') && !isAppOnlyPath(r.path))
       .map((r) => `${r.method} ${r.path}`),
   ),
 ]

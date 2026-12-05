@@ -20,7 +20,7 @@ import { AppError } from './lib/errors'
 import { corsForOrigins, handleError, notFound, requestContext, requestLog, securityHeaders } from './http/middleware'
 import { reviewedMiddleware } from './http/route-gates'
 import type { AppDeps, AppEnv } from './http/types'
-import { authenticate, csrfProtection, supportViewGuard } from './auth/middleware'
+import { apiHostGate, authenticate, csrfProtection, supportViewGuard } from './auth/middleware'
 import { authenticatePlatform } from './auth/platform'
 import { attendanceRoutes } from './routes/attendance'
 import { attendanceLeaveRoutes } from './routes/attendance-leave'
@@ -32,6 +32,8 @@ import { ptmRoutes } from './routes/ptm'
 import { queryRoutes } from './routes/queries'
 import { threadRoutes } from './routes/threads'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
+import { appAuthRoutes } from './routes/auth-app'
+import { appPublicRoutes } from './routes/app-public'
 import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
 import { feeReportRoutes } from './routes/fees-reports'
@@ -126,6 +128,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
     ),
   )
 
+  // Native app, Phase 0: the API host (APP_API_HOST) serves the school API with bearer tokens and nothing else; the
+  // app's own routes are served only there (src/auth/middleware.ts apiHostGate).
+  app.use('*', reviewedMiddleware('apiHostGate', apiHostGate()))
+
   app.route('/api', healthRoutes())
   // Prompt 33: the public status page's data (incidents and planned maintenance for every school). Rate-limited.
   app.route('/api', statusRoutes())
@@ -166,6 +172,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   const schoolFacts = createSchoolFactsCache()
   v1.use('*', reviewedMiddleware('dashboardInvalidate', invalidateOnWrite(schoolFacts)))
   v1.route('/auth', schoolAuthRoutes())
+  // Native app, Phase 0: the app's sign-in, refresh and sign-out, on the API host only (src/routes/auth-app.ts).
+  v1.route('/auth/app', appAuthRoutes())
+  // Native app, Phase 0: "find your school" and the lowest build allowed, on the API host only (src/routes/app-public.ts).
+  v1.route('/', appPublicRoutes())
   v1.route('/', meRoutes())
   // Prompt 6: every route declares its permission (src/http/permission.ts; route-permissions.test.ts checks).
   v1.route('/', settingsRoutes())

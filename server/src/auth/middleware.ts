@@ -2,14 +2,16 @@
 // (requireSession). The platform team's equivalents are in platform.ts.
 import type { Context, MiddlewareHandler } from 'hono'
 import { sql } from 'drizzle-orm'
+import { isAppRole } from '@shared/app-auth'
 import { TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInMethod } from '@shared/auth'
+import type { Database } from '../db/pool'
 import { withSchool } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
 import { originMatcher } from '../http/origins'
 import { clearCookie, readCookie, writeCookie } from './cookies'
 import { newToken, sameHash } from './crypto'
-import { schoolOfRequest, SIGN_IN_STATES, viewerHost } from './school-context'
+import { isApiHostRequest, schoolOfRequest, SIGN_IN_STATES, viewerHost, type SchoolInfo } from './school-context'
 import { createSession, findSession, revokeSession, touchSession, type Device, type SessionRow } from './sessions'
 import { supportScope } from '../support/context'
 import { recordSupportRequest } from '../support/audit'
@@ -33,6 +35,9 @@ const CSRF_COOKIE_MS = 365 * 24 * 3600 * 1000
  */
 export function csrfProtection(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
+    // The native app's API host never reads a cookie (authenticate()), so there is nothing to forge: a request there
+    // proves who it is with its bearer token, which a page on another origin can't make the browser send.
+    if (isApiHostRequest(c)) return next()
     const { auth } = c.var.deps.config
     const cookie = readCookie(c, auth, 'csrf')
     // As long-lived as the longest session, so a browser restart doesn't leave a signed-in person without one.
@@ -76,6 +81,12 @@ function ownOrigin(c: Context<AppEnv>, origin: string): boolean {
 export function authenticate(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const { db, clock, config } = c.var.deps
+    // The native app's API host: a bearer token and X-School, and nothing else. No cookie of any kind (session,
+    // support view) is read there, so a browser's cookies can't act on the app's behalf.
+    if (isApiHostRequest(c)) {
+      await authenticateBearer(c)
+      return next()
+    }
     // A support view (Prompt 33) comes first and stands alone: while its cookie is live, this request is the platform
     // team member looking at the grant's school, read-only. No school session is bound beside it (c.var.session,
     // userId and schoolId stay unset), so nothing written for a person of the school can run by mistake; the rest of
@@ -98,7 +109,8 @@ export function authenticate(): MiddlewareHandler<AppEnv> {
     if (token) {
       const now = clock.now()
       const row = await findSession(db, token, now)
-      if (row && (await atOwnSchool(c, row)) && (await stillEntitled(c, row))) {
+      // A cookie is a web session's; an app access token never works as one.
+      if (row && row.client === 'web' && (await atOwnSchool(c, row)) && (await stillEntitled(c, row))) {
         if (row.state === 'mfa_pending') c.set('pendingSession', row)
         else {
           const live = await touchSession(db, row, now)
@@ -108,6 +120,39 @@ export function authenticate(): MiddlewareHandler<AppEnv> {
     }
     await next()
   }
+}
+
+const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/
+/** POST /api/v1/auth/app/sign-out (routes/auth-app.ts). */
+export const APP_SIGN_OUT_PATH = '/api/v1/auth/app/sign-out'
+
+/**
+ * The API host's sign-in: Authorization: Bearer <access token> of a live app session (client 'app', never a web
+ * session's token), at the school X-School names, which must be the session's own and open for sign-in, held by a
+ * person who still has the session's role. Anything less leaves the request signed out (permission() answers 401,
+ * which the app takes as "refresh once").
+ */
+async function authenticateBearer(c: Context<AppEnv>): Promise<void> {
+  const { db, clock } = c.var.deps
+  const match = BEARER.exec(c.req.header('authorization') ?? '')
+  if (!match) return
+  const now = clock.now()
+  const row = await findSession(db, match[1]!, now)
+  if (!row || row.client !== 'app' || row.state !== 'active') return
+  // Signing out reads nothing and only ends this session, so it needs no X-School (the app may no longer know which
+  // school it was): any session may end itself. When X-School is sent, it must still be the session's own.
+  const endingItself = c.req.path === APP_SIGN_OUT_PATH && c.req.method === 'POST' && !c.req.header('x-school')
+  if (!endingItself) {
+    let school: SchoolInfo | null
+    try {
+      school = await schoolOfRequest(c)
+    } catch {
+      return // an unknown school
+    }
+    if (!school || school.id !== row.schoolId || !SIGN_IN_STATES.has(school.lifecycleState)) return
+    if (!(await stillEntitled(c, row))) return
+  }
+  bindSession(c, await touchSession(db, row, now))
 }
 
 async function atOwnSchool(c: Context<AppEnv>, row: SessionRow): Promise<boolean> {
@@ -127,17 +172,33 @@ async function atOwnSchool(c: Context<AppEnv>, row: SessionRow): Promise<boolean
  * school's requirement on, takes effect on the next request, not at the session's end.
  */
 async function stillEntitled(c: Context<AppEnv>, row: SessionRow): Promise<boolean> {
-  if (row.state === 'mfa_pending') return true
-  const { held, requiresTotp } = await withSchool(c.var.deps.db, row.schoolId, async ({ tx }) => {
-    const result = await tx.execute<{ held: boolean; requires_totp: boolean }>(
+  return (await entitlement(c.var.deps.db, row)).entitled
+}
+
+/**
+ * stillEntitled's rule without a request, plus whether the session's school is still open for sign-in: an app
+ * session's refresh has no X-School to read the school from (routes/auth-app.ts).
+ */
+export async function entitlement(db: Database, row: SessionRow): Promise<{ entitled: boolean; schoolOpen: boolean }> {
+  if (row.state === 'mfa_pending') return { entitled: true, schoolOpen: true }
+  // An app session carries only the app's roles (migration 0040 holds the same rule).
+  if (row.client === 'app' && !isAppRole(row.activeRole)) return { entitled: false, schoolOpen: true }
+  const { held, requiresTotp, state } = await withSchool(db, row.schoolId, async ({ tx }) => {
+    const result = await tx.execute<{ held: boolean; requires_totp: boolean; state: string | null }>(
       sql`SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id = ${row.userId} AND role = ${row.activeRole}) AS held,
                  coalesce((SELECT settings -> 'auth' ->> 'requireTotpForAdminAndAccountant' FROM schools) = 'true', false)
-                   AS requires_totp`,
+                   AS requires_totp,
+                 (SELECT lifecycle_state FROM schools) AS state`,
     )
-    return { held: result.rows[0]!.held, requiresTotp: result.rows[0]!.requires_totp }
+    const r = result.rows[0]!
+    return { held: r.held, requiresTotp: r.requires_totp, state: r.state }
   })
-  if (!held) return false
-  return !(requiresTotp && TOTP_ELIGIBLE_ROLES.includes(row.activeRole) && !row.mfaVerifiedAt)
+  const schoolOpen = state !== null && SIGN_IN_STATES.has(state)
+  if (!held) return { entitled: false, schoolOpen }
+  return {
+    entitled: !(requiresTotp && TOTP_ELIGIBLE_ROLES.includes(row.activeRole) && !row.mfaVerifiedAt),
+    schoolOpen,
+  }
 }
 
 function bindSession(c: Context<AppEnv>, row: SessionRow) {
@@ -145,6 +206,32 @@ function bindSession(c: Context<AppEnv>, row: SessionRow) {
   c.set('userId', row.userId)
   c.set('schoolId', row.schoolId)
   c.set('log', c.var.log.child({ school_id: row.schoolId, user_id: row.userId }))
+}
+
+/** Where the native app's API host serves anything: the school API (minus the web's sign-in) and health. */
+function servedOnApiHost(path: string): boolean {
+  if (path === '/api/health' || path.startsWith('/api/health/') || path === '/api/version') return true
+  if (!path.startsWith('/api/v1/')) return false
+  // The web's sign-in routes start cookie sessions; the app signs in through /auth/app/* instead.
+  return !path.startsWith('/api/v1/auth/') || path.startsWith('/api/v1/auth/app/')
+}
+
+/**
+ * On the API host, everything but the school API and health is 404: no platform console, no webhooks, no web
+ * sign-in. Off it, the app's own routes (/auth/app/*, /schools/lookup, /app/config) are 404 (appRoutesOnApiHost).
+ */
+export function apiHostGate(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    if (isApiHostRequest(c) ? !servedOnApiHost(c.req.path) : isAppOnlyPath(c.req.path)) {
+      throw new AppError('not_found', 'There is nothing at this address.')
+    }
+    await next()
+  }
+}
+
+/** The app's own routes, served on the API host only. */
+export function isAppOnlyPath(path: string): boolean {
+  return path.startsWith('/api/v1/auth/app/') || path === '/api/v1/schools/lookup' || path === '/api/v1/app/config'
 }
 
 /** POST /api/v1/auth/support/enter: the one route that is never read as an existing support view. */

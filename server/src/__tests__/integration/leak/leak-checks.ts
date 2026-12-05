@@ -4,11 +4,15 @@
 // Tables are discovered from information_schema (every base table with a school_id column), so a table added by a
 // later migration is checked without touching this file. A table with no fixture rows for both schools is itself a
 // problem: a SELECT that returns nothing proves nothing.
+import { randomUUID } from 'node:crypto'
 import { sql, type SQL } from 'drizzle-orm'
 import type pg from 'pg'
 import { createDatabase, type Database } from '../../../db/pool'
 import { withSchool, type SchoolTx } from '../../../db/school-scope'
 import { uuidv7 } from '../../../lib/uuid'
+import type { App } from '../../../app'
+import { declaredAccess } from '../../../http/permission'
+import { routeRegistrations } from '../../../http/route-gates'
 
 export interface LeakContext {
   /** Superuser pool on the test schema: sees everything, used for fixtures and ground truth. */
@@ -433,6 +437,10 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   needs the school before there is a session).
  * - schools_for_phone(text): id, name and subdomain of the open schools where a guardian has this exact phone (the
  *   parent's school picker; shown to the person only after the code for that phone was verified).
+ * - schools_lookup(text): app_user only. The native app's "find your school" (before sign-in, public, rate-limited):
+ *   name, town and subdomain of at most 10 UAT, Handover or Live schools (never a training sandbox) whose name or
+ *   subdomain matches a 3–60 character query. No ids, no lifecycle state, nothing else (app-public.test.ts,
+ *   leak.test.ts).
  * - write_default_permissions(uuid,boolean,uuid): platform_app only. Writes the default permission table of one
  *   existing school (and, on reset, an audit entry); nothing else, and returns nothing (leak.test.ts tests it).
  * - transition_school(uuid,text,text,uuid,text,text,timestamp with time zone): platform_app only (an enabled
@@ -493,6 +501,7 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
 export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_by_subdomain(text)',
   'schools_for_phone(text)',
+  'schools_lookup(text)',
   'write_default_permissions(uuid,boolean,uuid)',
   'transition_school(uuid,text,text,uuid,text,text,timestamp with time zone)',
   'school_activity(timestamp with time zone,uuid)',
@@ -523,6 +532,7 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
 export const SECURITY_DEFINER_CALLERS: Readonly<Record<string, readonly ('app_user' | 'platform_app')[]>> = {
   'school_by_subdomain(text)': ['app_user'],
   'schools_for_phone(text)': ['app_user'],
+  'schools_lookup(text)': ['app_user'],
   'write_default_permissions(uuid,boolean,uuid)': ['platform_app'],
   'transition_school(uuid,text,text,uuid,text,text,timestamp with time zone)': ['platform_app'],
   'school_activity(timestamp with time zone,uuid)': ['platform_app'],
@@ -608,4 +618,74 @@ export async function rlsBypasses(admin: pg.Pool, schemas: string[]): Promise<st
 function quote(identifier: string): string {
   if (!/^[a-z_][a-z0-9_]*$/.test(identifier)) throw new Error(`Unsafe identifier: ${identifier}`)
   return identifier
+}
+
+/**
+ * Public /api/v1 routes the native app's API host serves without a session: none of them reads school data. A new
+ * public route under /api/v1 fails appBearerLeaks until it is reviewed and listed here.
+ */
+export const APP_HOST_PUBLIC = new Set([
+  'GET /api/v1/schools/lookup',
+  'GET /api/v1/app/config',
+  // The app's sign-in: before any session, at the school X-School names (which is the point of them).
+  'POST /api/v1/auth/app/otp/request',
+  'POST /api/v1/auth/app/otp/verify',
+  'POST /api/v1/auth/app/password/sign-in',
+  // Takes no X-School: the refresh token alone names its session.
+  'POST /api/v1/auth/app/refresh',
+])
+
+export interface BearerProbe {
+  app: App
+  /** An app access token for a person of `ownSchool`. */
+  token: string
+  /** The other school's subdomain, sent as X-School. */
+  otherSchool: string
+  host: string
+}
+
+const READ_METHODS = new Set(['GET', 'HEAD'])
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const ANY_ID = '01890000-0000-7000-8000-000000000000'
+
+/**
+ * Native app (Phase 0): an app token of school A sent to every /api/v1 route on the API host with X-School naming
+ * school B. Each must refuse it (401: the token is not B's; 404: the web's sign-in routes, not served there), never
+ * answer 2xx, 3xx or 5xx, and never name school B in its answer. `kind` picks the reads (GET) or the writes (POST,
+ * PUT, PATCH, DELETE, sent with an Idempotency-Key and an empty JSON body).
+ */
+export async function appBearerLeaks(probe: BearerProbe, kind: 'reads' | 'writes'): Promise<string[]> {
+  const problems: string[] = []
+  const methods = kind === 'reads' ? READ_METHODS : WRITE_METHODS
+  const routes = routeRegistrations(probe.app.routes).filter(
+    (r) => methods.has(r.method) && r.path.startsWith('/api/v1/'),
+  )
+  if (!routes.length) problems.push(`no ${kind} found in the route table`)
+  for (const r of routes) {
+    const name = `${r.method} ${r.path}`
+    // The web's sign-in (/auth/* but /auth/app/*) is not served on the API host at all.
+    const webSignIn = r.path.startsWith('/api/v1/auth/') && !r.path.startsWith('/api/v1/auth/app/')
+    if (declaredAccess(r.handlers[0]) === 'public' && !webSignIn) {
+      if (!APP_HOST_PUBLIC.has(name)) problems.push(`${name}: public on the API host but not reviewed`)
+      continue
+    }
+    const path = r.path.replace(/:([A-Za-z]+)(\{[^}]*\})?/g, ANY_ID)
+    const res = await probe.app.request(path, {
+      method: r.method,
+      headers: {
+        host: probe.host,
+        authorization: `Bearer ${probe.token}`,
+        'x-school': probe.otherSchool,
+        'x-device-id': '6f1c1e44-2b0a-4f53-9d38-0d1b3a6f9e21',
+        'idempotency-key': randomUUID(),
+        ...(kind === 'writes' ? { 'content-type': 'application/json' } : {}),
+      },
+      body: kind === 'writes' ? '{}' : undefined,
+    })
+    const text = await res.text()
+    const expected = webSignIn ? 404 : 401
+    if (res.status !== expected) problems.push(`${name}: ${res.status} (expected ${expected})`)
+    if (text.includes(probe.otherSchool)) problems.push(`${name}: the answer names ${probe.otherSchool}`)
+  }
+  return problems
 }

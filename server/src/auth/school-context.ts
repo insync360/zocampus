@@ -3,6 +3,8 @@
 // - Production: the host. <subdomain>.<SCHOOL_BASE_DOMAIN> is that school; the base domain itself (and reserved names
 //   such as www or app) is the root address, where a parent whose number is at two schools picks one.
 // - Development and tests only: ?school=<subdomain> or the X-School header (localhost has no subdomains).
+// - The native app's API host (APP_API_HOST, every environment): the X-School header and nothing else. There the
+//   request is bearer-authenticated, and authenticate() also requires X-School to be the access token's own school.
 //
 // The lookup is school_by_subdomain(text), a SECURITY DEFINER function on the leak suite's allowlist: it returns id,
 // display name and lifecycle state for one exact subdomain and nothing else, so app_user never reads `schools`
@@ -33,12 +35,17 @@ export const SIGN_IN_STATES: ReadonlySet<string> = new Set<string>(LIFECYCLE_STA
 const RESERVED: ReadonlySet<string> = new Set(RESERVED_SUBDOMAINS)
 const SUBDOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
-/** The subdomain a request names, or undefined for the root address. */
+/**
+ * The subdomain a request names, or undefined for the root address. On the API host (`onApiHost`) only the X-School
+ * header (`override`) names it, in every environment.
+ */
 export function requestedSubdomain(
   host: string | undefined,
   override: string | undefined,
   auth: Pick<AuthConfig, 'schoolBaseDomain' | 'devSchoolOverride' | 'schoolResolution' | 'defaultSchool'>,
+  onApiHost = false,
 ): string | undefined {
+  if (onApiHost) return override?.trim().toLowerCase() || undefined
   if (auth.devSchoolOverride && override) return override.trim().toLowerCase()
   // One host, one school (staging until it has a domain): there is no root address.
   if (auth.schoolResolution === 'default') return auth.defaultSchool
@@ -62,6 +69,24 @@ export function viewerHost(c: Context<AppEnv>): string | undefined {
   const forwarded = c.req.header('x-forwarded-host')?.trim()
   if (!forwarded || forwarded.includes(',')) return undefined
   return forwarded
+}
+
+/** A host as compared: lowercase, and without its port unless the configured API host has one (locally). */
+function comparableHost(host: string, withPort: boolean): string {
+  const lower = host.trim().toLowerCase()
+  return withPort ? lower : lower.replace(/:\d+$/, '')
+}
+
+/**
+ * Whether this request is on the native app's API host (APP_API_HOST): bearer tokens and X-School only, never
+ * cookies. False wherever no API host is configured.
+ */
+export function isApiHostRequest(c: Context<AppEnv>): boolean {
+  const apiHost = c.var.deps.config.auth.apiHost
+  if (!apiHost) return false
+  const host = viewerHost(c)
+  if (!host) return false
+  return comparableHost(host, /:\d+$/.test(apiHost)) === apiHost
 }
 
 const TTL_MS = 60_000
@@ -92,8 +117,9 @@ export class SchoolDirectory {
 /** The school this request is for: null at the root address. Throws school_not_found for an unknown subdomain. */
 export async function schoolOfRequest(c: Context<AppEnv>): Promise<SchoolInfo | null> {
   const { config, db, clock, auth } = c.var.deps
-  const override = c.req.query('school') ?? c.req.header('x-school')
-  const subdomain = requestedSubdomain(viewerHost(c), override, config.auth)
+  const onApiHost = isApiHostRequest(c)
+  const override = onApiHost ? c.req.header('x-school') : (c.req.query('school') ?? c.req.header('x-school'))
+  const subdomain = requestedSubdomain(viewerHost(c), override, config.auth, onApiHost)
   if (!subdomain) return null
   const school = await auth.schools.bySubdomain(db, subdomain, clock.now().getTime())
   if (!school) throw new AppError('school_not_found', 'There is no school at this address.')

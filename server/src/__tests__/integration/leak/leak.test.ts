@@ -5,11 +5,14 @@ import { sql } from 'drizzle-orm'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase } from '../../../db/pool'
+import { routeRegistrations } from '../../../http/route-gates'
 import { createPlatformDatabase, withPlatform, withSchool } from '../../../db/school-scope'
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
+import { loadAppFixture, type AppFixture } from './app-fixture'
+import { API_HOST } from '../app-client'
 import { loadCircularsFixture } from './circulars-fixture'
 import { loadThreadsFixture } from './threads-fixture'
 import { loadFeesFixture } from './fees-fixture'
@@ -28,6 +31,8 @@ import { loadTimetableFixture } from './timetable-fixture'
 import { loadSupportFixture, supportFixtureUser, type SupportFixture } from './support-fixture'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
+  APP_HOST_PUBLIC,
+  appBearerLeaks,
   crossSchoolLeaks,
   jobCodeTableWrites,
   noSchoolLeaks,
@@ -186,6 +191,7 @@ const KNOWN_SCHOOL_TABLES = [
 let db: TestDatabase
 let ctx: LeakContext
 let support: { a: SupportFixture; b: SupportFixture }
+let appFixture: AppFixture | undefined
 
 beforeAll(async () => {
   db = await createTestSchema()
@@ -233,9 +239,17 @@ beforeAll(async () => {
     b: await loadSupportFixture(db.pool, b.schoolId, supportUser, authB.userId),
   }
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
+  // Native app (Phase 0): bearer sessions on the API host for each school's fixture person.
+  appFixture = await loadAppFixture(
+    db,
+    app,
+    { schoolId: a.schoolId, userId: authA.userId },
+    { schoolId: b.schoolId, userId: authB.userId },
+  )
 }, 60_000)
 
 afterAll(async () => {
+  await appFixture?.close()
   await db?.drop()
 }, 30_000)
 
@@ -859,6 +873,82 @@ describe('the leak suite', { timeout: 30_000 }, () => {
     })
   })
 
+  describe('native app bearer sessions (Phase 0): an app token reaches only its own school', () => {
+    const fixture = () => {
+      if (!appFixture) throw new Error('app fixture not loaded')
+      return appFixture
+    }
+    const me = (token: string, school: string) =>
+      fixture().app.request('/api/v1/me', {
+        headers: { host: API_HOST, authorization: `Bearer ${token}`, 'x-school': school },
+      })
+
+    /** Every school table's rows at one school, hashed, so a write that reached it shows. */
+    async function schoolFingerprint(schoolId: string): Promise<Record<string, string>> {
+      const out: Record<string, string> = {}
+      for (const table of await schoolTables(db.pool, db.schema)) {
+        const { rows } = await db.pool.query<{ md5: string | null; n: string }>(
+          `SELECT md5(string_agg(t::text, '|' ORDER BY t::text)) AS md5, count(*) AS n FROM ${table} t WHERE school_id = $1`,
+          [schoolId],
+        )
+        out[table] = `${rows[0]!.n}:${rows[0]!.md5 ?? '-'}`
+      }
+      return out
+    }
+
+    it('the tokens work at their own school (the control), as teacher, not admin', async () => {
+      const own = await me(fixture().tokenA, 'leak-a')
+      expect(own.status).toBe(200)
+      expect(((await own.json()) as { activeRole: string }).activeRole).toBe('teacher')
+      expect((await me(fixture().tokenB, 'leak-b')).status).toBe(200)
+    })
+
+    it('app token for school A cannot read school B via X-School: b (every GET)', async () => {
+      const probe = { app: fixture().app, token: fixture().tokenA, otherSchool: 'leak-b', host: API_HOST }
+      expect(await appBearerLeaks(probe, 'reads')).toEqual([])
+    }, 120_000)
+
+    it('app token for school B cannot read school A via X-School: a (every GET)', async () => {
+      const probe = { app: fixture().app, token: fixture().tokenB, otherSchool: 'leak-a', host: API_HOST }
+      expect(await appBearerLeaks(probe, 'reads')).toEqual([])
+    }, 120_000)
+
+    it('app token cannot write school B (every POST, PUT, PATCH and DELETE), and B is unchanged', async () => {
+      const before = await schoolFingerprint(ctx.schoolB)
+      const probe = { app: fixture().app, token: fixture().tokenA, otherSchool: 'leak-b', host: API_HOST }
+      expect(await appBearerLeaks(probe, 'writes')).toEqual([])
+      expect(await schoolFingerprint(ctx.schoolB)).toEqual(before)
+    }, 120_000)
+
+    it('the reviewed public routes of the API host are real routes', () => {
+      const names = new Set(routeRegistrations(fixture().app.routes).map((r) => `${r.method} ${r.path}`))
+      expect([...APP_HOST_PUBLIC].filter((n) => !names.has(n))).toEqual([])
+    })
+
+    it('schools_lookup answers name, town and subdomain only, and never a school still in Setup', async () => {
+      const client = await db.appPool.connect()
+      try {
+        const r = await client.query('SELECT * FROM schools_lookup($1)', ['leak'])
+        expect(r.fields.map((f) => f.name)).toEqual(['name', 'town', 'subdomain'])
+        // Both leak schools are in Setup: not listed.
+        expect(r.rows).toEqual([])
+        for (const probe of ['%', '%%%', '___', 'le', '', "leak' OR true --"]) {
+          expect((await client.query('SELECT * FROM schools_lookup($1)', [probe])).rows, probe).toEqual([])
+        }
+      } finally {
+        client.release()
+      }
+      const { rows } = await db.pool.query(
+        `SELECT has_function_privilege('platform_app', p.oid, 'EXECUTE') AS platform,
+                has_function_privilege('app_user', p.oid, 'EXECUTE') AS app
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = $1 AND p.proname = 'schools_lookup'`,
+        [db.schema],
+      )
+      expect(rows).toEqual([{ platform: false, app: true }])
+    })
+  })
+
   describe('the platform realm', () => {
     it("app_user can't touch platform_users or platform_sessions, and can only add school-realm audit entries", async () => {
       const appDb = createDatabase(db.appPool)
@@ -883,6 +973,7 @@ describe('the leak suite', { timeout: 30_000 }, () => {
         sql`UPDATE users SET name = 'x'`,
         sql`INSERT INTO user_roles (id, school_id, user_id, role, scope) SELECT gen_random_uuid(), school_id, user_id, 'admin', 'school' FROM user_roles LIMIT 1`,
         sql`SELECT count(*) FROM sessions`,
+        sql`SELECT count(*) FROM app_refresh_tokens`,
         sql`SELECT count(*) FROM user_credentials`,
       ]) {
         const error = await withPlatform(platform, (tx) => tx.execute(statement)).catch((e: unknown) => e)

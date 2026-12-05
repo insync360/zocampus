@@ -62,8 +62,8 @@ export interface LimitRule {
   name: string
   limit: number
   windowSeconds: number
-  /** What the subject is, for the key (a phone's HMAC, a sign-in name's, an IP). */
-  by: 'ip' | 'user' | 'subject'
+  /** What the subject is, for the key (a phone's HMAC, a sign-in name's, an IP, the app's device id). */
+  by: 'ip' | 'user' | 'subject' | 'device'
 }
 
 /**

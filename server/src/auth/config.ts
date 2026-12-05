@@ -16,6 +16,9 @@
 //                          Required for SCHOOL_RESOLUTION=subdomain in production.
 //   APP_ENV                staging | production (Parameter Store): SCHOOL_RESOLUTION=default and AUTH_LOG_CODES are
 //                          refused in production.
+//   APP_API_HOST           the native app's API host (api.zocampus.in; api.staging.zocampus.in), with a port only
+//                          locally. Only there: Authorization: Bearer with an app session, the school from X-School,
+//                          and no cookies at all. Unset: no request is an app request (the app routes answer 404).
 //   AUTH_LOG_CODES         true: the log sender writes codes and invite links to the log (development and tests
 //                          always; staging sets it, "code from the log"). Production must not: until the WhatsApp/SMS
 //                          adapters (Prompt 21), anyone who can read the logs could sign in as any parent.
@@ -41,6 +44,8 @@ export interface AuthConfig {
   devSchoolOverride: boolean
   /** Whether the log sender may write codes and invite links to the log. */
   logCodes: boolean
+  /** The native app's API host (lowercase, a port only locally), or undefined when there is none. */
+  apiHost: string | undefined
 }
 
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -56,6 +61,15 @@ export const authEnvSchema = z.object({
   DEFAULT_SCHOOL: optional(z.string().regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, 'must be a school subdomain')),
   APP_BASE_URL: optional(
     z.string().refine((v) => /^https?:\/\/[^/\s]+$/.test(v), 'must be an origin like https://app.example (no path)'),
+  ),
+  APP_API_HOST: optional(
+    z
+      .string()
+      .transform((v) => v.trim().toLowerCase())
+      .refine(
+        (v) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/.test(v),
+        'must be a hostname like api.zocampus.in (no scheme or path)',
+      ),
   ),
   SCHOOL_BASE_DOMAIN: optional(
     z
@@ -125,5 +139,6 @@ export function toAuthConfig(env: AuthEnv, nodeEnv: 'development' | 'test' | 'pr
     secureCookies: nodeEnv === 'production',
     devSchoolOverride: nodeEnv !== 'production',
     logCodes: nodeEnv !== 'production' || (env.AUTH_LOG_CODES === 'true' && env.APP_ENV === 'staging'),
+    apiHost: env.APP_API_HOST,
   }
 }

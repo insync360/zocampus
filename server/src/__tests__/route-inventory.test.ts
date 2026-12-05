@@ -25,6 +25,7 @@ const WRITES = new Set(['POST', 'PUT', 'PATCH'])
 const NO_BODY = new Set([
   'POST /api/v1/auth/totp/setup',
   'POST /api/v1/auth/sign-out',
+  'POST /api/v1/auth/app/sign-out',
   'POST /api/v1/auth/support/exit',
   'POST /api/v1/rollover/fee-structures/copy',
   'POST /api/v1/imports/students/:id/uploaded',

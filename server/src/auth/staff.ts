@@ -3,7 +3,7 @@
 // Forgotten passwords are reset with a 6-digit code sent to the person's phone (or email).
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
-import { OTP_TTL_SECONDS, rolesAllowedFor, TOTP_ELIGIBLE_ROLES, type SignInResult } from '@shared/auth'
+import { OTP_TTL_SECONDS, rolesAllowedFor, TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInResult } from '@shared/auth'
 import { otpChallenges } from '../db/auth-schema'
 import { schools } from '../db/core-schema'
 import type { Database } from '../db/pool'
@@ -19,7 +19,7 @@ import { assertNotLocked, clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, setSessionCookie, startSession } from './middleware'
 import { checkCode, newCode } from './parent'
 import { maskPhone, normalizeIdentifier } from './phone'
-import { assertOpen, requireOpenSchool, schoolOfRequest } from './school-context'
+import { assertOpen, requireOpenSchool, schoolOfRequest, type SchoolInfo } from './school-context'
 import { revokeUserSessions, rotateSession, type Device } from './sessions'
 import {
   acceptTotpStep,
@@ -31,6 +31,8 @@ import {
   rolesIn,
   setPasswordHash,
   setPendingTotp,
+  type CredentialRow,
+  type UserRow,
 } from './users'
 import { assertNewPassword } from './password'
 
@@ -57,8 +59,40 @@ export async function signInWithPassword(
   c: Context<AppEnv>,
   input: { identifier: string; password: string; device?: Device; remember: boolean },
 ): Promise<SignInResult> {
-  const { db, clock, auth } = c.var.deps
+  const { db } = c.var.deps
   const school = await requireOpenSchool(c)
+  const { user, roles, credentials } = await checkStaffPassword(c, school, input)
+  const enrolled = Boolean(credentials?.totpEnabledAt)
+  const required =
+    roles.some((r) => TOTP_ELIGIBLE_ROLES.includes(r)) &&
+    (await withSchool(db, school.id, (scope) => schoolRequiresTotp(scope)))
+  const needsTotp = enrolled || required
+  const activeRole = landingRole(roles)!
+  await startSession(c, {
+    userId: user.id,
+    schoolId: school.id,
+    method: 'password',
+    activeRole,
+    state: needsTotp ? 'mfa_pending' : 'active',
+    device: deviceOf(c, input.device),
+    remember: input.remember,
+  })
+  if (needsTotp) return { status: enrolled ? 'totp_required' : 'totp_setup_required' }
+  await auditAuth(c, { action: 'auth.sign_in', schoolId: school.id, userId: user.id, detail: { method: 'password' } })
+  return { status: 'signed_in', activeRole }
+}
+
+/**
+ * The password step, before any session (web or app): the sign-in name, password, lockouts and limits, and a role at
+ * this school. Every failure is the same invalid_credentials (and is audited). Returns the person, the roles they may
+ * use here with a password, and their credentials (for the authenticator step).
+ */
+export async function checkStaffPassword(
+  c: Context<AppEnv>,
+  school: SchoolInfo,
+  input: { identifier: string; password: string },
+): Promise<{ user: UserRow; roles: SchoolRole[]; credentials: CredentialRow | undefined }> {
+  const { db, clock, auth } = c.var.deps
   await limitVerify(c)
   const id = normalizeIdentifier(input.identifier)
   const subject = auth.secrets.subject(`login:${id?.value ?? input.identifier.trim().toLowerCase()}`)
@@ -106,25 +140,7 @@ export async function signInWithPassword(
   await clearFailures(db, subject)
   if (account) await clearFailures(db, account)
   if (check.needsRehash) await setPasswordHash(db, user.id, await auth.hasher.hash(input.password), clock.now())
-
-  const enrolled = Boolean(credentials?.totpEnabledAt)
-  const required =
-    roles.some((r) => TOTP_ELIGIBLE_ROLES.includes(r)) &&
-    (await withSchool(db, school.id, (scope) => schoolRequiresTotp(scope)))
-  const needsTotp = enrolled || required
-  const activeRole = landingRole(roles)!
-  await startSession(c, {
-    userId: user.id,
-    schoolId: school.id,
-    method: 'password',
-    activeRole,
-    state: needsTotp ? 'mfa_pending' : 'active',
-    device: deviceOf(c, input.device),
-    remember: input.remember,
-  })
-  if (needsTotp) return { status: enrolled ? 'totp_required' : 'totp_setup_required' }
-  await auditAuth(c, { action: 'auth.sign_in', schoolId: school.id, userId: user.id, detail: { method: 'password' } })
-  return { status: 'signed_in', activeRole }
+  return { user, roles, credentials }
 }
 
 function pending(c: Context<AppEnv>) {

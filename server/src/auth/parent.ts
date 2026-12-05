@@ -185,9 +185,7 @@ export async function verifyParentCode(
   const device = deviceOf(c, input.device)
 
   if (school) {
-    const name = await guardianName(db, school.id, input.phone)
-    if (!name) return notAParent(c, school.id)
-    const user = await findOrCreateUserByPhone(db, input.phone, name, now)
+    const user = await parentAtSchool(c, school, input.phone)
     return startParentSession(c, user, school, device)
   }
 
@@ -212,6 +210,34 @@ export async function verifyParentCode(
     })
     .where(eq(otpChallenges.id, challenge.id))
   return { status: 'choose_school', ticket, schools: schools.map(({ name, subdomain }) => ({ name, subdomain })) }
+}
+
+/**
+ * A parent whose code checked out, at a school known from the request: the guardian's account (created on first
+ * sign-in) or, for a number no guardian there has, the same answer as a wrong code.
+ */
+async function parentAtSchool(c: Context<AppEnv>, school: SchoolInfo, phone: string): Promise<UserRow> {
+  const { db, clock } = c.var.deps
+  const name = await guardianName(db, school.id, phone)
+  if (!name) return notAParent(c, school.id)
+  return findOrCreateUserByPhone(db, phone, name, clock.now())
+}
+
+/**
+ * The native app's code check (routes/auth-app.ts): only at the school in X-School (no school picker; the app found
+ * its school first), with the same answers as the web. Returns the person, already holding the parent role there; the
+ * caller starts the app session.
+ */
+export async function verifyParentCodeAtSchool(
+  c: Context<AppEnv>,
+  school: SchoolInfo,
+  input: { phone: string; code: string },
+): Promise<UserRow> {
+  const subject = c.var.deps.auth.secrets.subject(`phone:${input.phone}`)
+  await checkCode(c, { purpose: 'parent_sign_in', subject, code: input.code, schoolId: school.id })
+  const user = await parentAtSchool(c, school, input.phone)
+  await admitParent(c, user, school)
+  return user
 }
 
 /** The school picker's second step, at the chosen school's address. */
@@ -250,6 +276,25 @@ async function startParentSession(
   school: SchoolInfo,
   device: Device,
 ): Promise<SignInResult> {
+  await admitParent(c, user, school)
+  await startSession(c, {
+    userId: user.id,
+    schoolId: school.id,
+    method: 'otp',
+    activeRole: 'parent',
+    state: 'active',
+    device,
+    remember: false,
+  })
+  await auditAuth(c, { action: 'auth.sign_in', schoolId: school.id, userId: user.id, detail: { method: 'otp' } })
+  return { status: 'signed_in', activeRole: 'parent' }
+}
+
+/**
+ * The step before any session (web or app): the person may sign in here, and holds the parent role (granted on the
+ * first sign-in).
+ */
+async function admitParent(c: Context<AppEnv>, user: UserRow, school: SchoolInfo): Promise<void> {
   const { db, clock } = c.var.deps
   if (user.disabledAt || !SIGN_IN_STATES.has(school.lifecycleState)) throw invalidCode()
   // A returning parent already holds the role: no write, so a suspended (read-only) school still lets them in. A
@@ -265,17 +310,6 @@ async function startParentSession(
     throw error
   })
   if (!granted) throw new AppError('school_unavailable', 'Sign-in is not available for this school right now.')
-  await startSession(c, {
-    userId: user.id,
-    schoolId: school.id,
-    method: 'otp',
-    activeRole: 'parent',
-    state: 'active',
-    device,
-    remember: false,
-  })
-  await auditAuth(c, { action: 'auth.sign_in', schoolId: school.id, userId: user.id, detail: { method: 'otp' } })
-  return { status: 'signed_in', activeRole: 'parent' }
 }
 
 /** The code was right but the number belongs to no parent here: the same answer as a wrong code. */

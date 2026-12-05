@@ -74,6 +74,8 @@ const schema = z
     // How many proxies in front of the server append to X-Forwarded-For (CloudFront and the load balancer: 2).
     // 0 trusts no header and uses the socket's address. Required in production (checked below).
     TRUSTED_PROXY_HOPS: optional(z.coerce.number().int().min(0).max(5)),
+    // Native app (Phase 0): Android builds with a lower versionCode must update first (GET /api/v1/app/config).
+    APP_MIN_VERSION_CODE: optional(z.coerce.number().int().min(1).max(2_100_000_000)).transform((v) => v ?? 1),
     // Key for the HMAC that turns client IPs into rate-limit and idempotency keys. Required in production.
     IP_HASH_SECRET: optional(z.string()),
     // Documents (Prompt 9; src/storage): "s3" (staging, production: the private bucket FILES_BUCKET in AWS_REGION) or
@@ -147,6 +149,8 @@ export interface Config {
   releaseSha: string
   sentryDsn: string | undefined
   appOrigins: string[]
+  /** The lowest native app build (Android versionCode) still allowed to run. */
+  appMinVersionCode: number
   trustedProxyHops: number
   ipHashSecret: string
   /** Sign-in (src/auth/config.ts). */
@@ -184,6 +188,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     releaseSha: v.RELEASE_SHA,
     sentryDsn: v.SENTRY_DSN,
     appOrigins: v.APP_ORIGINS,
+    appMinVersionCode: v.APP_MIN_VERSION_CODE,
     trustedProxyHops: v.TRUSTED_PROXY_HOPS ?? 0,
     ipHashSecret: v.IP_HASH_SECRET ?? DEV_IP_HASH_SECRET,
     auth: toAuthConfig(v, v.NODE_ENV),

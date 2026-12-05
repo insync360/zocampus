@@ -1,4 +1,4 @@
-// The identity tables (users, user_credentials, sessions, otp_challenges, auth_lockouts) have no row-level security:
+// The identity tables (users, user_credentials, sessions, app_refresh_tokens, otp_challenges, auth_lockouts) have no row-level security:
 // sign-in reads them before any school is known. In exchange, only sign-in code may touch them. This scan fails if
 // anything outside src/auth/**, the table definitions and the seed (with the load test's synthetic-school seed,
 // src/ops/load, which never runs in the API: it opens and ends synthetic people's sessions) reaches them: by
@@ -18,8 +18,8 @@ const ALLOWED = [
   /^__tests__\//,
 ]
 
-const TABLES = ['users', 'user_credentials', 'sessions', 'otp_challenges', 'auth_lockouts']
-const DRIZZLE = ['users', 'userCredentials', 'sessions', 'otpChallenges', 'authLockouts']
+const TABLES = ['users', 'user_credentials', 'sessions', 'app_refresh_tokens', 'otp_challenges', 'auth_lockouts']
+const DRIZZLE = ['users', 'userCredentials', 'sessions', 'appRefreshTokens', 'otpChallenges', 'authLockouts']
 
 const IMPORTS = new RegExp(
   String.raw`import\s*\{[^}]*\b(${DRIZZLE.join('|')})\b[^}]*\}\s*from\s*['"][^'"]*auth-schema['"]`,
@@ -45,6 +45,8 @@ describe('the identity tables', () => {
     expect(reachesIdentityTables(`db.query.userCredentials.findMany()`)).toBe(true)
     expect(reachesIdentityTables('sql`SELECT phone FROM users`')).toBe(true)
     expect(reachesIdentityTables('sql`select * from otp_challenges`')).toBe(true)
+    expect(reachesIdentityTables(`import { appRefreshTokens } from '../db/auth-schema'`)).toBe(true)
+    expect(reachesIdentityTables('sql`UPDATE app_refresh_tokens SET used_at = now()`')).toBe(true)
     expect(reachesIdentityTables(`import { userRoles } from '../db/auth-schema'`)).toBe(false)
     expect(reachesIdentityTables(`// the users of this screen`)).toBe(false)
   })

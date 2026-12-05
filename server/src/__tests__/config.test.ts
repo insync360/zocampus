@@ -16,6 +16,7 @@ describe('loadConfig', () => {
       releaseSha: 'dev',
       sentryDsn: undefined,
       appOrigins: [],
+      appMinVersionCode: 1,
       trustedProxyHops: 0,
       ipHashSecret: DEV_IP_HASH_SECRET,
       auth: {
@@ -327,6 +328,20 @@ describe('loadConfig in production', () => {
     expect(() => loadConfig({ ...single, DEFAULT_SCHOOL: 'aarambh', APP_BASE_URL: 'https://x.example/path' })).toThrow(
       /APP_BASE_URL/,
     )
+  })
+
+  it('reads the lowest app build allowed, 1 by default', () => {
+    expect(loadConfig({ ...prod, APP_MIN_VERSION_CODE: '12' }).appMinVersionCode).toBe(12)
+    expect(() => loadConfig({ ...prod, APP_MIN_VERSION_CODE: '0' })).toThrow(/APP_MIN_VERSION_CODE/)
+    expect(() => loadConfig({ ...prod, APP_MIN_VERSION_CODE: 'two' })).toThrow(/APP_MIN_VERSION_CODE/)
+  })
+
+  it("reads the native app's API host as a lowercase hostname, and refuses a URL", () => {
+    expect(loadConfig(prod).auth.apiHost).toBeUndefined()
+    expect(loadConfig({ ...prod, APP_API_HOST: 'API.ZoCampus.in' }).auth.apiHost).toBe('api.zocampus.in')
+    expect(loadConfig({ ...prod, APP_API_HOST: '10.0.2.2:3000' }).auth.apiHost).toBe('10.0.2.2:3000')
+    expect(() => loadConfig({ ...prod, APP_API_HOST: 'https://api.zocampus.in' })).toThrow(/APP_API_HOST/)
+    expect(() => loadConfig({ ...prod, APP_API_HOST: 'api.zocampus.in/v1' })).toThrow(/APP_API_HOST/)
   })
 
   it('never echoes the secret in the error', () => {

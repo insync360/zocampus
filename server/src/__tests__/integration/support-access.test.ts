@@ -10,6 +10,7 @@ import { hashToken, newToken } from '../../auth/crypto'
 import { createDatabase } from '../../db/pool'
 import { SchoolScopeError, withSchool } from '../../db/school-scope'
 import { declaredAccess } from '../../http/permission'
+import { isAppOnlyPath } from '../../auth/middleware'
 import { routeRegistrations } from '../../http/route-gates'
 import { supportScope, type SupportContext } from '../../support/context'
 import { SUPPORT_READABLE } from '../../support/readable'
@@ -417,7 +418,8 @@ describe('the support view', { timeout: 180_000 }, () => {
     const writes = [
       ...new Set(
         routeRegistrations(p.h.app.routes)
-          .filter((r) => WRITE.has(r.method) && r.path.startsWith('/api/v1/'))
+          // The native app's own routes are served on the API host only (404 here), where no support view exists.
+          .filter((r) => WRITE.has(r.method) && r.path.startsWith('/api/v1/') && !isAppOnlyPath(r.path))
           .map((r) => `${r.method} ${r.path}`),
       ),
     ].filter((r) => r !== 'POST /api/v1/auth/support/exit' && r !== 'POST /api/v1/auth/support/enter')

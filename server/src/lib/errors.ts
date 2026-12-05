@@ -20,7 +20,13 @@ export const ERROR_STATUS = {
   invalid_credentials: 401,
   invalid_code: 401,
   totp_required: 401,
+  // App sessions (native app, Phase 0; shared/app-auth.ts): a refresh token that is unknown or whose session ended,
+  // and one presented a second time (its session is now revoked). Either way the app signs out.
+  refresh_invalid: 401,
+  refresh_reused: 401,
   forbidden: 403,
+  // The person holds only desk roles (admin, accountant, front office, counsellor): no app session ("use a computer").
+  desk_role_only: 403,
   // A support view never changes anything, and reads only the routes on its allowlist (src/support/readable.ts).
   support_read_only: 403,
   support_not_allowed: 403,

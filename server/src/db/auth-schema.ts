@@ -44,6 +44,7 @@ export const SESSION_STATES = ['active', 'mfa_pending'] as const
 /** Migration 0009: a platform session may also be 'enrolling' (opened by a used enrolment link, authenticator next). */
 export const PLATFORM_SESSION_STATES = ['active', 'mfa_pending', 'enrolling'] as const
 export const DEVICES = ['phone', 'desktop'] as const
+export const SESSION_CLIENTS = ['web', 'app'] as const
 
 export const sessions = pgTable('sessions', {
   id: uuid('id').primaryKey(),
@@ -62,6 +63,21 @@ export const sessions = pgTable('sessions', {
   expiresAt: timestamptz('expires_at').notNull(),
   mfaVerifiedAt: timestamptz('mfa_verified_at'),
   revokedAt: timestamptz('revoked_at'),
+  /** Migration 0040: 'app' for the native app's bearer sessions (src/auth/app-sessions.ts). */
+  client: text('client', { enum: SESSION_CLIENTS }).notNull().default('web'),
+  /** App sessions: when the current access token (token_hash) stops working. NULL for web sessions. */
+  accessExpiresAt: timestamptz('access_expires_at'),
+  /** App sessions: the install's device id (a UUID the app generates once). NULL for web sessions. */
+  deviceId: text('device_id'),
+})
+
+/** Migration 0040: an app session's refresh tokens (sha256 only), each single use. */
+export const appRefreshTokens = pgTable('app_refresh_tokens', {
+  id: uuid('id').primaryKey(),
+  sessionId: uuid('session_id').notNull(),
+  tokenHash: bytea('token_hash').notNull(),
+  usedAt: timestamptz('used_at'),
+  createdAt: timestamptz('created_at').notNull(),
 })
 
 export const OTP_PURPOSES = ['parent_sign_in', 'password_reset'] as const
@@ -180,6 +196,7 @@ export const authSchema = {
   users,
   userCredentials,
   sessions,
+  appRefreshTokens,
   otpChallenges,
   authLockouts,
   userRoles,

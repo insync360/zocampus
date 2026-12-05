@@ -9,6 +9,9 @@
 // | Waiting for an authenticator code     | 10 minutes             | 10 min   |
 // | Platform team (platform-sessions.ts)  | 2 hours                | 8 hours  |
 //
+// App sessions (the native app, app-sessions.ts) are rows here too, with client 'app': parents 180/365 days and staff
+// 30/90 days (shared/app-auth.ts), plus a 15-minute access token and single-use refresh tokens.
+//
 // The cookie holds a 32-byte random token; the row holds its sha256 only. The token is replaced (rotated) on
 // sign-in, on passing the authenticator step and on every role switch, so a token seen before a privilege change is
 // worthless after it.
@@ -94,8 +97,9 @@ export async function createSession(db: Database, input: NewSession): Promise<{ 
 }
 
 /**
- * The live session for a cookie token, or undefined (unknown, revoked, idle too long, past its absolute end, or its
- * person disabled).
+ * The live session for a cookie token or an app access token, or undefined (unknown, revoked, idle too long, past its
+ * absolute end, an app access token past its 15 minutes, or its person disabled). The caller checks `client`: a
+ * cookie must be a web session and a bearer token an app session (middleware.ts).
  */
 export async function findSession(db: Database, token: string, now: Date): Promise<SessionRow | undefined> {
   const [row] = await db
@@ -109,6 +113,8 @@ export async function findSession(db: Database, token: string, now: Date): Promi
         isNull(users.disabledAt),
         sql`${sessions.idleExpiresAt} > ${now}`,
         sql`${sessions.expiresAt} > ${now}`,
+        // An app session's access token (migration 0040) lasts 15 minutes; web sessions have none.
+        sql`(${sessions.accessExpiresAt} IS NULL OR ${sessions.accessExpiresAt} > ${now})`,
       ),
     )
   return row?.session

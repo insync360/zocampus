@@ -10,6 +10,7 @@ import { auditLog } from '../db/core-schema'
 import { platformAudit, userRoles } from '../db/auth-schema'
 import { withPlatform, withSchool, type PlatformDatabase } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
+import { isApiHostRequest } from './school-context'
 import { uuidv7 } from '../lib/uuid'
 
 export type AuthAction =
@@ -20,6 +21,8 @@ export type AuthAction =
   | 'auth.password_reset_failed'
   | 'auth.role_switch'
   | 'auth.sign_out'
+  // An app session's refresh token presented a second time: the session was revoked (app-sessions.ts).
+  | 'auth.refresh_reused'
   | 'auth.totp_enabled'
   | 'auth.invite_created'
   | 'auth.invite_accepted'
@@ -41,7 +44,10 @@ export interface AuthEvent {
 export async function auditAuth(c: Context<AppEnv>, event: AuthEvent): Promise<void> {
   const { db, clock } = c.var.deps
   const now = clock.now()
-  const detail = event.detail ? maskAuditDetail(event.detail) : null
+  // Every sign-in event on the native app's API host says so (client 'app'): its sign-in steps are shared with the
+  // web (checkCode, checkStaffPassword), so the failures and lockouts they record are marked here, in one place.
+  const raw = isApiHostRequest(c) ? { ...event.detail, client: 'app' } : event.detail
+  const detail = raw ? maskAuditDetail(raw) : null
   const actor = event.userId
     ? { actorType: 'user' as const, actorId: event.userId }
     : { actorType: 'system' as const, actorId: null }
