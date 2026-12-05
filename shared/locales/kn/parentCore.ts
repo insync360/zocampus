@@ -263,6 +263,23 @@ const kn: Translation<typeof en> = {
   'leave.notePlaceholder': 'ಶಿಕ್ಷಕರಿಗೆ ತಿಳಿಸಬೇಕಾದದ್ದು',
   'leave.infoNamed': 'ತರಗತಿ ಶಿಕ್ಷಕರಾದ {name} ಅವರು ಈ ಅರ್ಜಿಯನ್ನು ತಕ್ಷಣ ನೋಡುತ್ತಾರೆ. ಅನುಮೋದನೆಯಾದಾಗ ನಿಮಗೆ ಸಂದೇಶ ಬರುತ್ತದೆ.',
   'leave.info': 'ತರಗತಿ ಶಿಕ್ಷಕರು ಈ ಅರ್ಜಿಯನ್ನು ತಕ್ಷಣ ನೋಡುತ್ತಾರೆ. ಅನುಮೋದನೆಯಾದಾಗ ನಿಮಗೆ ಸಂದೇಶ ಬರುತ್ತದೆ.',
+
+  'native.fees.checking': 'ನಿಮ್ಮ ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ…',
+  'native.fees.checkingNote': 'ನೀವು ಈ ಪರದೆಯನ್ನು ಬಿಡಬಹುದು. ಬ್ಯಾಂಕ್ ಪಾವತಿಯನ್ನು ದೃಢಪಡಿಸಿದ ತಕ್ಷಣ ರಸೀದಿ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.',
+  'native.fees.minAmount': 'ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಕನಿಷ್ಠ {amount} ಪಾವತಿಸಬಹುದು.',
+  'native.fees.amountHint': '{amount} ವರೆಗೆ ಯಾವುದೇ ಮೊತ್ತ.',
+  'native.fees.offline': 'ನೀವು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಿ. ಪಾವತಿಸಲು ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕ ಬೇಕು.',
+  'native.fees.receiptTitle': 'ರಸೀದಿ {no}',
+  'native.fees.issuedOn': 'ನೀಡಿದ ದಿನ',
+  'native.fees.collectedBy': 'ಸ್ವೀಕರಿಸಿದವರು',
+  'native.fees.studentLabel': 'ವಿದ್ಯಾರ್ಥಿ',
+  'native.fees.cancelledReceipt': 'ಈ ರಸೀದಿಯನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.',
+  'native.fees.refusedTitle': 'ಈ ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸಲು ನಮಗೆ ಆಗಲಿಲ್ಲ',
+  'native.fees.forChild': 'ವಿದ್ಯಾರ್ಥಿ: {name}',
+  'native.fees.payWaitsFor': 'ವಿದ್ಯಾರ್ಥಿ: {name} — ಒಂದು ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ. ಅದು ಮುಗಿಯುವವರೆಗೆ ಮತ್ತೆ ಪಾವತಿಸಲು ಆಗುವುದಿಲ್ಲ.',
+  'native.fees.payWaitsAny': 'ಒಂದು ಪಾವತಿಯನ್ನು ಇನ್ನೂ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ. ಅದು ಮುಗಿಯುವವರೆಗೆ ಮತ್ತೆ ಪಾವತಿಸಲು ಆಗುವುದಿಲ್ಲ.',
+  'native.fees.showPayment': 'ಈ ಪಾವತಿಯನ್ನು ನೋಡಿ',
+  'native.fees.refusedOrder': 'ಈ ಪಾವತಿಯನ್ನು ಈ ಫೋನ್‌ನಿಂದ ಪರಿಶೀಲಿಸಲಾಗುವುದಿಲ್ಲ. ನಿಮ್ಮ ಖಾತೆಯಿಂದ ಹಣ ಹೋಗಿದ್ದರೆ, ಪಾವತಿಯ ಸಮಯದೊಂದಿಗೆ ಶಾಲಾ ಕಚೇರಿಯನ್ನು ಸಂಪರ್ಕಿಸಿ.',
 }
 
 export default kn

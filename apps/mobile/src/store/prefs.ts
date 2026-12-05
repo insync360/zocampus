@@ -14,6 +14,25 @@ export interface SavedSchool {
   name: string
 }
 
+/**
+ * An online fee payment the app started and hasn't heard the end of from the server (Fees resumes polling it after a
+ * restart). Whether it was paid is always asked of the server.
+ */
+export interface OpenOrder {
+  orderId: string
+  studentId: string
+  /**
+   * What Razorpay's checkout handed back, saved before it is first sent and kept until the server has taken it (or
+   * refused it for good). While it is here a `failed` order isn't believed: the server only knows a later attempt
+   * worked once it has this.
+   */
+  unsentReturn?: { providerPaymentId: string; signature: string }
+  /** When the checkout reported a payment (ms): a `failed` within FAILED_GRACE_MS after it isn't believed yet. */
+  returnedAt?: number
+  /** The order's status in the server's last answer (unknown until the first one). */
+  lastStatus?: string
+}
+
 export interface PrefsState {
   language: Lang
   school: SavedSchool | null
@@ -26,17 +45,20 @@ export interface PrefsState {
   pushAsked: boolean
   /** The child a parent's screens show (an id from GET /v1/me children). Cleared on sign-out. */
   selectedChildId: string | null
+  /** The payment Fees is still waiting on the server's word for. Cleared on sign-out. */
+  openOrder: OpenOrder | null
   setLanguage: (language: Lang) => void
   setSchool: (school: SavedSchool | null) => void
   setSession: (role: AppRole, roles: AppRole[]) => void
   clearSession: () => void
   setPushAsked: () => void
   setSelectedChildId: (id: string | null) => void
+  setOpenOrder: (order: OpenOrder | null) => void
 }
 
 const STORAGE_KEY = 'zocampus.prefs'
 
-type Saved = Pick<PrefsState, 'language' | 'school' | 'deviceId' | 'role' | 'roles' | 'pushAsked' | 'selectedChildId'>
+type Saved = Pick<PrefsState, 'language' | 'school' | 'deviceId' | 'role' | 'roles' | 'pushAsked' | 'selectedChildId' | 'openOrder'>
 
 export function createPrefsStore() {
   const store = create<PrefsState>()(
@@ -49,12 +71,14 @@ export function createPrefsStore() {
         roles: [],
         pushAsked: false,
         selectedChildId: null,
+        openOrder: null,
         setLanguage: (language) => set({ language }),
         setSchool: (school) => set({ school }),
         setSession: (role, roles) => set({ role, roles }),
-        clearSession: () => set({ role: null, roles: [], selectedChildId: null }),
+        clearSession: () => set({ role: null, roles: [], selectedChildId: null, openOrder: null }),
         setPushAsked: () => set({ pushAsked: true }),
         setSelectedChildId: (selectedChildId) => set({ selectedChildId }),
+        setOpenOrder: (openOrder) => set({ openOrder }),
       }),
       {
         name: STORAGE_KEY,
@@ -68,6 +92,7 @@ export function createPrefsStore() {
           roles: s.roles,
           pushAsked: s.pushAsked,
           selectedChildId: s.selectedChildId,
+          openOrder: s.openOrder,
         }),
       },
     ),

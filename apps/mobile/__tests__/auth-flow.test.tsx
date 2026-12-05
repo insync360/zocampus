@@ -78,7 +78,7 @@ describe('launch', () => {
     await renderRouter('./app', { initialUrl: '/' })
     expect(await screen.findByText('Hello, Priya Sharma')).toBeTruthy()
     expect(screen.getByText('Use the website for now')).toBeTruthy()
-    expect(screen.getByText('https://aarambh.zocampus.in')).toBeTruthy()
+    expect(screen.getByText('https://aarambh.staging.zocampus.in')).toBeTruthy()
   })
 })
 
@@ -192,7 +192,7 @@ describe('sign-in', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByText('Use ZoCampus on a computer')).toBeTruthy()
     expect(r.getPathname()).toBe('/desk-only')
-    expect(screen.getByText('https://aarambh.zocampus.in')).toBeTruthy()
+    expect(screen.getByText('https://aarambh.staging.zocampus.in')).toBeTruthy()
     expect(await readTokens()).toBeNull()
     expect(server.callsTo('POST', '/v1/auth/app/password/sign-in')[0]!.body).toEqual({
       identifier: 'ramesh@aarambh.in',

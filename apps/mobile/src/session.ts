@@ -4,7 +4,7 @@ import { AppTokens, type AppRole } from '@shared/app-auth'
 import { appApi, type AppApi } from './api/client'
 import { clearQueryCache } from './api/queryClient'
 import { readTokens, saveTokens } from './api/tokens'
-import { config } from './config'
+import { config, type Variant } from './config'
 import { registerPush, unregisterPush } from './push'
 import { usePrefs, type PrefsStore, type SavedSchool } from './store/prefs'
 
@@ -13,9 +13,12 @@ export function homeFor(role: AppRole): Href {
   return role === 'parent' ? '/(parent)' : '/(staff)'
 }
 
-/** The school's web address: where desk roles (and, for now, staff) use ZoCampus. */
-export function schoolWebAddress(subdomain: string): string {
-  return `https://${subdomain}.zocampus.in`
+/**
+ * The school's web address for this build: where desk roles (and, for now, staff) use ZoCampus, and where the
+ * simulated gateway's pay page lives. Staging builds talk to staging, so their schools are on <school>.staging.zocampus.in.
+ */
+export function schoolWebAddress(subdomain: string, variant: Variant = config.variant): string {
+  return variant === 'staging' ? `https://${subdomain}.staging.zocampus.in` : `https://${subdomain}.zocampus.in`
 }
 
 /**

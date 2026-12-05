@@ -1,6 +1,349 @@
-import { TabPlaceholder } from '../../../src/components/TabPlaceholder'
+// The parent's Fees tab (web: src/pages/parent/ParentFees.tsx): the selected child's account as the school's ledger
+// reads it, the instalments and payment history, receipts, and paying online. A payment in progress (prefs
+// `openOrder`, kept across restarts) is followed here until the server gives its final word.
+import { useEffect, useRef, useState } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
+import type { ApiFeeAccount, ApiFeeAccountInstalment, ApiAccountPayment } from '@shared/fee-setup'
+import type { OnlinePayConfig } from '@shared/fee-online'
+import { rupeesOfPaise } from '@shared/fee-ledger'
+import { formatDayMonth, formatTime, parseISODate } from '@shared/format'
+import { ChildSwitcher } from '../../../src/components/ChildSwitcher'
+import { Loadable } from '../../../src/components/Loadable'
+import { PayFeesSheet, PaymentStatusCard } from '../../../src/components/PayFeesSheet'
+import { ReceiptSheet } from '../../../src/components/ReceiptSheet'
+import { UpdatedAt } from '../../../src/components/UpdatedAt'
+import { useChildren, useSelectedChild } from '../../../src/data/children'
+import { duePill, nextDue, paidPercent, totalDuePaise, useFeeAccount, useFeesToday, useOnlineConfig, type DuePill } from '../../../src/data/fees'
+import { useNewPaymentBlocked, useOrderStatus, type StartedPayment } from '../../../src/data/pay'
+import { useT, type TFunction } from '../../../src/i18n'
+import { usePrefs, usePrefsHydrated } from '../../../src/store/prefs'
+import { colors, modules, radii, status as statusColors } from '../../../src/theme'
+import { Button, Card, EmptyState, Screen, Text } from '../../../src/ui'
 
-// Placeholder until the Fees lane fills this tab.
 export default function ParentFees() {
-  return <TabPlaceholder titleKey="nav.fees" />
+  const t = useT('parentCore')
+  const c = useT('common')
+  const { child } = useSelectedChild()
+  const { children } = useChildren()
+  const account = useFeeAccount(child?.id ?? null)
+  const config = useOnlineConfig()
+  const hydrated = usePrefsHydrated()
+  const [following, setFollowing] = useState<StartedPayment | null>(null)
+  const [paying, setPaying] = useState(false)
+  /** The receipt open in the sheet, and whose it is (a payment's receipt may be another child's than the one on screen). */
+  const [receipt, setReceipt] = useState<{ id: string; no: string; childId: string } | null>(null)
+
+  // An order the app hadn't heard the end of when Fees opened (the app was closed or killed mid-payment): follow it.
+  // A payment started here is followed from the moment its checkout is over (PayFeesSheet's onStarted), never while
+  // the gateway's own checkout is still on screen.
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (!hydrated || resumed.current) return
+    resumed.current = true
+    const open = usePrefs.getState().openOrder
+    if (open) setFollowing(open)
+  }, [hydrated])
+  const orderStatus = useOrderStatus(following)
+  const payingFor = following ? (children.find((k) => k.id === following.studentId)?.name ?? null) : null
+  // A payment that may still be on its way (an unsent hand-back, just reported, or `processing`: blocksNewPayment)
+  // holds Pay for every child, as on the web: a new payment would replace it, and drop a hand-back still to be sent.
+  // A closed checkout (`created`, nothing came back) doesn't.
+  const openOrder = usePrefs((s) => s.openOrder)
+  const blocked = useNewPaymentBlocked()
+  const openFor = openOrder ? (children.find((k) => k.id === openOrder.studentId)?.name ?? null) : null
+  const showingOpen = !!openOrder && following?.orderId === openOrder.orderId
+
+  return (
+    <Screen>
+      <View style={styles.header}>
+        <Text variant="title" accessibilityRole="header" style={styles.title}>
+          {c('fees')}
+        </Text>
+        <ChildSwitcher />
+      </View>
+
+      {following ? (
+        <PaymentStatusCard
+          status={orderStatus}
+          childName={payingFor}
+          onDismiss={() => setFollowing(null)}
+          onViewReceipt={(id, no) => setReceipt({ id, no, childId: following.studentId })}
+        />
+      ) : null}
+
+      <Loadable status={child ? account.status : 'loading'} error={account.error} retry={() => void account.refetch()}>
+        {child && account.data ? (
+          <FeeAccountView
+            account={account.data}
+            config={config.data}
+            pending={
+              openOrder && blocked
+                ? { childName: openFor, onShow: showingOpen ? undefined : () => setFollowing(openOrder) }
+                : null
+            }
+            onPay={() => setPaying(true)}
+            onReceipt={(r) => setReceipt({ ...r, childId: child.id })}
+          />
+        ) : child && account.isSuccess ? (
+          <EmptyState title={t('fees.notAvailableTitle')} description={t('fees.notAvailableDesc')} />
+        ) : null}
+      </Loadable>
+      <UpdatedAt at={account.dataUpdatedAt} />
+
+      {child && account.data ? (
+        <PayFeesSheet
+          visible={paying}
+          onClose={() => setPaying(false)}
+          studentId={child.id}
+          childName={child.name}
+          duePaise={totalDuePaise(account.data)}
+          defaultPaise={nextDue(account.data)?.remainingPaise ?? totalDuePaise(account.data)}
+          nextInstalment={nextDue(account.data)}
+          testMode={config.data?.mode === 'test'}
+          onStarted={(started) => {
+            setPaying(false)
+            setFollowing(started)
+          }}
+        />
+      ) : null}
+      <ReceiptSheet childId={receipt?.childId ?? child?.id ?? ''} receipt={receipt} onClose={() => setReceipt(null)} />
+    </Screen>
+  )
 }
+
+// ── The account ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+interface FeeAccountViewProps {
+  account: ApiFeeAccount
+  config: OnlinePayConfig | undefined
+  /** A payment still being checked (for any child): Pay waits, and says for whom; onShow brings its card back. */
+  pending: { childName: string | null; onShow?: () => void } | null
+  onPay: () => void
+  onReceipt: (receipt: { id: string; no: string }) => void
+}
+
+function FeeAccountView({ account, config, pending, onPay, onReceipt }: FeeAccountViewProps) {
+  const t = useT('parentCore')
+  const c = useT('common')
+  const lang = usePrefs((s) => s.language)
+  const today = useFeesToday()
+  const due = totalDuePaise(account)
+  const next = nextDue(account)
+  const nextPill = next ? duePill(next.dueDate, today) : null
+  const pct = paidPercent(account)
+  const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso), lang)
+  // A cancelled receipt isn't a payment the family made.
+  const payments = account.payments.filter((p) => p.status !== 'cancelled')
+
+  return (
+    <>
+      <Card style={styles.gap}>
+        <View testID="fee-summary" style={styles.gap}>
+          <View style={styles.between}>
+            <Text variant="heading" style={styles.title}>
+              {t('fees.forYear', { year: account.year.label })}
+            </Text>
+            {due === 0 ? <Pill tone="good" label={t('fees.allPaid')} /> : null}
+          </View>
+          <View style={styles.figures}>
+            <Figure label={t('fees.annualFee')} value={rupeesOfPaise(account.annualFeePaise)} />
+            <Figure label={t('fees.paid')} value={rupeesOfPaise(account.paidPaise)} color={modules.finance.color} />
+            <Figure label={c('fee.due')} value={rupeesOfPaise(due)} />
+          </View>
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={t('fees.progressLabel')}
+            accessibilityValue={{ min: 0, max: 100, now: pct }}
+            style={styles.track}
+          >
+            <View style={[styles.bar, { width: `${pct}%` }]} />
+          </View>
+          <Text variant="caption" tone="ink3">
+            {t('fees.pctPaid', { pct })}
+          </Text>
+          {next ? (
+            <View style={[styles.between, styles.nextDue]}>
+              <Text variant="body" tone="ink2" style={styles.title}>
+                {t('fees.nextDue', { amount: rupeesOfPaise(next.remainingPaise), date: dayMonth(next.dueDate) })}
+              </Text>
+              {nextPill ? <Pill tone={nextPill.tone} label={pillLabel(nextPill, t, c)} /> : null}
+            </View>
+          ) : (
+            <Text variant="body" tone="ink2" style={styles.nextDue}>
+              {t('fees.nothingMore')}
+            </Text>
+          )}
+          {account.lateFeePaise > 0 ? (
+            <Text variant="caption" tone="ink3">
+              {t('fees.lateFeesIncluded', { amount: rupeesOfPaise(account.lateFeePaise) })}
+            </Text>
+          ) : null}
+          {account.advancePaise > 0 ? (
+            <Text variant="body" tone="ink2">
+              {t('fees.creditHeld', { amount: rupeesOfPaise(account.advancePaise) })}
+            </Text>
+          ) : null}
+        </View>
+        {due === 0 ? (
+          <Text variant="label" tone="good">
+            {t('allFeesPaid')}
+          </Text>
+        ) : config?.enabled === false ? (
+          <Text variant="body" tone="ink2">
+            {t('pay.atCounter')}
+          </Text>
+        ) : config?.enabled ? (
+          <View testID="pay-action" style={styles.gap}>
+            {pending ? (
+              <Text variant="body" tone="ink2" testID="pay-waits">
+                {pending.childName ? t('native.fees.payWaitsFor', { name: pending.childName }) : t('native.fees.payWaitsAny')}
+              </Text>
+            ) : null}
+            <Button label={t('payAmount', { amount: rupeesOfPaise(due) })} onPress={onPay} disabled={!!pending} />
+            {pending?.onShow ? <Button tone="secondary" label={t('native.fees.showPayment')} onPress={pending.onShow} /> : null}
+          </View>
+        ) : null}
+      </Card>
+
+      <Card style={styles.gap}>
+        <View style={styles.between}>
+          <Text variant="heading">{t('fees.instalments')}</Text>
+          <Text variant="caption" tone="ink3">
+            {t('fees.paidCount', {
+              paid: account.instalments.filter((i) => i.kind === 'instalment' && i.remainingPaise === 0).length,
+              total: account.instalments.filter((i) => i.kind === 'instalment').length,
+            })}
+          </Text>
+        </View>
+        {account.instalments.map((inst) => (
+          <InstalmentRow key={`${inst.kind}-${inst.seq}-${inst.name}`} inst={inst} today={today} dayMonth={dayMonth} />
+        ))}
+      </Card>
+
+      <Card style={styles.gap}>
+        <Text variant="heading">{t('fees.history')}</Text>
+        {payments.length === 0 ? (
+          <EmptyState title={t('fees.noPaymentsTitle')} description={t('fees.noPaymentsDesc')} />
+        ) : (
+          payments.map((p) => <PaymentRow key={p.id} payment={p} dayMonth={dayMonth} onReceipt={onReceipt} />)
+        )}
+      </Card>
+    </>
+  )
+}
+
+function pillLabel(pill: DuePill, t: TFunction, c: TFunction): string {
+  if (pill.kind === 'overdue') return c('fee.overdue')
+  if (pill.kind === 'today') return t('fees.dueToday')
+  return t('fees.dueIn', { count: pill.days })
+}
+
+function InstalmentRow({ inst, today, dayMonth }: { inst: ApiFeeAccountInstalment; today: string; dayMonth: (iso: string) => string }) {
+  const t = useT('parentCore')
+  const c = useT('common')
+  const paid = inst.remainingPaise === 0
+  const partPaid = !paid && inst.paidPaise > 0
+  const pill = paid ? null : duePill(inst.dueDate, today)
+  const sub = paid
+    ? inst.receiptNo
+      ? t('fees.paidOn', { date: inst.paidOn ? dayMonth(inst.paidOn) : '', receipt: inst.receiptNo })
+      : t('fees.paidOnNoReceipt', { date: inst.paidOn ? dayMonth(inst.paidOn) : '' })
+    : partPaid
+      ? t('fees.partPaid', { paid: rupeesOfPaise(inst.paidPaise), left: rupeesOfPaise(inst.remainingPaise), date: dayMonth(inst.dueDate) })
+      : t('fees.dueOn', { date: dayMonth(inst.dueDate) })
+  return (
+    <View style={styles.row}>
+      <View style={styles.title}>
+        <Text variant="body" weight="semibold">
+          {`${inst.name} · ${rupeesOfPaise(inst.amountPaise)}`}
+        </Text>
+        <Text variant="caption" tone="ink3">
+          {sub}
+        </Text>
+      </View>
+      {paid ? <Pill tone="good" label={t('fees.status.paid')} /> : pill ? <Pill tone={pill.tone} label={pillLabel(pill, t, c)} /> : null}
+    </View>
+  )
+}
+
+function PaymentRow({
+  payment,
+  dayMonth,
+  onReceipt,
+}: {
+  payment: ApiAccountPayment
+  dayMonth: (iso: string) => string
+  onReceipt: (receipt: { id: string; no: string }) => void
+}) {
+  const t = useT('parentCore')
+  const when = payment.time ? `${dayMonth(payment.date)} · ${formatTime(payment.time)}` : dayMonth(payment.date)
+  const sub = [payment.receiptNo, payment.mode ? t(`mode.${payment.mode}`) : null, payment.head].filter(Boolean).join(' · ')
+  const body = (
+    <View style={styles.row}>
+      <View style={styles.title}>
+        <Text variant="body" weight="semibold">
+          {when}
+        </Text>
+        <Text variant="caption" tone="ink3">
+          {sub}
+        </Text>
+      </View>
+      <Text variant="body" weight="semibold">
+        {rupeesOfPaise(payment.amountPaise)}
+      </Text>
+    </View>
+  )
+  // A payment made before ZoCampus has no receipt to open.
+  if (payment.kind !== 'receipt' || !payment.receiptNo) return body
+  const no = payment.receiptNo
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('fees.viewReceiptNo', { no })}
+      onPress={() => onReceipt({ id: payment.id, no })}
+      style={({ pressed }) => (pressed ? styles.pressed : undefined)}
+    >
+      {body}
+    </Pressable>
+  )
+}
+
+function Figure({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <View style={styles.figure}>
+      <Text variant="caption" tone="ink3">
+        {label}
+      </Text>
+      <Text variant="heading" weight="extrabold" tone={color ? 'accent' : 'ink'} accent={color}>
+        {value}
+      </Text>
+    </View>
+  )
+}
+
+/** A status pill: good, warn or bad, never a section background. */
+function Pill({ tone, label }: { tone: 'good' | 'warn' | 'bad'; label: string }) {
+  return (
+    <View testID={`pill-${tone}`} style={[styles.pill, { backgroundColor: statusColors[tone].tint }]}>
+      <Text variant="caption" weight="semibold" tone={tone}>
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  title: { flexShrink: 1, flexGrow: 1 },
+  gap: { gap: 12 },
+  between: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  figure: { flexGrow: 1, flexBasis: 90, gap: 2 },
+  track: { height: 10, borderRadius: 999, backgroundColor: modules.finance.tint, overflow: 'hidden' },
+  bar: { height: '100%', borderRadius: 999, backgroundColor: modules.finance.color },
+  nextDue: { backgroundColor: colors.paper2, borderRadius: radii.control, padding: 12 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  pressed: { opacity: 0.7 },
+})

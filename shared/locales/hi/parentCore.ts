@@ -263,6 +263,23 @@ const hi: Translation<typeof en> = {
   'leave.notePlaceholder': 'शिक्षक को जो कुछ बताना हो',
   'leave.infoNamed': 'कक्षा अध्यापक {name} यह अर्ज़ी तुरंत देखते हैं। मंज़ूरी मिलते ही आपको संदेश मिलेगा।',
   'leave.info': 'कक्षा अध्यापक यह अर्ज़ी तुरंत देखते हैं। मंज़ूरी मिलते ही आपको संदेश मिलेगा।',
+
+  'native.fees.checking': 'आपके भुगतान की जाँच हो रही है…',
+  'native.fees.checkingNote': 'आप यह स्क्रीन छोड़ सकते हैं। बैंक के पुष्टि करते ही रसीद यहाँ दिखेगी।',
+  'native.fees.minAmount': 'ऑनलाइन कम से कम {amount} का भुगतान किया जा सकता है।',
+  'native.fees.amountHint': '{amount} तक कोई भी राशि।',
+  'native.fees.offline': 'आप ऑफ़लाइन हैं। भुगतान के लिए इंटरनेट कनेक्शन चाहिए।',
+  'native.fees.receiptTitle': 'रसीद {no}',
+  'native.fees.issuedOn': 'जारी',
+  'native.fees.collectedBy': 'प्राप्तकर्ता',
+  'native.fees.studentLabel': 'विद्यार्थी',
+  'native.fees.cancelledReceipt': 'यह रसीद रद्द कर दी गई थी।',
+  'native.fees.refusedTitle': 'हम इस भुगतान की जाँच नहीं कर सके',
+  'native.fees.forChild': '{name} के लिए',
+  'native.fees.payWaitsFor': '{name} के भुगतान की जाँच हो रही है। इसके पूरा होने तक दोबारा भुगतान नहीं हो सकता।',
+  'native.fees.payWaitsAny': 'एक भुगतान की जाँच अभी हो रही है। इसके पूरा होने तक दोबारा भुगतान नहीं हो सकता।',
+  'native.fees.showPayment': 'यह भुगतान देखें',
+  'native.fees.refusedOrder': 'इस भुगतान की जाँच इस फ़ोन से नहीं हो सकती। अगर आपके खाते से पैसे कटे हैं, तो भुगतान के समय के साथ स्कूल कार्यालय से संपर्क करें।',
 }
 
 export default hi

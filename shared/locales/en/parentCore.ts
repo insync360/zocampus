@@ -274,4 +274,22 @@ export default {
   'leave.notePlaceholder': 'Anything the teacher should know',
   'leave.infoNamed': "{name}, the class teacher, sees this request straight away. You'll get a message when it's approved.",
   'leave.info': "The class teacher sees this request straight away. You'll get a message when it's approved.",
+
+  // Native app, Fees tab (apps/mobile: app/(parent)/fees, src/components/PayFeesSheet.tsx)
+  'native.fees.checking': 'Checking your payment…',
+  'native.fees.checkingNote': 'You can leave this screen. The receipt appears here as soon as the bank confirms the payment.',
+  'native.fees.minAmount': 'The least you can pay online is {amount}.',
+  'native.fees.amountHint': 'Any amount up to {amount}.',
+  'native.fees.offline': 'You’re offline. Paying needs an internet connection.',
+  'native.fees.receiptTitle': 'Receipt {no}',
+  'native.fees.issuedOn': 'Issued',
+  'native.fees.collectedBy': 'Collected by',
+  'native.fees.studentLabel': 'Student',
+  'native.fees.cancelledReceipt': 'This receipt was cancelled.',
+  'native.fees.refusedTitle': 'We couldn’t check this payment',
+  'native.fees.forChild': 'For {name}',
+  'native.fees.payWaitsFor': 'Checking a payment for {name}. Paying again waits until it is done.',
+  'native.fees.payWaitsAny': 'A payment is still being checked. Paying again waits until it is done.',
+  'native.fees.showPayment': 'See this payment',
+  'native.fees.refusedOrder': 'This payment can’t be checked from this phone. If money left your account, contact the school office with the time of payment.',
 } satisfies Dict
