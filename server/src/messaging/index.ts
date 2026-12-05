@@ -5,7 +5,8 @@
 //   email     Amazon SES when wired (Prompt 21: production, EMAIL_PROVIDER=ses, EMAIL_PROVIDER_APPROVED=true), else the
 //             logging stub;
 //   sms       a DLT provider's adapter when wired (none is built: no provider is chosen yet), else the logging stub;
-//   whatsapp  likewise;
+//   whatsapp  Meta's Cloud API when wired (WHATSAPP_PROVIDER=meta, approved, production; never in a test), else the
+//             logging stub (sign-in and reset codes only, messaging/meta-whatsapp.ts);
 // the dev outbox outside production, staging's OUTBOUND_ALLOWLIST, and the delivery callback verifiers
 // (routes/messaging-callbacks.ts): the log stub's outside production, and each wired provider's.
 import type { Config } from '../config'
@@ -15,6 +16,7 @@ import type { Logger } from '../lib/logger'
 import { FcmTransport, makeFcmSend } from './fcm'
 import { MessageGateway } from './gateway'
 import { messagingKeys } from './mask'
+import { MetaCallbackVerifier, MetaWhatsAppTransport, makeMetaSend } from './meta-whatsapp'
 import { DevOutbox } from './outbox'
 import { LogCallbackVerifier, type CallbackVerifier } from './providers'
 import { SesEmailTransport } from './ses'
@@ -52,10 +54,26 @@ export function createMessaging(config: Config, log: Logger, clock: Clock, db: D
   if (config.messaging.email && config.nodeEnv === 'production') {
     channelTransports.email = new SesEmailTransport({ settings: config.messaging.email, now: () => clock.now() })
   }
-  // SMS and WhatsApp: no adapter is built yet (messaging-config.ts BUILT_*_PROVIDERS is empty, so config.messaging.sms
-  // and .whatsapp are always unset). An approved provider's adapter is constructed here, as SmsTransport(provider).
+  // SMS: no adapter is built yet (messaging-config.ts BUILT_SMS_PROVIDERS is empty, so config.messaging.sms is always
+  // unset). WhatsApp: Meta, only when configured and approved (toMessagingConfig sets it in production only), never in
+  // a test.
+  const whatsapp = config.messaging.whatsapp
+  if (whatsapp?.name === 'meta' && live) {
+    channelTransports.whatsapp = new MetaWhatsAppTransport(makeMetaSend(), {
+      phoneNumberId: whatsapp.phoneNumberId,
+      accessToken: whatsapp.accessToken,
+      log,
+    })
+  }
   const callbacks = new Map<string, CallbackVerifier>()
   if (config.nodeEnv !== 'production') callbacks.set('log', new LogCallbackVerifier(keys.logCallback))
+  // Meta's delivery reports (/api/webhooks/messaging/meta): signed with the app secret.
+  if (whatsapp?.name === 'meta') {
+    callbacks.set(
+      'meta',
+      new MetaCallbackVerifier({ appSecret: whatsapp.callbackSecret, verifyToken: whatsapp.verifyToken }),
+    )
+  }
   const outboundAllowlist = config.messaging.outboundAllowlist
   if (outboundAllowlist && (channelTransports.email || channelTransports.sms || channelTransports.whatsapp)) {
     log.info(

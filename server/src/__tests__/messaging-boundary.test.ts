@@ -22,6 +22,7 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
       'messaging/providers.ts',
       'messaging/ses.ts',
       'messaging/fcm.ts', // the FCM transport (native app Phase 0) is a Transport too
+      'messaging/meta-whatsapp.ts', // Meta's WhatsApp Cloud API transport (WhatsApp sign-in codes, Dec 2026)
       'messaging/outcome.ts', // types only: what a transport is handed
     ],
   },
@@ -39,13 +40,14 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
       'messaging/providers.ts',
       'messaging/ses.ts',
       'messaging/fcm.ts',
+      'messaging/meta-whatsapp.ts',
       'auth/otp-sender.ts',
     ],
   },
   {
     name: 'constructs a transport or the gateway',
     pattern:
-      /\bnew\s+(LogTransport|WebPushTransport|FcmTransport|SesEmailTransport|SmsTransport|WhatsAppTransport|MessageGateway)\b/,
+      /\bnew\s+(LogTransport|WebPushTransport|FcmTransport|MetaWhatsAppTransport|SesEmailTransport|SmsTransport|WhatsAppTransport|MessageGateway)\b/,
     allowed: ['messaging/index.ts'],
   },
   {
@@ -88,7 +90,13 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
     name: 'calls a messaging provider’s API',
     pattern:
       /graph\.facebook\.com|api\.twilio\.com|api\.msg91\.com|control\.msg91\.com|api\.gupshup\.io|api\.sendgrid\.com|api\.mailgun\.net|api\.postmarkapp\.com|api\.resend\.com|fcm\.googleapis\.com|api\.push\.apple\.com|email\.[a-z0-9-]+\.amazonaws\.com|sns\.[a-z0-9-]+\.amazonaws\.com|api\.kaleyra\.io|api\.exotel\.com|api\.textlocal\.in/,
-    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts', 'messaging/fcm.ts'],
+    allowed: [
+      'messaging/transports.ts',
+      'messaging/providers.ts',
+      'messaging/ses.ts',
+      'messaging/fcm.ts',
+      'messaging/meta-whatsapp.ts',
+    ],
   },
   {
     // Only a root-address password reset may go out without naming a school (the gateway checks it too).
@@ -138,6 +146,9 @@ describe('the outbound message gateway is the only way out', () => {
     expect(bad(`const t = new SesEmailTransport(options)`)).toHaveLength(1)
     expect(bad(`const t = new SmsTransport(provider)`)).toHaveLength(1)
     expect(bad(`const t = new WhatsAppTransport(provider)`)).toHaveLength(1)
+    // WhatsApp sign-in codes: Meta's transport is built only in messaging/index.ts, and only it calls the Graph API.
+    expect(bad(`const t = new MetaWhatsAppTransport(send, settings)`)).toHaveLength(1)
+    expect(bad(`class Meta implements Transport {}`)).toHaveLength(1)
     expect(bad(`class Gateway implements SmsProvider, Transport {}`)).toEqual([
       'routes/circulars.ts: implements a transport or a sender',
     ])

@@ -92,6 +92,7 @@ export default {
   'error.rate_limited': 'Too many requests. Please wait a few minutes and try again.',
   'error.school_not_found': 'There is no school at this address.',
   'error.school_unavailable': 'Sign-in is not available for this school right now.',
+  'otp.undeliverable': 'We couldn’t send the code on WhatsApp. Check the number, or contact your school.',
   'error.network': 'Could not reach ZoCampus. Check your connection.',
   'error.generic': 'Something went wrong. Please try again.',
   'error.contextPassword': 'Don’t build your password on your own name or your school’s name. Add words of your own.',

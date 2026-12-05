@@ -112,8 +112,8 @@ export async function prepareAdminInvite(
     staffId,
     channel: input.channel,
     expiresAt: expiresAt.toISOString(),
-    deliver: () =>
-      deps.auth.sender
+    deliver: async () => {
+      await deps.auth.sender
         .deliver({
           channel: input.channel === 'phone' ? 'sms' : 'email',
           to,
@@ -131,6 +131,7 @@ export async function prepareAdminInvite(
             },
             'sending an invite failed',
           ),
-        ),
+        )
+    },
   }
 }

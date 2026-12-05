@@ -64,7 +64,7 @@ describe('messaging configuration', () => {
     expect(problems({ ...prod, ...ses, SES_FROM_ADDRESS: 'not an address' })).toContain('SES_FROM_ADDRESS')
   })
 
-  it('refuses an approved SMS or WhatsApp provider no adapter exists for (none is chosen yet)', () => {
+  it('refuses an approved SMS or WhatsApp provider no adapter exists for (only meta is built)', () => {
     const sms = {
       SMS_PROVIDER_APPROVED: 'true',
       SMS_PROVIDER: 'some-gateway',
@@ -75,8 +75,8 @@ describe('messaging configuration', () => {
     }
     expect(problems({ ...prod, ...sms })).toContain('no adapter is built for "some-gateway" yet')
     expect(problems({ ...prod, SMS_PROVIDER_APPROVED: 'true' })).toContain('SMS_PROVIDER: is required')
-    const wa = { WHATSAPP_PROVIDER_APPROVED: 'true', WHATSAPP_PROVIDER: 'meta' }
-    expect(problems({ ...prod, ...wa })).toContain('no adapter is built for "meta" yet')
+    const wa = { WHATSAPP_PROVIDER_APPROVED: 'true', WHATSAPP_PROVIDER: 'gupshup' }
+    expect(problems({ ...prod, ...wa })).toContain('no adapter is built for "gupshup" yet')
     // Configured but not approved: no error, and nothing is wired.
     const { SMS_PROVIDER_APPROVED: _, ...unapproved } = sms
     expect(loadConfig({ ...prod, ...unapproved }).messaging.sms).toBeUndefined()

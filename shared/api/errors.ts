@@ -52,6 +52,8 @@ export type ApiErrorCode =
   | 'payload_too_large'
   | 'unsupported_media_type'
   | 'idempotency_key_reused'
+  // WhatsApp refused a known parent's sign-in code and no SMS can carry it.
+  | 'code_undeliverable'
   | 'rate_limited'
   // Native app sessions: a refresh token that was already used (the session is revoked), one that is unknown or
   // expired, a role that belongs on the office web console, and a build too old for the server.

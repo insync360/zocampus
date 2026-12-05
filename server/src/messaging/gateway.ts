@@ -156,9 +156,10 @@ export interface SendResult {
   gone: string[]
   /**
    * Every other failed delivery (address and push tag). `transient`: worth trying again later (a timeout, network
-   * error, 429 or 5xx); false when the channel refused it for good (DeliveryRefusedError).
+   * error, 429 or 5xx); false when the channel refused it for good (DeliveryRefusedError). `recipientRefused`: the
+   * channel refused this address itself (DeliveryRefusedError reason 'recipient'), not the platform's setup.
    */
-  failures: { to: string; tag: string | undefined; transient: boolean }[]
+  failures: { to: string; tag: string | undefined; transient: boolean; recipientRefused?: boolean }[]
   /** What this dispatch billed the school (paise; paid school messages only). */
   billedPaise: number
 }
@@ -486,7 +487,8 @@ export class MessageGateway {
         if (isSystemMessage(original.purpose)) {
           // A code or invite keeps its channel: refused for good (failed), so the sender's fallback (WhatsApp → SMS)
           // takes over instead of the code vanishing as "channel off".
-          this.deps.log.warn(
+          // A code with no template on a wired channel is the platform's setup, not the person: an error to fix.
+          this.deps.log.error(
             { channel: routed.channel, purpose: original.purpose },
             'outbound message failed: the wired provider has no registered template for it',
           )
@@ -670,7 +672,12 @@ export class MessageGateway {
       const gone = error instanceof DeliveryGoneError
       if (gone) result.gone.push(message.to)
       else
-        result.failures.push({ to: message.to, tag: message.tag, transient: !(error instanceof DeliveryRefusedError) })
+        result.failures.push({
+          to: message.to,
+          tag: message.tag,
+          transient: !(error instanceof DeliveryRefusedError),
+          ...(error instanceof DeliveryRefusedError && error.reason === 'recipient' ? { recipientRefused: true } : {}),
+        })
       // The error's name and message only: transports keep addresses, codes and texts out of them.
       this.deps.log[gone ? 'info' : 'error'](
         {

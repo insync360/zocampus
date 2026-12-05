@@ -3,6 +3,13 @@
 // - Requesting a code always answers the same ("if this number is registered, we sent a code"), and does the same
 //   work either way: the guardian lookup runs, a challenge row is written, and the message is sent without waiting
 //   for it. Nothing in the response or its timing says whether a number belongs to a parent.
+// - Except for one case (WhatsApp sign-in codes, Dec 2026): with WhatsApp wired and no SMS fallback
+//   (OtpSender.confirmsCodeDelivery), a known parent whose number WhatsApp refused (not a WhatsApp user) gets 422
+//   code_undeliverable ("check the number, or contact your school") instead of waiting for a code that will never
+//   come. That answer exists only for a number that IS a parent's and that WhatsApp itself refused, which the owner
+//   accepted (spec); the platform's own faults (token, template) never produce it. In that mode every code request,
+//   known number or not, answers at exactly CODE_ANSWER_MS after its checks: a known parent's request waits for the
+//   send until then, answers 422 only if WhatsApp refused the number by then, else 202, and the send carries on.
 // - The code: 6 digits from crypto.randomInt, stored as an HMAC under AUTH_SECRET, single use, 5 minutes, at most 5
 //   tries; a new request replaces the previous code. Five wrong codes in a row lock the number for 15 minutes.
 // - At a school's address the number must match a guardian there; every guardian row with it links its children.
@@ -33,6 +40,24 @@ import { findOrCreateUserByPhone, findUserById, grantRoles, rolesIn, type UserRo
 
 export const MAX_CODE_ATTEMPTS = 5
 const TICKET_TTL_MS = 5 * 60_000
+/**
+ * With delivery confirmed (WhatsApp only): when every code request answers, known number or not (the owner's ruling,
+ * 6 Dec 2026). A send still going then carries on, and the answer is 202.
+ */
+export const CODE_ANSWER_MS = 3_000
+
+/** What `sending` resolved to by the time `deadline` resolves, or `fallback` if it hadn't by then. */
+export async function outcomeBy<T>(sending: Promise<T>, deadline: Promise<void>, fallback: T): Promise<T> {
+  let settled: { value: T } | undefined
+  void sending.then((value) => {
+    settled = { value }
+  })
+  await deadline
+  return settled ? settled.value : fallback
+}
+
+const undeliverable = () =>
+  new AppError('code_undeliverable', "We couldn't send the code on WhatsApp. Check the number, or contact your school.")
 
 const invalidCode = () =>
   new AppError('invalid_code', 'That code is wrong or has expired. Check it or ask for a new one.')
@@ -41,16 +66,20 @@ export function newCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, '0')
 }
 
-/** The name on the first guardian row with this phone in the school (as the school, through RLS), if any. */
-async function guardianName(db: Database, schoolId: string, phone: string): Promise<string | undefined> {
+/** The first guardian row with this phone in the school (as the school, through RLS), if any: name and language. */
+async function guardianOf(
+  db: Database,
+  schoolId: string,
+  phone: string,
+): Promise<{ name: string; language: string } | undefined> {
   return withSchool(db, schoolId, async ({ tx }) => {
     const [row] = await tx
-      .select({ name: guardians.name })
+      .select({ name: guardians.name, language: guardians.language })
       .from(guardians)
       .where(eq(guardians.phone, phone))
       .orderBy(guardians.createdAt)
       .limit(1)
-    return row?.name
+    return row
   })
 }
 
@@ -79,12 +108,19 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
 
   // The schools this number belongs to: the request's school, or at the root address every school with a guardian
   // holding it. The gateway checks the message against each (a school in UAT delivers only to its whitelist).
+  const confirm = auth.sender.confirmsCodeDelivery
+  // Started before anything that depends on whether the number is a parent's (see the header).
+  const answerAt = confirm ? auth.wait(CODE_ANSWER_MS) : undefined
+  const guardian = school ? await guardianOf(db, school.id, phone) : undefined
   const schoolIds = school
-    ? (await guardianName(db, school.id, phone)) !== undefined
+    ? guardian !== undefined
       ? [school.id]
       : []
     : (await schoolsForPhone(db, phone)).map((s) => s.id)
   const registered = schoolIds.length > 0
+  // The code goes in the parent's language (at the root address, as the first of their schools has it).
+  const language =
+    guardian?.language ?? (registered && !school ? (await guardianOf(db, schoolIds[0]!, phone))?.language : undefined)
   const code = newCode()
   await db.transaction(async (tx) => {
     // A new code replaces any earlier one for this number.
@@ -108,12 +144,27 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
       expiresAt: new Date(now.getTime() + OTP_TTL_SECONDS * 1000),
     })
   })
+  let outcome: 'sent' | 'undeliverable' = 'sent'
   if (registered) {
-    // Not awaited: the response must not wait on (or reveal) the send.
-    void auth.sender
-      .deliver({ channel: 'sms', to: phone, purpose: 'sign_in_code', code, schoolName: school?.name, schoolIds })
-      .catch((error: unknown) => c.var.log.error({ err: error, recipient: maskPhone(phone) }, 'sending a code failed'))
+    const sending = auth.sender
+      .deliver({
+        channel: 'sms',
+        to: phone,
+        purpose: 'sign_in_code',
+        code,
+        schoolName: school?.name,
+        schoolIds,
+        language,
+      })
+      .catch((error: unknown) => {
+        c.var.log.error({ err: error, recipient: maskPhone(phone) }, 'sending a code failed')
+        return 'sent' as const
+      })
+    // Not awaited unless delivery is confirmed (see the header): the response must not wait on (or reveal) the send.
+    if (answerAt) outcome = await outcomeBy(sending, answerAt, 'sent')
   }
+  await answerAt
+  if (outcome === 'undeliverable') throw undeliverable()
   return { status: 'sent' }
 }
 
@@ -191,7 +242,7 @@ export async function verifyParentCode(
 
   const schools = await schoolsForPhone(db, input.phone)
   if (!schools.length) return notAParent(c, null)
-  const name = (await guardianName(db, schools[0]!.id, input.phone)) ?? input.phone
+  const name = (await guardianOf(db, schools[0]!.id, input.phone))?.name ?? input.phone
   const user = await findOrCreateUserByPhone(db, input.phone, name, now)
   // Locally (no school addresses) one school signs in here; with addresses the session must start at the school's
   // own address, so even a single school goes through the ticket.
@@ -218,7 +269,7 @@ export async function verifyParentCode(
  */
 async function parentAtSchool(c: Context<AppEnv>, school: SchoolInfo, phone: string): Promise<UserRow> {
   const { db, clock } = c.var.deps
-  const name = await guardianName(db, school.id, phone)
+  const name = (await guardianOf(db, school.id, phone))?.name
   if (!name) return notAParent(c, school.id)
   return findOrCreateUserByPhone(db, phone, name, clock.now())
 }
@@ -266,7 +317,7 @@ export async function chooseSchool(
     .returning({ userId: t.ticketUserId })
   if (!claimed?.userId) throw invalidCode()
   const user = await findUserById(db, claimed.userId)
-  if (!user?.phone || !(await guardianName(db, school.id, user.phone))) return notAParent(c, school.id)
+  if (!user?.phone || !(await guardianOf(db, school.id, user.phone))) return notAParent(c, school.id)
   return startParentSession(c, user, school, deviceOf(c, input.device))
 }
 

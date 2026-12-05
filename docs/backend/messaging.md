@@ -9,7 +9,7 @@ Prompt 21 covers PRD COM-3, COM-4, COM-5 and AUTH-1. Every outbound message goes
 | Push | Web push (VAPID), when `PUSH_DELIVERY=webpush` (Prompt 15) | Logging stub |
 | Email | Amazon SES, on staging or production with `EMAIL_PROVIDER=ses` and `EMAIL_PROVIDER_APPROVED=true` | Logging stub |
 | SMS | **None.** No provider is chosen or approved, so no adapter is built. | Logging stub |
-| WhatsApp | **None.** Same as SMS. | Logging stub |
+| WhatsApp | **Meta Cloud API** (`meta`, `server/src/messaging/meta-whatsapp.ts`, Dec 2026): sign-in and reset codes only, as the `zocampus_otp` Authentication template. Wired only when `WHATSAPP_PROVIDER=meta` is configured and approved (not yet switched on). | Logging stub |
 
 The logging stub (`LogTransport`) writes the message to the server log with the recipient masked. Outside production it also writes to the dev outbox (`GET /api/dev/outbox`). The code itself is logged only where `AUTH_LOG_CODES` allows. It sends nothing and costs nothing. Sign-in works locally exactly as before: the code is in the outbox.
 
@@ -72,7 +72,7 @@ Seeded keys are `otp`, `absent_alert`, `circular`, `test_message` and `fee_remin
 
 ## The sign-in code (AUTH-1)
 
-Known gap, for when WhatsApp is wired: WhatsApp often reports "not on WhatsApp" later, through the delivery callback, not at send time. The fallback here covers only send-time failures. The code isn't stored in plain text, so a later SMS must be a fresh code, either a "Send by SMS instead" on the sign-in screen or a job on a `failed` callback. The code template is always English: sign-in doesn't know the person's language.
+Known gap, for when WhatsApp is wired: WhatsApp often reports "not on WhatsApp" later, through the delivery callback, not at send time. The fallback here covers only send-time failures. The code isn't stored in plain text, so a later SMS must be a fresh code, either a "Send by SMS instead" on the sign-in screen or a job on a `failed` callback. Since the WhatsApp sign-in codes work (Dec 2026) the code goes in the guardian's language (en, hi, kn); a language Meta hasn't approved yet (error 132001) is retried once in English. A failed status from Meta's webhook marks the message_log row failed. With WhatsApp wired and no SMS, a known parent whose number WhatsApp refused (131026, 131047, 131051, 133010) gets `422 code_undeliverable` ("We couldn't send the code on WhatsApp. Check the number, or contact your school."). The platform's own faults (token, permissions, a missing template) answer 202 and are logged at error level. Unknown numbers keep the 202, and in that mode every code request answers at exactly 3 s (`CODE_ANSWER_MS`), known or not, so timing doesn't tell them apart; a send still going then carries on (`server/src/auth/parent.ts`).
 
 `GatewayOtpSender` sends a phone code as the `otp` template:
 

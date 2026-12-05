@@ -10,8 +10,9 @@
 // make: it can't create, bill or delete anything, and replays change nothing. No rate limit: a provider sends bursts
 // from a few addresses, and an unsigned request costs one HMAC. Bodies are capped by the app's 1 MB limit.
 //
-// Verifiers wired today: "log" (the logging stub's STUB signature, development and tests only). A real provider adds
-// its own when its adapter is built (docs/backend/messaging.md).
+// Verifiers: "log" (the logging stub's STUB signature, development and tests only) and "meta" (Meta's WhatsApp
+// webhook, X-Hub-Signature-256, when WHATSAPP_PROVIDER=meta is wired: messaging/meta-whatsapp.ts). Meta's webhook URL
+// is https://api.<domain>/api/webhooks/messaging/meta.
 import { Hono } from 'hono'
 import { sql } from 'drizzle-orm'
 import { permission } from '../http/permission'

@@ -15,6 +15,11 @@ export interface AuthDeps {
   /** Development and tests only: the messages the log transport "delivered" (GET /api/dev/outbox). */
   outbox: DevOutbox | undefined
   schools: SchoolDirectory
+  /**
+   * Waits `ms` (setTimeout). Injectable so tests can hold a parent's code request at its fixed answer time
+   * (parent.ts CODE_ANSWER_MS) and release it, instead of sleeping.
+   */
+  wait: (ms: number) => Promise<void>
   /** Set by the startup TOTP key check (totp-keys.ts): key ids enrolled secrets need but this process lacks. */
   keyState: { missingTotpKeyIds: string[] }
 }
@@ -31,5 +36,6 @@ export function createAuthDeps(
     outbox: messaging.outbox,
     schools: new SchoolDirectory(),
     keyState: { missingTotpKeyIds: [] },
+    wait: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
   }
 }

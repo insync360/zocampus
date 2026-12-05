@@ -15,8 +15,10 @@
 //     SMS_SENDER_ID            the DLT-registered 6-character header (e.g. ZOCMPS)
 //     SMS_DLT_ENTITY_ID        the principal entity id from the DLT portal
 //     SMS_CALLBACK_SECRET      SecureString: the secret delivery callbacks are signed with
-//   WhatsApp (Meta Cloud API or a BSP; none is chosen yet):
-//     WHATSAPP_PROVIDER, WHATSAPP_PROVIDER_APPROVED
+//   WhatsApp (Meta's Cloud API, called directly: provider `meta`, messaging/meta-whatsapp.ts; sign-in and reset
+//   codes only, Dec 2026):
+//     WHATSAPP_PROVIDER        meta
+//     WHATSAPP_PROVIDER_APPROVED true once the owner approved the switch-on
 //     WHATSAPP_ACCESS_TOKEN    SecureString: the system user's token (Meta) or the BSP's API key
 //     WHATSAPP_PHONE_NUMBER_ID the sending number's id
 //     WHATSAPP_CALLBACK_SECRET SecureString: Meta's app secret (X-Hub-Signature-256) or the BSP's webhook secret
@@ -115,11 +117,12 @@ function parseAllowlist(raw: string | undefined): { phones: string[]; emails: st
 type Env = MessagingEnv & { APP_ENV?: string; AWS_REGION?: string }
 
 /**
- * The SMS and WhatsApp adapters this build has, by provider name. None yet: no provider is chosen or approved. Adding
- * one is a code change (an adapter in messaging/providers.ts) plus its Parameter Store values.
+ * The SMS and WhatsApp adapters this build has, by provider name. SMS: none (no provider is chosen). WhatsApp: Meta's
+ * Cloud API (messaging/meta-whatsapp.ts, Dec 2026). Adding one is a code change (an adapter, wired in
+ * messaging/index.ts) plus its Parameter Store values.
  */
 export const BUILT_SMS_PROVIDERS: readonly string[] = []
-export const BUILT_WHATSAPP_PROVIDERS: readonly string[] = []
+export const BUILT_WHATSAPP_PROVIDERS: readonly string[] = ['meta']
 
 export function messagingConfigProblems(env: Env, nodeEnv: string): [string, string][] {
   const problems: [string, string][] = []

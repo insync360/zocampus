@@ -92,6 +92,17 @@ export class DeliveryGoneError extends Error {
  */
 export class DeliveryRefusedError extends Error {
   override name = 'DeliveryRefusedError'
+  constructor(
+    message: string,
+    /**
+     * Why: 'recipient' when the address itself can't take it (not a WhatsApp user, a number that can't receive it):
+     * the only refusal sign-in may tell a person about (code_undeliverable). 'config' for the platform's own
+     * credentials or setup, 'other' for anything else. Neither of those says anything about the person.
+     */
+    readonly reason: 'recipient' | 'config' | 'other' = 'other',
+  ) {
+    super(message)
+  }
 }
 
 export class LogTransport implements Transport {

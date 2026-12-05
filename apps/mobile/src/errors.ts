@@ -16,6 +16,8 @@ export function authErrorMessage(t: TFunction, error: unknown, invalid?: string)
   if (!(error instanceof ApiError)) return t('error.generic')
   if (KNOWN.has(error.code)) return t(`error.${error.code}`)
   if (error.code === 'network_error' || error.code === 'timeout') return t('error.network')
+  // WhatsApp refused a known parent's sign-in code (no SMS to fall back on).
+  if (error.code === 'code_undeliverable') return t('otp.undeliverable')
   if (error.code === 'validation_failed' && invalid) return invalid
   return t('error.generic')
 }

@@ -59,7 +59,7 @@ export default defineConfig({
         resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
         test: {
           name: 'app',
-          include: ['src/data/**/*.test.ts'],
+          include: ['src/data/**/*.test.ts', 'src/pages/auth/__tests__/*.test.ts'],
           sequence: { groupOrder: 0 },
         },
       },

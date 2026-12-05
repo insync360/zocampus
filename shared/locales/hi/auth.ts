@@ -91,6 +91,7 @@ const hi: Translation<typeof EN> = {
   'error.rate_limited': 'बहुत ज़्यादा अनुरोध। कुछ मिनट रुककर फिर से कोशिश करें।',
   'error.school_not_found': 'इस पते पर कोई स्कूल नहीं है।',
   'error.school_unavailable': 'इस स्कूल के लिए अभी साइन इन उपलब्ध नहीं है।',
+  'otp.undeliverable': 'हम WhatsApp पर कोड नहीं भेज सके। नंबर जाँचें, या अपने स्कूल से संपर्क करें।',
   'error.network': 'ZoCampus से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें।',
   'error.generic': 'कुछ गड़बड़ हो गई। फिर से कोशिश करें।',
   'error.contextPassword': 'अपना पासवर्ड अपने नाम या स्कूल के नाम पर न बनाएँ। अपने खुद के शब्द जोड़ें।',
