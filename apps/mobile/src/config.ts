@@ -1,0 +1,30 @@
+import Constants from 'expo-constants'
+
+export type Variant = 'staging' | 'production'
+
+export interface AppConfig {
+  variant: Variant
+  /** Fixed per build variant; there is no runtime switch. */
+  apiBase: string
+  versionCode: number
+}
+
+interface Extra {
+  variant?: string
+  apiBase?: string
+}
+
+function read(): AppConfig {
+  const extra = (Constants.expoConfig?.extra ?? {}) as Extra
+  if (extra.variant !== 'staging' && extra.variant !== 'production') {
+    throw new Error('app config is missing extra.variant; build with APP_VARIANT set')
+  }
+  if (!extra.apiBase) throw new Error('app config is missing extra.apiBase')
+  return {
+    variant: extra.variant,
+    apiBase: extra.apiBase,
+    versionCode: Constants.expoConfig?.android?.versionCode ?? 0,
+  }
+}
+
+export const config: AppConfig = read()

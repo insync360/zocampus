@@ -7,7 +7,8 @@
     "node": "22.x"
   },
   "workspaces": [
-    "server"
+    "server",
+    "apps/mobile"
   ],
   "scripts": {
     "dev": "vite",
@@ -16,6 +17,9 @@
     "preview": "vite preview",
     "server:dev": "npm run dev -w @school-os/server",
     "server:build": "npm run build -w @school-os/server",
+    "mobile:start": "npm run start -w @school-os/mobile",
+    "mobile:test": "npm run test -w @school-os/mobile",
+    "mobile:typecheck": "npm run typecheck -w @school-os/mobile",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v",
