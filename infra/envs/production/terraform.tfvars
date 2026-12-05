@@ -72,3 +72,6 @@ enable_document_store = true
 # "Write with AI": OpenAI's open-weight model, run by Bedrock in Mumbai (on staging since 1 Dec 2026). The API reads it at
 # boot, so it starts with the first release. That must be b0c70ba or later: an older build refuses this model id at boot.
 ai_model = "openai.gpt-oss-120b-1:0"
+
+# Native app push (FCM): the production Firebase project. Its key is in Parameter Store (FCM_SERVICE_ACCOUNT_JSON, base64).
+fcm_project_id = "zocampus-610f7"
