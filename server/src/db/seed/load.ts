@@ -12,7 +12,7 @@ import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
 import { holidays, messageTemplates, schoolSetupSteps } from '../onboarding-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { importBatches, importRecords, importRows } from '../imports-schema'
-import { notifications, pushSubscriptions } from '../notifications-schema'
+import { notifications, pushDevices, pushSubscriptions } from '../notifications-schema'
 import { attendanceCorrections, attendanceMarks, attendanceRegisters } from '../attendance-schema'
 import { sectionHeadcounts, staffAttendance, studentLeaveRequests } from '../attendance-office-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
@@ -1238,6 +1238,7 @@ const RESET_ORDER = [
   // next sign-in.
   notifications,
   pushSubscriptions,
+  pushDevices,
   // Messages, queries and PTM bookings (Prompt 23) name students, guardians and staff; PTM setups name their calendar
   // event (so before calendarEvents).
   threadMessages,

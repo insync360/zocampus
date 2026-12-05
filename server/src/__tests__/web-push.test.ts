@@ -125,13 +125,33 @@ describe('push configuration', () => {
   }
 
   it('is off without keys, and logs pushes outside production', () => {
-    expect(loadConfig({ ...base, NODE_ENV: 'development' }).push).toEqual({ delivery: 'log', vapid: undefined })
-    expect(loadConfig({ ...base, NODE_ENV: 'development', ...keys }).push).toEqual({ delivery: 'log', vapid: VAPID })
+    expect(loadConfig({ ...base, NODE_ENV: 'development' }).push).toEqual({
+      delivery: 'log',
+      vapid: undefined,
+      fcm: undefined,
+      variant: 'staging',
+    })
+    expect(loadConfig({ ...base, NODE_ENV: 'development', ...keys }).push).toEqual({
+      delivery: 'log',
+      vapid: VAPID,
+      fcm: undefined,
+      variant: 'staging',
+    })
   })
 
   it('sends real pushes in production (staging included) once the keys are set, unless told to log', () => {
-    expect(toPushConfig(keys, 'production')).toEqual({ delivery: 'webpush', vapid: VAPID })
-    expect(toPushConfig({}, 'production')).toEqual({ delivery: 'log', vapid: undefined })
+    expect(toPushConfig(keys, 'production')).toEqual({
+      delivery: 'webpush',
+      vapid: VAPID,
+      fcm: undefined,
+      variant: 'staging',
+    })
+    expect(toPushConfig({}, 'production')).toEqual({
+      delivery: 'log',
+      vapid: undefined,
+      fcm: undefined,
+      variant: 'staging',
+    })
     expect(toPushConfig({ ...keys, PUSH_DELIVERY: 'log' }, 'production').delivery).toBe('log')
   })
 

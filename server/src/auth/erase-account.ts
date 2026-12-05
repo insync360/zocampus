@@ -33,6 +33,7 @@ export async function removeParentAccess(
     if (!other.length) {
       await tx.execute(sql`DELETE FROM notifications WHERE user_id = ${id}::uuid`)
       await tx.execute(sql`DELETE FROM push_subscriptions WHERE user_id = ${id}::uuid`)
+      await tx.execute(sql`DELETE FROM push_devices WHERE user_id = ${id}::uuid`)
     }
     await tx.execute(sql`DELETE FROM sessions WHERE user_id = ${id}::uuid AND school_id = ${schoolId}::uuid`)
     await tx.execute(sql`DELETE FROM user_roles WHERE user_id = ${id}::uuid AND role = 'parent'`)

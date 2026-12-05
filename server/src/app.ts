@@ -63,6 +63,7 @@ import { platformNoticeRoutes } from './routes/platform-notices'
 import { importRoutes } from './routes/imports'
 import { messagingCallbackRoutes } from './routes/messaging-callbacks'
 import { notificationRoutes } from './routes/notifications'
+import { pushDeviceRoutes } from './routes/push-devices'
 import { peopleRoutes } from './routes/people'
 import { staffRoutes } from './routes/staff'
 import { studentFileRoutes } from './routes/student-file'
@@ -197,6 +198,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', handoverRoutes())
   // Prompt 15: the notification centre and web push subscriptions.
   v1.route('/', notificationRoutes())
+  // Native app Phase 0: the app's FCM push devices.
+  v1.route('/', pushDeviceRoutes())
   // Prompt 13: student attendance registers (shared/attendance.ts).
   v1.route('/', attendanceRoutes())
   // Prompt 14: the console's and parents' attendance, student leave, staff check-ins (shared/attendance-office.ts).

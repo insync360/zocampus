@@ -150,6 +150,7 @@ describe('migrate', { timeout: 30_000 }, () => {
       'privacy_settings',
       'ptm_bookings',
       'ptm_setups',
+      'push_devices',
       'push_subscriptions',
       'query_messages',
       'rate_limit_counters',

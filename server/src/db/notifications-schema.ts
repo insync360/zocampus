@@ -17,6 +17,19 @@ export const pushSubscriptions = pgTable('push_subscriptions', {
   updatedAt: timestamptz('updated_at').notNull(),
 })
 
+/** An installed app's FCM registration (migration 0041): the app's counterpart of pushSubscriptions. */
+export const pushDevices = pgTable('push_devices', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  sessionId: uuid('session_id').notNull(),
+  fcmToken: text('fcm_token').notNull(),
+  platform: text('platform').$type<'android' | 'ios'>().notNull(),
+  variant: text('variant').$type<'staging' | 'production'>().notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+  updatedAt: timestamptz('updated_at').notNull(),
+})
+
 export const notifications = pgTable('notifications', {
   id: uuid('id').primaryKey(),
   schoolId: uuid('school_id').notNull(),
@@ -33,4 +46,4 @@ export const notifications = pgTable('notifications', {
   pushedAt: timestamptz('pushed_at'),
 })
 
-export const notificationsSchema = { pushSubscriptions, notifications }
+export const notificationsSchema = { pushSubscriptions, pushDevices, notifications }

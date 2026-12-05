@@ -31,6 +31,7 @@
     "@smithy/core": "3.35.1",
     "@smithy/signature-v4": "5.7.4",
     "drizzle-orm": "0.45.3",
+    "google-auth-library": "11.3.4",
     "hono": "4.13.12",
     "pg": "8.23.1",
     "pg-boss": "12.36.0",

@@ -31,7 +31,7 @@ describe('loadConfig', () => {
         devSchoolOverride: true,
         logCodes: true,
       },
-      push: { delivery: 'log', vapid: undefined },
+      push: { delivery: 'log', vapid: undefined, fcm: undefined, variant: 'staging' },
       messaging: { sms: undefined, whatsapp: undefined, email: undefined, outboundAllowlist: undefined },
       payments: { simulated: true, razorpay: false, forceTest: false },
       files: { kind: 'local', dir: undefined },

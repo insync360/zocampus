@@ -21,6 +21,7 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
       'messaging/index.ts',
       'messaging/providers.ts',
       'messaging/ses.ts',
+      'messaging/fcm.ts', // the FCM transport (native app Phase 0) is a Transport too
       'messaging/outcome.ts', // types only: what a transport is handed
     ],
   },
@@ -33,12 +34,18 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
   {
     name: 'implements a transport or a sender',
     pattern: /\bimplements\s+[\w\s,]*\b(Transport|OtpSender)\b/,
-    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts', 'auth/otp-sender.ts'],
+    allowed: [
+      'messaging/transports.ts',
+      'messaging/providers.ts',
+      'messaging/ses.ts',
+      'messaging/fcm.ts',
+      'auth/otp-sender.ts',
+    ],
   },
   {
     name: 'constructs a transport or the gateway',
     pattern:
-      /\bnew\s+(LogTransport|WebPushTransport|SesEmailTransport|SmsTransport|WhatsAppTransport|MessageGateway)\b/,
+      /\bnew\s+(LogTransport|WebPushTransport|FcmTransport|SesEmailTransport|SmsTransport|WhatsAppTransport|MessageGateway)\b/,
     allowed: ['messaging/index.ts'],
   },
   {
@@ -49,6 +56,7 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
           'nodemailer',
           'twilio',
           'firebase-admin',
+          'google-auth-library',
           'web-push',
           '@sendgrid\\/[\\w-]+',
           '@aws-sdk\\/client-(ses|sesv2|sns|pinpoint[\\w-]*|pinpoint-sms-voice[\\w-]*|socialmessaging)',
@@ -73,14 +81,14 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
         ].join('|') +
         String.raw`)(\/[^'"]*)?['"]`,
     ),
-    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts'],
+    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts', 'messaging/fcm.ts'],
   },
   {
     // A raw HTTP call to a messaging provider's API.
     name: 'calls a messaging provider’s API',
     pattern:
       /graph\.facebook\.com|api\.twilio\.com|api\.msg91\.com|control\.msg91\.com|api\.gupshup\.io|api\.sendgrid\.com|api\.mailgun\.net|api\.postmarkapp\.com|api\.resend\.com|fcm\.googleapis\.com|api\.push\.apple\.com|email\.[a-z0-9-]+\.amazonaws\.com|sns\.[a-z0-9-]+\.amazonaws\.com|api\.kaleyra\.io|api\.exotel\.com|api\.textlocal\.in/,
-    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts'],
+    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts', 'messaging/fcm.ts'],
   },
   {
     // Only a root-address password reset may go out without naming a school (the gateway checks it too).
@@ -122,6 +130,10 @@ describe('the outbound message gateway is the only way out', () => {
     ])
     expect(bad(`const t = new LogTransport(log)`)).toHaveLength(1)
     expect(bad(`const t = new WebPushTransport(vapid)`)).toHaveLength(1)
+    // Native app Phase 0: the FCM transport is built only in messaging/index.ts, and its auth library stays inside it.
+    expect(bad(`const t = new FcmTransport(send)`)).toHaveLength(1)
+    expect(bad(`import { GoogleAuth } from 'google-auth-library'`)).toHaveLength(1)
+    expect(bad(`await fetch('https://fcm.googleapis.com/v1/projects/p/messages:send', opts)`)).toHaveLength(1)
     // Prompt 21's adapters: built only in messaging/index.ts, imported nowhere else.
     expect(bad(`const t = new SesEmailTransport(options)`)).toHaveLength(1)
     expect(bad(`const t = new SmsTransport(provider)`)).toHaveLength(1)

@@ -628,6 +628,7 @@ describe('the support view', { timeout: 180_000 }, () => {
       'student_health',
       'staff_invites',
       'push_subscriptions',
+      'push_devices',
       'thread_messages',
     ]) {
       const seen = await attempt(sql`SELECT count(*)::int AS n FROM ${sql.identifier(table)}`)

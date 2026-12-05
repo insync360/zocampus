@@ -4,11 +4,12 @@
 //
 // pushNotifications(deps, schoolId, ids):
 //   1. claims the items not pushed yet (sets pushed_at in one UPDATE ... RETURNING, so two runs at once never both
-//      push an item) and reads their people's live devices (src/auth/push-recipients.ts: only devices whose session
-//      is still live);
+//      push an item) and reads their people's live devices, browsers and installed apps (src/auth/push-recipients.ts:
+//      only devices whose session is still live);
 //   2. renders each item in its person's language (shared/notifications.ts renderPush) and dispatches one push per
 //      item per device: title, one sentence and the app path, nothing else;
-//   3. deletes the subscriptions the push service said are gone (SendResult.gone: 404 or 410), and releases the items
+//   3. deletes the subscriptions and app devices the push service said are gone (SendResult.gone: 404 or 410, or FCM's
+//      UNREGISTERED), each from its own table, and releases the items
 //      a delivery failed for transiently (a timeout, network error, 429 or 5xx), then throws PushRetryError so the job
 //      is retried and only those items are pushed again. A push the service refused for good (another 4xx, e.g. a 403
 //      after a VAPID key rotation) is logged as failed and not retried. If the dispatch itself fails, every claim is
@@ -139,7 +140,10 @@ export async function pushNotifications(
         text: text.body,
         link: item.link,
         tag: item.id,
-        push: { endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth },
+        // A browser's subscription, or an app install's FCM token: the gateway routes each to its own transport.
+        ...(device.kind === 'fcm'
+          ? { fcm: { token: device.fcmToken } }
+          : { push: { endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth } }),
       })
     }
   }
@@ -171,10 +175,17 @@ export async function pushNotifications(
   ]
   const removed = await withSchool(deps.db, schoolId, async ({ tx }) => {
     if (!result.gone.length) return 0
-    const deleted = await tx.execute(
-      sql`DELETE FROM push_subscriptions WHERE id = ANY(${sql.param(result.gone)}::uuid[])`,
-    )
-    return deleted.rowCount ?? 0
+    // Each gone address is deleted from the table its device came from.
+    const appDevices = new Set(devices.filter((d) => d.kind === 'fcm').map((d) => d.id))
+    const goneApp = result.gone.filter((id) => appDevices.has(id))
+    const goneWeb = result.gone.filter((id) => !appDevices.has(id))
+    const web = goneWeb.length
+      ? await tx.execute(sql`DELETE FROM push_subscriptions WHERE id = ANY(${sql.param(goneWeb)}::uuid[])`)
+      : undefined
+    const app = goneApp.length
+      ? await tx.execute(sql`DELETE FROM push_devices WHERE id = ANY(${sql.param(goneApp)}::uuid[])`)
+      : undefined
+    return (web?.rowCount ?? 0) + (app?.rowCount ?? 0)
   })
   if (retry.length) {
     await release(retry)

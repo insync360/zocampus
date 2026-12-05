@@ -447,6 +447,7 @@ describe('resetting a sandbox', () => {
       'concession_rules',
       'notifications', // Prompt 15: about the people reset; devices subscribe again at the next sign-in
       'push_subscriptions',
+      'push_devices',
       'circular_recipients', // circulars name the guardians and staff the reset deletes (Prompt 22)
       'circulars',
       'homework_done', // homework's reads and ticks name the students and guardians the reset deletes (Prompt 24)

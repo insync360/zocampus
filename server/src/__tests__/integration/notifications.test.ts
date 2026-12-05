@@ -59,6 +59,7 @@ beforeEach(async () => {
   // Superuser: each test starts with no items, devices or log rows, every school live with no whitelist.
   await h.db.pool.query('DELETE FROM notifications')
   await h.db.pool.query('DELETE FROM push_subscriptions')
+  await h.db.pool.query('DELETE FROM push_devices')
   await h.db.pool.query('DELETE FROM message_log')
   // Many sign-ins from one test "IP" at a fixed clock: start each test with fresh sign-in limits.
   await h.db.pool.query('DELETE FROM rate_limit_counters')
@@ -364,6 +365,136 @@ describe('the gateway on push', () => {
       (await h.db.pool.query('SELECT 1 FROM push_subscriptions WHERE id = $1', [parent.subscriptionId])).rows,
     ).toEqual([])
     expect((await pushLog(d.id)).map((r) => r.status)).toEqual(['failed'])
+  })
+})
+
+describe('fan-out to app devices (native app Phase 0, lane 0c)', () => {
+  const fcmToken = () => `fcm:${b64url(60)}`
+
+  /** A parent with an unpushed item; returns what the tests need to register devices and read the result. */
+  async function parentWithItem(offset: number) {
+    const { guardians } = await family(d.id, offset)
+    const phone = guardians[0]!.phone
+    const parent = await signInParent('push-d', phone)
+    const userId = await userIdOf(phone)
+    const item = await addItem(d.id, userId, '2026-09-10T08:00:00Z')
+    return { phone, parent, userId, item }
+  }
+
+  const registerApp = async (parent: Browser, token = fcmToken()) => {
+    const res = await parent.request('PUT', '/api/v1/push/devices', {
+      fcmToken: token,
+      platform: 'android',
+      variant: 'staging',
+    })
+    expect(res.status).toBe(204)
+    return token
+  }
+
+  /** A gateway whose app-device transport records what it is handed, and whose web push transport does the same. */
+  function recordingGateway(fcm: (m: Transmission) => Promise<void> = async () => undefined) {
+    const web: Transmission[] = []
+    const app: Transmission[] = []
+    const gateway = new MessageGateway({
+      db: h.appDb,
+      recipientKey: TEST_RECIPIENT_KEY,
+      transport: { transmit: async () => undefined },
+      channelTransports: {
+        push: {
+          transmit: async (m) => {
+            web.push(m)
+          },
+        },
+      },
+      fcmTransport: {
+        transmit: async (m) => {
+          app.push(m)
+          await fcm(m)
+        },
+      },
+      log: h.runtime.deps.log,
+      now: () => h.runtime.clock.now(),
+    })
+    return { gateway, web, app }
+  }
+
+  it('a person with a web subscription and an app device gets both', async () => {
+    const p = await parentWithItem(8)
+    const subscription = await p.parent.post<{ id: string }>('/api/v1/push/subscriptions', device(), idem())
+    const token = await registerApp(p.parent)
+    const { gateway, web, app } = recordingGateway()
+    expect(await pushNotifications(pushDeps(gateway), d.id, [p.item])).toMatchObject({
+      items: 1,
+      messages: 2,
+      delivered: 2,
+    })
+    // The browser gets a web push, the app a push carrying its token and no subscription keys; both the same text.
+    expect(web).toHaveLength(1)
+    expect(web[0]).toMatchObject({ channel: 'push', to: subscription.body.id, tag: p.item, link: '/parent/attendance' })
+    expect(web[0]!.fcm).toBeUndefined()
+    expect(app).toHaveLength(1)
+    expect(app[0]).toMatchObject({ channel: 'push', fcm: { token }, tag: p.item, link: '/parent/attendance' })
+    expect(app[0]!.push).toBeUndefined()
+    expect(app[0]!.title).toBe(web[0]!.title)
+    expect(app[0]!.text).toBe(web[0]!.text)
+    expect(JSON.stringify(app[0])).not.toContain(p.phone)
+    // Through the default (logging) gateway both reach the outbox, and the token never does.
+    await h.db.pool.query('UPDATE notifications SET pushed_at = NULL')
+    h.runtime.deps.auth.outbox?.clear()
+    expect(await pushNotifications(pushDeps(), d.id, [p.item])).toMatchObject({ messages: 2, delivered: 2 })
+    expect(pushOutbox()).toHaveLength(2)
+    expect(JSON.stringify(pushOutbox())).not.toContain(token)
+  })
+
+  it('app device whose session is revoked gets nothing', async () => {
+    const p = await parentWithItem(9)
+    const live = await registerApp(p.parent)
+    const second = await signInParent('push-d', p.phone)
+    const stale = await registerApp(second)
+    await h.db.pool.query(
+      `UPDATE sessions SET revoked_at = now() WHERE id = (SELECT session_id FROM push_devices WHERE fcm_token = $1)`,
+      [stale],
+    )
+    const { gateway, app } = recordingGateway()
+    expect(await pushNotifications(pushDeps(gateway), d.id, [p.item])).toMatchObject({ messages: 1, delivered: 1 })
+    expect(app.map((m) => m.fcm?.token)).toEqual([live])
+  })
+
+  it('gone FCM token deletes the push_devices row', async () => {
+    const p = await parentWithItem(0)
+    const subscription = await p.parent.post<{ id: string }>('/api/v1/push/subscriptions', device(), idem())
+    const token = await registerApp(p.parent)
+    const { gateway } = recordingGateway(async () => {
+      throw new DeliveryGoneError('fcm token gone (404 UNREGISTERED)')
+    })
+    expect(await pushNotifications(pushDeps(gateway), d.id, [p.item])).toMatchObject({
+      failed: 1,
+      delivered: 1,
+      removed: 1,
+    })
+    expect((await h.db.pool.query('SELECT 1 FROM push_devices WHERE fcm_token = $1', [token])).rows).toEqual([])
+    // The person's web subscription is a different table and stays.
+    expect(
+      (await h.db.pool.query('SELECT 1 FROM push_subscriptions WHERE id = $1', [subscription.body.id])).rows,
+    ).toHaveLength(1)
+    expect((await pushLog(d.id)).map((r) => r.status).sort()).toEqual(['delivered', 'failed'])
+  })
+
+  it('UAT whitelist still applies to app devices', async () => {
+    const listed = await parentWithItem(1)
+    const unlisted = await parentWithItem(2)
+    const listedToken = await registerApp(listed.parent)
+    await registerApp(unlisted.parent)
+    await setState(h, d.id, 'uat')
+    await setWhitelist(h, d.id, [listed.phone])
+    const { gateway, app } = recordingGateway()
+    expect(await pushNotifications(pushDeps(gateway), d.id, [listed.item, unlisted.item])).toMatchObject({
+      messages: 2,
+      delivered: 1,
+      suppressed: 1,
+    })
+    expect(app.map((m) => m.fcm?.token)).toEqual([listedToken])
+    expect((await pushLog(d.id)).map((r) => r.status).sort()).toEqual(['delivered', 'suppressed_uat'])
   })
 })
 

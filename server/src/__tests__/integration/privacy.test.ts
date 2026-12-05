@@ -926,7 +926,14 @@ describe('the school’s settings, its own export and the retention schedule', {
     expect(all).not.toContain(p.h.b.id)
     expect(all).not.toContain(p.h.c.id)
     // No sign-in plumbing, and no secret or hash column anywhere.
-    for (const table of ['sessions', 'otp_challenges', 'idempotency_keys', 'push_subscriptions', 'privacy_exports']) {
+    for (const table of [
+      'sessions',
+      'otp_challenges',
+      'idempotency_keys',
+      'push_subscriptions',
+      'push_devices',
+      'privacy_exports',
+    ]) {
       expect(zip.has(`data/${table}.csv`), table).toBe(false)
     }
     for (const [name, data] of zip) {

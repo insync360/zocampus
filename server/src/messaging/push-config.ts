@@ -5,10 +5,16 @@
 //   VAPID_PRIVATE_KEY  the matching private key (base64url, 32 bytes). A SecureString in Parameter Store; locally a key
 //                      generated for the machine (`npx web-push generate-vapid-keys`), in .env only.
 //   VAPID_SUBJECT      a mailto: or https: contact the push services can reach (required with the keys).
-//   PUSH_DELIVERY      webpush | log. webpush sends through the browsers' push services (web-push, in the gateway's
-//                      transports only); log writes the push to the server log and the dev outbox instead. Default:
-//                      webpush in production (staging counts) when the keys are set, log everywhere else. Tests can
-//                      never use webpush: no test reaches a real push service or device.
+//   FCM_PROJECT_ID     the Firebase project the native app's pushes go through (HTTP v1; native app Phase 0). Staging
+//                      and production each have their own project, so a staging build's token only reaches staging.
+//   FCM_SERVICE_ACCOUNT_JSON  that project's service-account key, as JSON with at least client_email and private_key.
+//                      A SecureString in Parameter Store; never in the repo.
+//   PUSH_DELIVERY      webpush | fcm | log. webpush sends through the browsers' push services (web-push, in the
+//                      gateway's transports only); fcm does that and also sends the app's devices through Firebase
+//                      (needs FCM_PROJECT_ID and FCM_SERVICE_ACCOUNT_JSON); log writes the push to the server log and
+//                      the dev outbox instead. Default: webpush in production (staging counts) when the keys are
+//                      set, log everywhere else. Tests can never use webpush or fcm: no test reaches a real push
+//                      service or device.
 import { z } from 'zod'
 
 export interface VapidKeys {
@@ -17,10 +23,26 @@ export interface VapidKeys {
   subject: string
 }
 
+/** Which deployment this server is: the Firebase project its app builds register with (push_devices.variant). */
+export type AppVariant = 'staging' | 'production'
+
+/** A Google service-account key: the two fields the OAuth token for FCM is signed with. */
+export interface FcmServiceAccount {
+  client_email: string
+  private_key: string
+}
+
 export interface PushConfig {
-  delivery: 'webpush' | 'log'
+  delivery: 'webpush' | 'fcm' | 'log'
+  /**
+   * APP_ENV when it says staging or production (required in production, auth/config.ts); otherwise staging: a
+   * development machine or a test is never production, so no production-variant app registers against it.
+   */
+  variant: AppVariant
   /** Unset: browsers can't subscribe (GET /api/v1/push/config answers publicKey: null) and nothing is pushed. */
   vapid: VapidKeys | undefined
+  /** Set with delivery=fcm: where and as whom app pushes go to Firebase. */
+  fcm: { projectId: string; serviceAccount: FcmServiceAccount } | undefined
 }
 
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -32,7 +54,9 @@ export const pushEnvSchema = z.object({
   VAPID_SUBJECT: optional(
     z.string().refine((v) => /^(mailto:[^@\s]+@[^@\s]+|https:\/\/[^\s]+)$/.test(v), 'must be a mailto: or https: URL'),
   ),
-  PUSH_DELIVERY: optional(z.enum(['webpush', 'log'])),
+  FCM_PROJECT_ID: optional(z.string().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/, 'must be a Firebase project id')),
+  FCM_SERVICE_ACCOUNT_JSON: optional(z.string()),
+  PUSH_DELIVERY: optional(z.enum(['webpush', 'fcm', 'log'])),
 })
 
 export type PushEnv = z.output<typeof pushEnvSchema>
@@ -47,15 +71,48 @@ export function pushConfigProblems(env: PushEnv, nodeEnv: string): [string, stri
     if (nodeEnv === 'test') problems.push(['PUSH_DELIVERY', 'must not be webpush in tests (no real push is sent)'])
     if (env.VAPID_PRIVATE_KEY === undefined) problems.push(['PUSH_DELIVERY', 'webpush needs the VAPID keys'])
   }
+  if (env.PUSH_DELIVERY === 'fcm') {
+    if (nodeEnv === 'test') problems.push(['PUSH_DELIVERY', 'must not be fcm in tests (no real push is sent)'])
+    if (env.FCM_PROJECT_ID === undefined) problems.push(['FCM_PROJECT_ID', 'is required with PUSH_DELIVERY=fcm'])
+    if (env.FCM_SERVICE_ACCOUNT_JSON === undefined) {
+      problems.push(['FCM_SERVICE_ACCOUNT_JSON', 'is required with PUSH_DELIVERY=fcm'])
+    }
+  }
+  if (env.FCM_SERVICE_ACCOUNT_JSON !== undefined && parseServiceAccount(env.FCM_SERVICE_ACCOUNT_JSON) === undefined) {
+    problems.push([
+      'FCM_SERVICE_ACCOUNT_JSON',
+      'must be the service-account key JSON, with a client_email and a private_key',
+    ])
+  }
   return problems
 }
 
-export function toPushConfig(env: PushEnv, nodeEnv: 'development' | 'test' | 'production'): PushConfig {
+/** The key's two fields, or undefined when it isn't JSON carrying both (never echoes the key). */
+export function parseServiceAccount(json: string): FcmServiceAccount | undefined {
+  try {
+    const key = JSON.parse(json) as { client_email?: unknown; private_key?: unknown }
+    return typeof key.client_email === 'string' &&
+      key.client_email &&
+      typeof key.private_key === 'string' &&
+      key.private_key
+      ? { client_email: key.client_email, private_key: key.private_key }
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function toPushConfig(
+  env: PushEnv & { APP_ENV?: string | undefined },
+  nodeEnv: 'development' | 'test' | 'production',
+): PushConfig {
   const vapid =
     env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
       ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }
       : undefined
   const delivery =
     nodeEnv === 'test' ? 'log' : (env.PUSH_DELIVERY ?? (nodeEnv === 'production' && vapid ? 'webpush' : 'log'))
-  return { delivery, vapid }
+  const serviceAccount = env.FCM_SERVICE_ACCOUNT_JSON ? parseServiceAccount(env.FCM_SERVICE_ACCOUNT_JSON) : undefined
+  const fcm = env.FCM_PROJECT_ID && serviceAccount ? { projectId: env.FCM_PROJECT_ID, serviceAccount } : undefined
+  return { delivery, vapid, fcm, variant: env.APP_ENV === 'production' ? 'production' : 'staging' }
 }

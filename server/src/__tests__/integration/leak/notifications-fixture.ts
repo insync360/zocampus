@@ -1,4 +1,4 @@
-// Rows in the notification tables (migration 0014: push_subscriptions, notifications) for a leak-suite school. The API
+// Rows in the notification tables (migration 0014: push_subscriptions, notifications; 0041: push_devices) for a leak-suite school. The API
 // writes them as app_user inside withSchool; the fixture writes them as the superuser, like ground truth, since the
 // leak checks only need rows for both schools to try to reach. A device needs a live session (its foreign key).
 import { randomBytes } from 'node:crypto'
@@ -28,6 +28,11 @@ export async function loadNotificationsFixture(admin: pg.Pool, schoolId: string,
       b64url(65),
       b64url(16),
     ],
+  )
+  await admin.query(
+    `INSERT INTO push_devices (id, school_id, user_id, session_id, fcm_token, platform, variant, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, 'android', 'staging', now(), now())`,
+    [uuidv7(), schoolId, userId, sessionId, `fcm:${b64url(60)}`],
   )
   await admin.query(
     `INSERT INTO notifications (id, school_id, user_id, title_key, title_vars, params, link, module, language,

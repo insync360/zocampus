@@ -28,6 +28,7 @@ export const SCHOOL_EXPORT_SKIPPED = new Set([
   'otp_challenges',
   'idempotency_keys',
   'push_subscriptions',
+  'push_devices',
   'messaging_spend_holds',
   'billing_invoices',
   'billing_invoice_drafts',

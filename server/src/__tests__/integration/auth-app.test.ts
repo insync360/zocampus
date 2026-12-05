@@ -293,6 +293,25 @@ describe('refresh and sign-out', () => {
     expect(await auditActions(h, h.a.id)).toContain('auth.sign_out')
   })
 
+  it("sign-out removes the phone's push registration", async () => {
+    const tokens = AppTokens.parse((await parentTokens()).body)
+    const fcmToken = `fcm-${randomUUID()}`
+    const put = await appCall(h.app, 'PUT', '/api/v1/push/devices', {
+      token: tokens.accessToken,
+      school: school(),
+      body: { fcmToken, platform: 'android', variant: 'staging' },
+    })
+    expect(put.status).toBe(204)
+    const count = async () =>
+      Number(
+        (await h.db.pool.query(`SELECT count(*) AS n FROM push_devices WHERE fcm_token = $1`, [fcmToken])).rows[0].n,
+      )
+    expect(await count()).toBe(1)
+    const out = await appCall(h.app, 'POST', '/api/v1/auth/app/sign-out', { token: tokens.accessToken })
+    expect(out.status).toBe(204)
+    expect(await count()).toBe(0)
+  })
+
   it("sign-out with another school's X-School ends nothing", async () => {
     const tokens = AppTokens.parse((await parentTokens()).body)
     const out = await appCall(h.app, 'POST', '/api/v1/auth/app/sign-out', {

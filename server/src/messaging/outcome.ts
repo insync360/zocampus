@@ -3,7 +3,7 @@
 // written to message_log.
 import type { MessageChannel, MessagePurpose, Recipient } from '@shared/uat'
 import type { ResolvedTemplate } from './templates'
-import type { PushTarget, TransmitReceipt, Transmission } from './transports'
+import type { FcmTarget, PushTarget, TransmitReceipt, Transmission } from './transports'
 
 /** The message fields a transport sees (never the whitelist, the scope, or the person's other addresses). */
 export interface SendableMessage {
@@ -16,6 +16,7 @@ export interface SendableMessage {
   title?: string
   tag?: string
   push?: PushTarget
+  fcm?: FcmTarget
   schoolName?: string
 }
 
@@ -30,6 +31,7 @@ export function toTransmission(message: SendableMessage, template: ResolvedTempl
     title: message.title,
     tag: message.tag,
     push: message.push,
+    fcm: message.fcm,
     schoolName: message.schoolName,
     ...(template ? { template } : {}),
   }

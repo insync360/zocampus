@@ -18,7 +18,7 @@
 // (RFC 8291) and POSTs it to the subscription's push service with a VAPID signature (RFC 8292), through the web-push
 // library. A 404 or 410 from the push service means the subscription is dead: it throws DeliveryGoneError, which the
 // gateway reports back (SendResult.gone) so the sender deletes the subscription. The gateway picks the transport per
-// channel (messaging/index.ts wires them).
+// channel (messaging/index.ts wires them); an app device's push (Transmission.fcm) goes to FcmTransport (./fcm.ts).
 import { randomUUID } from 'node:crypto'
 import webpush from 'web-push'
 import type { MessageChannel, MessagePurpose } from '@shared/uat'
@@ -35,6 +35,11 @@ export interface PushTarget {
   auth: string
 }
 
+/** An app install's FCM registration (push_devices.fcm_token). */
+export interface FcmTarget {
+  token: string
+}
+
 export interface Transmission {
   channel: MessageChannel
   /** The channel's address: an E.164 phone (sms, whatsapp), an email address, or a push address. */
@@ -47,8 +52,10 @@ export interface Transmission {
   title?: string
   /** Push: the notification id, so a repeat replaces the one on screen. */
   tag?: string
-  /** Push: where and how to deliver it. */
+  /** Push: where and how to deliver it to a browser (web push). */
   push?: PushTarget
+  /** Push: the app install's FCM registration token. Set instead of `push`; the gateway routes it to FcmTransport. */
+  fcm?: FcmTarget
   schoolName?: string
   /** The platform template it goes as (SMS needs its DLT id, WhatsApp its approved name), resolved by the gateway. */
   template?: ResolvedTemplate
@@ -111,8 +118,8 @@ export class LogTransport implements Transport {
         ? 'outbound message (log transport; no SMS, WhatsApp, email or push is sent)'
         : 'outbound message NOT delivered: no sender is configured (AUTH_LOG_CODES is off)',
     )
-    // The subscription's keys never reach the outbox; nor does the resolved template (the text is enough).
-    const { push: _keys, template, ...entry } = message
+    // The subscription's keys and the FCM token never reach the outbox; nor does the resolved template (the text is enough).
+    const { push: _keys, fcm: _token, template, ...entry } = message
     this.outbox?.add({ ...entry, ...(template ? { template: template.key } : {}) }, this.now())
     return { provider: 'log', providerMessageId: randomUUID(), costPaise: 0 }
   }

@@ -97,6 +97,7 @@ import { loadTemplates, resolveTemplate, type ResolvedTemplate } from './templat
 import {
   DeliveryGoneError,
   DeliveryRefusedError,
+  type FcmTarget,
   type PushTarget,
   type TransmitReceipt,
   type Transmission,
@@ -119,6 +120,8 @@ export interface OutboundMessage {
   tag?: string
   /** Push: the subscription to deliver to (to is its id). */
   push?: PushTarget
+  /** Push: an app install's FCM token, in place of `push` (to is the device row's id). */
+  fcm?: FcmTarget
   schoolName?: string
   /** The platform template it goes as (SMS and WhatsApp need one), with its variables. */
   template?: { key: TemplateKey; vars: Record<string, string> }
@@ -227,6 +230,8 @@ export interface GatewayDeps {
   transport: Transport
   /** A channel's own transport (push: web push when configured; SMS, WhatsApp, email: a wired provider). */
   channelTransports?: Partial<Record<MessageChannel, Transport>>
+  /** The push channel's transport for app devices (a message with `fcm`): FCM when configured, else the logging stub. */
+  fcmTransport?: Transport
   log: Logger
   now: () => Date
   /** The key message_log.recipient_hash is made with (mask.ts messagingKeys, derived from AUTH_SECRET). */
@@ -262,7 +267,9 @@ export class MessageGateway {
     while (this.inFlight.size) await Promise.all(this.inFlight)
   }
 
-  private transportFor(channel: MessageChannel): Transport {
+  private transportFor(channel: MessageChannel, fcm?: FcmTarget): Transport {
+    // An app device's push never goes to web push: FCM when configured, otherwise the logging stub.
+    if (channel === 'push' && fcm) return this.deps.fcmTransport ?? this.deps.transport
     return this.deps.channelTransports?.[channel] ?? this.deps.transport
   }
 
@@ -507,7 +514,7 @@ export class MessageGateway {
         suppress(message, 'suppressed_consent', 'the guardian has not agreed to messages on this channel', template)
         continue
       }
-      const transport = this.transportFor(message.channel)
+      const transport = this.transportFor(message.channel, message.fcm)
       const guarded = guardedRecipient(message)
       // 2. The UAT whitelist, on the address actually used. Unscoped (a root-address reset, checked above): delivered.
       // Otherwise any school that would deliver it.
