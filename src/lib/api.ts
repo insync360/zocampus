@@ -10,111 +10,26 @@
 // - While the top bar's year select is on another year than the current one, every call carries X-Academic-Year
 //   (Prompt 34): the API then answers for that year, read-only when it is archived (409 year_archived on a write).
 //
+// The request logic itself (headers, Idempotency-Key, typed errors, retry) is shared/api/client.ts, also used by the
+// native app. This file is the web adapter: session cookie, CSRF token and X-School.
+//
 //   const student = await api.get<Student>(`/v1/students/${id}`)
 //   const key = newIdempotencyKey()
 //   await api.post('/v1/payments', payment, { idempotencyKey: key })
 
+import {
+  ApiError,
+  createApiCore,
+  newIdempotencyKey,
+  type AuthAdapter,
+  type FetchLike,
+  type RequestOptions,
+} from '@shared/api/client'
+
+export { ApiError, isRetryableWrite, newIdempotencyKey } from '@shared/api/client'
+export type { ApiErrorCode, Query, RequestOptions } from '@shared/api/client'
+
 export const API_BASE = '/api'
-
-/** The server's error codes (server/src/lib/errors.ts), plus the client's own for failures with no response. */
-export type ApiErrorCode =
-  | 'bad_request'
-  // Online payment (Prompt 19): an earlier payment for the account is still being confirmed.
-  | 'payment_pending'
-  | 'validation_failed'
-  | 'school_required'
-  | 'invalid_credentials'
-  | 'invalid_code'
-  | 'totp_required'
-  | 'csrf_failed'
-  | 'school_unavailable'
-  | 'school_not_found'
-  | 'totp_setup_required'
-  | 'account_locked'
-  | 'idempotency_key_required'
-  | 'idempotency_key_invalid'
-  | 'unauthorized'
-  | 'forbidden'
-  // A support view (Prompt 33): it never writes, reads only its allowlist, and ends when revoked or out of time.
-  | 'support_read_only'
-  | 'support_not_allowed'
-  | 'support_ended'
-  | 'not_found'
-  | 'method_not_allowed'
-  | 'conflict'
-  | 'idempotency_in_progress'
-  | 'idempotency_already_processed'
-  | 'transition_not_allowed'
-  | 'transition_blocked'
-  | 'module_unavailable'
-  | 'subdomain_taken'
-  | 'timetable_clash'
-  | 'messaging_closed'
-  | 'slot_taken'
-  | 'already_booked'
-  | 'already_invited'
-  | 'counter_closed'
-  | 'channel_not_configured'
-  | 'paper_locked'
-  | 'marks_changed'
-  | 'marks_invalid'
-  | 'school_suspended'
-  // Prompt 34: the year being looked at is archived (read-only); the rollover's own refusals; a student's status
-  // can't move that way.
-  | 'year_archived'
-  | 'rollover_blocked'
-  | 'plan_changed'
-  | 'transition_refused'
-  | 'payload_too_large'
-  | 'unsupported_media_type'
-  | 'idempotency_key_reused'
-  | 'rate_limited'
-  | 'internal_error'
-  | 'service_unavailable'
-  | 'network_error'
-  | 'aborted'
-  | 'timeout'
-  | 'http_error'
-
-export class ApiError extends Error {
-  override name = 'ApiError'
-  readonly code: ApiErrorCode
-  /** HTTP status, or 0 when no response arrived (offline, DNS, CORS). */
-  readonly status: number
-  readonly details: unknown
-  readonly requestId: string | null
-  /** The Idempotency-Key the failed write was sent with: pass it back to retry the same write. */
-  readonly idempotencyKey: string | null
-  /** From Retry-After on 429 and 409 responses. */
-  readonly retryAfterSeconds: number | null
-
-  constructor(init: {
-    code: ApiErrorCode
-    status: number
-    message: string
-    details?: unknown
-    requestId?: string | null
-    retryAfterSeconds?: number | null
-    idempotencyKey?: string | null
-  }) {
-    super(init.message)
-    this.code = init.code
-    this.status = init.status
-    this.details = init.details
-    this.requestId = init.requestId ?? null
-    this.idempotencyKey = init.idempotencyKey ?? null
-    this.retryAfterSeconds = init.retryAfterSeconds ?? null
-  }
-}
-
-/**
- * A write worth sending again with the same Idempotency-Key: no answer arrived (offline, a timeout), the server
- * failed, or it is still working on the first send. Any other answer is final: a new attempt needs a new key.
- */
-export function isRetryableWrite(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false
-  return error.status === 0 || error.status >= 500 || error.code === 'idempotency_in_progress'
-}
 
 /**
  * One listener for every refusal the client throws (set once, in main.tsx): the place for reactions that belong to the
@@ -125,33 +40,6 @@ let errorListener: ((error: ApiError) => void) | null = null
 export function setApiErrorListener(listener: ((error: ApiError) => void) | null): void {
   errorListener = listener
 }
-
-function report(error: ApiError): ApiError {
-  try {
-    errorListener?.(error)
-  } catch {
-    // A listener must never turn one failure into another.
-  }
-  return error
-}
-
-export type Query = Record<string, string | number | boolean | null | undefined>
-
-export interface RequestOptions {
-  query?: Query
-  headers?: Record<string, string>
-  signal?: AbortSignal
-  /** Writes only: reuse a key to retry the same write. A new one is made per call otherwise. */
-  idempotencyKey?: string
-  /**
-   * Never send X-Academic-Year with this call, whatever year is selected: for calls that are about the school and not
-   * one of its years (who is signed in, the list of years, the rollover), and for a write saved earlier that belongs
-   * to the current year (the offline attendance queue).
-   */
-  currentYear?: boolean
-}
-
-type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface ApiClientOptions {
   baseUrl?: string
@@ -196,9 +84,6 @@ export function rememberedSchool(): string | null {
   }
 }
 
-/** The header that asks for another academic year's records (shared/rollover.ts YEAR_HEADER), lowercase. */
-const YEAR_HEADER_NAME = 'x-academic-year'
-
 let yearInView: string | null = null
 
 /**
@@ -213,51 +98,6 @@ export function selectedYear(): string | null {
   return yearInView
 }
 
-export function newIdempotencyKey(): string {
-  return crypto.randomUUID()
-}
-
-function buildUrl(baseUrl: string, path: string, query?: Query): string {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(query ?? {})) {
-    if (value !== undefined && value !== null) params.append(key, String(value))
-  }
-  const search = params.toString()
-  return `${baseUrl}${path}${search ? `?${search}` : ''}`
-}
-
-async function toApiError(response: Response, idempotencyKey: string | null): Promise<ApiError> {
-  const requestId = response.headers.get('x-request-id')
-  const retryAfter = Number(response.headers.get('retry-after'))
-  const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null
-  let body: unknown
-  try {
-    body = await response.json()
-  } catch {
-    body = undefined
-  }
-  const error = (body as { error?: { code?: unknown; message?: unknown; details?: unknown } } | undefined)?.error
-  if (error && typeof error.code === 'string' && typeof error.message === 'string') {
-    return new ApiError({
-      code: error.code as ApiErrorCode,
-      status: response.status,
-      message: error.message,
-      details: error.details,
-      requestId,
-      retryAfterSeconds,
-      idempotencyKey,
-    })
-  }
-  return new ApiError({
-    code: 'http_error',
-    status: response.status,
-    message: `The server answered ${response.status}.`,
-    requestId,
-    retryAfterSeconds,
-    idempotencyKey,
-  })
-}
-
 export function createApiClient({
   baseUrl = API_BASE,
   fetch: fetchImpl,
@@ -266,111 +106,41 @@ export function createApiClient({
   school = rememberedSchool,
   year = selectedYear,
 }: ApiClientOptions = {}) {
-  /** X-Academic-Year while another year than the current one is selected (unless the call opts out). */
-  function addYear(headers: Record<string, string>, options: RequestOptions): void {
-    if (options.currentYear) {
-      delete headers[YEAR_HEADER_NAME]
-      return
-    }
-    const label = year()
-    if (label && !headers[YEAR_HEADER_NAME]) headers[YEAR_HEADER_NAME] = label
-  }
-
-  async function request<T>(method: Method, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
-    // Lowercase names, so a caller's "Idempotency-Key" replaces ours instead of being sent alongside it.
-    const headers: Record<string, string> = { accept: 'application/json' }
-    for (const [name, value] of Object.entries(options.headers ?? {})) headers[name.toLowerCase()] = value
-    if (body !== undefined) headers['content-type'] = 'application/json'
-    if (method !== 'GET') {
-      headers['idempotency-key'] = options.idempotencyKey ?? headers['idempotency-key'] ?? newKey()
-      const csrf = csrfToken()
-      if (csrf && !headers['x-csrf-token']) headers['x-csrf-token'] = csrf
-    }
-    const schoolName = school()
-    if (schoolName && !headers['x-school']) headers['x-school'] = schoolName
-    addYear(headers, options)
-
-    let response: Response
-    try {
-      response = await (fetchImpl ?? globalThis.fetch)(buildUrl(baseUrl, path, options.query), {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: 'include',
-        signal: options.signal,
-      })
-    } catch (cause) {
-      // The caller cancelled (an abort, or AbortSignal.timeout): its own code, so it isn't shown as a network
-      // problem, and with the Idempotency-Key, since the write may have reached the server.
-      const name = (cause as { name?: unknown } | null)?.name
-      if (name === 'AbortError' || name === 'TimeoutError') {
-        throw new ApiError({
-          code: name === 'AbortError' ? 'aborted' : 'timeout',
-          status: 0,
-          message: name === 'AbortError' ? 'The request was cancelled.' : 'The request took too long.',
-          idempotencyKey: headers['idempotency-key'] ?? null,
-        })
+  // The browser's session: cookies go with every call, writes carry the CSRF token, and the school travels as X-School.
+  const auth: AuthAdapter = {
+    credentials: 'include',
+    headers(method) {
+      const headers: Record<string, string> = {}
+      if (method !== 'GET') {
+        const csrf = csrfToken()
+        if (csrf) headers['x-csrf-token'] = csrf
       }
-      throw new ApiError({
-        code: 'network_error',
-        status: 0,
-        message: 'Could not reach ZoCampus. Check the connection.',
-        idempotencyKey: headers['idempotency-key'] ?? null,
-      })
-    }
-
-    if (!response.ok) throw report(await toApiError(response, headers['idempotency-key'] ?? null))
-    const text = await response.text()
-    if (!text) return undefined as T
-    try {
-      return JSON.parse(text) as T
-    } catch {
-      // A 200 that isn't JSON: most likely the app's index.html from a misrouted path.
-      throw new ApiError({
-        code: 'http_error',
-        status: response.status,
-        message: 'The server sent a response ZoCampus could not read.',
-        requestId: response.headers.get('x-request-id'),
-        idempotencyKey: headers['idempotency-key'] ?? null,
-      })
-    }
+      const schoolName = school()
+      if (schoolName) headers['x-school'] = schoolName
+      return headers
+    },
   }
+  // A real fetch Response has everything the shared core reads; the cast only bridges the DOM and shared/ types.
+  const fetchLike: FetchLike = (url, init) => (fetchImpl ?? globalThis.fetch)(url, init as RequestInit)
+  const core = createApiCore({ baseUrl, fetch: fetchLike, auth, newKey, year, onError: (error) => errorListener?.(error) })
 
   /**
    * A POST that answers with a file (a CSV or XML export) instead of JSON: the file's bytes, as the server sent them.
    * The same headers as any write (CSRF, the school), and the same typed errors when the server refuses.
    */
   async function postForFile(path: string, body: unknown, options: RequestOptions = {}): Promise<Blob> {
-    const headers: Record<string, string> = { 'content-type': 'application/json' }
-    for (const [name, value] of Object.entries(options.headers ?? {})) headers[name.toLowerCase()] = value
-    const csrf = csrfToken()
-    if (csrf && !headers['x-csrf-token']) headers['x-csrf-token'] = csrf
-    const schoolName = school()
-    if (schoolName && !headers['x-school']) headers['x-school'] = schoolName
-    addYear(headers, options)
-    let response: Response
-    try {
-      response = await (fetchImpl ?? globalThis.fetch)(buildUrl(baseUrl, path, options.query), {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body ?? {}),
-        credentials: 'include',
-        signal: options.signal,
-      })
-    } catch {
-      throw new ApiError({ code: 'network_error', status: 0, message: 'Could not reach ZoCampus. Check the connection.' })
-    }
-    if (!response.ok) throw report(await toApiError(response, null))
-    return response.blob()
+    const response = await core.postForResponse(path, body, options)
+    // Safe: the fetch behind the core is the browser's (or a test's Response), so the answer is a real Response.
+    return (response as Response).blob()
   }
 
   return {
     postForFile,
-    get: <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options),
-    post: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options),
-    put: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PUT', path, body, options),
-    patch: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body, options),
-    delete: <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options),
+    get: core.get,
+    post: core.post,
+    put: core.put,
+    patch: core.patch,
+    delete: core.delete,
   }
 }
 

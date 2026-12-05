@@ -3,8 +3,8 @@
 // Ask AI, remembered per user, defaulting to the guardian record's language). The admin console stays in English.
 import { createElement, Fragment, useMemo, type ReactNode } from 'react'
 import { setFormatLanguage } from '@/lib/format'
-import { EN, LOCALES, type Lang, type Namespace } from '@/locales'
-import type { Entry } from '@/locales/types'
+import { translate as translateShared, type Vars } from '@shared/i18n/translate'
+import type { EN, Lang, Namespace } from '@/locales'
 import { useSession, type AppRole } from '@/store'
 
 export type { Lang, Namespace }
@@ -29,38 +29,11 @@ export type Key<N extends Namespace> = Extract<keyof (typeof EN)[N], string>
 export type ShellKey = Key<'shell'>
 export type CommonKey = Key<'common'>
 /** Values for `{name}` placeholders. Numbers print as-is: format money, counts and dates before passing them. */
-export type Vars = Record<string, string | number>
+export type { Vars }
 
-const RULES: Record<Lang, Intl.PluralRules> = {
-  en: new Intl.PluralRules('en-IN'),
-  hi: new Intl.PluralRules('hi-IN'),
-  kn: new Intl.PluralRules('kn-IN'),
-}
-
-const filled = (e: Entry | undefined): e is Entry =>
-  e !== undefined && (typeof e === 'string' ? e.trim() !== '' : e.one.trim() !== '' && e.other.trim() !== '')
-
-/** The entry in `lang`, falling back to English (and to the key itself if even English lacks it). */
-function entryFor(lang: Lang, ns: Namespace, key: string): [Entry, Lang] | undefined {
-  const own = (LOCALES[lang][ns] as Record<string, Entry | undefined>)[key]
-  if (filled(own)) return [own, lang]
-  const en = (EN[ns] as Record<string, Entry | undefined>)[key]
-  return en === undefined ? undefined : [en, 'en']
-}
-
-function pick(entry: Entry, lang: Lang, count: unknown): string {
-  if (typeof entry === 'string') return entry
-  return RULES[lang].select(Number(count ?? 0)) === 'one' ? entry.one : entry.other
-}
-
-const interpolate = (s: string, vars?: Vars) =>
-  vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s
-
-function resolve(lang: Lang, ns: Namespace, key: string, vars?: Vars): string {
-  const found = entryFor(lang, ns, key)
-  if (!found) return key
-  return interpolate(pick(found[0], found[1], vars?.count), vars)
-}
+// Lookup, English fallback, plurals and placeholders live in shared/i18n/translate.ts, so the native app reads the
+// same rules.
+const resolve = (lang: Lang, ns: Namespace, key: string, vars?: Vars): string => translateShared(lang, ns, key, vars)
 
 /** Like resolve, but placeholders may be React nodes (a bold name, a link) instead of text. */
 function resolveRich(lang: Lang, ns: Namespace, key: string, vars: Record<string, ReactNode>): ReactNode {
