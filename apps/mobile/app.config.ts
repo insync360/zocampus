@@ -69,12 +69,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: [
       'expo-router',
       'expo-font',
-<<<<<<< HEAD
       // React Native 0.88's Gradle plugin needs this exact NDK; Gradle's default (27.x) crashes clang on reanimated.
       ['expo-build-properties', { android: { ndkVersion: '28.2.13676358' } }],
-=======
       'expo-notifications',
->>>>>>> be/app/native-0d2
       ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 160, backgroundColor: '#FFFFFF' }],
     ],
     experiments: { typedRoutes: true },
