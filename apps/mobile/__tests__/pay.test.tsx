@@ -279,7 +279,7 @@ describe('pay online', () => {
   })
 
   it('an accepted return, the grace period over, and the server says failed: failed is shown', async () => {
-    payTiming.failedGraceMs = 150
+    // The grace period is ended by the test, not by the wall clock: a loaded machine can't skip the "checking" step.
     serveParent(server)
     serveCreate()
     serveStatuses('failed')
@@ -287,7 +287,16 @@ describe('pay online', () => {
     openRazorpay.mockResolvedValue({ razorpay_payment_id: 'pay_1', razorpay_order_id: 'order_P1', razorpay_signature: 'sig_1' })
     await renderScreen(<ParentFees />)
     await openSheetAndPay()
+    // The return was taken (nothing unsent) and the server says failed, but inside the grace period it isn't believed.
     expect(await screen.findByText('Checking your payment…')).toBeTruthy()
+    await waitFor(() => expect(usePrefs.getState().openOrder).toMatchObject({ orderId: 'o1', lastStatus: 'failed' }))
+    expect(usePrefs.getState().openOrder?.unsentReturn).toBeUndefined()
+    expect(usePrefs.getState().openOrder?.returnedAt).toEqual(expect.any(Number))
+    const polls = server.callsTo('GET', '/v1/fees/online/orders/o1').length
+    await waitFor(() => expect(server.callsTo('GET', '/v1/fees/online/orders/o1').length).toBeGreaterThan(polls + 1))
+    expect(screen.queryByText('Payment failed')).toBeNull()
+    // The grace period ends: the next answer is believed.
+    payTiming.failedGraceMs = 0
     expect(await screen.findByText('Payment failed')).toBeTruthy()
     expect(usePrefs.getState().openOrder).toBeNull()
   })
