@@ -316,6 +316,6 @@ describe('more', () => {
     server.on('GET', '/v1/privacy/me', () => ({ status: 200, body: ANSWERED }))
     await openMore()
     await fireEvent.press(await screen.findByRole('button', { name: /^Help/ }))
-    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://aarambh.zocampus.in/help')
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://aarambh.staging.zocampus.in/help')
   })
 })
