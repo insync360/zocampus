@@ -73,6 +73,11 @@ const paperMarks = (e: ApiExam, marks: PaperMarks['marks'] = []): PaperMarks => 
   refs: REFS,
 })
 
+/** Lets the drafts store's AsyncStorage write land (timers are faked here, so no setTimeout). */
+async function settle() {
+  for (let i = 0; i < 5; i++) await AsyncStorage.getItem(MARKS_DRAFTS_KEY)
+}
+
 let server: ReturnType<typeof fakeServer>
 let current: ApiExam
 let saved: PaperMarks['marks']
@@ -119,6 +124,9 @@ beforeEach(async () => {
   resetOutboxForTests()
   await AsyncStorage.clear()
   useMarksDrafts.setState({ drafts: {} })
+  // Let the store's own write of that reset land, so it cannot overwrite what a test saves next.
+  await settle()
+  await AsyncStorage.clear()
   await clearTokens()
   queryClient.clear()
   usePendingLink.setState({ link: null })
@@ -326,7 +334,9 @@ describe('unsaved marks are kept', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Save draft' }))
     await screen.findByText('Draft saved')
     expect(useMarksDrafts.getState().drafts).toEqual({})
-    await waitFor(async () => expect(JSON.parse((await AsyncStorage.getItem(MARKS_DRAFTS_KEY)) ?? '{"state":{"drafts":{}}}').state.drafts).toEqual({}))
+    // The store writes to AsyncStorage after its change; let that write land before the test ends.
+    await settle()
+    expect(JSON.parse((await AsyncStorage.getItem(MARKS_DRAFTS_KEY)) ?? '{"state":{"drafts":{}}}').state.drafts).toEqual({})
   })
 
   it('an app restart restores them', async () => {
