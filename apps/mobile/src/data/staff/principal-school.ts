@@ -47,7 +47,14 @@ export const PRINCIPAL_KEYS = {
 
 // ── Permissions ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type PrincipalAction = 'finance.remind' | 'hr.leave.decide' | 'academics.syllabus.nudge'
+export type PrincipalAction =
+  | 'finance.remind'
+  | 'hr.leave.decide'
+  | 'academics.syllabus.nudge'
+  // Today (lane P1): claims, marks moderation and circulars.
+  | 'hr.claims.decide'
+  | 'academics.marks.approve'
+  | 'communication.circulars.manage'
 
 /** Whether /v1/me says this session may take the action. False while /v1/me is not in. */
 export function useMay(action: PrincipalAction): boolean {
@@ -215,7 +222,9 @@ export function usePrincipalStaff() {
   }
 }
 
-export const isStaleLeaveDecision = (error: unknown) => error instanceof ApiError && error.status === 409
+/** Someone decided it first (409); an overlapping retry of this same write (idempotency_*) is not that. */
+export const isStaleLeaveDecision = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && !String(error.code).startsWith('idempotency_')
 
 /**
  * POST /v1/hr/leave/requests/:id/decision. One Idempotency-Key per request and decision until the server answers for
