@@ -7,9 +7,16 @@
 // Only the person who saved a submission sends it (the queue is filtered by user and school), so a shared phone never
 // sends one person's register with another's session. Entries leave the queue when the API accepts them, or refuses
 // them for good (someone else submitted that register first, or it is no longer valid); the caller reports those.
+//
+// The rules (what is retried, what counts as done, the 7-day expiry, the order and the stop on the first kept item)
+// are the shared outbox core, shared/outbox.ts, which the native app runs too. This file keeps the web's IndexedDB
+// store and its queue shape.
 import type { ApiRegister, SubmitRegisterBody } from '@shared/attendance'
-import { ApiError } from '@/lib/api'
+import { drainQueue, isAlreadySubmitted, isRetryable, OUTBOX_TTL_MS } from '@shared/outbox'
+import type { ApiError } from '@/lib/api'
 import type { PendingRegister } from '@/store/attendanceCache'
+
+export { isAlreadySubmitted, isRetryable }
 
 export interface QueuedSubmission {
   /** The submission's Idempotency-Key; also its key in the store. */
@@ -102,36 +109,8 @@ export function defaultQueueStore(): QueueStore {
   return typeof indexedDB === 'undefined' ? new MemoryQueueStore() : indexedDbQueueStore(indexedDB)
 }
 
-/** A refusal from someone else's submission winning: 409 conflict, "already_submitted". */
-export function isAlreadySubmitted(error: unknown): error is ApiError {
-  return (
-    error instanceof ApiError &&
-    error.status === 409 &&
-    error.code === 'conflict' &&
-    (error.details as { reason?: unknown } | undefined)?.reason === 'already_submitted'
-  )
-}
-
-/**
- * Worth sending again later with the same key: no answer at all (offline, DNS, timeout), the server failing, busy or
- * still running the first attempt, the session needing a fresh sign-in or CSRF cookie (after days offline), or the
- * school read-only for now (suspended). Anything else is a final answer.
- */
-export function isRetryable(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return true
-  if (error.status === 0 || error.status >= 500) return true
-  return (
-    error.status === 401 ||
-    error.status === 408 ||
-    error.status === 423 ||
-    error.status === 429 ||
-    error.code === 'idempotency_in_progress' ||
-    error.code === 'csrf_failed'
-  )
-}
-
 /** A submission still waiting after this long is dropped (and the teacher told): the phone isn't a long-term store. */
-export const QUEUE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+export const QUEUE_TTL_MS = OUTBOX_TTL_MS
 
 export type FlushOutcome =
   | { kind: 'sent'; item: QueuedSubmission; register: ApiRegister }
@@ -170,48 +149,15 @@ export function createSubmissionQueue({ store, send, now = Date.now }: Submissio
     (await store.all()).filter((i) => i.userId === who.userId && i.school === who.school).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
   async function flushOnce(who: Identity, confirm: ConfirmIdentity): Promise<FlushOutcome[]> {
-    const outcomes: FlushOutcome[] = []
-    for (const item of await mine(who)) {
-      if (now() - Date.parse(item.createdAt) > QUEUE_TTL_MS) {
-        await store.remove(item.key)
-        outcomes.push({ kind: 'expired', item })
-        continue
-      }
+    const outcomes = await drainQueue(await mine(who), {
+      expired: (item) => now() - Date.parse(item.createdAt) > QUEUE_TTL_MS,
       // Each send goes out with the browser's cookie: never send one person's register in someone else's session.
-      let same: boolean
-      try {
-        same = await confirm(item)
-      } catch (error) {
-        outcomes.push({ kind: 'kept', item, error })
-        break
-      }
-      if (!same) break
-      let register: ApiRegister
-      try {
-        register = await send(item.body, item.key)
-      } catch (error) {
-        if (isAlreadySubmitted(error)) {
-          await store.remove(item.key)
-          outcomes.push({ kind: 'taken', item, error })
-        } else if (error instanceof ApiError && error.code === 'idempotency_key_reused') {
-          // Only after the first send went through (a replay in another form): the register is already there.
-          await store.remove(item.key)
-          outcomes.push({ kind: 'resolved', item, error })
-        } else if (isRetryable(error)) {
-          await store.put({ ...item, attempts: item.attempts + 1 })
-          outcomes.push({ kind: 'kept', item, error })
-          // Still offline: the rest would fail the same way. Try again on the next trigger.
-          break
-        } else {
-          await store.remove(item.key)
-          outcomes.push({ kind: 'refused', item, error })
-        }
-        continue
-      }
-      await store.remove(item.key)
-      outcomes.push({ kind: 'sent', item, register })
-    }
-    return outcomes
+      confirm,
+      send: (item) => send(item.body, item.key),
+      remove: (item) => store.remove(item.key),
+      retry: (item) => store.put({ ...item, attempts: item.attempts + 1 }),
+    })
+    return outcomes.map((o): FlushOutcome => (o.kind === 'sent' ? { kind: 'sent', item: o.item, register: o.result } : o))
   }
 
   return {

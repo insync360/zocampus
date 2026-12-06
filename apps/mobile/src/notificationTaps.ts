@@ -1,6 +1,7 @@
 // Opening a notification. A tap (warm, or the one that cold-started the app) leaves its link here; the parent shell
 // takes it once the session is ready and the children are loaded, selects the child the link names (only if it is
-// theirs), and opens the screen (src/links.ts routeForLink). Staff links wait for the staff app (Phase 2).
+// theirs), and opens the screen (src/links.ts routeForLink). The staff shell takes it once the role's tabs are known,
+// and opens the tab the link names, or Today when the role has no such tab.
 import * as Notifications from 'expo-notifications'
 import { router, type Href } from 'expo-router'
 import { useEffect } from 'react'
@@ -62,8 +63,8 @@ export function useNotificationTaps(): void {
 }
 
 /** Parent shell: once the children are known, opens a waiting link. */
-// Only the parent shell takes a link. During a staff session (Phase 2 brings staff screens) a tapped link simply waits
-// here unused, and sign-out clears it (app/_layout.tsx), so it can never open under the next person.
+// Only the shell of the signed-in session takes a link, and maps it for that session only. Sign-out clears a waiting
+// link (app/_layout.tsx), so it can never open under the next person.
 export function useOpenPendingLink(children: readonly { id: string }[], ready: boolean): void {
   const link = usePendingLink((s) => s.link)
   useEffect(() => {
@@ -73,4 +74,17 @@ export function useOpenPendingLink(children: readonly { id: string }[], ready: b
     if (route.childId) usePrefs.getState().setSelectedChildId(route.childId)
     router.push({ pathname: route.pathname, params: route.params } as Href)
   }, [link, ready, children])
+}
+
+/** Staff shell: opens a waiting link on the tab it names, when the role has that tab (else Today). */
+export function useOpenPendingStaffLink(tabs: readonly string[], ready: boolean): void {
+  const link = usePendingLink((s) => s.link)
+  useEffect(() => {
+    if (!link || !ready) return
+    usePendingLink.getState().set(null)
+    const route = routeForLink(link, [], 'staff')
+    const tab = route.pathname === '/(staff)' ? 'today' : route.pathname.slice('/(staff)/'.length)
+    const target = tabs.includes(tab) ? route : { pathname: '/(staff)', params: {} }
+    router.push({ pathname: target.pathname, params: target.params } as Href)
+  }, [link, ready, tabs])
 }

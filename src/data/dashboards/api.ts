@@ -1,28 +1,13 @@
-// Calls for the dashboards and reports API (Prompt 27). The contract is shared/dashboards.ts; the server is
-// server/src/routes/dashboards.ts.
-import type {
-  ApiBelowThresholdReport,
-  ApiCompliance,
-  ApiDataGapsReport,
-  ApiSchoolDashboard,
-  ApiStaffFigures,
-  ApiStudentFigures,
-  ReportExportBody,
-} from '@shared/dashboards'
+// The dashboards and reports calls now live in shared/api/endpoints/dashboards.ts (used by the web and the native app).
+// This file keeps the web's singleton on the browser client, plus exportFile: a CSV download that needs the browser's
+// Blob.
+import { createDashboardsApi as createShared } from '@shared/api/endpoints/dashboards'
+import type { ReportExportBody } from '@shared/dashboards'
 import { api, type ApiClient } from '@/lib/api'
 
 export function createDashboardsApi(client: ApiClient = api) {
   return {
-    school: () => client.get<ApiSchoolDashboard>('/v1/dashboard/school'),
-    students: () => client.get<ApiStudentFigures>('/v1/dashboard/students'),
-    staff: () => client.get<ApiStaffFigures>('/v1/dashboard/staff'),
-    belowThreshold: (threshold: number, sectionId?: string) =>
-      client.get<ApiBelowThresholdReport>('/v1/reports/below-threshold', {
-        query: sectionId ? { threshold: String(threshold), sectionId } : { threshold: String(threshold) },
-      }),
-    dataGaps: (className?: string) =>
-      client.get<ApiDataGapsReport>('/v1/reports/data-gaps', className ? { query: { className } } : undefined),
-    compliance: () => client.get<ApiCompliance>('/v1/compliance'),
+    ...createShared(client),
     /** The report as a CSV file (audited on the server before it is written). */
     exportFile: (body: ReportExportBody) => client.postForFile('/v1/reports/exports', body),
   }

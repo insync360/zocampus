@@ -299,4 +299,10 @@ export default {
   'mark.submitFailed': "Attendance wasn't submitted",
   'mark.correctFailed': "Changes weren't saved",
   'mark.expiredDesc': 'It waited on this phone for more than a week without a connection. Mark it again.',
+  // Native app Phase 2 (staff app): the offline outbox banner, and a staff tab before its screen is built.
+  'native.staff.outbox.waiting': { one: '{count} waiting to send', other: '{count} waiting to send' },
+  'native.staff.outbox.waitingDesc': 'Saved on this phone. It sends by itself when the phone is back online.',
+  'native.staff.outbox.sendNow': 'Send now',
+  'native.staff.comingSoon': 'Coming soon',
+  'native.staff.comingSoonBody': 'This part of the staff app is on its way. Use the website for it until then.',
 } satisfies Dict

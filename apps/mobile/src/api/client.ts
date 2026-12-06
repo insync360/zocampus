@@ -37,6 +37,7 @@ async function errorCode(response: ResponseLike): Promise<string | null> {
 export function createAppApi({ baseUrl, fetch: fetchImpl, versionCode, prefs = usePrefs }: AppApiOptions) {
   const apiBase = `${baseUrl}/api`
   const listeners = new Set<() => void>()
+  const okListeners = new Set<() => void>()
   let inflight: Promise<boolean> | null = null
 
   async function deviceHeaders(): Promise<Record<string, string>> {
@@ -127,7 +128,22 @@ export function createAppApi({ baseUrl, fetch: fetchImpl, versionCode, prefs = u
     },
   }
 
-  const api = createApiCore({ baseUrl: apiBase, fetch: fetchImpl, auth, newKey: randomUUID })
+  // A signed-in call that got a 2xx answer: the API is reachable again (the offline outbox flushes on it).
+  const observedFetch: FetchLike = async (url, init) => {
+    const response = await fetchImpl(url, init)
+    if (response.status >= 200 && response.status < 300) {
+      for (const listener of okListeners) {
+        try {
+          listener()
+        } catch {
+          // A listener's failure must not fail the call.
+        }
+      }
+    }
+    return response
+  }
+
+  const api = createApiCore({ baseUrl: apiBase, fetch: observedFetch, auth, newKey: randomUUID })
 
   // The calls made before anyone is signed in (find a school, the minimum version, sign-in itself) never carry a
   // token: a session left over from another school must not travel with them.
@@ -142,6 +158,11 @@ export function createAppApi({ baseUrl, fetch: fetchImpl, versionCode, prefs = u
     onSignedOut(listener: () => void): () => void {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    /** Called after every signed-in call the server answered with a 2xx. Returns the unsubscribe. */
+    onResponseOk(listener: () => void): () => void {
+      okListeners.add(listener)
+      return () => okListeners.delete(listener)
     },
     /** Forget the session locally (sign-out has already told the server, or couldn't). */
     endSession,

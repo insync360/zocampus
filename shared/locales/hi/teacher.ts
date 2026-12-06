@@ -291,6 +291,11 @@ const hi: Translation<typeof en> = {
   'mark.submitFailed': 'उपस्थिति जमा नहीं हुई',
   'mark.correctFailed': 'बदलाव सहेजे नहीं गए',
   'mark.expiredDesc': 'यह एक हफ़्ते से ज़्यादा बिना कनेक्शन के इस फ़ोन पर रुका रहा। इसे फिर से दर्ज करें।',
+  'native.staff.outbox.waiting': { one: '{count} भेजना बाकी', other: '{count} भेजना बाकी' },
+  'native.staff.outbox.waitingDesc': 'इस फ़ोन पर सहेजा गया। फ़ोन के फिर से ऑनलाइन होते ही यह अपने-आप भेजा जाएगा।',
+  'native.staff.outbox.sendNow': 'अभी भेजें',
+  'native.staff.comingSoon': 'जल्द आ रहा है',
+  'native.staff.comingSoonBody': 'स्टाफ़ ऐप का यह हिस्सा जल्द आ रहा है। तब तक इसके लिए वेबसाइट का उपयोग करें।',
 }
 
 export default hi

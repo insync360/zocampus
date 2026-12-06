@@ -88,6 +88,49 @@ describe('routeForLink', () => {
   })
 })
 
+describe('routeForLink in a staff session', () => {
+  const TODAY_ROUTE = { pathname: '/(staff)', params: {} }
+  const staff = (link: string) => routeForLink(link, [], 'staff')
+
+  it('staff links map to staff routes', () => {
+    expect(staff('/staff?circular=C1')).toEqual({ pathname: '/(staff)', params: { circular: 'C1' } })
+    expect(staff('/staff?messages=open')).toEqual({ pathname: '/(staff)/students', params: { tab: 'messages' } })
+    for (const tab of ['leave', 'claims', 'payslips']) {
+      expect(staff(`/staff/me?tab=${tab}`)).toEqual({ pathname: '/(staff)/me', params: { tab } })
+    }
+    expect(staff('/staff/class?section=sec%2D1&subject=mat&tab=syllabus')).toEqual({
+      pathname: '/(staff)/class',
+      params: { section: 'sec-1', subject: 'mat', tab: 'syllabus' },
+    })
+    expect(staff('/staff')).toEqual(TODAY_ROUTE)
+  })
+
+  it('anything else in a staff session opens Today', () => {
+    for (const link of [
+      '/staff/me?tab=salary',
+      '/staff/me',
+      '/staff?circular=bad id',
+      '/staff/class?section=s&subject=m&tab=homework',
+      '/staff/class?subject=m&tab=syllabus',
+      '/staff/help',
+      '/staff/attendance/mark/sec-1?period=3',
+      '/admin/hr?tab=leave',
+      'https://evil.example/staff',
+      '/parent/fees?child=S',
+      '/parent/inbox?tab=messages',
+    ]) {
+      expect(staff(link)).toEqual(TODAY_ROUTE)
+    }
+  })
+
+  it('a staff link in a parent session opens parent home', () => {
+    for (const link of ['/staff?circular=C1', '/staff/me?tab=leave', '/staff?messages=open', '/staff']) {
+      expect(routeForLink(link, KIDS)).toEqual(HOME)
+      expect(routeForLink(link, KIDS, 'parent')).toEqual(HOME)
+    }
+  })
+})
+
 describe('notification taps', () => {
   const response = (data: Record<string, unknown>) =>
     ({ notification: { request: { identifier: 'n1', content: { data }, trigger: null } } }) as never

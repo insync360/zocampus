@@ -1,6 +1,8 @@
 // A notification's link (an app path from shared/notifications.ts, e.g. "/parent/fees?child=<id>") → the app's
-// route. Only the parent links the server sends are mapped; anything else, a link that isn't an app path, a bad
-// parameter, or a child who isn't one of the parent's opens Home and changes nothing.
+// route. A parent session maps only parent links and a staff session only staff links (shared/notifications.ts
+// circularLink, shared/hr.ts MY_LEAVE_LINK / MY_CLAIMS_LINK, shared/payroll.ts MY_PAYSLIPS_LINK, shared/threads.ts
+// threadLink, shared/learning.ts nudgeLink). Anything else, a link that isn't an app path, a bad parameter, or a
+// child who isn't one of the parent's opens that session's home and changes nothing.
 import { isAppPath } from '@shared/notifications'
 
 export interface LinkRoute {
@@ -11,6 +13,10 @@ export interface LinkRoute {
 }
 
 const HOME: LinkRoute = { pathname: '/(parent)', params: {} }
+const STAFF_TODAY: LinkRoute = { pathname: '/(staff)', params: {} }
+
+/** Which app the link is opened in: the signed-in session's. */
+export type LinkSession = 'parent' | 'staff'
 
 /** Ids in links are UUIDs or short codes: nothing else is passed on to a screen. */
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -38,12 +44,49 @@ function parseQuery(query: string): Record<string, string> | null {
   return out
 }
 
-export function routeForLink(link: string, children: readonly { id: string }[]): LinkRoute {
-  if (!isAppPath(link)) return HOME
+function splitLink(link: string): { path: string; query: Record<string, string> } | null {
+  if (!isAppPath(link)) return null
   const q = link.indexOf('?')
   const path = q < 0 ? link : link.slice(0, q)
   const query = parseQuery(q < 0 ? '' : link.slice(q + 1).split('#')[0]!)
-  if (!query) return HOME
+  return query ? { path, query } : null
+}
+
+const ME_TABS = new Set(['leave', 'claims', 'payslips'])
+
+/** A staff link → the staff app's tab; anything else → Today. */
+function staffRouteForLink(link: string): LinkRoute {
+  const parts = splitLink(link)
+  if (!parts) return STAFF_TODAY
+  const { path, query } = parts
+  const safe = (name: string) => (query[name] !== undefined && SAFE_ID.test(query[name]) ? query[name] : null)
+  switch (path) {
+    case '/staff': {
+      if (query.messages === 'open') return { pathname: '/(staff)/students', params: { tab: 'messages' } }
+      if (query.circular !== undefined) {
+        const circular = safe('circular')
+        return circular ? { pathname: '/(staff)', params: { circular } } : STAFF_TODAY
+      }
+      return STAFF_TODAY
+    }
+    case '/staff/me':
+      return query.tab && ME_TABS.has(query.tab) ? { pathname: '/(staff)/me', params: { tab: query.tab } } : STAFF_TODAY
+    case '/staff/class': {
+      const section = safe('section')
+      const subject = safe('subject')
+      if (query.tab !== 'syllabus' || !section || !subject) return STAFF_TODAY
+      return { pathname: '/(staff)/class', params: { section, subject, tab: 'syllabus' } }
+    }
+    default:
+      return STAFF_TODAY
+  }
+}
+
+export function routeForLink(link: string, children: readonly { id: string }[], session: LinkSession = 'parent'): LinkRoute {
+  if (session === 'staff') return staffRouteForLink(link)
+  const parts = splitLink(link)
+  if (!parts) return HOME
+  const { path, query } = parts
 
   // Optional ids must be safe when present.
   const id = (name: string): string | null | undefined => {

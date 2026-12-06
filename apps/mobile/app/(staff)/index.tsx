@@ -1,5 +1,6 @@
-import { HomePlaceholder } from '../../src/components/HomePlaceholder'
+import { StaffTabPlaceholder } from '../../src/components/StaffTabPlaceholder'
 
-export default function StaffHome() {
-  return <HomePlaceholder kind="staff" />
+// Filled by its Phase 2 lane.
+export default function StaffToday() {
+  return <StaffTabPlaceholder titleKey="nav.today" />
 }

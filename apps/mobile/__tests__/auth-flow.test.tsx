@@ -50,6 +50,13 @@ async function signedInAs(role: 'parent' | 'teacher', name: string) {
   server.on('GET', '/v1/me', () => ({ status: 200, body: me(name, role) }))
 }
 
+
+/** Staff land on Today (app/(staff)); the person, the website and Sign out are on the Me tab until its lane fills it. */
+async function openStaffMe() {
+  await fireEvent.press(await screen.findByRole('button', { name: /^Me/ }))
+  expect(await screen.findByText('Hello, Priya Sharma')).toBeTruthy()
+}
+
 describe('launch', () => {
   it('old version shows update required', async () => {
     server.on('GET', '/v1/app/config', () => ({ status: 200, body: { minVersionCode: 3 } }))
@@ -73,10 +80,11 @@ describe('launch', () => {
     expect(r.getPathname()).toBe('/sign-in')
   })
 
-  it('a signed-in teacher lands on staff home, with the website for now', async () => {
+  it('a signed-in teacher lands on staff Today; Me has the website for now', async () => {
     await signedInAs('teacher', 'Priya Sharma')
     await renderRouter('./app', { initialUrl: '/' })
-    expect(await screen.findByText('Hello, Priya Sharma')).toBeTruthy()
+    expect(await screen.findByRole('header', { name: 'Today' })).toBeTruthy()
+    await openStaffMe()
     expect(screen.getByText('Use the website for now')).toBeTruthy()
     expect(screen.getByText('https://aarambh.staging.zocampus.in')).toBeTruthy()
   })
@@ -223,7 +231,7 @@ describe('push and sign-out', () => {
     await fireEvent.changeText(await screen.findByLabelText('Email or mobile number'), 'priya@aarambh.in')
     await fireEvent.changeText(screen.getByLabelText('Password'), 'a long password')
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByText('Hello, Priya Sharma')).toBeTruthy()
+    await openStaffMe()
     await waitFor(() => expect(server.callsTo('PUT', '/v1/push/devices')).toHaveLength(1))
     const put = server.callsTo('PUT', '/v1/push/devices')[0]!
     expect(put.body).toEqual({ fcmToken: 'fcm-token-1', platform: 'android', variant: 'staging' })
@@ -246,7 +254,7 @@ describe('push and sign-out', () => {
     await fireEvent.changeText(await screen.findByLabelText('Email or mobile number'), 'priya@aarambh.in')
     await fireEvent.changeText(screen.getByLabelText('Password'), 'a long password')
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByText('Hello, Priya Sharma')).toBeTruthy()
+    await openStaffMe()
     await waitFor(() => expect(notifications.getPermissionsAsync).toHaveBeenCalled())
     expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled()
     expect(server.callsTo('PUT', '/v1/push/devices')).toHaveLength(0)
@@ -269,7 +277,7 @@ describe('push and sign-out', () => {
     await fireEvent.changeText(await screen.findByLabelText('Email or mobile number'), 'priya@aarambh.in')
     await fireEvent.changeText(screen.getByLabelText('Password'), 'a long password')
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByText('Hello, Priya Sharma')).toBeTruthy()
+    await openStaffMe()
     await waitFor(() => expect(server.callsTo('PUT', '/v1/push/devices')).toHaveLength(1))
     // What the persister keeps on the phone (written here directly: its 1 s throttle doesn't survive Jest
     // resetting fake timers between tests).

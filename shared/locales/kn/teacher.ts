@@ -291,6 +291,11 @@ const kn: Translation<typeof en> = {
   'mark.submitFailed': 'ಹಾಜರಾತಿ ಸಲ್ಲಿಕೆಯಾಗಲಿಲ್ಲ',
   'mark.correctFailed': 'ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲಾಗಲಿಲ್ಲ',
   'mark.expiredDesc': 'ಸಂಪರ್ಕವಿಲ್ಲದೆ ಇದು ಒಂದು ವಾರಕ್ಕಿಂತ ಹೆಚ್ಚು ಕಾಲ ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಯಿತು. ಮತ್ತೆ ಗುರುತಿಸಿ.',
+  'native.staff.outbox.waiting': { one: '{count} ಕಳುಹಿಸಲು ಬಾಕಿ', other: '{count} ಕಳುಹಿಸಲು ಬಾಕಿ' },
+  'native.staff.outbox.waitingDesc': 'ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. ಫೋನ್ ಮತ್ತೆ ಆನ್‌ಲೈನ್ ಆದಾಗ ತಾನಾಗಿಯೇ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.',
+  'native.staff.outbox.sendNow': 'ಈಗ ಕಳುಹಿಸಿ',
+  'native.staff.comingSoon': 'ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ',
+  'native.staff.comingSoonBody': 'ಸಿಬ್ಬಂದಿ ಆ್ಯಪ್‌ನ ಈ ಭಾಗ ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ. ಅಲ್ಲಿಯವರೆಗೆ ಇದಕ್ಕಾಗಿ ವೆಬ್‌ಸೈಟ್ ಬಳಸಿ.',
 }
 
 export default kn

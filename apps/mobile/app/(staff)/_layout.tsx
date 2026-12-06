@@ -1,16 +1,94 @@
-import { Redirect, Stack } from 'expo-router'
+import { Redirect } from 'expo-router'
+import { Tabs } from 'expo-router/tabs'
+import {
+  BookOpen,
+  CalendarCheck,
+  CircleUserRound,
+  ClipboardList,
+  GraduationCap,
+  Presentation,
+  Sun,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react-native'
+import { useOutbox } from '../../src/data/staff/outbox'
+import { STAFF_TABS, useSchoolStatus, useStaffTabs, type StaffRole, type TabName } from '../../src/data/staff/tabs'
+import { useScript, useT } from '../../src/i18n'
+import { useOpenPendingStaffLink } from '../../src/notificationTaps'
 import { usePrefs } from '../../src/store/prefs'
-import { colors } from '../../src/theme'
+import { colors, fontFamily, roleAccent } from '../../src/theme'
 import { RoleProvider } from '../../src/ui'
 
-// Teachers, the principal and non-teaching staff: one home in Phase 0, each in their role's accent.
+/** Every staff tab in route order, with the web's icons (src/components/shell/nav.ts). */
+const ORDER: readonly TabName[] = ['today', 'attendance', 'class', 'marks', 'students', 'academics', 'people', 'money', 'me']
+
+const ICONS: Record<TabName, LucideIcon> = {
+  today: Sun,
+  attendance: CalendarCheck,
+  class: Presentation,
+  marks: ClipboardList,
+  students: GraduationCap,
+  me: CircleUserRound,
+  academics: BookOpen,
+  people: Users,
+  money: Wallet,
+}
+
+// Teachers, the principal and non-teaching staff: each role's tabs (src/data/staff/tabs.ts), in the role's accent.
 export default function StaffLayout() {
   const role = usePrefs((s) => s.role)
   if (!role) return <Redirect href="/sign-in" />
   if (role === 'parent') return <Redirect href="/(parent)" />
   return (
     <RoleProvider role={role}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper2 } }} />
+      <StaffTabs role={role} />
     </RoleProvider>
+  )
+}
+
+function StaffTabs({ role }: { role: StaffRole }) {
+  const t = useT('shell')
+  const script = useScript()
+  const tabs = useStaffTabs(role)
+  const status = useSchoolStatus()
+  // The offline outbox runs for the whole staff session: on start, back in the foreground, every 30 s while
+  // anything waits, and after any answered call (src/data/staff/outbox.ts).
+  useOutbox()
+  // A tapped notification waits until the school's modules are known, so it never opens a tab that then hides.
+  useOpenPendingStaffLink(tabs, status.isSuccess || status.isError)
+  const accent = roleAccent[role]
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: accent,
+        tabBarInactiveTintColor: colors.ink3,
+        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line },
+        tabBarLabelStyle: { fontFamily: fontFamily[script].semibold, fontSize: 11 },
+        sceneStyle: { backgroundColor: colors.paper2 },
+      }}
+    >
+      {ORDER.map((name) => {
+        const { route, labelKey } = STAFF_TABS[name]
+        const Icon = ICONS[name]
+        const label = t(labelKey)
+        const shown = tabs.includes(name)
+        return (
+          <Tabs.Screen
+            key={name}
+            name={route}
+            options={{
+              title: label,
+              tabBarLabel: label,
+              tabBarAccessibilityLabel: label,
+              // A tab the role doesn't have, or whose module the school switched off, isn't in the bar.
+              href: shown ? undefined : null,
+              tabBarIcon: ({ color, size }) => <Icon color={color} size={size} strokeWidth={2} />,
+            }}
+          />
+        )
+      })}
+    </Tabs>
   )
 }

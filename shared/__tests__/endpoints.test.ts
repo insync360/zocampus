@@ -4,7 +4,11 @@
 import { describe, expect, it } from 'vitest'
 import type { RequestOptions } from '../api/client'
 import type { EndpointClient } from '../api/endpoints/client'
+import { createAttendanceApi } from '../api/endpoints/attendance'
 import { createCommsApi } from '../api/endpoints/comms'
+import { createDashboardsApi } from '../api/endpoints/dashboards'
+import { createHrApi } from '../api/endpoints/hr'
+import { createPayrollApi } from '../api/endpoints/payroll'
 import { createExamsApi } from '../api/endpoints/exams'
 import { createFeesApi } from '../api/endpoints/fees'
 import { createLearningApi } from '../api/endpoints/learning'
@@ -14,6 +18,7 @@ import { createPeopleApi, fetchAllPages } from '../api/endpoints/people'
 import { createPrivacyApi } from '../api/endpoints/privacy'
 import { createThreadsApi } from '../api/endpoints/threads'
 import { createTimetableApi } from '../api/endpoints/timetable'
+import { putUpload, UploadError } from '../api/upload'
 
 interface Call {
   method: string
@@ -99,5 +104,77 @@ describe('endpoint factories', () => {
     const { core, calls } = fakeCore()
     await createOfficeApi(core).leave({ status: 'pending' } as never)
     expect(calls[0]).toMatchObject({ method: 'GET', path: '/v1/attendance/leave', options: { query: { status: 'pending', page: 1 } } })
+  })
+
+  it('the attendance register, HR, payroll and dashboard factories call the documented paths', async () => {
+    const { core, calls } = fakeCore()
+    const last = () => calls[calls.length - 1]!
+
+    const attendance = createAttendanceApi(core)
+    await attendance.open({ sectionId: 'sec', date: '2026-12-07', period: 3 } as never)
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/attendance/registers/open', options: { query: { sectionId: 'sec', date: '2026-12-07', period: 3 } } })
+    await attendance.register('r1')
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/attendance/registers/r1' })
+    await attendance.registers({ from: '2026-12-01', to: '2026-12-07' } as never)
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/attendance/registers', options: { query: { from: '2026-12-01', page: 1 } } })
+    await attendance.submit({ sectionId: 'sec', date: '2026-12-07', period: null, marks: [] }, 'k-sub', { currentYear: true })
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/attendance/registers', options: { idempotencyKey: 'k-sub', currentYear: true } })
+    await attendance.submit({ sectionId: 'sec', date: '2026-12-07', period: null, marks: [] }, 'k-sub2')
+    expect(last().options).toEqual({ idempotencyKey: 'k-sub2' })
+    await attendance.correct('r1', { reason: 'wrong', changes: [] } as never, 'k-cor')
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/attendance/registers/r1/corrections', options: { idempotencyKey: 'k-cor' } })
+
+    const hr = createHrApi(core)
+    await hr.myLeave()
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/hr/leave/me' })
+    await hr.applyLeave({ type: 'CL' } as never, 'k-l')
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/hr/leave/requests', options: { idempotencyKey: 'k-l' } })
+    await hr.decideLeave('lv 1', { decision: 'approve' } as never, 'k-d')
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/hr/leave/requests/lv%201/decision', options: { idempotencyKey: 'k-d' } })
+    await hr.cancelLeave('lv1', {} as never)
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/hr/leave/requests/lv1/cancel' })
+    await hr.requestReceiptUpload({ fileName: 'a.pdf' } as never, 'k-r')
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/hr/claims/receipt-uploads' })
+    await hr.submitClaim({ amountPaise: 100 } as never, 'k-c')
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/hr/claims', options: { idempotencyKey: 'k-c' } })
+    await hr.myClaims()
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/hr/claims/me' })
+    await hr.leaveRequests({ status: 'pending' } as never)
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/hr/leave/requests', options: { query: { status: 'pending', page: 1 } } })
+    await hr.removeHoliday('h1', 'k-h')
+    expect(last()).toMatchObject({ method: 'DELETE', path: '/v1/hr/holidays/h1', options: { idempotencyKey: 'k-h' } })
+
+    const payroll = createPayrollApi(core)
+    await payroll.myPayslips()
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/payroll/payslips/me' })
+    await payroll.payslip('p1')
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/payroll/payslips/p1' })
+    await payroll.preview('2026-12')
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/payroll/preview', options: { query: { month: '2026-12' } } })
+    await payroll.lock('run1', {} as never, 'k-lock')
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/payroll/runs/run1/lock', options: { idempotencyKey: 'k-lock' } })
+
+    const dashboards = createDashboardsApi(core)
+    await dashboards.school()
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/dashboard/school' })
+    await dashboards.belowThreshold(75, 'sec')
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/reports/below-threshold', options: { query: { threshold: '75', sectionId: 'sec' } } })
+    await dashboards.compliance()
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/compliance' })
+  })
+
+  it('putUpload PUTs the body to the ticket with its headers, and refuses a failed upload', async () => {
+    const sent: { url: string; init: { method: string; headers: Record<string, string>; body: unknown } }[] = []
+    const ok = async (url: string, init: { method: string; headers: Record<string, string>; body: unknown }) => {
+      sent.push({ url, init })
+      return { status: 200 }
+    }
+    const body = { platformFile: true }
+    await putUpload(ok, { url: 'https://s3/x', headers: { 'content-type': 'application/pdf' } }, body)
+    expect(sent).toEqual([{ url: 'https://s3/x', init: { method: 'PUT', headers: { 'content-type': 'application/pdf' }, body } }])
+
+    const refused = putUpload(async () => ({ status: 403 }), { url: 'https://s3/x', headers: {} }, body)
+    await expect(refused).rejects.toBeInstanceOf(UploadError)
+    await expect(refused).rejects.toMatchObject({ status: 403 })
   })
 })
