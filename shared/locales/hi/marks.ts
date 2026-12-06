@@ -129,6 +129,22 @@ const hi: Translation<typeof en> = {
   'import.error.duplicate': 'रोल {roll} एक से अधिक बार है',
   'import.error.blank': 'रोल {roll} के अंक नहीं हैं',
   'import.error.notAMark': '{value} 0 से {max} तक का अंक नहीं है',
+  // Native app Phase 2 (staff app): फ़ोन पर अंक टैब।
+  'native.staff.marks.pickExam': 'परीक्षा',
+  'native.staff.marks.pickPaper': 'कक्षा और विषय',
+  'native.staff.marks.noPapers.title': '{exam} में आपके लिए कोई पेपर नहीं',
+  'native.staff.marks.noPapers.desc': 'परीक्षा विभाग के परीक्षा में जोड़ने पर आप जो कक्षा-विषय पढ़ाते हैं वे यहाँ दिखेंगे।',
+  'native.staff.marks.paperMeta': '{date} · {total} में से {entered} दर्ज · अधिकतम {max}',
+  'native.staff.marks.back': 'सभी पेपर',
+  'native.staff.marks.needsNetwork': 'अंक सर्वर पर सहेजे जाते हैं, इसलिए सहेजने और जमा करने के लिए इंटरनेट चाहिए।',
+  'native.staff.marks.error.offline': 'कनेक्शन नहीं है। आपके अंक इस स्क्रीन पर बने हैं। ऑनलाइन होने पर फिर कोशिश करें।',
+  'native.staff.marks.error.locked': 'आपके बदलाव करते समय यह पेपर बंद हो गया। इसे फिर से लोड कर दिया गया है।',
+  'native.staff.marks.error.invalid': 'सर्वर ने कुछ अंक स्वीकार नहीं किए। लाल रंग की पंक्तियाँ जाँचें।',
+  'native.staff.marks.error.generic': 'कुछ गड़बड़ हो गई। फिर कोशिश करें।',
+  'native.staff.marks.leave.title': 'बिना सहेजे अंकों के साथ बाहर जाएँ?',
+  'native.staff.marks.leave.desc': 'आपके भरे अंक अभी सहेजे नहीं गए हैं। संपादन जारी रखें, या उन्हें हटा दें।',
+  'native.staff.marks.leave.keep': 'संपादन जारी रखें',
+  'native.staff.marks.leave.discard': 'हटाएँ',
 }
 
 export default hi

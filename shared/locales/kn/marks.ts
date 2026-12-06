@@ -129,6 +129,22 @@ const kn: Translation<typeof en> = {
   'import.error.duplicate': 'ರೋಲ್ {roll} ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಬಾರಿ ಇದೆ',
   'import.error.blank': 'ರೋಲ್ {roll} ಗೆ ಅಂಕಗಳಿಲ್ಲ',
   'import.error.notAMark': '{value} 0 ರಿಂದ {max} ವರೆಗಿನ ಅಂಕವಲ್ಲ',
+  // Native app Phase 2 (staff app): ಫೋನ್‌ನಲ್ಲಿ ಅಂಕಗಳ ಟ್ಯಾಬ್.
+  'native.staff.marks.pickExam': 'ಪರೀಕ್ಷೆ',
+  'native.staff.marks.pickPaper': 'ತರಗತಿ ಮತ್ತು ವಿಷಯ',
+  'native.staff.marks.noPapers.title': '{exam} ನಲ್ಲಿ ನಿಮಗೆ ಯಾವುದೇ ಪತ್ರಿಕೆ ಇಲ್ಲ',
+  'native.staff.marks.noPapers.desc': 'ಪರೀಕ್ಷಾ ವಿಭಾಗವು ಪರೀಕ್ಷೆಗೆ ಸೇರಿಸಿದ ನಂತರ ನೀವು ಬೋಧಿಸುವ ತರಗತಿ-ವಿಷಯಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
+  'native.staff.marks.paperMeta': '{date} · {total} ರಲ್ಲಿ {entered} ದಾಖಲು · ಗರಿಷ್ಠ {max}',
+  'native.staff.marks.back': 'ಎಲ್ಲಾ ಪತ್ರಿಕೆಗಳು',
+  'native.staff.marks.needsNetwork': 'ಅಂಕಗಳನ್ನು ಸರ್ವರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ, ಆದ್ದರಿಂದ ಉಳಿಸಲು ಮತ್ತು ಸಲ್ಲಿಸಲು ಇಂಟರ್ನೆಟ್ ಬೇಕು.',
+  'native.staff.marks.error.offline': 'ಸಂಪರ್ಕವಿಲ್ಲ. ನಿಮ್ಮ ಅಂಕಗಳು ಈ ಪರದೆಯಲ್ಲಿಯೇ ಇವೆ. ಆನ್‌ಲೈನ್ ಆದಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  'native.staff.marks.error.locked': 'ನೀವು ಬದಲಾಯಿಸುವಾಗ ಈ ಪತ್ರಿಕೆ ಲಾಕ್ ಆಯಿತು. ಅದನ್ನು ಮತ್ತೆ ಲೋಡ್ ಮಾಡಲಾಗಿದೆ.',
+  'native.staff.marks.error.invalid': 'ಸರ್ವರ್ ಕೆಲವು ಅಂಕಗಳನ್ನು ಒಪ್ಪಲಿಲ್ಲ. ಕೆಂಪು ಬಣ್ಣದ ಸಾಲುಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.',
+  'native.staff.marks.error.generic': 'ಏನೋ ತಪ್ಪಾಯಿತು. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  'native.staff.marks.leave.title': 'ಉಳಿಸದ ಅಂಕಗಳೊಂದಿಗೆ ಹೊರಡುವುದೇ?',
+  'native.staff.marks.leave.desc': 'ನೀವು ನಮೂದಿಸಿದ ಅಂಕಗಳನ್ನು ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಸಂಪಾದನೆ ಮುಂದುವರಿಸಿ, ಅಥವಾ ಅವುಗಳನ್ನು ತೆಗೆದುಹಾಕಿ.',
+  'native.staff.marks.leave.keep': 'ಸಂಪಾದನೆ ಮುಂದುವರಿಸಿ',
+  'native.staff.marks.leave.discard': 'ತೆಗೆದುಹಾಕಿ',
 }
 
 export default kn

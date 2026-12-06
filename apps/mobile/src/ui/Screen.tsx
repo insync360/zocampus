@@ -14,7 +14,7 @@ export function Screen({ children, scroll = true }: ScreenProps) {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {children}
         </ScrollView>
       ) : (

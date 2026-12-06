@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  computeStats,
+  round1,
   gradeForMarks,
   gradeVariantFor,
   marksSheetColumns,
@@ -191,5 +193,35 @@ describe('the marks sheet', () => {
       [5, 'duplicate', false],
       [6, 'duplicate', false],
     ])
+  })
+})
+
+describe('computeStats (the class figures on the submit confirmation)', () => {
+  it('has no average with nobody scored', () => {
+    expect(computeStats([], 2, 30)).toEqual({ average: null, present: 0, absent: 2, total: 30 })
+  })
+
+  it('averages, and names everyone on the highest and lowest', () => {
+    const stats = computeStats(
+      [
+        { name: 'Asha', value: 20 },
+        { name: 'Bela', value: 20 },
+        { name: 'Chitra', value: 5 },
+      ],
+      1,
+      4,
+    )
+    expect(stats).toEqual({
+      average: 15,
+      highest: { value: 20, names: ['Asha', 'Bela'] },
+      lowest: { value: 5, names: ['Chitra'] },
+      present: 3,
+      absent: 1,
+      total: 4,
+    })
+  })
+
+  it('rounds to one place', () => {
+    expect(round1(66.666)).toBe(66.7)
   })
 })

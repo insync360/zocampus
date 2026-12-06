@@ -38,32 +38,8 @@ export const EXAM_STATUS_LABEL: Record<ExamStatus, string> = {
   },
 }
 
-export const round1 = (n: number) => Math.round(n * 10) / 10
-
-export interface MarksStats {
-  average: number | null
-  highest?: { value: number; names: string[] }
-  lowest?: { value: number; names: string[] }
-  /** Students with marks */
-  present: number
-  absent: number
-  total: number
-}
-
-export function computeStats(scored: { name: string; value: number }[], absent: number, total: number): MarksStats {
-  if (!scored.length) return { average: null, present: 0, absent, total }
-  const values = scored.map((x) => x.value)
-  const hi = Math.max(...values)
-  const lo = Math.min(...values)
-  return {
-    average: values.reduce((a, v) => a + v, 0) / values.length,
-    highest: { value: hi, names: scored.filter((x) => x.value === hi).map((x) => x.name) },
-    lowest: { value: lo, names: scored.filter((x) => x.value === lo).map((x) => x.name) },
-    present: scored.length,
-    absent,
-    total,
-  }
-}
+// The class figures live in shared/exams.ts (the app's submit confirmation uses them too).
+export { computeStats, round1, type MarksStats } from '@shared/exams'
 
 /** "Aarav Shah, Diya Rao +2 more" */
 export const namesText = (names: string[]) => {

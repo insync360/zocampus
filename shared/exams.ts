@@ -212,6 +212,35 @@ export function parseMarkCell(raw: string, max: number): MarkCell {
   return problem ? { state: 'error', code: problem, value } : { state: 'ok', value }
 }
 
+// ── Class figures (moved from the web's marks grading.ts so the app's submit confirmation shows the same) ─────────
+
+export const round1 = (n: number) => Math.round(n * 10) / 10
+
+export interface MarksStats {
+  average: number | null
+  highest?: { value: number; names: string[] }
+  lowest?: { value: number; names: string[] }
+  /** Students with marks */
+  present: number
+  absent: number
+  total: number
+}
+
+export function computeStats(scored: { name: string; value: number }[], absent: number, total: number): MarksStats {
+  if (!scored.length) return { average: null, present: 0, absent, total }
+  const values = scored.map((x) => x.value)
+  const hi = Math.max(...values)
+  const lo = Math.min(...values)
+  return {
+    average: values.reduce((a, v) => a + v, 0) / values.length,
+    highest: { value: hi, names: scored.filter((x) => x.value === hi).map((x) => x.name) },
+    lowest: { value: lo, names: scored.filter((x) => x.value === lo).map((x) => x.name) },
+    present: scored.length,
+    absent,
+    total,
+  }
+}
+
 // ── Grades ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The grade for marks out of max under the school's scheme. */
