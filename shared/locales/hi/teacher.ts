@@ -310,6 +310,20 @@ const hi: Translation<typeof en> = {
   'native.staff.class.needsNetwork': 'इसके लिए इंटरनेट चाहिए। ऑनलाइन होने पर फिर कोशिश करें।',
   'native.staff.class.dueOn': 'जमा करने की तारीख़ {date}',
   'native.staff.class.close': 'बंद करें',
+  'native.staff.today.checkInWaiting': 'चेक इन हुआ · भेजना बाकी',
+  'native.staff.today.checkOutWaiting': 'चेक आउट हुआ · भेजना बाकी',
+  'native.staff.today.timeOnArrival': 'समय तब दर्ज होगा जब यह स्कूल तक पहुँचेगा।',
+  'native.staff.today.unread': 'अपठित',
+  'native.staff.outbox.aRegister': 'एक रजिस्टर',
+  'native.staff.outbox.taken': '{register} को {name} ने {time} बजे पहले ही दर्ज कर दिया था। आपकी उपस्थिति सहेजी नहीं गई।',
+  'native.staff.outbox.correctionRefused': '{register} में बदलाव सहेजे नहीं गए।',
+  'native.staff.outbox.expired': 'यह एक हफ़्ते से ज़्यादा बिना कनेक्शन के इस फ़ोन पर रुका रहा।',
+  'native.staff.outbox.checkInNotToday': '{date} का आपका चेक इन नहीं भेजा गया: चेक इन उसी दिन होता है। इसे दर्ज करने के लिए दफ़्तर से कहें।',
+  'native.staff.today.leaveWaiting': { one: '{count} छुट्टी का अनुरोध मंज़ूरी के इंतज़ार में', other: '{count} छुट्टी के अनुरोध मंज़ूरी के इंतज़ार में' },
+  'native.staff.attendance.correctionQueued': 'बदलाव इस फ़ोन पर सहेजे गए, ऑनलाइन होने पर भेजे जाएँगे',
+  'native.staff.attendance.historyEmptyTitle': 'अभी कोई रजिस्टर नहीं',
+  'native.staff.attendance.historyEmptyDesc': 'पिछले 30 दिनों में दर्ज रजिस्टर यहाँ दिखते हैं।',
+  'native.staff.attendance.monthEmpty': 'इस महीने कोई दिन दर्ज नहीं है।',
 }
 
 export default hi

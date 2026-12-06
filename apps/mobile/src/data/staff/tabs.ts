@@ -17,7 +17,7 @@ export type TabName = 'today' | 'attendance' | 'class' | 'marks' | 'students' | 
 /** Each tab's route under app/(staff), its label (shell namespace) and the module it belongs to (none: always shown). */
 export const STAFF_TABS: Record<TabName, { route: string; labelKey: string; module?: ModuleKey }> = {
   today: { route: 'index', labelKey: 'nav.today' },
-  attendance: { route: 'attendance/index', labelKey: 'nav.attendance', module: 'att' },
+  attendance: { route: 'attendance', labelKey: 'nav.attendance', module: 'att' },
   class: { route: 'class/index', labelKey: 'nav.class', module: 'aca' },
   marks: { route: 'marks/index', labelKey: 'nav.marks', module: 'aca' },
   students: { route: 'students/index', labelKey: 'nav.students', module: 'stu' },

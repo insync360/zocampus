@@ -310,6 +310,20 @@ const kn: Translation<typeof en> = {
   'native.staff.class.needsNetwork': 'ಇದಕ್ಕೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು. ಆನ್‌ಲೈನ್ ಆದಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'native.staff.class.dueOn': 'ಕೊನೆಯ ದಿನ {date}',
   'native.staff.class.close': 'ಮುಚ್ಚಿ',
+  'native.staff.today.checkInWaiting': 'ಚೆಕ್ ಇನ್ ಆಗಿದೆ · ಕಳುಹಿಸಲು ಬಾಕಿ',
+  'native.staff.today.checkOutWaiting': 'ಚೆಕ್ ಔಟ್ ಆಗಿದೆ · ಕಳುಹಿಸಲು ಬಾಕಿ',
+  'native.staff.today.timeOnArrival': 'ಇದು ಶಾಲೆಯನ್ನು ತಲುಪಿದಾಗ ಸಮಯ ದಾಖಲಾಗುತ್ತದೆ.',
+  'native.staff.today.unread': 'ಓದದ',
+  'native.staff.outbox.aRegister': 'ಒಂದು ರಿಜಿಸ್ಟರ್',
+  'native.staff.outbox.taken': 'ರಿಜಿಸ್ಟರ್: {register}. ಇದನ್ನು {name} ಅವರು {time} ಕ್ಕೆ ಈಗಾಗಲೇ ದಾಖಲಿಸಿದ್ದಾರೆ. ನಿಮ್ಮ ಹಾಜರಾತಿ ಉಳಿಸಲಾಗಿಲ್ಲ.',
+  'native.staff.outbox.correctionRefused': 'ರಿಜಿಸ್ಟರ್: {register}. ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲಾಗಿಲ್ಲ.',
+  'native.staff.outbox.expired': 'ಇದು ಒಂದು ವಾರಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಂಪರ್ಕವಿಲ್ಲದೆ ಈ ಫೋನ್‌ನಲ್ಲಿ ಕಾಯುತ್ತಿತ್ತು.',
+  'native.staff.outbox.checkInNotToday': '{date} ರ ನಿಮ್ಮ ಚೆಕ್ ಇನ್ ಕಳುಹಿಸಲಾಗಿಲ್ಲ: ಚೆಕ್ ಇನ್ ಅದೇ ದಿನ ಮಾತ್ರ. ಇದನ್ನು ದಾಖಲಿಸಲು ಕಚೇರಿಗೆ ತಿಳಿಸಿ.',
+  'native.staff.today.leaveWaiting': { one: '{count} ರಜೆ ವಿನಂತಿ ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿದೆ', other: '{count} ರಜೆ ವಿನಂತಿಗಳು ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿವೆ' },
+  'native.staff.attendance.correctionQueued': 'ಬದಲಾವಣೆಗಳನ್ನು ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆನ್‌ಲೈನ್ ಆದಾಗ ಕಳುಹಿಸಲಾಗುತ್ತದೆ',
+  'native.staff.attendance.historyEmptyTitle': 'ಇನ್ನೂ ಯಾವುದೇ ರಿಜಿಸ್ಟರ್ ಇಲ್ಲ',
+  'native.staff.attendance.historyEmptyDesc': 'ಕಳೆದ 30 ದಿನಗಳಲ್ಲಿ ದಾಖಲಿಸಿದ ರಿಜಿಸ್ಟರ್‌ಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
+  'native.staff.attendance.monthEmpty': 'ಈ ತಿಂಗಳು ಯಾವುದೇ ದಿನ ದಾಖಲಾಗಿಲ್ಲ.',
 }
 
 export default kn

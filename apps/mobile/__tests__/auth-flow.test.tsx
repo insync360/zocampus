@@ -83,7 +83,8 @@ describe('launch', () => {
   it('a signed-in teacher lands on staff Today; Me has Sign out', async () => {
     await signedInAs('teacher', 'Priya Sharma')
     await renderRouter('./app', { initialUrl: '/' })
-    expect(await screen.findByRole('header', { name: 'Today' })).toBeTruthy()
+    // Teacher Today (lane T1) greets her by the school's clock.
+    expect(await screen.findByRole('header', { name: /^Good (morning|afternoon|evening), Priya$/ })).toBeTruthy()
     await openStaffMe()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
   })

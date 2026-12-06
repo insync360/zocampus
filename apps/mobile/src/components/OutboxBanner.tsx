@@ -1,7 +1,8 @@
 // "N waiting to send": the staff app's offline outbox (src/data/staff/outbox.ts) while anything waits, with a way to
-// try now. Nothing shows when the outbox is empty.
+// try now; above it, what the outbox couldn't send in the background (src/components/staff/outboxReports.tsx).
 import { StyleSheet, View } from 'react-native'
 import { useOutbox } from '../data/staff/outbox'
+import { OutboxReports } from './staff/outboxReports'
 import { useT } from '../i18n'
 import { colors, radii } from '../theme'
 import { Button, Text } from '../ui'
@@ -9,8 +10,10 @@ import { Button, Text } from '../ui'
 export function OutboxBanner() {
   const t = useT('teacher')
   const { pending, flushNow } = useOutbox()
-  if (!pending.length) return null
+  if (!pending.length) return <OutboxReports />
   return (
+    <>
+    <OutboxReports />
     <View style={styles.banner} accessibilityRole="summary" accessibilityLiveRegion="polite">
       <View style={styles.text}>
         <Text variant="body" weight="semibold">
@@ -22,6 +25,7 @@ export function OutboxBanner() {
       </View>
       <Button label={t('native.staff.outbox.sendNow')} tone="secondary" onPress={() => void flushNow().catch(() => undefined)} />
     </View>
+    </>
   )
 }
 

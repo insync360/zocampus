@@ -16,7 +16,11 @@ import { FileCard } from './CircularsTab'
 const TRANSLATE_LANGS: TranslateLang[] = ['hi', 'kn']
 const SCRIPT = { hi: 'devanagari', kn: 'kannada' } as const
 
-export function CircularDetail({ circular, child, today, onBack }: { circular: ApiInboxCircular; child: Child; today: string; onBack: () => void }) {
+/**
+ * `child`: the parent's child it is read for (a translation is filled for that family); none for a staff notice.
+ * `onBack`: shows the Back row (the parent's inbox); a staff notice opens in a sheet with its own Close.
+ */
+export function CircularDetail({ circular, child, today, onBack }: { circular: ApiInboxCircular; child?: Child; today: string; onBack?: () => void }) {
   const t = useT('parentInbox')
   const lang = usePrefs((s) => s.language)
   const toast = useToast()
@@ -46,7 +50,7 @@ export function CircularDetail({ circular, child, today, onBack }: { circular: A
 
   return (
     <View style={styles.wrap}>
-      <BackRow onBack={onBack} />
+      {onBack ? <BackRow onBack={onBack} /> : null}
       <Card style={styles.card}>
         <Text variant="title" accessibilityRole="header">
           {circular.title}

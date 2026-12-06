@@ -164,12 +164,13 @@ const FEE_VARS = /\{(due_amount|due_date)\}/
  * name and class, the next fee due (read from their fee account only when the text needs it) and the circular's own
  * values, dates in the translation's language. Undefined while there is nothing to show.
  */
-export function useCircularTranslation(circular: ApiInboxCircular | undefined, child: Child, lang: TranslateLang | null): string | undefined {
+export function useCircularTranslation(circular: ApiInboxCircular | undefined, child: Child | undefined, lang: TranslateLang | null): string | undefined {
   const text = circular && lang && canTranslate(circular) ? circular.translations?.[lang] : undefined
-  const needsFee = Boolean(text && FEE_VARS.test(text))
+  // A staff notice (no child) has no fee to fill.
+  const needsFee = Boolean(child && text && FEE_VARS.test(text))
   const account = useQuery({
-    queryKey: INBOX_KEYS.feeDue(child.id),
-    queryFn: () => feesApi.account(child.id),
+    queryKey: INBOX_KEYS.feeDue(child?.id ?? ''),
+    queryFn: () => feesApi.account(child!.id),
     enabled: needsFee,
   })
   if (!text || !lang || !circular) return undefined
@@ -179,8 +180,8 @@ export function useCircularTranslation(circular: ApiInboxCircular | undefined, c
   return fillCircularTranslation(
     text,
     {
-      studentName: child.name,
-      classLabel: child.sectionLabel ?? '',
+      studentName: child?.name ?? '',
+      classLabel: child?.sectionLabel ?? '',
       dueAmount: next ? formatRupeesFromPaise(next.remainingPaise) : '',
       dueDate: next ? day(next.dueDate) : '',
     },

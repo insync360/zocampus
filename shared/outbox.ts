@@ -141,6 +141,11 @@ export interface OutboxItem {
   /** When it was saved (ms since the epoch). */
   createdAt: number
   attempts: number
+  /**
+   * How to name it to the person if it is refused later ("10-A · Period 6"), in their language when it was saved.
+   * Display only: never sent, and not part of the write (sameBody ignores it).
+   */
+  label?: string
 }
 
 /** An item as enqueued: createdAt (now) and attempts (0) are filled in when left out. */

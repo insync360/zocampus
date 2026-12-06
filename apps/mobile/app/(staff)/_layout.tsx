@@ -12,6 +12,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react-native'
+import { useOutboxReporter } from '../../src/components/staff/outboxReports'
 import { useOutbox } from '../../src/data/staff/outbox'
 import { STAFF_TABS, useSchoolStatus, useStaffTabs, type StaffRole, type TabName } from '../../src/data/staff/tabs'
 import { useScript, useT } from '../../src/i18n'
@@ -55,6 +56,9 @@ function StaffTabs({ role }: { role: StaffRole }) {
   // The offline outbox runs for the whole staff session: on start, back in the foreground, every 30 s while
   // anything waits, and after any answered call (src/data/staff/outbox.ts).
   useOutbox()
+  // What the outbox couldn't send in the background is told to the person (a register someone else marked first, a
+  // refusal, a write that waited too long).
+  useOutboxReporter()
   // A tapped notification waits until the school's modules are known, so it never opens a tab that then hides.
   useOpenPendingStaffLink(tabs, status.isSuccess || status.isError)
   const accent = roleAccent[role]
