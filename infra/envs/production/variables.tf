@@ -382,3 +382,20 @@ variable "fcm_project_id" {
     error_message = "fcm_project_id must be a Firebase/Google Cloud project id."
   }
 }
+
+variable "whatsapp_phone_number_id" {
+  description = "Meta WhatsApp Cloud API phone number id for sign-in codes. null = WhatsApp off. Its secrets are put into Parameter Store by hand."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.whatsapp_phone_number_id == null || can(regex("^[0-9]{5,30}$", var.whatsapp_phone_number_id))
+    error_message = "whatsapp_phone_number_id must be the digits of Meta's phone number id."
+  }
+}
+
+variable "outbound_allowlist" {
+  description = "Staging only: comma-separated E.164 phones and emails real messages may reach. null = nothing real goes out."
+  type        = string
+  default     = null
+}

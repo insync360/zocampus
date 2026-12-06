@@ -70,6 +70,8 @@ variable "extra_app_params" {
       "AUTH_SECRET", "AUTH_SECRET_PREVIOUS", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN", "APP_API_HOST",
       "DEFAULT_SCHOOL", "APP_BASE_URL", "APP_ORIGINS", "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST", "FILE_STORE",
       "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "FCM_PROJECT_ID", "PUSH_DELIVERY", "FCM_SERVICE_ACCOUNT_JSON",
+      "WHATSAPP_PROVIDER", "WHATSAPP_PROVIDER_APPROVED", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ACCESS_TOKEN",
+      "WHATSAPP_CALLBACK_SECRET", "WHATSAPP_VERIFY_TOKEN", "OUTBOUND_ALLOWLIST",
     ])) == 0
     error_message = "Sign-in settings, FILE_STORE and secrets have their own variables in this module; don't set them in extra_app_params."
   }
@@ -275,4 +277,21 @@ variable "fcm_project_id" {
     condition     = var.fcm_project_id == null || can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.fcm_project_id))
     error_message = "fcm_project_id must be a Firebase/Google Cloud project id."
   }
+}
+
+variable "whatsapp_phone_number_id" {
+  description = "Meta WhatsApp Cloud API phone number id for sign-in codes. null = WhatsApp off. Its secrets are put into Parameter Store by hand."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.whatsapp_phone_number_id == null || can(regex("^[0-9]{5,30}$", var.whatsapp_phone_number_id))
+    error_message = "whatsapp_phone_number_id must be the digits of Meta's phone number id."
+  }
+}
+
+variable "outbound_allowlist" {
+  description = "Staging only: comma-separated E.164 phones and emails real messages may reach. null = nothing real goes out."
+  type        = string
+  default     = null
 }

@@ -31,7 +31,7 @@ locals {
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"
-  }, local.auth_params, local.file_params, local.push_params, local.platform_params, local.ai_params, local.fcm_params, var.extra_app_params)
+  }, local.auth_params, local.file_params, local.push_params, local.platform_params, local.ai_params, local.fcm_params, local.whatsapp_params, local.allowlist_params, var.extra_app_params)
 
   # The platform console's role (Prompt 7; server/src/config.ts DB_PLATFORM_USER): without it the API has no
   # platform_app pool and every /api/platform/* route answers 503 "not configured". It also needs rds-db:connect for
@@ -52,6 +52,19 @@ locals {
     FCM_PROJECT_ID = var.fcm_project_id
     PUSH_DELIVERY  = "fcm"
   }
+
+  # WhatsApp sign-in codes (Meta Cloud API; server/src/messaging/meta-whatsapp.ts): on when whatsapp_phone_number_id is
+  # set. The secrets (WHATSAPP_ACCESS_TOKEN, WHATSAPP_CALLBACK_SECRET, WHATSAPP_VERIFY_TOKEN) are SecureStrings the owner
+  # puts into Parameter Store by hand; they are never in Terraform state.
+  whatsapp_params = var.whatsapp_phone_number_id == null ? {} : {
+    WHATSAPP_PROVIDER          = "meta"
+    WHATSAPP_PROVIDER_APPROVED = "true"
+    WHATSAPP_PHONE_NUMBER_ID   = var.whatsapp_phone_number_id
+  }
+
+  # Staging only: the phones and emails a wired SMS/WhatsApp/email adapter may really reach (everyone else is logged as
+  # suppressed). Unset leaves staging with an empty list: nothing real goes out. The server refuses it in production.
+  allowlist_params = var.outbound_allowlist == null ? {} : { OUTBOUND_ALLOWLIST = var.outbound_allowlist }
 
   # Documents (Prompt 9; server/src/config.ts): the API stores them in the files bucket (FILES_BUCKET, AWS_REGION) and
   # hands the browser presigned links. Written only with file_store_s3, a plan-time bool (it decides a for_each key).
