@@ -305,4 +305,18 @@ export default {
   'native.staff.outbox.sendNow': 'Send now',
   'native.staff.comingSoon': 'Coming soon',
   'native.staff.comingSoonBody': 'This part of the staff app is on its way. Use the website for it until then.',
+  // Native app Phase 2: the Class tab.
+  'native.staff.class.pick': 'Class and subject',
+  'native.staff.class.stepDown': 'Less by 5',
+  'native.staff.class.stepUp': 'More by 5',
+  'native.staff.class.progressNow': 'Actual {actual}% · expected {expected}%',
+  'native.staff.class.stale': 'Not updated this week',
+  'native.staff.class.trackedNote': 'This class is tracked by its weekly update, with no chapter plan.',
+  'native.staff.class.attachFile': 'Choose a file',
+  'native.staff.class.attachCamera': 'Take a photo',
+  'native.staff.class.cameraDenied': 'Allow the camera in your phone settings to take a photo.',
+  'native.staff.class.uploadFailed': "The attachment couldn't be uploaded. Try again.",
+  'native.staff.class.needsNetwork': 'This needs the internet. Try again when you are online.',
+  'native.staff.class.dueOn': 'Due {date}',
+  'native.staff.class.close': 'Close',
 } satisfies Dict

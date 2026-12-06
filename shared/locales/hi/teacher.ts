@@ -296,6 +296,20 @@ const hi: Translation<typeof en> = {
   'native.staff.outbox.sendNow': 'अभी भेजें',
   'native.staff.comingSoon': 'जल्द आ रहा है',
   'native.staff.comingSoonBody': 'स्टाफ़ ऐप का यह हिस्सा जल्द आ रहा है। तब तक इसके लिए वेबसाइट का उपयोग करें।',
+  // Native app Phase 2: the Class tab.
+  'native.staff.class.pick': 'कक्षा और विषय',
+  'native.staff.class.stepDown': '5 कम करें',
+  'native.staff.class.stepUp': '5 बढ़ाएँ',
+  'native.staff.class.progressNow': 'वास्तविक {actual}% · अपेक्षित {expected}%',
+  'native.staff.class.stale': 'इस सप्ताह अपडेट नहीं हुआ',
+  'native.staff.class.trackedNote': 'इस कक्षा को साप्ताहिक अपडेट से ट्रैक किया जाता है, इसमें अध्याय योजना नहीं है।',
+  'native.staff.class.attachFile': 'फ़ाइल चुनें',
+  'native.staff.class.attachCamera': 'फ़ोटो लें',
+  'native.staff.class.cameraDenied': 'फ़ोटो लेने के लिए फ़ोन की सेटिंग में कैमरे की अनुमति दें।',
+  'native.staff.class.uploadFailed': 'अटैचमेंट अपलोड नहीं हो सका। फिर कोशिश करें।',
+  'native.staff.class.needsNetwork': 'इसके लिए इंटरनेट चाहिए। ऑनलाइन होने पर फिर कोशिश करें।',
+  'native.staff.class.dueOn': 'जमा करने की तारीख़ {date}',
+  'native.staff.class.close': 'बंद करें',
 }
 
 export default hi

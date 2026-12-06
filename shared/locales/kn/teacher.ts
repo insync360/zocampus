@@ -296,6 +296,20 @@ const kn: Translation<typeof en> = {
   'native.staff.outbox.sendNow': 'ಈಗ ಕಳುಹಿಸಿ',
   'native.staff.comingSoon': 'ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ',
   'native.staff.comingSoonBody': 'ಸಿಬ್ಬಂದಿ ಆ್ಯಪ್‌ನ ಈ ಭಾಗ ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ. ಅಲ್ಲಿಯವರೆಗೆ ಇದಕ್ಕಾಗಿ ವೆಬ್‌ಸೈಟ್ ಬಳಸಿ.',
+  // Native app Phase 2: the Class tab.
+  'native.staff.class.pick': 'ತರಗತಿ ಮತ್ತು ವಿಷಯ',
+  'native.staff.class.stepDown': '5 ಕಡಿಮೆ ಮಾಡಿ',
+  'native.staff.class.stepUp': '5 ಹೆಚ್ಚಿಸಿ',
+  'native.staff.class.progressNow': 'ನಿಜವಾದ {actual}% · ನಿರೀಕ್ಷಿತ {expected}%',
+  'native.staff.class.stale': 'ಈ ವಾರ ನವೀಕರಿಸಿಲ್ಲ',
+  'native.staff.class.trackedNote': 'ಈ ತರಗತಿಯನ್ನು ವಾರದ ನವೀಕರಣದಿಂದ ಟ್ರ್ಯಾಕ್ ಮಾಡಲಾಗುತ್ತದೆ, ಅಧ್ಯಾಯ ಯೋಜನೆ ಇಲ್ಲ.',
+  'native.staff.class.attachFile': 'ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ',
+  'native.staff.class.attachCamera': 'ಫೋಟೋ ತೆಗೆಯಿರಿ',
+  'native.staff.class.cameraDenied': 'ಫೋಟೋ ತೆಗೆಯಲು ಫೋನ್ ಸೆಟ್ಟಿಂಗ್‌ನಲ್ಲಿ ಕ್ಯಾಮೆರಾಗೆ ಅನುಮತಿ ನೀಡಿ.',
+  'native.staff.class.uploadFailed': 'ಲಗತ್ತನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  'native.staff.class.needsNetwork': 'ಇದಕ್ಕೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು. ಆನ್‌ಲೈನ್ ಆದಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  'native.staff.class.dueOn': 'ಕೊನೆಯ ದಿನ {date}',
+  'native.staff.class.close': 'ಮುಚ್ಚಿ',
 }
 
 export default kn
