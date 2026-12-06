@@ -75,3 +75,6 @@ ai_model = "openai.gpt-oss-120b-1:0"
 
 # Native app push (FCM): the production Firebase project. Its key is in Parameter Store (FCM_SERVICE_ACCOUNT_JSON, base64).
 fcm_project_id = "zocampus-610f7"
+
+# WhatsApp sign-in codes (Meta Cloud API): the Zocollab number +91 89789 82847. Secrets are in Parameter Store.
+whatsapp_phone_number_id = "1495139033681537"
