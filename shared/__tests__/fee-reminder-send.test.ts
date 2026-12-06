@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reminderKeys, reminderSentVia, whatsappBlock } from '@/data/fees/reminder-send'
+import { reminderKeys, reminderSentVia, whatsappBlock } from '../fee-reminder-send'
 
 const counter = () => {
   let n = 0
