@@ -149,6 +149,11 @@ export function formatINRPaise(n: number): string {
   return `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+/** Pay in rupees as a payslip writes it: ₹75,600, or ₹76,240.50 when there are paise (never rounded away). */
+export function formatPay(rupees: number): string {
+  return Number.isInteger(rupees) ? formatINR(rupees) : formatINRPaise(rupees)
+}
+
 /** "2026-09-15" → local Date (avoids the UTC shift of new Date('2026-09-15')). */
 export function parseISODate(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number)

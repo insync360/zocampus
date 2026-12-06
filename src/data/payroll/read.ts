@@ -2,7 +2,6 @@
 // and structures, masked salary accounts and payslips. Nothing here falls back to the mock: the demo school's payroll
 // is seeded on the server, so what hasn't loaded (or what the role may not see) is honestly empty.
 import { addMonths, monthStart, resolveStructure } from '@shared/payroll'
-import { formatINR, formatINRPaise } from '@/lib/format'
 import type { PayrollRow, SalaryAssignment, Staff } from '@/mock/types'
 import { usePayrollCache, type CachedBank, type CachedNotOnPayroll, type CachedPayrollRow, type CachedPayslip, type CachedRun, type CachedTemplate } from '@/store/payrollCache'
 import { assignmentFrom, salaryFrom } from './normalize'
@@ -50,10 +49,8 @@ export const hasStructure = (staffId: string) => Boolean(cache().structures[staf
 /** Who a month's run does not pay (no structure, or a recovery with no pay to take it from). */
 export const cachedNotOnPayroll = (month: string): CachedNotOnPayroll[] => cache().notOnPayroll[month] ?? []
 
-/** Pay in rupees as a payslip writes it: ₹75,600, or ₹76,240.50 when there are paise (never rounded away). */
-export function formatPay(rupees: number): string {
-  return Number.isInteger(rupees) ? formatINR(rupees) : formatINRPaise(rupees)
-}
+// Moved to shared/format.ts (the native app shows payslips too); the web keeps importing it from here.
+export { formatPay } from '@shared/format'
 
 /** The month the office is working on: the open run's, else the next to run, else the latest, else this month. */
 export function cachedOpenMonth(): string | undefined {

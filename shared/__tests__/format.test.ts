@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { amountInWords, formatINR, formatINRShort, formatRupeesFromPaise } from '../format'
+import { amountInWords, formatINR, formatINRShort, formatPay, formatRupeesFromPaise } from '../format'
 
 describe('formatINR', () => {
   it('groups in lakhs and crores', () => {
@@ -81,5 +81,22 @@ describe('formatRupeesFromPaise (money stored in paise, shown in whole rupees)',
     expect(formatRupeesFromPaise(1_000_050)).toBe('₹10,001')
     expect(formatRupeesFromPaise(999)).toBe('₹10')
     expect(formatRupeesFromPaise(-1_000_000)).toBe('-₹10,000')
+  })
+})
+
+describe('formatPay', () => {
+  it('writes whole rupees without paise', () => {
+    expect(formatPay(75_600)).toBe('₹75,600')
+    expect(formatPay(0)).toBe('₹0')
+  })
+
+  it('keeps paise when there are any, never rounding them away', () => {
+    expect(formatPay(76_240.5)).toBe('₹76,240.50')
+    expect(formatPay(640.05)).toBe('₹640.05')
+  })
+
+  it('puts the minus sign before the rupee symbol', () => {
+    expect(formatPay(-1_250)).toBe('-₹1,250')
+    expect(formatPay(-1_250.5)).toBe('-₹1,250.50')
   })
 })

@@ -51,10 +51,10 @@ async function signedInAs(role: 'parent' | 'teacher', name: string) {
 }
 
 
-/** Staff land on Today (app/(staff)); the person, the website and Sign out are on the Me tab until its lane fills it. */
+/** Staff land on Today (app/(staff)); the person and Sign out are on the Me tab. */
 async function openStaffMe() {
   await fireEvent.press(await screen.findByRole('button', { name: /^Me/ }))
-  expect(await screen.findByText('Hello, Priya Sharma')).toBeTruthy()
+  expect(await screen.findByText('Priya Sharma')).toBeTruthy()
 }
 
 describe('launch', () => {
@@ -80,13 +80,12 @@ describe('launch', () => {
     expect(r.getPathname()).toBe('/sign-in')
   })
 
-  it('a signed-in teacher lands on staff Today; Me has the website for now', async () => {
+  it('a signed-in teacher lands on staff Today; Me has Sign out', async () => {
     await signedInAs('teacher', 'Priya Sharma')
     await renderRouter('./app', { initialUrl: '/' })
     expect(await screen.findByRole('header', { name: 'Today' })).toBeTruthy()
     await openStaffMe()
-    expect(screen.getByText('Use the website for now')).toBeTruthy()
-    expect(screen.getByText('https://aarambh.staging.zocampus.in')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
   })
 })
 

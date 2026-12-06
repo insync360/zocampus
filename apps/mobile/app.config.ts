@@ -74,8 +74,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       'expo-notifications',
       // The native date picker for the apply-leave sheet.
       '@react-native-community/datetimepicker',
-      // The camera, for a homework or claim photo.
-      ['expo-image-picker', { cameraPermission: 'ZoCampus uses the camera to attach a photo.', microphonePermission: false, photosPermission: false }],
+      // The camera, for a homework photo or a claim's receipt (expo-document-picker needs no plugin on Android).
+      ['expo-image-picker', { cameraPermission: 'ZoCampus uses the camera to attach a photo to homework or a reimbursement claim.', microphonePermission: false, photosPermission: false }],
       ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 160, backgroundColor: '#FFFFFF' }],
     ],
     experiments: { typedRoutes: true },
