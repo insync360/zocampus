@@ -92,3 +92,6 @@ fcm_project_id = "zocampus-stagging"
 
 # WhatsApp sign-in codes (Meta Cloud API): the Zocollab number +91 89789 82847. Secrets are in Parameter Store.
 whatsapp_phone_number_id = "1495139033681537"
+
+# Staging only: real SMS/WhatsApp/email may reach only these (owner-approved test phone, 6 Dec 2026).
+outbound_allowlist = "+919494548054"
