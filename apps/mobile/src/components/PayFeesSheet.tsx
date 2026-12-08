@@ -9,7 +9,7 @@ import { rupeesOfPaise } from '@shared/fee-ledger'
 import { amountError, OpenOrderPendingError, parseAmountPaise, startPayment, type OrderStatus, type StartedPayment } from '../data/pay'
 import { useT } from '../i18n'
 import { CheckoutUnavailableError } from '../payments/razorpay'
-import { colors, modules, radii } from '../theme'
+import { colors, modules, radii, sizes } from '../theme'
 import { Button, Card, Sheet, Text, TextField } from '../ui'
 
 /** Paise as the amount field shows it: "20000", or "20000.50". */
@@ -280,7 +280,7 @@ export function PaymentStatusCard({ status, childName, onDismiss, onViewReceipt 
 const styles = StyleSheet.create({
   body: { gap: 16, paddingBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  chip: { borderWidth: 1, borderColor: colors.line, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, minHeight: 40, justifyContent: 'center' },
+  chip: { borderWidth: 1, borderColor: colors.line, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, minHeight: sizes.control, justifyContent: 'center' },
   chipOn: { borderColor: modules.finance.color, backgroundColor: modules.finance.tint },
   note: { gap: 4, backgroundColor: colors.paper2, borderRadius: radii.control, padding: 12 },
   card: { gap: 12 },

@@ -1,8 +1,8 @@
 // The parent's Fees tab (web: src/pages/parent/ParentFees.tsx): the selected child's account as the school's ledger
 // reads it, the instalments and payment history, receipts, and paying online. A payment in progress (prefs
 // `openOrder`, kept across restarts) is followed here until the server gives its final word.
-import { useEffect, useRef, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { Pressable, StyleSheet, View, type ListRenderItem } from 'react-native'
 import type { ApiFeeAccount, ApiFeeAccountInstalment, ApiAccountPayment } from '@shared/fee-setup'
 import type { OnlinePayConfig } from '@shared/fee-online'
 import { rupeesOfPaise } from '@shared/fee-ledger'
@@ -17,8 +17,8 @@ import { duePill, nextDue, paidPercent, totalDuePaise, useFeeAccount, useFeesTod
 import { useNewPaymentBlocked, useOrderStatus, type StartedPayment } from '../../../src/data/pay'
 import { useT, type TFunction } from '../../../src/i18n'
 import { usePrefs, usePrefsHydrated } from '../../../src/store/prefs'
-import { colors, modules, radii, status as statusColors } from '../../../src/theme'
-import { Button, Card, EmptyState, Screen, Text } from '../../../src/ui'
+import { colors, modules, radii, sizes, status as statusColors } from '../../../src/theme'
+import { Button, Card, EmptyState, ListScreen, Text } from '../../../src/ui'
 
 export default function ParentFees() {
   const t = useT('parentCore')
@@ -52,44 +52,37 @@ export default function ParentFees() {
   const blocked = useNewPaymentBlocked()
   const openFor = openOrder ? (children.find((k) => k.id === openOrder.studentId)?.name ?? null) : null
   const showingOpen = !!openOrder && following?.orderId === openOrder.orderId
-
-  return (
-    <Screen>
-      <View style={styles.header}>
-        <Text variant="title" accessibilityRole="header" style={styles.title}>
-          {c('fees')}
-        </Text>
-        <ChildSwitcher />
+  const lang = usePrefs((s) => s.language)
+  const dayMonth = useCallback((iso: string) => formatDayMonth(parseISODate(iso), lang), [lang])
+  const childId = child?.id
+  const openReceipt = useCallback((r: { id: string; no: string }) => childId && setReceipt({ ...r, childId }), [childId])
+  const renderPayment = useCallback<ListRenderItem<ApiAccountPayment>>(
+    ({ item }) => (
+      <View style={styles.historyRow}>
+        <PaymentRow payment={item} dayMonth={dayMonth} onReceipt={openReceipt} />
       </View>
+    ),
+    [dayMonth, openReceipt],
+  )
 
-      {following ? (
-        <PaymentStatusCard
-          status={orderStatus}
-          childName={payingFor}
-          onDismiss={() => setFollowing(null)}
-          onViewReceipt={(id, no) => setReceipt({ id, no, childId: following.studentId })}
-        />
-      ) : null}
-
-      <Loadable status={child ? account.status : 'loading'} error={account.error} retry={() => void account.refetch()}>
-        {child && account.data ? (
-          <FeeAccountView
-            account={account.data}
-            config={config.data}
-            pending={
-              openOrder && blocked
-                ? { childName: openFor, onShow: showingOpen ? undefined : () => setFollowing(openOrder) }
-                : null
-            }
-            onPay={() => setPaying(true)}
-            onReceipt={(r) => setReceipt({ ...r, childId: child.id })}
-          />
-        ) : child && account.isSuccess ? (
-          <EmptyState title={t('fees.notAvailableTitle')} description={t('fees.notAvailableDesc')} />
-        ) : null}
-      </Loadable>
-      <UpdatedAt at={account.dataUpdatedAt} />
-
+  const header = (
+    <View style={styles.header}>
+      <Text variant="title" accessibilityRole="header" style={styles.title}>
+        {c('fees')}
+      </Text>
+      <ChildSwitcher />
+    </View>
+  )
+  const followingCard = following ? (
+    <PaymentStatusCard
+      status={orderStatus}
+      childName={payingFor}
+      onDismiss={() => setFollowing(null)}
+      onViewReceipt={(id, no) => setReceipt({ id, no, childId: following.studentId })}
+    />
+  ) : null
+  const sheets = (
+    <>
       {child && account.data ? (
         <PayFeesSheet
           visible={paying}
@@ -107,9 +100,79 @@ export default function ParentFees() {
         />
       ) : null}
       <ReceiptSheet childId={receipt?.childId ?? child?.id ?? ''} receipt={receipt} onClose={() => setReceipt(null)} />
-    </Screen>
+    </>
+  )
+
+  // One ListScreen whatever the account's state, so a refetch that fails (or any other change of state) never swaps the
+  // screen's root and remounts the sheets with what is typed in them. With the account in: the summary and instalments
+  // cards, then the payment history as a virtualised list (years of receipts can pass 50). Its rows continue the
+  // history card: its top is the last thing above the list, its bottom the first thing below. Otherwise the list is
+  // empty and the loading, error or "not available" state sits under the header.
+  const shown = child && account.data && account.status === 'success' ? account.data : null
+  return (
+    <ListScreen
+      data={shown ? activePayments(shown) : NO_PAYMENTS}
+      keyExtractor={paymentId}
+      renderItem={renderPayment}
+      rowGap={0}
+      top={
+        <View style={styles.sections}>
+          {header}
+          {followingCard}
+          {shown ? (
+            <>
+              <FeeAccountView
+                account={shown}
+                config={config.data}
+                pending={
+                  openOrder && blocked
+                    ? { childName: openFor, onShow: showingOpen ? undefined : () => setFollowing(openOrder) }
+                    : null
+                }
+                onPay={() => setPaying(true)}
+              />
+              <View style={styles.historyTop}>
+                <Text variant="heading">{t('fees.history')}</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <Loadable status={child ? account.status : 'loading'} error={account.error} retry={() => void account.refetch()}>
+                {child && account.isSuccess ? <EmptyState title={t('fees.notAvailableTitle')} description={t('fees.notAvailableDesc')} /> : null}
+              </Loadable>
+              <UpdatedAt at={account.dataUpdatedAt} />
+            </>
+          )}
+        </View>
+      }
+      ListEmptyComponent={
+        shown ? (
+          <View style={styles.historyRow}>
+            <EmptyState title={t('fees.noPaymentsTitle')} description={t('fees.noPaymentsDesc')} />
+          </View>
+        ) : undefined
+      }
+      bottom={
+        shown ? (
+          <>
+            <View style={styles.historyBottom} />
+            <View style={styles.updated}>
+              <UpdatedAt at={account.dataUpdatedAt} />
+            </View>
+          </>
+        ) : null
+      }
+    >
+      {sheets}
+    </ListScreen>
   )
 }
+
+const NO_PAYMENTS: ApiAccountPayment[] = []
+
+// A cancelled receipt isn't a payment the family made.
+const activePayments = (account: ApiFeeAccount) => account.payments.filter((p) => p.status !== 'cancelled')
+const paymentId = (p: ApiAccountPayment) => p.id
 
 // ── The account ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -119,10 +182,10 @@ interface FeeAccountViewProps {
   /** A payment still being checked (for any child): Pay waits, and says for whom; onShow brings its card back. */
   pending: { childName: string | null; onShow?: () => void } | null
   onPay: () => void
-  onReceipt: (receipt: { id: string; no: string }) => void
 }
 
-function FeeAccountView({ account, config, pending, onPay, onReceipt }: FeeAccountViewProps) {
+/** The summary and instalments cards (the payment history follows them, in the screen's list). */
+function FeeAccountView({ account, config, pending, onPay }: FeeAccountViewProps) {
   const t = useT('parentCore')
   const c = useT('common')
   const lang = usePrefs((s) => s.language)
@@ -132,9 +195,6 @@ function FeeAccountView({ account, config, pending, onPay, onReceipt }: FeeAccou
   const nextPill = next ? duePill(next.dueDate, today) : null
   const pct = paidPercent(account)
   const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso), lang)
-  // A cancelled receipt isn't a payment the family made.
-  const payments = account.payments.filter((p) => p.status !== 'cancelled')
-
   return (
     <>
       <Card style={styles.gap}>
@@ -220,15 +280,6 @@ function FeeAccountView({ account, config, pending, onPay, onReceipt }: FeeAccou
           <InstalmentRow key={`${inst.kind}-${inst.seq}-${inst.name}`} inst={inst} today={today} dayMonth={dayMonth} />
         ))}
       </Card>
-
-      <Card style={styles.gap}>
-        <Text variant="heading">{t('fees.history')}</Text>
-        {payments.length === 0 ? (
-          <EmptyState title={t('fees.noPaymentsTitle')} description={t('fees.noPaymentsDesc')} />
-        ) : (
-          payments.map((p) => <PaymentRow key={p.id} payment={p} dayMonth={dayMonth} onReceipt={onReceipt} />)
-        )}
-      </Card>
     </>
   )
 }
@@ -267,7 +318,7 @@ function InstalmentRow({ inst, today, dayMonth }: { inst: ApiFeeAccountInstalmen
   )
 }
 
-function PaymentRow({
+const PaymentRow = memo(function PaymentRow({
   payment,
   dayMonth,
   onReceipt,
@@ -302,12 +353,12 @@ function PaymentRow({
       accessibilityRole="button"
       accessibilityLabel={t('fees.viewReceiptNo', { no })}
       onPress={() => onReceipt({ id: payment.id, no })}
-      style={({ pressed }) => (pressed ? styles.pressed : undefined)}
+      style={({ pressed }) => [styles.target, pressed && styles.pressed]}
     >
       {body}
     </Pressable>
   )
-}
+})
 
 function Figure({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
@@ -346,4 +397,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   pressed: { opacity: 0.7 },
+  target: { minHeight: sizes.control, justifyContent: 'center' },
+  sections: { gap: 16 },
+  // The payment history card, split around its virtualised rows: the same paper, hairline border and 16 dp padding.
+  historyTop: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderBottomWidth: 0, borderTopLeftRadius: radii.card, borderTopRightRadius: radii.card, padding: 16, paddingBottom: 0 },
+  historyRow: { backgroundColor: colors.paper, borderColor: colors.line, borderLeftWidth: 1, borderRightWidth: 1, paddingHorizontal: 16, paddingTop: 12 },
+  historyBottom: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderTopWidth: 0, borderBottomLeftRadius: radii.card, borderBottomRightRadius: radii.card, height: 16 },
+  updated: { paddingTop: 4 },
 })

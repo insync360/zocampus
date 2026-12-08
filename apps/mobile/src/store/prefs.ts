@@ -5,9 +5,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { randomUUID } from 'expo-crypto'
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware'
 import type { AppRole } from '@shared/app-auth'
 import type { Lang } from '@shared/locales'
+import { reportError } from '../reporting'
 
 export interface SavedSchool {
   subdomain: string
@@ -63,6 +64,32 @@ const STORAGE_KEY = 'zocampus.prefs'
 
 type Saved = Pick<PrefsState, 'language' | 'school' | 'deviceId' | 'role' | 'roles' | 'pushAsked' | 'selectedChildId' | 'openOrder' | 'lockEnabled'>
 
+/**
+ * AsyncStorage as JSON, but saved prefs that can't be read (a failed read, a torn write, not JSON, not prefs) are
+ * dropped and read as nothing saved. zustand's persist never marks the store hydrated when a read throws, and
+ * everything that waits for the prefs (the splash, the lock gate, routing) would wait for ever. The person starts
+ * again from the defaults (signed out, English); the report says only that it happened, never the value.
+ */
+const safeStorage: PersistStorage<Saved> = {
+  getItem: async (name) => {
+    try {
+      const raw = await AsyncStorage.getItem(name)
+      if (raw === null) return null
+      const value: unknown = JSON.parse(raw)
+      if (typeof value !== 'object' || value === null || typeof (value as { state?: unknown }).state !== 'object' || (value as { state?: unknown }).state === null) {
+        throw new Error('saved prefs are not prefs')
+      }
+      return value as StorageValue<Saved>
+    } catch (error) {
+      reportError(new Error(`prefs unreadable (${error instanceof Error ? error.name : 'unknown'})`), 'prefs.hydrate')
+      await AsyncStorage.removeItem(name).catch(() => undefined)
+      return null
+    }
+  },
+  setItem: (name, value) => AsyncStorage.setItem(name, JSON.stringify(value)),
+  removeItem: (name) => AsyncStorage.removeItem(name),
+}
+
 export function createPrefsStore() {
   const store = create<PrefsState>()(
     persist(
@@ -88,7 +115,7 @@ export function createPrefsStore() {
       {
         name: STORAGE_KEY,
         version: 1,
-        storage: createJSONStorage(() => AsyncStorage),
+        storage: safeStorage,
         partialize: (s): Saved => ({
           language: s.language,
           school: s.school,

@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 import ParentAttendance from '../app/(parent)/attendance/index'
 import { isIsoDate, monthCells, monthsOfYear, shiftMonth } from '../src/data/attendance'

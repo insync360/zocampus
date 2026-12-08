@@ -247,7 +247,7 @@ export function RaiseQuerySheet({
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
   flex: { flex: 1, flexShrink: 1 },
-  row: { gap: 4, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  row: { gap: 4, minHeight: sizes.control, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   pressed: { backgroundColor: colors.paper2 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   form: { gap: 10 },

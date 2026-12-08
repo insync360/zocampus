@@ -14,7 +14,7 @@ import { useMay } from '../../data/staff/principal-school'
 import { useStaffTabs, type TabName } from '../../data/staff/tabs'
 import { useT, type TFunction } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
-import { colors, radii } from '../../theme'
+import { colors, radii, sizes } from '../../theme'
 import { Button, Card, EmptyState, ListRow, Screen, Text } from '../../ui'
 import { Loadable } from '../Loadable'
 import { OutboxBanner } from '../OutboxBanner'
@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
   card: { gap: 8 },
   between: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexGrow: 1, flexBasis: '45%', gap: 2, padding: 12, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  tile: { flexGrow: 1, flexBasis: '45%', minHeight: sizes.control, gap: 2, padding: 12, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
   pressed: { backgroundColor: colors.paper2 },
   dot: { width: 10, height: 10, borderRadius: 5 },
 })

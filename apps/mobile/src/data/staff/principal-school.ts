@@ -142,13 +142,14 @@ export function searchStudents(list: readonly ApiStudent[], query: string): ApiS
   return list.filter((s) => fullName(s).toLowerCase().includes(q) || s.admissionNo.toLowerCase().includes(q) || classOf(s).toLowerCase() === q)
 }
 
-export function usePrincipalStudents() {
+/** `enabled` false (People showing its other tab) reads nothing from the server; what is cached still shows. */
+export function usePrincipalStudents(enabled = true) {
   const today = useToday()
-  const students = useQuery({ queryKey: PRINCIPAL_KEYS.students, queryFn: () => peopleApi.allStudents() })
-  const sections = useQuery({ queryKey: PRINCIPAL_KEYS.sections, queryFn: () => peopleApi.sections() })
+  const students = useQuery({ queryKey: PRINCIPAL_KEYS.students, queryFn: () => peopleApi.allStudents(), enabled })
+  const sections = useQuery({ queryKey: PRINCIPAL_KEYS.sections, queryFn: () => peopleApi.sections(), enabled })
   // Figures and today's absentees refine the list: a failure there leaves the chips at 0, never blocks the list.
-  const figures = useQuery({ queryKey: PRINCIPAL_KEYS.figures, queryFn: () => dashboardsApi.students() })
-  const overview = useQuery({ queryKey: PRINCIPAL_KEYS.absent(today), queryFn: () => officeApi.overview(today) })
+  const figures = useQuery({ queryKey: PRINCIPAL_KEYS.figures, queryFn: () => dashboardsApi.students(), enabled })
+  const overview = useQuery({ queryKey: PRINCIPAL_KEYS.absent(today), queryFn: () => officeApi.overview(today), enabled })
   const absentIds = useMemo(() => new Set<string>((overview.data?.absentees ?? []).map((a: ApiAbsentee) => a.student.id)), [overview.data])
   return {
     ...settle(students, sections),
@@ -193,14 +194,15 @@ export function leaveSummary(balances: readonly ApiLeaveBalance[], types: readon
   return mine.length ? mine.map((b) => `${b.typeCode} ${halfDaysToDays(b.availableHalfDays)}`).join(' · ') : '—'
 }
 
-export function usePrincipalStaff() {
+/** `enabled` false (People showing its other tab) reads nothing from the server; what is cached still shows. */
+export function usePrincipalStaff(enabled = true) {
   const today = useToday()
   const hr = useCanView('hr')
-  const staff = useQuery({ queryKey: PRINCIPAL_KEYS.staff, queryFn: () => peopleApi.allStaff() })
-  const figures = useQuery({ queryKey: PRINCIPAL_KEYS.staffFigures, queryFn: () => dashboardsApi.staff() })
-  const days = useQuery({ queryKey: PRINCIPAL_KEYS.staffToday(today), queryFn: () => officeApi.staffDays(today, today) })
-  const balances = useQuery({ queryKey: PRINCIPAL_KEYS.balances, queryFn: () => hrApi.leaveBalances(), enabled: hr === true })
-  const requests = useQuery({ queryKey: PRINCIPAL_KEYS.leaveRequests, queryFn: () => hrApi.leaveRequests(), enabled: hr === true })
+  const staff = useQuery({ queryKey: PRINCIPAL_KEYS.staff, queryFn: () => peopleApi.allStaff(), enabled })
+  const figures = useQuery({ queryKey: PRINCIPAL_KEYS.staffFigures, queryFn: () => dashboardsApi.staff(), enabled })
+  const days = useQuery({ queryKey: PRINCIPAL_KEYS.staffToday(today), queryFn: () => officeApi.staffDays(today, today), enabled })
+  const balances = useQuery({ queryKey: PRINCIPAL_KEYS.balances, queryFn: () => hrApi.leaveBalances(), enabled: enabled && hr === true })
+  const requests = useQuery({ queryKey: PRINCIPAL_KEYS.leaveRequests, queryFn: () => hrApi.leaveRequests(), enabled: enabled && hr === true })
   return {
     // The leave requests never block the staff list: they show a small note when they are not shown or fail.
     ...settle(staff),

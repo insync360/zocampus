@@ -262,7 +262,7 @@ function ExamCard({ exam, onOpen }: { exam: ApiExam; onOpen: () => void }) {
     </Card>
   )
   return published ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('native.staff.principal.openExam', { name: exam.name })} onPress={onOpen}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('native.staff.principal.openExam', { name: exam.name })} onPress={onOpen} style={styles.target}>
       {body}
     </Pressable>
   ) : (
@@ -333,6 +333,7 @@ function ExamAnalysisView({ exam }: { exam: ApiExam }) {
 
 const styles = StyleSheet.create({
   gap: { gap: 12 },
+  target: { minHeight: sizes.control },
   flex: { flex: 1 },
   between: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

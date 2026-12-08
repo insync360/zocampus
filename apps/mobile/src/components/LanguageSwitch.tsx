@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import type { Lang } from '@shared/locales'
 import { LANGUAGE_NAMES, SCRIPT_OF, useT } from '../i18n'
 import { usePrefs } from '../store/prefs'
-import { colors, radii } from '../theme'
+import { colors, radii, sizes } from '../theme'
 import { Text, useRoleAccent } from '../ui'
 
 const LANGS: Lang[] = ['en', 'hi', 'kn']
@@ -39,7 +39,7 @@ export function LanguageSwitch() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   chip: {
-    minHeight: 40,
+    minHeight: sizes.control,
     paddingHorizontal: 12,
     justifyContent: 'center',
     borderRadius: radii.control,

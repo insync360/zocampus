@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
   tile: { flexGrow: 1, flexBasis: '45%', gap: 2, backgroundColor: colors.paper2, borderRadius: radii.control, padding: 12 },
   months: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   month: {
-    minHeight: sizes.control - 8,
+    minHeight: sizes.control,
     minWidth: 52,
     alignItems: 'center',
     justifyContent: 'center',

@@ -39,7 +39,6 @@ const NONE: RowEdit = { text: '', absent: false }
 export function MarksPaper({ paperId, examName, label, onBack }: { paperId: string; examName: string; label: string; onBack: () => void }) {
   const q = usePaperMarks(paperId)
   const t = useT('marks')
-  const c = useT('common')
   const key = draftKey(paperId)
   const dirty = useMarksDrafts((s) => Object.keys(s.drafts[key] ?? NO_EDITS).length > 0)
   const [asking, setAsking] = useState(false)

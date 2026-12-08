@@ -7,6 +7,7 @@ import { ApiError } from '@shared/api/client'
 import type { ApiOnlineOrder } from '@shared/fee-online'
 import ParentFees from '../app/(parent)/fees/index'
 import { clearTokens, saveTokens } from '../src/api/tokens'
+import { feeAccountKey } from '../src/data/fees'
 import { amountError, OpenOrderPendingError, parseAmountPaise, payTiming, sendReturn, startPayment, type StartPaymentDeps } from '../src/data/pay'
 import { simulatedPayUrl } from '../src/payments/simulated'
 import { schoolWebAddress } from '../src/session'
@@ -619,5 +620,23 @@ describe('pay online', () => {
     expect(await screen.findByText('The payment page could not be opened. Check your connection and try again.')).toBeTruthy()
     expect(openBrowser).not.toHaveBeenCalled()
     expect(usePrefs.getState().openOrder).toBeNull()
+  })
+})
+
+describe('the screen around an open sheet', () => {
+  it('a fee account read that fails while the sheet is open leaves the sheet as it was (Lane 3d review M1)', async () => {
+    serveParent(server)
+    const { client } = await renderScreen(<ParentFees />)
+    await fireEvent.press(await payButton())
+    await fireEvent.changeText(await screen.findByLabelText('Amount'), '5000')
+    // The account is read again and the read fails: the screen keeps the account it had, and says the read failed.
+    server.on('GET', '/v1/fees/accounts/c1', () => ({ status: 500, body: { error: { code: 'server_error', message: 'x' } } }))
+    await act(async () => {
+      await client.refetchQueries({ queryKey: feeAccountKey('c1') }).catch(() => undefined)
+    })
+    await waitFor(() => expect(server.callsTo('GET', '/v1/fees/accounts/c1').length).toBeGreaterThanOrEqual(2))
+    await waitFor(() => expect(client.getQueryState(feeAccountKey('c1'))?.status).toBe('error'))
+    // Still the same sheet: what the parent typed is still there.
+    expect(within(await screen.findByTestId('pay-sheet')).getByLabelText('Amount').props.value).toBe('5000')
   })
 })

@@ -1,5 +1,7 @@
 import { Redirect } from 'expo-router'
 import { Tabs } from 'expo-router/tabs'
+import { useWindowDimensions } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   BookOpen,
   CalendarCheck,
@@ -18,8 +20,8 @@ import { STAFF_TABS, useSchoolStatus, useStaffTabs, type StaffRole, type TabName
 import { useScript, useT } from '../../src/i18n'
 import { useOpenPendingStaffLink } from '../../src/notificationTaps'
 import { usePrefs } from '../../src/store/prefs'
-import { colors, fontFamily, roleAccent } from '../../src/theme'
-import { RoleProvider } from '../../src/ui'
+import { roleAccent } from '../../src/theme'
+import { RoleProvider, tabBarOptions } from '../../src/ui'
 
 /** Every staff tab in route order, with the web's icons (src/components/shell/nav.ts). */
 const ORDER: readonly TabName[] = ['today', 'attendance', 'class', 'marks', 'students', 'academics', 'people', 'money', 'me']
@@ -61,17 +63,12 @@ function StaffTabs({ role }: { role: StaffRole }) {
   useOutboxReporter()
   // A tapped notification waits until the school's modules are known, so it never opens a tab that then hides.
   useOpenPendingStaffLink(tabs, status.isSuccess || status.isError)
+  const { fontScale } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
   const accent = roleAccent[role]
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: accent,
-        tabBarInactiveTintColor: colors.ink3,
-        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line },
-        tabBarLabelStyle: { fontFamily: fontFamily[script].semibold, fontSize: 11 },
-        sceneStyle: { backgroundColor: colors.paper2 },
-      }}
+      screenOptions={tabBarOptions({ accent, script, fontScale, bottomInset: insets.bottom })}
     >
       {ORDER.map((name) => {
         const { route, labelKey } = STAFF_TABS[name]
@@ -84,7 +81,6 @@ function StaffTabs({ role }: { role: StaffRole }) {
             name={route}
             options={{
               title: label,
-              tabBarLabel: label,
               tabBarAccessibilityLabel: label,
               // A tab the role doesn't have, or whose module the school switched off, isn't in the bar.
               href: shown ? undefined : null,

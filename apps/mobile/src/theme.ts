@@ -45,6 +45,9 @@ export const radii = { control: 8, card: 12, panel: 16 } as const
 /** 48 on a phone (the web app's --spacing-control override below md). */
 export const sizes = { control: 48, hitSlop: 8 } as const
 
+/** The hitSlop that brings a smaller control (a 28 dp checkbox) up to a 48 dp touch target. */
+export const hitSlopFor = (size: number) => Math.max(0, Math.ceil((sizes.control - size) / 2))
+
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const
 
 /**

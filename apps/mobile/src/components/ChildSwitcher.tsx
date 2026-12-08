@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     flexShrink: 1,
-    minHeight: 40,
+    minHeight: sizes.control,
     paddingHorizontal: 12,
     borderWidth: 1,
     borderRadius: radii.control,

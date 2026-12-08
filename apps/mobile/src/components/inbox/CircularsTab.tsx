@@ -1,73 +1,72 @@
 // Circulars for the selected child's parents, newest first (the web's CircularsTab, as a list then a detail).
 // Opening one marks it read; a notification's ?id= opens it directly (the Inbox screen passes it in).
 import { FileText, Paperclip } from 'lucide-react-native'
+import { memo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { formatDayMonth, parseISODate } from '@shared/format'
 import type { ApiInboxCircular } from '@shared/circulars'
 import { istLocal } from '../../data/inbox'
 import { useT } from '../../i18n'
-import { colors, radii } from '../../theme'
-import { EmptyState, Text, useRoleAccent } from '../../ui'
+import { colors, radii, sizes } from '../../theme'
+import { Text, useRoleAccent } from '../../ui'
 
 /** The first sentence of a body, as the web's list shows it. */
 const firstLine = (body: string) => body.split(/(?<=[.!?।])\s+/)[0] ?? body
 
-export function CircularsList({ items, onOpen }: { items: ApiInboxCircular[]; onOpen: (id: string) => void }) {
+/** "12 circulars · 3 unread", above the rows. */
+export function CircularsCount({ items }: { items: ApiInboxCircular[] }) {
   const t = useT('parentInbox')
-  const accent = useRoleAccent()
-  if (items.length === 0) {
-    return <EmptyState title={t('circulars.empty.title')} description={t('circulars.empty.description')} />
-  }
   const unread = items.filter((c) => c.unread).length
   return (
-    <View style={styles.list}>
-      <Text variant="label" tone="ink3">
-        {unread ? t('circulars.countUnread', { count: items.length, unread }) : t('circulars.count', { count: items.length })}
-      </Text>
-      {items.map((c) => {
-        const date = formatDayMonth(parseISODate(istLocal(c.sentAt).slice(0, 10)))
-        const label = `${c.unread ? t('circulars.unreadSr') : ''}${c.title}, ${date}`
-        return (
-          <Pressable
-            key={c.id}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            testID={`circular-${c.id}`}
-            onPress={() => onOpen(c.id)}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <View
-              testID={c.unread ? `unread-dot-${c.id}` : undefined}
-              style={[styles.dot, { backgroundColor: c.unread ? accent : 'transparent' }]}
-            />
-            <View style={styles.body}>
-              <View style={styles.titleRow}>
-                <Text variant="body" weight={c.unread ? 'bold' : 'semibold'} tone={c.unread ? 'ink' : 'ink2'} style={styles.title}>
-                  {c.title}
-                </Text>
-                <Text variant="caption" tone="ink3">
-                  {date}
-                </Text>
-              </View>
-              {/* A preview only (the whole circular is one tap away), so it may stop at two lines. */}
-              <Text variant="caption" tone="ink3" numberOfLines={2}>
-                {firstLine(c.body)}
-              </Text>
-              {c.attachment ? (
-                <View style={styles.file}>
-                  <Paperclip size={12} color={colors.ink3} />
-                  <Text variant="caption" tone="ink3" style={styles.title}>
-                    {c.attachment.fileName}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          </Pressable>
-        )
-      })}
-    </View>
+    <Text variant="label" tone="ink3">
+      {unread ? t('circulars.countUnread', { count: items.length, unread }) : t('circulars.count', { count: items.length })}
+    </Text>
   )
 }
+
+/** One circular in the list (memoised: the Inbox shows a year's circulars as a virtualised list). */
+export const CircularRow = memo(function CircularRow({ c, onOpen }: { c: ApiInboxCircular; onOpen: (id: string) => void }) {
+  const t = useT('parentInbox')
+  const accent = useRoleAccent()
+  const date = formatDayMonth(parseISODate(istLocal(c.sentAt).slice(0, 10)))
+  const label = `${c.unread ? t('circulars.unreadSr') : ''}${c.title}, ${date}`
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      testID={`circular-${c.id}`}
+      onPress={() => onOpen(c.id)}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <View
+        testID={c.unread ? `unread-dot-${c.id}` : undefined}
+        style={[styles.dot, { backgroundColor: c.unread ? accent : 'transparent' }]}
+      />
+      <View style={styles.body}>
+        <View style={styles.titleRow}>
+          <Text variant="body" weight={c.unread ? 'bold' : 'semibold'} tone={c.unread ? 'ink' : 'ink2'} style={styles.title}>
+            {c.title}
+          </Text>
+          <Text variant="caption" tone="ink3">
+            {date}
+          </Text>
+        </View>
+        {/* A preview only (the whole circular is one tap away), so it may stop at two lines. */}
+        <Text variant="caption" tone="ink3" numberOfLines={2}>
+          {firstLine(c.body)}
+        </Text>
+        {c.attachment ? (
+          <View style={styles.file}>
+            <Paperclip size={12} color={colors.ink3} />
+            <Text variant="caption" tone="ink3" style={styles.title}>
+              {c.attachment.fileName}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    </Pressable>
+  )
+})
 
 export function FileCard({ name, onPress, note }: { name: string; onPress?: () => void; note: string }) {
   const content = (
@@ -85,15 +84,15 @@ export function FileCard({ name, onPress, note }: { name: string; onPress?: () =
   )
   if (!onPress) return content
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${note}: ${name}`} onPress={onPress}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${note}: ${name}`} onPress={onPress} style={styles.target}>
       {content}
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 4 },
   row: {
+    minHeight: sizes.control,
     flexDirection: 'row',
     gap: 10,
     paddingVertical: 12,
@@ -101,6 +100,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   pressed: { backgroundColor: colors.paper2 },
+  target: { minHeight: sizes.control, justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 8 },
   body: { flex: 1, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },

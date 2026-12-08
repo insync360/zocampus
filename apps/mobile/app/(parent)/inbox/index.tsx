@@ -4,12 +4,12 @@
 // A circular, a conversation or a query opens in place of the list, inside this tab (Back, or Android's back button,
 // returns to the list). Separate routes under (parent) would each become a tab of their own in the tab bar.
 import { useLocalSearchParams } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { StyleSheet, View, type ListRenderItem } from 'react-native'
 import { ChildSwitcher } from '../../../src/components/ChildSwitcher'
 import { CalendarTab } from '../../../src/components/inbox/CalendarTab'
 import { CircularDetail } from '../../../src/components/inbox/CircularDetail'
-import { CircularsList } from '../../../src/components/inbox/CircularsTab'
+import { CircularRow, CircularsCount } from '../../../src/components/inbox/CircularsTab'
 import { ThreadList, ThreadView } from '../../../src/components/inbox/MessagesTab'
 import { QueryList, QueryView, RaiseQuerySheet } from '../../../src/components/inbox/QueriesTab'
 import { BackRow, useWriteError } from '../../../src/components/inbox/bits'
@@ -27,7 +27,8 @@ import {
   useThreads,
 } from '../../../src/data/inboxThreads'
 import { useT } from '../../../src/i18n'
-import { EmptyState, Screen, Tabs, Text, useToast } from '../../../src/ui'
+import { EmptyState, ListScreen, Screen, Tabs, Text, useToast } from '../../../src/ui'
+import type { ApiInboxCircular } from '@shared/circulars'
 
 const INBOX_TABS = ['circulars', 'messages', 'queries', 'calendar'] as const
 type InboxTab = (typeof INBOX_TABS)[number]
@@ -82,34 +83,34 @@ export default function ParentInbox() {
   const back = useCallback(() => setDetail(null), [])
   // Shown only for the child it was opened for (a switch in between renders the lists, never the other child's detail).
   const shown = detail && child && detail.childId === child.id ? detail : null
+  const childId = child?.id
+  const open = useCallback((target: Target) => childId && setDetail({ ...target, childId }), [childId])
 
+  const top = (
+    <View style={styles.header}>
+      <Text variant="title" accessibilityRole="header" style={styles.title}>
+        {t('title')}
+      </Text>
+      <ChildSwitcher />
+    </View>
+  )
+  // The body owns the screen once a child is in: its circulars are a virtualised list with this header above them.
+  if (status === 'ready' && child) return <InboxBody top={top} child={child} tab={tab} setTab={setTab} detail={shown} open={open} back={back} />
   return (
     <Screen>
-      <View style={styles.header}>
-        <Text variant="title" accessibilityRole="header" style={styles.title}>
-          {t('title')}
-        </Text>
-        <ChildSwitcher />
-      </View>
+      {top}
       <Loadable status={status} retry={retry}>
-        {child ? (
-          <InboxBody
-            child={child}
-            tab={tab}
-            setTab={setTab}
-            detail={shown}
-            open={(target) => setDetail({ ...target, childId: child.id })}
-            back={back}
-          />
-        ) : (
-          <EmptyState title={t('noChildren.title')} description={t('noChildren.description')} />
-        )}
+        <EmptyState title={t('noChildren.title')} description={t('noChildren.description')} />
       </Loadable>
     </Screen>
   )
 }
 
+const circularId = (c: ApiInboxCircular) => c.id
+
 interface BodyProps {
+  /** The screen's title and child switcher. */
+  top: ReactNode
   child: Child
   tab: InboxTab
   setTab: (tab: InboxTab) => void
@@ -118,7 +119,7 @@ interface BodyProps {
   back: () => void
 }
 
-function InboxBody({ child, tab, setTab, detail, open, back }: BodyProps) {
+function InboxBody({ top, child, tab, setTab, detail, open, back }: BodyProps) {
   const t = useT('parentInbox')
   const today = useToday()
   const circulars = useCirculars()
@@ -126,11 +127,11 @@ function InboxBody({ child, tab, setTab, detail, open, back }: BodyProps) {
   const mine = circularsFor(circulars.data, child.id)
   const unread = mine.filter((c) => c.unread).length
   const openQueries = queriesFor(queries.data, child.id).filter((q) => q.status !== 'resolved').length
+  const openCircular = useCallback((id: string) => open({ kind: 'circular', id }), [open])
+  const renderCircular = useCallback<ListRenderItem<ApiInboxCircular>>(({ item }) => <CircularRow c={item} onOpen={openCircular} />, [openCircular])
 
-  if (detail) return <DetailView child={child} detail={detail} today={today} back={back} />
-
-  return (
-    <View style={styles.body}>
+  const tabs = (
+    <>
       <Text variant="caption" tone="ink3">
         {t('subtitle', { name: child.name, class: child.sectionLabel ?? '' })}
       </Text>
@@ -144,21 +145,53 @@ function InboxBody({ child, tab, setTab, detail, open, back }: BodyProps) {
         active={tab}
         onChange={setTab}
       />
-      {tab === 'circulars' ? (
-        <Loadable status={circulars.status} error={circulars.error} retry={() => void circulars.refetch()}>
-          <UpdatedAt at={circulars.dataUpdatedAt} />
-          <CircularsList items={mine} onOpen={(id) => open({ kind: 'circular', id })} />
-        </Loadable>
-      ) : tab === 'messages' ? (
-        <MessagesPane child={child} today={today} onOpen={(key) => open({ kind: 'thread', key })} />
-      ) : tab === 'queries' ? (
-        <QueriesPane child={child} today={today} onOpen={(id) => open({ kind: 'query', id })} />
-      ) : (
-        <CalendarPane child={child} today={today} />
-      )}
-    </View>
+    </>
+  )
+
+  // One ListScreen for every tab and for an open detail, so pressing a tab never remounts the header and the tab strip
+  // (TalkBack keeps its focus on the tab just pressed). A year's circulars can pass 50: on that tab they are the list's
+  // rows; every other tab's content sits above an empty list.
+  const listing = !detail && tab === 'circulars' && circulars.status === 'success' && mine.length > 0
+  return (
+    <ListScreen
+      data={listing ? mine : NO_CIRCULARS}
+      keyExtractor={circularId}
+      renderItem={renderCircular}
+      rowGap={4}
+      top={
+        <View style={styles.stack}>
+          {top}
+          {detail ? (
+            <DetailView child={child} detail={detail} today={today} back={back} />
+          ) : (
+            <View style={styles.body}>
+              {tabs}
+              {listing ? (
+                <>
+                  <UpdatedAt at={circulars.dataUpdatedAt} />
+                  <CircularsCount items={mine} />
+                </>
+              ) : tab === 'circulars' ? (
+                <Loadable status={circulars.status} error={circulars.error} retry={() => void circulars.refetch()}>
+                  <UpdatedAt at={circulars.dataUpdatedAt} />
+                  <EmptyState title={t('circulars.empty.title')} description={t('circulars.empty.description')} />
+                </Loadable>
+              ) : tab === 'messages' ? (
+                <MessagesPane child={child} today={today} onOpen={(key) => open({ kind: 'thread', key })} />
+              ) : tab === 'queries' ? (
+                <QueriesPane child={child} today={today} onOpen={(id) => open({ kind: 'query', id })} />
+              ) : (
+                <CalendarPane child={child} today={today} />
+              )}
+            </View>
+          )}
+        </View>
+      }
+    />
   )
 }
+
+const NO_CIRCULARS: ApiInboxCircular[] = []
 
 function MessagesPane({ child, today, onOpen }: { child: Child; today: string; onOpen: (key: string) => void }) {
   const threads = useThreads()
@@ -261,4 +294,5 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   title: { flexShrink: 1 },
   body: { gap: 12 },
+  stack: { gap: 16 },
 })

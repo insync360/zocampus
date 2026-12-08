@@ -6,7 +6,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { FlatList, Pressable, StyleSheet, useWindowDimensions, View, type ListRenderItem } from 'react-native'
 import { newIdempotencyKey } from '@shared/api/client'
 import { correctionChanges, registerCounts, type ApiOpenRegister, type ApiRegisterStudent, type MarkStatus } from '@shared/attendance'
 import { formatDate, formatDateLong, formatTime, parseISODate } from '@shared/format'
@@ -199,7 +199,26 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
           ? t(isToday ? 'mark.readOnlyToday' : 'mark.readOnlyPast')
           : null
 
-  return (
+  const renderRow = useCallback<ListRenderItem<ApiRegisterStudent>>(
+    ({ item: s }) => {
+      const leave = leaveOf.get(s.id)
+      return (
+        <StudentRow
+          student={s}
+          value={statuses[s.id] ?? 'present'}
+          editable={editable}
+          morningAbsent={period !== null && morningOf.get(s.id) === 'absent'}
+          leaveReason={leave ? (LEAVE_REASONS[leave.reason] ? t(LEAVE_REASONS[leave.reason]!) : leave.reason) : null}
+          onCycle={cycle}
+          onHold={openHold}
+        />
+      )
+    },
+    [statuses, editable, period, leaveOf, morningOf, t, cycle, openHold],
+  )
+
+  // The header and footer are elements, not components, so the search field keeps its focus while the teacher types.
+  const header = (
     <View style={styles.stack}>
       <View>
         <Text variant="title" accessibilityRole="header">
@@ -242,31 +261,11 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
           </Text>
         </>
       ) : null}
+    </View>
+  )
 
-      {rows.length === 0 ? (
-        <Card>
-          <Text variant="body" tone="ink2">
-            {q ? t('mark.noMatch', { query: query.trim() }) : t('mark.noMatchAny')}
-          </Text>
-        </Card>
-      ) : (
-        rows.map((s) => {
-          const leave = leaveOf.get(s.id)
-          return (
-            <StudentRow
-              key={s.id}
-              student={s}
-              value={statuses[s.id] ?? 'present'}
-              editable={editable}
-              morningAbsent={period !== null && morningOf.get(s.id) === 'absent'}
-              leaveReason={leave ? (LEAVE_REASONS[leave.reason] ? t(LEAVE_REASONS[leave.reason]!) : leave.reason) : null}
-              onCycle={cycle}
-              onHold={openHold}
-            />
-          )
-        })
-      )}
-
+  const footer = (
+    <View style={styles.stack}>
       <Text variant="body" tone="ink2">
         {[c('students', { count: roster.length }), t('nAbsent', { count: counts.absent }), t('nLate', { count: counts.late }), counts.leave ? t('nOnLeave', { count: counts.leave }) : '']
           .filter(Boolean)
@@ -282,6 +281,33 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
       ) : (
         <Button tone="secondary" label={isToday ? t('backToToday') : t('mark.backToHistory')} onPress={() => router.back()} />
       )}
+    </View>
+  )
+
+  return (
+    <View style={styles.fill}>
+      {/* A class can pass 50 students: the rows are a virtualised list (stable keys, memoised rows). */}
+      <FlatList
+        testID="register-list"
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={renderRow}
+        extraData={statuses}
+        initialNumToRender={15}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          <Card>
+            <Text variant="body" tone="ink2">
+              {q ? t('mark.noMatch', { query: query.trim() }) : t('mark.noMatchAny')}
+            </Text>
+          </Card>
+        }
+        ListFooterComponent={footer}
+        style={styles.list}
+        contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      />
 
       <ConfirmSubmitSheet
         visible={confirmOpen}
@@ -319,11 +345,17 @@ interface StudentRowProps {
   onHold: (student: ApiRegisterStudent) => void
 }
 
+const rowKey = (s: ApiRegisterStudent) => s.id
+
+/** How wide the roll and name want to be before the status code moves to its own line (grows with the font size). */
+const NAME_BASIS = 200
+
 /** One student: a tap cycles P → A → L, press and hold (or the "more statuses" action) offers all five. */
 const StudentRow = memo(function StudentRow({ student, value, editable, morningAbsent, leaveReason, onCycle, onHold }: StudentRowProps) {
   const t = useT('teacher')
   const meta = STATUS_META[value]
   const name = studentName(student)
+  const { fontScale } = useWindowDimensions()
   return (
     <Pressable
       testID={`student-${student.id}`}
@@ -342,18 +374,20 @@ const StudentRow = memo(function StudentRow({ student, value, editable, morningA
       delayLongPress={500}
       style={[styles.row, { backgroundColor: meta.tint }]}
     >
-      <Text variant="label" tone="ink2" style={styles.roll}>
-        {student.rollNo ?? ''}
-      </Text>
-      <View style={styles.name}>
-        <Text variant="body" weight="semibold">
-          {name}
+      <View style={[styles.who, { flexBasis: NAME_BASIS * Math.max(fontScale, 1) }]}>
+        <Text variant="label" tone="ink2" style={styles.roll}>
+          {student.rollNo ?? ''}
         </Text>
-        <Text variant="caption" tone="ink3">
-          {[t(`mark.status.${value}`), morningAbsent ? t('mark.absentMorning') : null, leaveReason ? t('mark.leaveNote', { reason: leaveReason }) : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
+        <View style={styles.name}>
+          <Text variant="body" weight="semibold">
+            {name}
+          </Text>
+          <Text variant="caption" tone="ink3">
+            {[t(`mark.status.${value}`), morningAbsent ? t('mark.absentMorning') : null, leaveReason ? t('mark.leaveNote', { reason: leaveReason }) : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </View>
       </View>
       <View style={[styles.code, { backgroundColor: meta.color }]}>
         <Text variant="label" tone="onAccent">
@@ -365,13 +399,19 @@ const StudentRow = memo(function StudentRow({ student, value, editable, morningA
 })
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  // The screen's 16 dp gutter moves inside the list, so rows scroll to the screen's edge as they did in the ScrollView.
+  list: { flex: 1, margin: -16 },
+  listContent: { padding: 16, gap: 12 },
   stack: { gap: 12 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   banner: { padding: 12, borderRadius: radii.control, backgroundColor: colors.paper },
   bannerActive: { borderWidth: 1, borderColor: colors.warn },
+  // With a large font the status code wraps under the name instead of being squeezed off the row.
   row: {
     minHeight: 56,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 12,
     padding: 12,
@@ -379,8 +419,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  roll: { width: 28, textAlign: 'right' },
+  who: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  roll: { minWidth: 28, textAlign: 'right' },
   name: { flex: 1 },
-  code: { minWidth: 44, height: 32, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  code: { minWidth: 44, minHeight: 32, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   actions: { gap: 8 },
 })

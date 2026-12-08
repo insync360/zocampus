@@ -3,10 +3,11 @@
 // builds render plain text: there is nothing to press.
 import Constants from 'expo-constants'
 import { useRef } from 'react'
-import { Pressable } from 'react-native'
+import { Pressable, StyleSheet } from 'react-native'
 import { config, type Variant } from '../config'
 import { useT } from '../i18n'
 import { triggerTestCrash } from '../reporting'
+import { sizes } from '../theme'
 import { Text } from '../ui'
 
 const PRESSES_TO_CRASH = 5
@@ -28,6 +29,7 @@ export function VersionRow({ variant = config.variant }: { variant?: Variant }) 
       accessibilityRole="text"
       accessibilityLabel={label}
       delayLongPress={600}
+      style={styles.target}
       onLongPress={() => {
         presses.current += 1
         if (presses.current >= PRESSES_TO_CRASH) {
@@ -40,3 +42,7 @@ export function VersionRow({ variant = config.variant }: { variant?: Variant }) 
     </Pressable>
   )
 }
+
+const styles = StyleSheet.create({
+  target: { minHeight: sizes.control, justifyContent: 'center' },
+})

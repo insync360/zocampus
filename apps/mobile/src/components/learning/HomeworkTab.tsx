@@ -1,7 +1,7 @@
 // Homework for the selected child: a list grouped by the day it was posted (older pages load as you scroll), the
 // "Done" tick (optimistic, rolled back on a failed write) and a detail view. A deep link's ?hw= opens that homework,
 // loading older pages until it turns up. Opening a homework tells the school its family has seen it, once.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { FlatList, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { ApiError } from '@shared/api/client'
 import { formatDate, formatTime, parseISODate, relativeDay } from '@shared/format'
@@ -11,7 +11,7 @@ import { homeworkAttachmentUrl, markHomeworkSeen, useChildHomework, useSetHomewo
 import { useT, type TFunction } from '../../i18n'
 import { dueState, groupByPostedDay, type DueState } from '../../learning/rules'
 import { usePrefs } from '../../store/prefs'
-import { colors, radii, sizes } from '../../theme'
+import { colors, radii, hitSlopFor, sizes } from '../../theme'
 import { Button, Card, EmptyState, Text, useRoleAccent, useToast } from '../../ui'
 import { Loadable } from '../Loadable'
 import { UpdatedAt } from '../UpdatedAt'
@@ -111,12 +111,17 @@ export function HomeworkTab({ child, openId, onLinkHandled }: HomeworkTabProps) 
   )
 
   const dayLabel = (day: string) => (day === today ? c('today') : formatDate(parseISODate(day), { lang }))
-  const dueText = (h: ApiHomework) => {
-    const date = formatDate(parseISODate(h.dueDate), { lang })
-    if (h.dueDate < today) return relativeDay(h.dueDate, today) === 'yesterday' ? t('homework.wasDue.yesterday') : t('homework.wasDue.on', { date })
-    const rel = relativeDay(h.dueDate, today)
-    return rel === 'today' ? t('homework.due.today') : rel === 'tomorrow' ? t('homework.due.tomorrow') : t('homework.due.on', { date })
-  }
+  const dueText = useCallback(
+    (h: ApiHomework) => {
+      const date = formatDate(parseISODate(h.dueDate), { lang })
+      if (h.dueDate < today) return relativeDay(h.dueDate, today) === 'yesterday' ? t('homework.wasDue.yesterday') : t('homework.wasDue.on', { date })
+      const rel = relativeDay(h.dueDate, today)
+      return rel === 'today' ? t('homework.due.today') : rel === 'tomorrow' ? t('homework.due.tomorrow') : t('homework.due.on', { date })
+    },
+    [lang, today, t],
+  )
+  // Stable for the memoised rows.
+  const onToggleRow = useCallback((h: ApiHomework) => void toggle(h), [toggle])
 
   return (
     <Loadable status={hasData ? 'success' : query.status} error={query.error} retry={() => void query.refetch()}>
@@ -165,8 +170,8 @@ export function HomeworkTab({ child, openId, onLinkHandled }: HomeworkTabProps) 
                 state={dueState(item.h, today, !!item.h.done)}
                 busy={busy.has(item.h.id)}
                 dueText={dueText}
-                onOpen={() => setSelectedId(item.h.id)}
-                onToggle={() => void toggle(item.h)}
+                onOpen={setSelectedId}
+                onToggle={onToggleRow}
                 tr={t}
               />
             )
@@ -183,12 +188,13 @@ interface RowProps {
   state: DueState
   busy: boolean
   dueText: (h: ApiHomework) => string
-  onOpen: () => void
-  onToggle: () => void
+  onOpen: (id: string) => void
+  onToggle: (h: ApiHomework) => void
   tr: TFunction
 }
 
-function HomeworkRow({ h, refs, state, busy, dueText, onOpen, onToggle, tr }: RowProps) {
+/** One homework (memoised: the list can pass 50 rows; its callbacks are stable and take the homework). */
+const HomeworkRow = memo(function HomeworkRow({ h, refs, state, busy, dueText, onOpen, onToggle, tr }: RowProps) {
   const accent = useRoleAccent()
   const done = !!h.done
   const meta = `${subjectOf(refs, h)} · ${teacherOf(refs, h, tr('homework.teacher'))} · ${dueText(h)}`
@@ -199,8 +205,8 @@ function HomeworkRow({ h, refs, state, busy, dueText, onOpen, onToggle, tr }: Ro
         accessibilityLabel={tr('homework.doneFor', { title: h.title })}
         accessibilityState={{ checked: done, disabled: busy }}
         disabled={busy}
-        onPress={onToggle}
-        hitSlop={sizes.hitSlop}
+        onPress={() => onToggle(h)}
+        hitSlop={hitSlopFor(BOX)}
         style={[styles.box, done && { backgroundColor: accent, borderColor: accent }, busy && styles.busy]}
       >
         {done ? (
@@ -209,7 +215,7 @@ function HomeworkRow({ h, refs, state, busy, dueText, onOpen, onToggle, tr }: Ro
           </Text>
         ) : null}
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${h.title}, ${meta}`} onPress={onOpen} style={styles.rowBody}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${h.title}, ${meta}`} onPress={() => onOpen(h.id)} style={styles.rowBody}>
         <Text variant="body" weight="semibold" tone={done ? 'ink3' : 'ink'} style={done ? styles.struck : undefined}>
           {h.title}
         </Text>
@@ -224,7 +230,7 @@ function HomeworkRow({ h, refs, state, busy, dueText, onOpen, onToggle, tr }: Ro
       </Pressable>
     </View>
   )
-}
+})
 
 interface DetailProps {
   h: ApiHomework
@@ -280,6 +286,9 @@ function HomeworkDetail({ h, refs, today, busy, lang, dueText, onBack, onToggle,
   )
 }
 
+/** The done checkbox: drawn at 28 dp, pressed in a 48 dp target. */
+const BOX = 28
+
 const styles = StyleSheet.create({
   list: { paddingBottom: 24, gap: 4 },
   footer: { textAlign: 'center', padding: 12 },
@@ -295,8 +304,8 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   box: {
-    width: 28,
-    height: 28,
+    width: BOX,
+    height: BOX,
     marginTop: 2,
     borderRadius: 6,
     borderWidth: 2,
@@ -305,7 +314,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   busy: { opacity: 0.5 },
-  rowBody: { flex: 1, gap: 2, minHeight: sizes.control - 8 },
+  rowBody: { flex: 1, gap: 2, minHeight: sizes.control },
   struck: { textDecorationLine: 'line-through' },
   detail: { gap: 12, paddingBottom: 24 },
   card: { gap: 8 },

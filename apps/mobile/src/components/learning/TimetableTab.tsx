@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   block: { gap: 12 },
   weeks: { flexDirection: 'row', gap: 8 },
   week: {
-    minHeight: sizes.control - 8,
+    minHeight: sizes.control,
     justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: radii.control,

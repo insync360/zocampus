@@ -527,7 +527,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  kind: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, padding: 12, gap: 2 },
+  kind: { minHeight: sizes.control, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, padding: 12, gap: 2 },
   input: {
     minHeight: 120,
     borderWidth: 1,

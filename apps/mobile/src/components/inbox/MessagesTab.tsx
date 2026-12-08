@@ -9,7 +9,7 @@ import { MESSAGING_HOURS, type ApiThread } from '@shared/threads'
 import { istLocal } from '../../data/inbox'
 import { threadKey, useMarkThreadRead, useSendMessage } from '../../data/inboxThreads'
 import { useT } from '../../i18n'
-import { colors, radii } from '../../theme'
+import { colors, radii, sizes } from '../../theme'
 import { EmptyState, Text, useRoleAccent, useToast } from '../../ui'
 import { ChatThread, Composer } from '../Chat'
 import { BackRow, Pill, useWriteError } from './bits'
@@ -157,6 +157,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   row: {
+    minHeight: sizes.control,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

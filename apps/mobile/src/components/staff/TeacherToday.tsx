@@ -9,7 +9,7 @@ import type { StaffMe } from '../../data/staff/me'
 import { findRegister, useTodayRegisters } from '../../data/staff/registers'
 import { useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
-import { colors, radii } from '../../theme'
+import { colors, radii, sizes } from '../../theme'
 import { Button, Card, ListRow, Screen, Text, useRoleAccent } from '../../ui'
 import { Loadable } from '../Loadable'
 import { OutboxBanner } from '../OutboxBanner'
@@ -97,6 +97,7 @@ export function TeacherToday({ me }: { me: StaffMe }) {
                         accessibilityRole="button"
                         accessibilityLabel={t('today.attMarkedAria', { present: register.counts.present, total: register.counts.total })}
                         onPress={open}
+                        style={styles.pillTarget}
                       >
                         <Pill tone="good">{t('today.attMarked', { present: register.counts.present, total: register.counts.total })}</Pill>
                       </Pressable>
@@ -185,6 +186,7 @@ export function TeacherToday({ me }: { me: StaffMe }) {
 }
 
 const styles = StyleSheet.create({
+  pillTarget: { minHeight: sizes.control, justifyContent: 'center' },
   stack: { gap: 16 },
   card: { gap: 12 },
   rows: { gap: 8 },

@@ -1,6 +1,6 @@
 // Task F1: the parent's Fees tab (account summary, instalments, history, receipts, the online switch).
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react-native'
+import { configure, fireEvent, screen, within } from '@testing-library/react-native'
 import ParentFees from '../app/(parent)/fees/index'
 import { clearTokens, saveTokens } from '../src/api/tokens'
 import { duePill, feeAccountKey, istToday, nextDue, paidPercent, totalDuePaise } from '../src/data/fees'

@@ -17,7 +17,7 @@ import { addDays, useSchoolToday } from '../../src/data/today'
 import { useT } from '../../src/i18n'
 import { markFirstScreen } from '../../src/reporting'
 import { usePrefs } from '../../src/store/prefs'
-import { colors, modules, radii } from '../../src/theme'
+import { colors, modules, radii, sizes } from '../../src/theme'
 import { Button, Card, EmptyState, Screen, Text, useRoleAccent } from '../../src/ui'
 
 /** Home: the selected child's day (the web's /parent), in one scroll. The bus tile is left out until transport has an API. */
@@ -157,7 +157,7 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
             accessibilityRole="button"
             accessibilityLabel={hw.homework.title}
             onPress={() => router.push({ pathname: '/(parent)/learning', params: { child: child.id, tab: 'homework', hw: hw.homework.id } })}
-            style={styles.rows}
+            style={styles.tappable}
           >
             <Text variant="body" weight="semibold">
               {t(hw.homework.dueDate < today ? 'home.feed.hwWasDue' : 'home.feed.hwDue', {
@@ -183,7 +183,7 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
             accessibilityRole="button"
             accessibilityLabel={notice.title}
             onPress={() => router.push({ pathname: '/(parent)/inbox', params: { tab: 'circulars', id: notice.id } })}
-            style={styles.rows}
+            style={styles.tappable}
           >
             <Text variant="body" weight="semibold">
               {notice.title}
@@ -383,6 +383,7 @@ const styles = StyleSheet.create({
   stack: { gap: 16 },
   card: { gap: 12 },
   rows: { gap: 8 },
+  tappable: { gap: 8, minHeight: sizes.control, justifyContent: 'center' },
   line: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   week: { flexDirection: 'row', gap: 4 },
   weekDay: {

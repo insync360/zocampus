@@ -25,7 +25,8 @@ export default function MarkAttendanceScreen() {
   const notFound = open.isError && (open.error as { status?: number } | null)?.status === 404
 
   return (
-    <Screen>
+    // The register is its own virtualised list, so the screen doesn't scroll around it.
+    <Screen scroll={false}>
       {!sectionId || notFound || (open.data && open.data.roster.length === 0) ? (
         <EmptyState title={t('mark.notFoundTitle')} description={t('mark.notFoundDesc')} />
       ) : (

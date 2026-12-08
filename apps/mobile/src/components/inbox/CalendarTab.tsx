@@ -164,10 +164,12 @@ const styles = StyleSheet.create({
   off: { opacity: 0.35 },
   monthTitle: { flex: 1, textAlign: 'center' },
   day: { flexDirection: 'row', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  // Grows with a large font (the day's number would clip in a fixed 48 dp box).
   dateBox: {
-    width: 48,
+    minWidth: 48,
     alignItems: 'center',
     paddingVertical: 4,
+    paddingHorizontal: 4,
     borderRadius: radii.control,
     backgroundColor: colors.paper2,
     borderWidth: 0,

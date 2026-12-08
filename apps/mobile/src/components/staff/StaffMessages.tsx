@@ -8,7 +8,7 @@ import { istLocal } from '../../data/inbox'
 import { threadKey, useMarkThreadRead, useSendMessage } from '../../data/inboxThreads'
 import { teacherThreads } from '../../data/staff/students'
 import { useT } from '../../i18n'
-import { colors } from '../../theme'
+import { colors, sizes } from '../../theme'
 import { EmptyState, Text, useRoleAccent, useToast } from '../../ui'
 import { ChatThread, Composer } from '../Chat'
 import { BackRow, Pill, useWriteError } from '../inbox/bits'
@@ -113,6 +113,6 @@ export function StaffThreadView({ thread, canMessageNow, today, onBack }: { thre
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
   flex: { flex: 1, flexShrink: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  row: { minHeight: sizes.control, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   pressed: { backgroundColor: colors.paper2 },
 })

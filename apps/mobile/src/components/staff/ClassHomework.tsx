@@ -5,6 +5,7 @@ import type { ApiHomework } from '@shared/learning'
 import { learningApi } from '../../data/client'
 import { useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
+import { sizes } from '../../theme'
 import { Button, Card, EmptyState, Text, useToast } from '../../ui'
 
 interface ClassHomeworkProps {
@@ -54,6 +55,7 @@ export function ClassHomework({ homework, label, sectionLabel, onPost }: ClassHo
                 accessibilityLabel={t('hw.preview', { name: h.attachment.fileName })}
                 disabled={!h.attachment.hasFile}
                 onPress={() => void openFile(h)}
+                style={styles.link}
               >
                 <Text variant="caption" tone="accent">
                   {h.attachment.fileName}
@@ -75,4 +77,5 @@ export function ClassHomework({ homework, label, sectionLabel, onPost }: ClassHo
 const styles = StyleSheet.create({
   list: { gap: 10 },
   card: { gap: 4 },
+  link: { minHeight: sizes.control, justifyContent: 'center', alignSelf: 'flex-start' },
 })

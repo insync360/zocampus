@@ -142,5 +142,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  code: { minWidth: 36, height: 28, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  code: { minWidth: 36, minHeight: 28, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
 })

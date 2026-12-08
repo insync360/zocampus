@@ -8,6 +8,7 @@ import { authErrorMessage } from '../../src/errors'
 import { useT } from '../../src/i18n'
 import { changeSchool, completeSignIn } from '../../src/session'
 import { usePrefs } from '../../src/store/prefs'
+import { sizes } from '../../src/theme'
 import { Button, Card, Screen, Text, TextField } from '../../src/ui'
 
 type Mode = 'choose' | 'parent' | 'staff'
@@ -73,6 +74,7 @@ export default function SignIn() {
         </Text>
         <Pressable
           accessibilityRole="button"
+          style={{ minHeight: sizes.control, justifyContent: 'center', alignSelf: 'flex-start' }}
           onPress={() => {
             void changeSchool(null).then(() => router.replace('/school'))
           }}
