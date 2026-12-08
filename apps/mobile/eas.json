@@ -5,17 +5,28 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": { "APP_VARIANT": "staging" },
-      "android": { "buildType": "apk" }
+      "android": { "buildType": "apk" },
+      "ios": { "simulator": true }
     },
     "staging": {
       "distribution": "internal",
       "env": { "APP_VARIANT": "staging" },
-      "android": { "buildType": "apk" }
+      "android": { "buildType": "apk" },
+      "ios": { "simulator": false }
     },
     "production": {
       "env": { "APP_VARIANT": "production" },
-      "android": { "buildType": "app-bundle" }
+      "android": { "buildType": "app-bundle" },
+      "ios": { "simulator": false }
     }
   },
-  "submit": { "production": {} }
+  "submit": {
+    "production": {
+      "ios": {
+        "appleId": "$APPLE_ID",
+        "ascAppId": "$ASC_APP_ID",
+        "appleTeamId": "$APPLE_TEAM_ID"
+      }
+    }
+  }
 }

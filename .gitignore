@@ -35,4 +35,6 @@ apps/mobile/android
 apps/mobile/ios
 # Per-environment Firebase config (EAS file secret GOOGLE_SERVICES_JSON); never committed
 apps/mobile/google-services*.json
+# The iOS one (EAS file secret GOOGLE_SERVICE_INFO_PLIST); never committed either
+apps/mobile/GoogleService-Info*.plist
 .expo

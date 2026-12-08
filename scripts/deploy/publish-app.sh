@@ -11,6 +11,11 @@
 #       Android test app's key, which must never be in a build (production is given the archive staging verified).
 #       Every other bucket keeps the build's own file (Play's app-signing key for in.zocampus.app, which the TWA and the
 #       native app share), and gets nothing at all if that file names the staging package or a staging key.
+#       The iOS universal-links file (.well-known/apple-app-site-association) is built with a placeholder Team ID. It
+#       goes up only with APPLE_TEAM_ID set: the placeholder becomes that Team ID, and the bundle id becomes the
+#       staging app's on staging's bucket. Without APPLE_TEAM_ID it isn't published (a warning; universal links stay
+#       off); a malformed APPLE_TEAM_ID or file stops the publish before anything is uploaded. The placeholder is never
+#       served. Always application/json, as Apple requires (the name has no extension).
 #   bash scripts/deploy/publish-app.sh prune    <build dir> <app bucket> [<previous build dir>]
 #       After the CloudFront invalidation. Deletes objects that neither this build nor the previous one has, so a
 #       tab that loaded the previous app can still lazy-load its chunks. It fails safe: see the prune case below.
@@ -35,6 +40,11 @@ IMMUTABLE='public, max-age=31536000, immutable'
 NO_CACHE='no-cache'
 
 LINKS='.well-known/assetlinks.json'
+AASA='.well-known/apple-app-site-association'
+# shared/installApp.ts APPLE_TEAM_ID_PLACEHOLDER, and the iOS bundle ids (apps/mobile/app.config.ts).
+AASA_PLACEHOLDER='APPLE_TEAM_ID'
+IOS_BUNDLE='in.zocampus.app'
+IOS_STAGING_BUNDLE='in.zocampus.app.staging'
 
 # The exact name infra/modules/storage gives staging's app bucket; anything else is not staging.
 is_staging_app_bucket() { [[ "$1" =~ ^school-os-staging-app-[0-9]{12}$ ]]; }
@@ -85,6 +95,45 @@ check_build_links() {
   return 1
 }
 
+# Writes the Apple file to publish into $apple_file, or leaves it empty when there is nothing to publish (the build has
+# no such file, or APPLE_TEAM_ID is unset). Returns 1, uploading nothing, on a malformed Team ID or file.
+apple_file=''
+prepare_apple_links() {
+  local src="$1/$AASA" team="${APPLE_TEAM_ID:-}" bundle="$IOS_BUNDLE" status=0
+  [[ -f "$src" ]] || return 0
+  if [[ -z "$team" ]]; then
+    echo "::warning::APPLE_TEAM_ID is not set: $AASA not published to $bucket (iOS universal links stay off)" >&2
+    return 0
+  fi
+  if [[ ! "$team" =~ ^[A-Z0-9]{10}$ ]]; then
+    echo "::error::APPLE_TEAM_ID is not an Apple Team ID (ten upper-case letters and digits): nothing uploaded to $bucket" >&2
+    return 1
+  fi
+  is_staging_app_bucket "$bucket" && bundle="$IOS_STAGING_BUNDLE"
+  apple_file="$(mktemp)"
+  # The build's file must be exactly what the build writes: one entry, the production app under the placeholder.
+  TEAM="$team" BUNDLE="$bundle" PLACEHOLDER="$AASA_PLACEHOLDER" PROD="$IOS_BUNDLE" node -e '
+    const e = process.env
+    const aasa = JSON.parse(require("fs").readFileSync(0, "utf8"))
+    const details = aasa && aasa.applinks && aasa.applinks.details
+    const d = Array.isArray(details) && details.length === 1 ? details[0] : null
+    const ok =
+      d && Array.isArray(d.appIDs) && d.appIDs.length === 1 && d.appIDs[0] === `${e.PLACEHOLDER}.${e.PROD}` &&
+      Array.isArray(d.components) && d.components.length > 0
+    if (!ok) process.exit(1)
+    d.appIDs = [`${e.TEAM}.${e.BUNDLE}`]
+    const out = JSON.stringify(aasa, null, 2)
+    if (out.includes(e.PLACEHOLDER)) process.exit(1)
+    process.stdout.write(out + "\n")
+  ' <"$src" >"$apple_file" 2>/dev/null || status=$?
+  if ((status)); then
+    echo "::error::$AASA in the build isn't the placeholder file the build writes: nothing uploaded to $bucket" >&2
+    rm -f "$apple_file"
+    apple_file=''
+    return 1
+  fi
+}
+
 list_files() { (cd "$1" && find . -type f | sed 's#^\./##'); }
 
 case "$phase" in
@@ -105,11 +154,19 @@ case "$phase" in
     else
       check_build_links "$dir"
     fi
+    prepare_apple_links "$dir"
+    # The build's Apple file is never copied as it is: it holds the placeholder (prepare_apple_links).
     aws s3 cp "$dir" "s3://$bucket" --recursive --exclude 'assets/*' --exclude 'index.html' \
-      --exclude '*.webmanifest' ${own_links[@]+"${own_links[@]}"} --cache-control "$NO_CACHE" --no-progress
+      --exclude '*.webmanifest' --exclude "$AASA" ${own_links[@]+"${own_links[@]}"} --cache-control "$NO_CACHE" \
+      --no-progress
     if ((${#own_links[@]})); then
       aws s3 cp "$staging_links" "s3://$bucket/$LINKS" --content-type 'application/json' \
         --cache-control "$NO_CACHE" --no-progress
+    fi
+    if [[ -n "$apple_file" ]]; then
+      aws s3 cp "$apple_file" "s3://$bucket/$AASA" --content-type 'application/json' --cache-control "$NO_CACHE" \
+        --no-progress
+      rm -f "$apple_file"
     fi
     if compgen -G "$dir/*.webmanifest" >/dev/null; then
       aws s3 cp "$dir" "s3://$bucket" --recursive --exclude '*' --include '*.webmanifest' \
@@ -142,6 +199,8 @@ case "$phase" in
     while IFS= read -r key; do [[ -n "$key" ]] && listed["$key"]=1; done <<<"$keys"
     missing=0
     while IFS= read -r f; do
+      # The Apple file isn't uploaded without APPLE_TEAM_ID (activate), so the listing may lack it.
+      [[ "$f" == "$AASA" ]] && continue
       if [[ -n "$f" && -z "${listed[$f]:-}" ]]; then
         echo "::error::the listing of s3://$bucket lacks $f, which this build just uploaded" >&2
         missing=1

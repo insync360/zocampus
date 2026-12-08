@@ -343,6 +343,22 @@ describe.runIf(canRun)('publish-app.sh prune with the Windows CLI (CRLF output)'
     expect(t.removed()).toEqual([])
   })
 
+  it('still prunes when the listing lacks only the Apple file (not published without APPLE_TEAM_ID), and keeps it', () => {
+    const t = build()
+    const aasa = '.well-known/apple-app-site-association'
+    mkdirSync(join(t.dist, '.well-known'), { recursive: true })
+    writeFileSync(join(t.dist, aasa), '{}')
+    let r = t.run('publish-app.sh', ['prune', t.dist, APP_BUCKET, t.prev])
+    expect(r.code, r.out).toBe(0)
+    expect(t.removed().sort()).toEqual(['assets/index-older.js', 'stale.txt'])
+    // Once published, it is this build's file and is kept.
+    t.put(APP_BUCKET, aasa)
+    r = t.run('publish-app.sh', ['prune', t.dist, APP_BUCKET, t.prev])
+    expect(r.code, r.out).toBe(0)
+    expect(t.removed()).not.toContain(aasa)
+    expect(t.has(APP_BUCKET, aasa)).toBe(true)
+  })
+
   it('deletes nothing when the listing fails', () => {
     const t = build()
     const r = t.run('publish-app.sh', ['prune', t.dist, APP_BUCKET, t.prev], { FAKE_LIST_FAIL: '1' })

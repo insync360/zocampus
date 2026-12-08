@@ -2,6 +2,8 @@
 //
 // - /manifest.webmanifest (shared/installApp.ts buildWebManifest), also served by `npm run dev`;
 // - /.well-known/assetlinks.json, from the signing fingerprints in apps/android-twa/signing-fingerprints.json;
+// - /.well-known/apple-app-site-association (iOS universal links), with a placeholder Team ID that
+//   scripts/deploy/publish-app.sh replaces with APPLE_TEAM_ID, or the file isn't published at all;
 // - /sw.js with this build's version, entry files and offline list filled in (sw-build.ts).
 //
 // All three go out through the usual publish script as plain files in the app bucket: no infrastructure change.
@@ -9,11 +11,18 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { APP_IDENTITY } from '../../shared/appIdentity.ts'
-import { buildAssetLinks, buildWebManifest } from '../../shared/installApp.ts'
+import {
+  APPLE_TEAM_ID_PLACEHOLDER,
+  buildAppleAppSiteAssociation,
+  buildAssetLinks,
+  buildWebManifest,
+} from '../../shared/installApp.ts'
 import { buildVersion, entryOf, fillServiceWorker, SHELL_FILES } from './sw-build.ts'
 
 export const MANIFEST_PATH = 'manifest.webmanifest'
 export const ASSET_LINKS_PATH = '.well-known/assetlinks.json'
+/** No extension: Apple requires exactly this name. The publish step uploads it as application/json. */
+export const APPLE_APP_SITE_ASSOCIATION_PATH = '.well-known/apple-app-site-association'
 export const FINGERPRINTS_FILE = 'apps/android-twa/signing-fingerprints.json'
 
 /** The signing certificates the website vouches for. Public values; the keys themselves never enter the repo. */
@@ -40,6 +49,8 @@ export function installFiles(): Plugin {
   let building = false
   const manifestText = () => `${JSON.stringify(buildWebManifest(APP_IDENTITY), null, 2)}\n`
   const assetLinksText = () => `${JSON.stringify(buildAssetLinks(readFingerprints(root), APP_IDENTITY), null, 2)}\n`
+  const appleText = () =>
+    `${JSON.stringify(buildAppleAppSiteAssociation(APPLE_TEAM_ID_PLACEHOLDER, APP_IDENTITY), null, 2)}\n`
   return {
     name: 'school-os:install-files',
     configResolved(config) {
@@ -56,12 +67,16 @@ export function installFiles(): Plugin {
         } else if (path === `/${ASSET_LINKS_PATH}`) {
           res.setHeader('Content-Type', 'application/json')
           res.end(assetLinksText())
+        } else if (path === `/${APPLE_APP_SITE_ASSOCIATION_PATH}`) {
+          res.setHeader('Content-Type', 'application/json')
+          res.end(appleText())
         } else next()
       })
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: MANIFEST_PATH, source: manifestText() })
       this.emitFile({ type: 'asset', fileName: ASSET_LINKS_PATH, source: assetLinksText() })
+      this.emitFile({ type: 'asset', fileName: APPLE_APP_SITE_ASSOCIATION_PATH, source: appleText() })
     },
     // After Vite has copied public/ into the build: now every served file exists and can be hashed.
     closeBundle() {

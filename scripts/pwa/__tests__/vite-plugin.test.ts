@@ -54,6 +54,8 @@ describe('the install-files plugin', () => {
       package_name: 'in.zocampus.app',
       sha256_cert_fingerprints: [FINGERPRINT],
     })
+    const apple = JSON.parse(emitted.get('.well-known/apple-app-site-association')!)
+    expect(apple.applinks.details[0].appIDs).toEqual(['APPLE_TEAM_ID.in.zocampus.app'])
     const sw = readFileSync(join(root, 'dist/sw.js'), 'utf8')
     const build = JSON.parse(/const BUILD = (.*)\n/.exec(sw)![1]!)
     expect(build.entry).toEqual(['/assets/index-abc.js'])
