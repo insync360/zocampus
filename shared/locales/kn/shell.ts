@@ -193,6 +193,10 @@ const kn: Translation<typeof en> = {
   'native.more.version': 'ಆವೃತ್ತಿ {version}',
   'native.more.back': 'ಹಿಂದೆ',
   'native.more.offline': 'ಇದಕ್ಕೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು. ಇಂಟರ್ನೆಟ್ ಬಂದಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  'native.links.otherSchool.title': 'ಬೇರೆ ಶಾಲೆಯ ಲಿಂಕ್',
+  'native.links.otherSchool.body': 'ಈ ಲಿಂಕ್ ಈ ಶಾಲೆಗೆ ಸೇರಿದೆ: {school}. ನೀವು ಸೈನ್ ಇನ್ ಆಗಿರುವ ಶಾಲೆ: {current}.',
+  'native.links.otherSchool.open': 'ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ',
+  'native.links.otherSchool.back': 'ಈಗ ಬೇಡ',
 }
 
 export default kn

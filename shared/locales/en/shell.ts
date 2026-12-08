@@ -202,4 +202,9 @@ export default {
   'native.more.version': 'Version {version}',
   'native.more.back': 'Back',
   'native.more.offline': 'This needs an internet connection. Try again when you are online.',
+  // Native app (Phase 3): a school web link for another school (app/link-other-school.tsx).
+  'native.links.otherSchool.title': 'Link for another school',
+  'native.links.otherSchool.body': 'This link is for {school}. You’re signed in to {current}.',
+  'native.links.otherSchool.open': 'Open in browser',
+  'native.links.otherSchool.back': 'Not now',
 } satisfies Dict

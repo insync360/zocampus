@@ -15,6 +15,7 @@ import { watchPushToken } from '../src/push'
 import { usePrefs } from '../src/store/prefs'
 import { colors } from '../src/theme'
 import { ScriptContext, ToastProvider } from '../src/ui'
+import { useWebLinks } from '../src/webLinks'
 
 void SplashScreen.preventAutoHideAsync()
 
@@ -32,7 +33,10 @@ export default function RootLayout() {
     () =>
       appApi.onSignedOut(() => {
         void clearQueryCache()
-        usePendingLink.getState().set(null)
+        // A notification's link belonged to the session that ended, so it goes. A school web link (it carries its
+        // school) belongs to nobody: it waits through sign-in, then opens, or shows the mismatch screen if the person
+        // signs in somewhere else (src/webLinks.ts). This is also what keeps it when a stale session is refused at launch.
+        if (!usePendingLink.getState().school) usePendingLink.getState().set(null)
         router.replace('/sign-in')
       }),
     [],
@@ -41,6 +45,9 @@ export default function RootLayout() {
   // A tapped notification opens its screen once the session is ready (src/notificationTaps.ts), and a replaced FCM
   // token is registered again while someone is signed in.
   useNotificationTaps()
+  // A school web link waits for the shell like a tap (app/+native-intent.ts); any other https address that opened the
+  // app goes to an in-app browser tab.
+  useWebLinks()
   useEffect(() => watchPushToken({ api: appApi.api, prefs: usePrefs, variant: config.variant }), [])
 
   if (!loaded && !error) return null

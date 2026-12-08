@@ -9,6 +9,8 @@
 #       no-cache, which switches users to the new app. If the rollout fails first, the old app stays live.
 #       Staging's app bucket alone gets apps/android-twa/staging/assetlinks.json in place of the build's: it trusts the
 #       Android test app's key, which must never be in a build (production is given the archive staging verified).
+#       Every other bucket keeps the build's own file (Play's app-signing key for in.zocampus.app, which the TWA and the
+#       native app share), and gets nothing at all if that file names the staging package or a staging key.
 #   bash scripts/deploy/publish-app.sh prune    <build dir> <app bucket> [<previous build dir>]
 #       After the CloudFront invalidation. Deletes objects that neither this build nor the previous one has, so a
 #       tab that loaded the previous app can still lazy-load its chunks. It fails safe: see the prune case below.
@@ -16,6 +18,7 @@ set -euo pipefail
 lib_dir="${BASH_SOURCE[0]//\\//}"
 lib_dir="$(dirname "$lib_dir")/lib"
 staging_links="$lib_dir/../../../apps/android-twa/staging/assetlinks.json"
+staging_keys="$lib_dir/../../../apps/android-twa/staging/signing-fingerprints.json"
 # shellcheck source-path=SCRIPTDIR source=lib/aws.sh
 source "$lib_dir/aws.sh"
 
@@ -56,6 +59,32 @@ check_staging_links() {
   fi
 }
 
+# Anywhere but staging: the build's links must not trust the staging package or any staging key (taken from staging's
+# links file and its fingerprints file, whichever exist). The build only ever reads Play's fingerprints, so this
+# catches a mistake, not a normal build. It fails closed: with no staging fingerprint to compare against (both files
+# missing, empty or unreadable) nothing is uploaded, rather than checking the package name alone.
+check_build_links() {
+  local links="$1/$LINKS" status=0
+  [[ -f "$links" ]] || return 0
+  STAGING_LINKS="$staging_links" STAGING_KEYS="$staging_keys" node -e '
+    const fs = require("fs")
+    const read = (f) => { try { return fs.readFileSync(f, "utf8") } catch { return "" } }
+    const text = fs.readFileSync(0, "utf8").toUpperCase()
+    const keys = new Set([...(read(process.env.STAGING_LINKS) + read(process.env.STAGING_KEYS))
+      .toUpperCase().matchAll(/([0-9A-F]{2}:){31}[0-9A-F]{2}/g)].map((m) => m[0]))
+    if (keys.size === 0) process.exit(3)
+    const bad = text.includes("IN.ZOCAMPUS.APP.STAGING") || [...keys].some((k) => text.includes(k))
+    process.exit(bad ? 1 : 0)
+  ' <"$links" 2>/dev/null || status=$?
+  case "$status" in
+    0) return 0 ;;
+    3) echo "::error::no staging fingerprint could be read from $staging_links or $staging_keys, so $LINKS can't be checked: nothing uploaded to $bucket" >&2 ;;
+    1) echo "::error::$LINKS in the build trusts the staging app or a staging key: nothing uploaded to $bucket" >&2 ;;
+    *) echo "::error::$LINKS could not be checked (node exited $status): nothing uploaded to $bucket" >&2 ;;
+  esac
+  return 1
+}
+
 list_files() { (cd "$1" && find . -type f | sed 's#^\./##'); }
 
 case "$phase" in
@@ -73,6 +102,8 @@ case "$phase" in
     if is_staging_app_bucket "$bucket"; then
       check_staging_links
       own_links=(--exclude "$LINKS")
+    else
+      check_build_links "$dir"
     fi
     aws s3 cp "$dir" "s3://$bucket" --recursive --exclude 'assets/*' --exclude 'index.html' \
       --exclude '*.webmanifest' ${own_links[@]+"${own_links[@]}"} --cache-control "$NO_CACHE" --no-progress

@@ -2,7 +2,8 @@
 // route. A parent session maps only parent links and a staff session only staff links (shared/notifications.ts
 // circularLink, shared/hr.ts MY_LEAVE_LINK / MY_CLAIMS_LINK, shared/payroll.ts MY_PAYSLIPS_LINK, shared/threads.ts
 // threadLink, shared/learning.ts nudgeLink). Anything else, a link that isn't an app path, a bad parameter, or a
-// child who isn't one of the parent's opens that session's home and changes nothing.
+// child who isn't one of the parent's opens that session's home and changes nothing. School web links
+// (src/webLinks.ts) use the same mapping; hasScreenFor tells them when a path has no screen, so they open the browser.
 import { isAppPath } from '@shared/notifications'
 
 export interface LinkRoute {
@@ -52,12 +53,15 @@ function splitLink(link: string): { path: string; query: Record<string, string> 
   return query ? { path, query } : null
 }
 
+/** The parent paths the app has a screen for (the switch below). */
+const PARENT_PATHS = new Set(['/parent', '/parent/inbox', '/parent/attendance', '/parent/fees', '/parent/learning'])
+
 const ME_TABS = new Set(['leave', 'claims', 'payslips'])
 
-/** A staff link → the staff app's tab; anything else → Today. */
-function staffRouteForLink(link: string): LinkRoute {
+/** A staff link → the staff app's tab, Today for a known path with a bad parameter, or null for a path with no screen. */
+function staffRoute(link: string): LinkRoute | null {
   const parts = splitLink(link)
-  if (!parts) return STAFF_TODAY
+  if (!parts) return null
   const { path, query } = parts
   const safe = (name: string) => (query[name] !== undefined && SAFE_ID.test(query[name]) ? query[name] : null)
   switch (path) {
@@ -78,15 +82,21 @@ function staffRouteForLink(link: string): LinkRoute {
       return { pathname: '/(staff)/class', params: { section, subject, tab: 'syllabus' } }
     }
     default:
-      return STAFF_TODAY
+      return null
   }
 }
 
-export function routeForLink(link: string, children: readonly { id: string }[], session: LinkSession = 'parent'): LinkRoute {
-  if (session === 'staff') return staffRouteForLink(link)
+/**
+ * The route a link opens: its screen, the session's home for a known path with a bad parameter (or a child who isn't
+ * the parent's), or null for a path the app has no screen for.
+ */
+function resolveLink(link: string, children: readonly { id: string }[], session: LinkSession): LinkRoute | null {
+  if (session === 'staff') return staffRoute(link)
   const parts = splitLink(link)
-  if (!parts) return HOME
+  if (!parts) return null
   const { path, query } = parts
+  // Whether the path has a screen is decided first: a bad parameter or someone else's child opens home, not the browser.
+  if (!PARENT_PATHS.has(path)) return null
 
   // Optional ids must be safe when present.
   const id = (name: string): string | null | undefined => {
@@ -100,6 +110,8 @@ export function routeForLink(link: string, children: readonly { id: string }[], 
   const withChild = (route: LinkRoute): LinkRoute => (child ? { ...route, childId: child } : route)
 
   switch (path) {
+    case '/parent':
+      return HOME
     case '/parent/inbox': {
       if (query.tab === 'messages') return { pathname: '/(parent)/inbox', params: { tab: 'messages' } }
       if (query.tab === 'circulars') {
@@ -127,6 +139,18 @@ export function routeForLink(link: string, children: readonly { id: string }[], 
       return HOME
     }
     default:
-      return HOME
+      return null
   }
+}
+
+export function routeForLink(link: string, children: readonly { id: string }[], session: LinkSession = 'parent'): LinkRoute {
+  return resolveLink(link, children, session) ?? (session === 'staff' ? STAFF_TODAY : HOME)
+}
+
+/**
+ * Whether the session has a screen for the link's path. A web link without one opens in an in-app browser tab
+ * (src/webLinks.ts); a notification tap keeps opening the home screen.
+ */
+export function hasScreenFor(link: string, session: LinkSession): boolean {
+  return resolveLink(link, [], session) !== null
 }

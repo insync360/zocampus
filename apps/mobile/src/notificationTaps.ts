@@ -1,23 +1,26 @@
-// Opening a notification. A tap (warm, or the one that cold-started the app) leaves its link here; the parent shell
+// Opening a notification or a school web link. A tap (warm, or the one that cold-started the app) leaves its link here,
+// and so does a school web link (src/webLinks.ts, with the link's school and address); the parent shell
 // takes it once the session is ready and the children are loaded, selects the child the link names (only if it is
 // theirs), and opens the screen (src/links.ts routeForLink). The staff shell takes it once the role's tabs are known,
 // and opens the tab the link names, or Today when the role has no such tab.
 import * as Notifications from 'expo-notifications'
 import { router, type Href } from 'expo-router'
 import { useEffect } from 'react'
-import { create } from 'zustand'
-import { routeForLink } from './links'
+import { routeForLink, type LinkSession } from './links'
+import { usePendingLink } from './pendingLink'
 import { usePrefs } from './store/prefs'
+import { divertWebLink } from './webLinks'
 
-interface PendingLink {
-  link: string | null
-  set(link: string | null): void
+export { usePendingLink } from './pendingLink'
+
+/** Takes the waiting link; a web link that is another school's, or has no screen here, is handled and gives null. */
+function takePendingLink(session: LinkSession): string | null {
+  const { link, school, url } = usePendingLink.getState()
+  usePendingLink.getState().set(null)
+  if (!link) return null
+  if (school && url && divertWebLink({ link, school, url }, session)) return null
+  return link
 }
-
-export const usePendingLink = create<PendingLink>()((set) => ({
-  link: null,
-  set: (link) => set({ link }),
-}))
 
 /** The link a tapped notification carries: FCM data `{ link, tag }` (server/src/messaging/fcm.ts). */
 export function linkOfResponse(response: Notifications.NotificationResponse): string | null {
@@ -69,8 +72,9 @@ export function useOpenPendingLink(children: readonly { id: string }[], ready: b
   const link = usePendingLink((s) => s.link)
   useEffect(() => {
     if (!link || !ready) return
-    usePendingLink.getState().set(null)
-    const route = routeForLink(link, children)
+    const taken = takePendingLink('parent')
+    if (!taken) return
+    const route = routeForLink(taken, children)
     if (route.childId) usePrefs.getState().setSelectedChildId(route.childId)
     router.push({ pathname: route.pathname, params: route.params } as Href)
   }, [link, ready, children])
@@ -81,8 +85,9 @@ export function useOpenPendingStaffLink(tabs: readonly string[], ready: boolean)
   const link = usePendingLink((s) => s.link)
   useEffect(() => {
     if (!link || !ready) return
-    usePendingLink.getState().set(null)
-    const route = routeForLink(link, [], 'staff')
+    const taken = takePendingLink('staff')
+    if (!taken) return
+    const route = routeForLink(taken, [], 'staff')
     const tab = route.pathname === '/(staff)' ? 'today' : route.pathname.slice('/(staff)/'.length)
     const target = tabs.includes(tab) ? route : { pathname: '/(staff)', params: {} }
     router.push({ pathname: target.pathname, params: target.params } as Href)
