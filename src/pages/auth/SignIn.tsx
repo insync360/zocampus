@@ -4,7 +4,7 @@ import { OTP_RESEND_SECONDS, type SchoolContext, type SignInResult } from '@shar
 import { authApi, schoolAddress } from '@/lib/authApi'
 import { isDevMode } from '@/lib/dev'
 import { useT, type TFunction } from '@/i18n'
-import { homeForCurrentRole, refreshServerSession, useSession } from '@/store'
+import { homeForCurrentRole, refreshServerSession, signOutEverywhere, useSession } from '@/store'
 import { usePushPrompt } from '@/data/notifications/device'
 import { chooseAnotherSchoolUrl, isSchoolLabel, openedFromApp, rememberSchool, rootDomainOf, schoolHome } from '@/lib/appHome'
 import { Tabs, TabsList, TabsTrigger, toast, useRoleAccent } from '@/components/app'
@@ -128,6 +128,13 @@ export async function finish(t: TFunction<'auth'>, navigate: ReturnType<typeof u
   const me = await refreshServerSession()
   if (!me) {
     toast.error(t('error.generic'))
+    return
+  }
+  // Admissions field visits (Phase 4): a sales executive works only in the app. The website signs them out again
+  // and says where to go, rather than open a portal with nothing in it for them.
+  if (me.activeRole === 'sales_executive') {
+    await signOutEverywhere()
+    toast.error(t('useApp.title'), { description: t('useApp.body'), duration: 15_000 })
     return
   }
   toast.success(t('signedIn', { name: useSession.getState().currentUser?.name ?? me.user.name }))

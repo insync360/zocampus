@@ -132,4 +132,7 @@ export default {
   'app.signedOut': 'Signed out',
   // Native app (Phase 1): the parent shell.
   'app.updatedAt': 'Updated {time}',
+  // Admissions field visits (Phase 4): a sales executive signing in on the website.
+  'useApp.title': 'Use the ZoCampus app',
+  'useApp.body': 'Your role at the school works in the ZoCampus app on your phone. Install it from the Play Store and sign in there.',
 } satisfies Dict

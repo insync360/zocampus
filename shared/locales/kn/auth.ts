@@ -129,6 +129,9 @@ const kn: Translation<typeof EN> = {
   'app.signedOut': 'ಸೈನ್ ಔಟ್ ಆಗಿದೆ',
   // Native app (Phase 1): the parent shell.
   'app.updatedAt': 'ನವೀಕರಣ: {time}',
+  // Admissions field visits (Phase 4): a sales executive signing in on the website.
+  'useApp.title': 'ZoCampus ಆ್ಯಪ್ ಬಳಸಿ',
+  'useApp.body': 'ಶಾಲೆಯಲ್ಲಿ ನಿಮ್ಮ ಪಾತ್ರ ನಿಮ್ಮ ಫೋನ್‌ನ ZoCampus ಆ್ಯಪ್‌ನಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಅದನ್ನು Play Store ನಿಂದ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ ಮತ್ತು ಅಲ್ಲಿ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
 }
 
 export default kn

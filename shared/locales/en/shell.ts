@@ -172,6 +172,7 @@ export default {
   'role.accountant': 'Accountant',
   'role.front_office': 'Front office',
   'role.counsellor': 'Counsellor',
+  'role.sales_executive': 'Sales executive',
   switchToRole: 'Switch to {role}',
   roleSwitched: 'Now working as: {role}',
 

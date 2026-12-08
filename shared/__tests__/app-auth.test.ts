@@ -35,7 +35,7 @@ describe('app session roles', () => {
   })
 
   it('knows its own roles', () => {
-    expect(APP_ROLES).toEqual(['parent', 'teacher', 'principal', 'staff'])
+    expect(APP_ROLES).toEqual(['parent', 'teacher', 'principal', 'staff', 'sales_executive'])
     expect(isAppRole('teacher')).toBe(true)
     expect(isAppRole('admin')).toBe(false)
     expect(isAppRole('accountant')).toBe(false)

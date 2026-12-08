@@ -129,6 +129,9 @@ const hi: Translation<typeof EN> = {
   'app.signedOut': 'साइन आउट हो गया',
   // Native app (Phase 1): the parent shell.
   'app.updatedAt': 'अपडेट: {time}',
+  // Admissions field visits (Phase 4): a sales executive signing in on the website.
+  'useApp.title': 'ZoCampus ऐप का उपयोग करें',
+  'useApp.body': 'स्कूल में आपकी भूमिका आपके फ़ोन पर ZoCampus ऐप में काम करती है। इसे Play Store से इंस्टॉल करें और वहीं साइन इन करें।',
 }
 
 export default hi

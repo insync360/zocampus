@@ -12,6 +12,9 @@ export const SCHOOL_ROLES = [
   'accountant',
   'front_office',
   'counsellor',
+  // Admissions field visits (native app Phase 4): a field executive. An app role (shared/app-auth.ts), scope 'self',
+  // no console menus; on the website it is sent to the app.
+  'sales_executive',
 ] as const
 export type SchoolRole = (typeof SCHOOL_ROLES)[number]
 
@@ -28,6 +31,7 @@ export const DEFAULT_SCOPE: Record<SchoolRole, RoleScope> = {
   accountant: 'school',
   front_office: 'school',
   counsellor: 'school',
+  sales_executive: 'self',
 }
 
 /** Roles a school can require an authenticator code for (AUTH-4). */
@@ -42,6 +46,7 @@ export const ROLE_PRIORITY: readonly SchoolRole[] = [
   'counsellor',
   'teacher',
   'staff',
+  'sales_executive',
   'parent',
 ]
 
@@ -83,6 +88,12 @@ export interface MeResponse {
   today?: string
   /** The server's clock (ISO instant) when it answered: a real school's day follows it (absent from an older server). */
   now?: string
+  /**
+   * Admissions field visits (Phase 4): true when this person may record visits here (a sales executive, or staff with
+   * the "Admissions visits" switch on) and the school has Admissions on. The app shows its Admissions tab on it.
+   * Always sent by a current server (absent from an older one: treat as false).
+   */
+  admissionsField?: boolean
   /**
    * Present only in a support view (Prompt 33): a platform team member is looking at this school, read-only. `user`
    * is then that team member, not anyone at the school.

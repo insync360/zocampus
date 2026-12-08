@@ -17,7 +17,7 @@ export interface StaffMe {
   school: MeResponse['school']
 }
 
-const isStaffRole = (role: unknown): role is StaffRole => role === 'teacher' || role === 'principal' || role === 'staff'
+const isStaffRole = (role: unknown): role is StaffRole => role === 'teacher' || role === 'principal' || role === 'staff' || role === 'sales_executive'
 
 export function useStaffMe() {
   const me = useMe()

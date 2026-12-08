@@ -36,6 +36,7 @@ const ROLE_LABEL: Record<SchoolRole, string> = {
   teacher: 'Teacher',
   staff: 'Non-teaching',
   parent: 'Parent',
+  sales_executive: 'Sales executive',
 }
 
 /**

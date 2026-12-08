@@ -357,7 +357,9 @@ export interface LeaveRequest {
 }
 
 export type EnquirySource = 'walk-in' | 'website' | 'whatsapp' | 'referral' | 'phone'
-export type EnquiryStage = 'new' | 'contacted' | 'visit' | 'applied' | 'test' | 'offered' | 'admitted' | 'lost'
+/** One list of stages for the mock CRM and the real leads (shared/admissions-field.ts, Phase 4). */
+export type { EnquiryStage } from '@shared/admissions-field'
+import type { EnquiryStage } from '@shared/admissions-field'
 
 export interface Enquiry {
   id: string

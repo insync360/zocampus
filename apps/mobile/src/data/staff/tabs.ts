@@ -10,7 +10,7 @@ import type { ModuleKey } from '@shared/modules'
 import type { SchoolStatus } from '@shared/platform'
 import { api } from '../../api/client'
 
-export type StaffRole = 'teacher' | 'principal' | 'staff'
+export type StaffRole = 'teacher' | 'principal' | 'staff' | 'sales_executive'
 
 export type TabName = 'today' | 'attendance' | 'class' | 'marks' | 'students' | 'me' | 'academics' | 'people' | 'money'
 
@@ -32,6 +32,8 @@ const ROLE_TABS: Record<StaffRole, readonly TabName[]> = {
   teacher: ['today', 'attendance', 'class', 'marks', 'students', 'me'],
   principal: ['today', 'academics', 'people', 'money', 'me'],
   staff: ['today', 'me'],
+  // Admissions field visits (Phase 4): lane M adds the Admissions tab (MeResponse.admissionsField).
+  sales_executive: ['today', 'me'],
 }
 
 /** What decides the tabs besides the role: the school's modules (GET /v1/school) and its menu choices. */

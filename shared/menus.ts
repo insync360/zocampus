@@ -20,6 +20,9 @@ export const MENU_ROLES = [
   'teacher',
   'staff',
   'parent',
+  // Phase 4: the sales executive works in the app only, so no module's menus are ever its (menuGrantable: scope 'self'
+  // and no row in the permission table).
+  'sales_executive',
 ] as const satisfies readonly SchoolRole[]
 
 const OFFICE: readonly SchoolRole[] = ['admin', 'front_office', 'counsellor']

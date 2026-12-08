@@ -1,6 +1,7 @@
 // App sessions (native app, Phase 0): the rules and the wire contract shared by the API and the app.
 //
-// - An app session carries only the roles the app has screens for (parent, teacher, principal, non-teaching staff),
+// - An app session carries only the roles the app has screens for (parent, teacher, principal, non-teaching staff, and
+//   from Phase 4 the sales executive, whose app is the Admissions tab),
 //   never a desk role (admin, accountant, front office, counsellor). A person holding only desk roles gets no app
 //   session (403 desk_role_only) and the app shows "Use ZoCampus on a computer".
 // - Access tokens last 15 minutes; refresh tokens are single use, and presenting a used one revokes the session.
@@ -10,7 +11,7 @@
 import { z } from 'zod'
 import { ROLE_PRIORITY, type SchoolRole, type SignInMethod } from './auth'
 
-export const APP_ROLES = ['parent', 'teacher', 'principal', 'staff'] as const
+export const APP_ROLES = ['parent', 'teacher', 'principal', 'staff', 'sales_executive'] as const
 export type AppRole = (typeof APP_ROLES)[number]
 
 export function isAppRole(value: unknown): value is AppRole {

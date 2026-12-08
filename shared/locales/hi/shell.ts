@@ -163,6 +163,7 @@ const hi: Translation<typeof en> = {
   'role.accountant': 'लेखाकार',
   'role.front_office': 'फ़्रंट ऑफ़िस',
   'role.counsellor': 'काउंसलर',
+  'role.sales_executive': 'सेल्स एग्ज़ीक्यूटिव',
   switchToRole: '{role} भूमिका पर जाएँ',
   roleSwitched: 'अब इस भूमिका में: {role}',
 

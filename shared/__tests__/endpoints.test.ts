@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RequestOptions } from '../api/client'
 import type { EndpointClient } from '../api/endpoints/client'
+import { createAdmissionsApi } from '../api/endpoints/admissions'
 import { createAttendanceApi } from '../api/endpoints/attendance'
 import { createCommsApi } from '../api/endpoints/comms'
 import { createDashboardsApi } from '../api/endpoints/dashboards'
@@ -176,5 +177,41 @@ describe('endpoint factories', () => {
     const refused = putUpload(async () => ({ status: 403 }), { url: 'https://s3/x', headers: {} }, body)
     await expect(refused).rejects.toBeInstanceOf(UploadError)
     await expect(refused).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('the admissions factory (Phase 4) calls every /v1/admissions route', async () => {
+    const { core, calls } = fakeCore()
+    const last = () => calls[calls.length - 1]!
+    const api = createAdmissionsApi(core)
+
+    await api.leads({ mine: true, stage: 'new', unassigned: false, q: 'sharma', cursor: 'c1' })
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/leads', options: { query: { mine: 1, stage: 'new', q: 'sharma', cursor: 'c1' } } })
+    expect(last().options?.query).not.toHaveProperty('unassigned')
+    await api.lead('l 1')
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/leads/l%201' })
+    await api.createLead({ childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' }, 'k1')
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/leads', options: { idempotencyKey: 'k1' } })
+    await api.updateLead('l1', { stage: 'contacted' }, 'k2')
+    expect(last()).toMatchObject({ method: 'PATCH', path: '/v1/admissions/leads/l1', body: { stage: 'contacted' } })
+    await api.addNote('l1', { text: 'Called' })
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/leads/l1/notes', body: { text: 'Called' } })
+    await api.assign({ leadIds: ['l1'], ownerId: null })
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/leads/assign', body: { leadIds: ['l1'], ownerId: null } })
+    await api.assignees()
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/assignees' })
+    await api.requestPhotoUpload({ contentType: 'image/jpeg', sizeBytes: 1000 })
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/visits/upload' })
+    await api.recordVisit({} as never, 'outbox-1')
+    expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/visits', options: { idempotencyKey: 'outbox-1' } })
+    await api.leadVisits('l1')
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/leads/l1/visits' })
+    await api.visits({ personId: 's1', date: '2026-12-08' })
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/visits', options: { query: { personId: 's1', date: '2026-12-08' } } })
+    await api.visitPhoto('v1')
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/visits/v1/photo' })
+    await api.scoreboard({ from: '2026-12-01', to: '2026-12-08' })
+    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/scoreboard', options: { query: { from: '2026-12-01', to: '2026-12-08' } } })
+    await api.setStaffField('s1', { on: false }, 'k3')
+    expect(last()).toMatchObject({ method: 'PUT', path: '/v1/admissions/staff/s1/field', body: { on: false }, options: { idempotencyKey: 'k3' } })
   })
 })

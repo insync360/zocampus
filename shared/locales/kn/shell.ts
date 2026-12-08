@@ -163,6 +163,7 @@ const kn: Translation<typeof en> = {
   'role.accountant': 'ಲೆಕ್ಕಿಗರು',
   'role.front_office': 'ಫ್ರಂಟ್ ಆಫೀಸ್',
   'role.counsellor': 'ಸಲಹೆಗಾರರು',
+  'role.sales_executive': 'ಸೇಲ್ಸ್ ಎಕ್ಸಿಕ್ಯೂಟಿವ್',
   switchToRole: 'ಪಾತ್ರ ಬದಲಿಸಿ: {role}',
   roleSwitched: 'ಈಗಿನ ಪಾತ್ರ: {role}',
 

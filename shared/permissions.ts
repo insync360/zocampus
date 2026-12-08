@@ -75,7 +75,16 @@ export const FIXED_ACTIONS = {
   'attendance.leave.apply': ['parent'],
   'attendance.leave.decide': ['teacher'],
   // Staff check-in and out (Prompt 14, ATT-6): anyone on the staff checks themselves in (their own record only).
-  'attendance.checkin': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  'attendance.checkin': [
+    'teacher',
+    'principal',
+    'staff',
+    'admin',
+    'accountant',
+    'front_office',
+    'counsellor',
+    'sales_executive',
+  ],
   // Circulars (Prompt 22, COM-1): the office (Communication → Compose) and the principal (Send circular) send them,
   // see their delivery and read figures, and resend to the failed ones. Templates and the school calendar (COM-7) are
   // edited by the same two. All also need the school's Communication edit.
@@ -138,9 +147,27 @@ export const FIXED_ACTIONS = {
   // and also need the school's HR view. An approved claim is paid, with a month's salary or separately, by the office
   // that runs payroll: the admin or the accountant, who also need the school's HR edit. HR's holiday list and balance
   // adjustments are the table's hr.edit.
-  'hr.leave.apply': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  'hr.leave.apply': [
+    'teacher',
+    'principal',
+    'staff',
+    'admin',
+    'accountant',
+    'front_office',
+    'counsellor',
+    'sales_executive',
+  ],
   'hr.leave.decide': ['principal', 'admin'],
-  'hr.claims.submit': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  'hr.claims.submit': [
+    'teacher',
+    'principal',
+    'staff',
+    'admin',
+    'accountant',
+    'front_office',
+    'counsellor',
+    'sales_executive',
+  ],
   'hr.claims.decide': ['principal', 'admin'],
   'hr.claims.pay': ['admin', 'accountant'],
   // Payroll (Prompt 29, HR-3, HR-4, HR-6). The office that runs payroll (the admin and the accountant) sets salary
@@ -154,7 +181,16 @@ export const FIXED_ACTIONS = {
   'payroll.manage': ['admin', 'accountant'],
   'payroll.lock': ['admin', 'accountant'],
   'payroll.export': ['admin', 'accountant'],
-  'payroll.payslips.own': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  'payroll.payslips.own': [
+    'teacher',
+    'principal',
+    'staff',
+    'admin',
+    'accountant',
+    'front_office',
+    'counsellor',
+    'sales_executive',
+  ],
   // Privacy (Prompt 35, CMP-1..3). A parent answers the consent questions, raises requests about their own children's
   // data and downloads their own family's export (privacy.own; the routes check each child against the parent's own).
   // The school's leaders see consents, record paper forms, handle requests, set the retention schedule and the
@@ -181,10 +217,38 @@ export const FIXED_ACTIONS = {
   // school raised. Support access ("view as school") is the school's to give, by its admin alone (as the handover
   // sign-off is): the admin sees every request and every access there has been, grants or declines a request, and
   // revokes an access at any moment. (The principal is told when access is opened without consent.)
-  'support.tickets.raise': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  'support.tickets.raise': [
+    'teacher',
+    'principal',
+    'staff',
+    'admin',
+    'accountant',
+    'front_office',
+    'counsellor',
+    'sales_executive',
+  ],
   'support.tickets.view_all': ['admin', 'principal'],
   'support.access.view': ['admin'],
   'support.access.decide': ['admin'],
+  // Admissions field visits (native app Phase 4; docs/superpowers/specs/2026-12-08-admissions-field-visits-design.md).
+  // - admissions.field.visit: record a visit and add or edit one's OWN leads, in the app. The sales executive, plus any
+  //   member of staff whose "Admissions visits" switch is on (staff.admissions_field): the switch is a flag on the
+  //   person, read by can() from Principal.admissionsField, not a role.
+  // - admissions.leads.work: own leads, notes and stage changes on the website (the office's Admissions screens).
+  // - admissions.leads.assign: assign and reassign leads. admissions.leads.view_all: every lead, not only one's own.
+  // - admissions.visits.view: visits with their photos and locations. Never front office (decision 9): it gets the
+  //   leads and assigning, but not where a family lives on a map or a child's photo.
+  // - admissions.scoreboard.view: the per-person scoreboard.
+  // - admissions.field.manage: turn a staff member's "Admissions visits" switch on or off (the staff profile).
+  // The office roles in the table (admin, counsellor, principal) also need the school's Admissions view
+  // (FIXED_ACTION_NEEDS), so switching Admissions off for a role in Settings takes these away too.
+  'admissions.field.visit': ['sales_executive'],
+  'admissions.leads.work': ['admin', 'counsellor', 'front_office', 'principal'],
+  'admissions.leads.assign': ['admin', 'counsellor', 'front_office', 'principal'],
+  'admissions.leads.view_all': ['admin', 'counsellor', 'front_office', 'principal'],
+  'admissions.visits.view': ['admin', 'counsellor', 'principal'],
+  'admissions.scoreboard.view': ['admin', 'counsellor', 'principal'],
+  'admissions.field.manage': ['admin', 'principal'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -238,6 +302,12 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Rec
   'rollover.view': 'students.view',
   'rollover.manage': 'students.edit',
   'rollover.commit': 'students.edit',
+  'admissions.leads.work': 'admissions.view',
+  'admissions.leads.assign': 'admissions.view',
+  'admissions.leads.view_all': 'admissions.view',
+  'admissions.visits.view': 'admissions.view',
+  'admissions.scoreboard.view': 'admissions.view',
+  'admissions.field.manage': 'admissions.view',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`
@@ -354,6 +424,11 @@ export interface Principal {
   /** The role's field flags. */
   fields: Partial<Record<FieldKey, boolean>>
   /**
+   * The person's staff record has the "Admissions visits" switch on (staff.admissions_field, Phase 4): it grants
+   * admissions.field.visit whatever the staff role. Absent or false otherwise (parents never).
+   */
+  admissionsField?: boolean
+  /**
    * Set only for a support view (Prompt 33): a platform team member looking at the school read-only. Such a
    * principal is nobody at the school: can() answers it from SUPPORT_VIEW_ACTIONS alone, whatever its role, modules
    * and scope say (they are filled in only so screens built for the office can draw).
@@ -465,7 +540,7 @@ export function can(principal: Principal, action: Action, record?: PermissionRec
   // A support view is checked first and on its own list: nothing below (roles, the school's table, scope) applies.
   if (principal.support) return SUPPORT_VIEW_ACTIONS.has(action)
   if (Object.hasOwn(FIXED_ACTIONS, action)) {
-    if (!(FIXED_ACTIONS[action as FixedAction] as readonly SchoolRole[]).includes(principal.role)) return false
+    if (!holdsFixedAction(principal, action as FixedAction)) return false
     // The student-file actions also need the school's Students view for a role in its table, so switching Students
     // off for a role (Settings) switches these off too. Front office has no column and keeps its fixed grant.
     const need = FIXED_ACTION_NEEDS[action as FixedAction]
@@ -489,6 +564,20 @@ export function can(principal: Principal, action: Action, record?: PermissionRec
     default:
       return true
   }
+}
+
+/**
+ * Whether the principal's role (or, for admissions.field.visit, the "Admissions visits" switch on their staff record)
+ * holds a fixed action, before the table's needs and the scope. A parent session never takes the switch.
+ */
+export function holdsFixedAction(principal: Principal, action: FixedAction): boolean {
+  if ((FIXED_ACTIONS[action] as readonly SchoolRole[]).includes(principal.role)) return true
+  return (
+    action === 'admissions.field.visit' &&
+    principal.admissionsField === true &&
+    principal.staffId !== null &&
+    principal.role !== 'parent'
+  )
 }
 
 function inScope(p: Principal, record: PermissionRecord): boolean {
