@@ -18,7 +18,8 @@
 // "Office or field" routes are gated signed_in and decide in the handler, since either of two actions lets one in:
 // can(admissions.leads.work) for the office, can(admissions.field.visit) on the caller's own staff record for the
 // field (a sales executive, or anyone whose switch is on). Anyone else is 403. The visit routes (lane A2) live in
-// their own file and mount beside these.
+// routes/admissions-visits.ts and mount beside these. Lane A2 also: GET /leads/:id gives a field person a read-only
+// view of a lead they visited but don't own, and an assign tells each new field owner once ("New families to visit").
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { assignBody, leadCreateBody, leadNoteBody, leadPatchBody, staffFieldBody } from '@shared/admissions-field'
@@ -37,6 +38,8 @@ import {
   visibleLead,
   type LeadActor,
 } from '../admissions/leads'
+import { noticeLeadsAssigned } from '../admissions/notify'
+import { visitedLead } from '../admissions/visits'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
 import { decodeCursor } from '../http/cursor'
@@ -44,8 +47,10 @@ import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
+import { queueStaffPush } from '../hr/notify'
 import { AppError } from '../lib/errors'
 import { byId, leadListQuery } from './admissions-schemas'
+import { pushAfter } from './hr-leave'
 
 /** The caller as a lead worker: office, field, or 403. */
 async function leadActor(c: Context<AppEnv>): Promise<LeadActor> {
@@ -76,7 +81,15 @@ export function admissionsRoutes() {
     const actor = await leadActor(c)
     const lead = await withSchoolFor(c, async (scope) => {
       await requireAdmissionsOn(scope)
-      return visibleLead(scope, actor, id)
+      try {
+        return await visibleLead(scope, actor, id)
+      } catch (error) {
+        // A field person who visited someone else's lead sees it read-only (lane A2, review M6); nothing else of it.
+        if (error instanceof AppError && error.code === 'not_found' && actor.field && !actor.office) {
+          return visitedLead(scope, actor.staffId, id)
+        }
+        throw error
+      }
     })
     return c.json(lead)
   })
@@ -161,9 +174,13 @@ export function admissionsRoutes() {
     validate('json', assignBody),
     async (c) => {
       const { leadIds, ownerId } = c.req.valid('json')
-      const { clock } = c.var.deps
+      const { clock, jobs } = c.var.deps
       const ctx = auditContextOf(c)
-      const leads = await withSchoolFor(c, async (scope) => {
+      const {
+        body: leads,
+        queued,
+        ids,
+      } = await withSchoolFor(c, async (scope) => {
         await requireAdmissionsOn(scope)
         const changes = await assignLeads(scope, clock, leadIds, ownerId)
         // A lead already theirs: nothing changed, nothing to audit (review M2).
@@ -177,10 +194,14 @@ export function admissionsRoutes() {
             { ownerId: after.ownerId },
           )
         }
+        // The new owner hears once per call ("New families to visit: N"), field people only (lane A2).
+        const ids = await noticeLeadsAssigned(scope, clock, changes, c.var.requestId)
+        const queued = await queueStaffPush(scope, jobs.enqueue, ids)
         const body = { leads: changes.map((ch) => ch.after) }
         await completeIdempotentIn(c, scope.tx, 200, body)
-        return body
+        return { body, queued, ids }
       })
+      await pushAfter(c, queued, ids)
       return c.json(leads)
     },
   )

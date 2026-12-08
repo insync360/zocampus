@@ -52,9 +52,12 @@ const hi: Translation<typeof en> = {
   'year.archived': 'संग्रहित',
   'year.upcoming': 'शुरू नहीं हुआ',
   'year.past': 'पिछला वर्ष',
-  'yearBanner.archived': '{year} संग्रहित है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए {current} पर जाएँ।',
-  'yearBanner.past': '{year} पिछला वर्ष है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए {current} पर जाएँ।',
-  'yearBanner.upcoming': 'आप {year} की तैयारी कर रहे हैं। यह वर्ष अभी शुरू नहीं हुआ है: केवल इसकी तैयारी (नए प्रवेश और छात्रों की कक्षाएँ, शुल्क संरचना, समय-सारणी, छुट्टियाँ) बदली जा सकती है।',
+  'yearBanner.archived':
+    '{year} संग्रहित है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए {current} पर जाएँ।',
+  'yearBanner.past':
+    '{year} पिछला वर्ष है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए {current} पर जाएँ।',
+  'yearBanner.upcoming':
+    'आप {year} की तैयारी कर रहे हैं। यह वर्ष अभी शुरू नहीं हुआ है: केवल इसकी तैयारी (नए प्रवेश और छात्रों की कक्षाएँ, शुल्क संरचना, समय-सारणी, छुट्टियाँ) बदली जा सकती है।',
   'yearBanner.other': 'आप {year} देख रहे हैं।',
   'yearBanner.back': '{year} पर वापस जाएँ',
   'yearBanner.backToCurrent': 'चालू वर्ष पर वापस जाएँ',
@@ -62,7 +65,8 @@ const hi: Translation<typeof en> = {
   'yearLock.upcoming': '{year} अभी शुरू नहीं हुआ है: यह वर्ष शुरू होने पर किया जा सकता है।',
   'yearLock.archivedNoCurrent': '{year} संग्रहित है। बदलाव के लिए चालू वर्ष पर जाएँ।',
   'yearLock.archived': '{year} संग्रहित है। बदलाव के लिए {current} पर जाएँ।',
-  'yearBanner.archivedNoCurrent': '{year} संग्रहित है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए चालू वर्ष पर जाएँ।',
+  'yearBanner.archivedNoCurrent':
+    '{year} संग्रहित है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए चालू वर्ष पर जाएँ।',
 
   searchLabel: 'खोजें',
   searchParent: 'रसीदें और शिक्षक खोजें',
@@ -114,9 +118,11 @@ const hi: Translation<typeof en> = {
   'notice.claimPaid': '{amount} के आपके दावे {number} का भुगतान हो गया',
   'notice.payslip': '{monthName} की आपकी वेतन पर्ची तैयार है',
   'notice.supportRequest': 'ZoCampus सहायता टीम के {name} आपके विद्यालय का डेटा देखने की अनुमति चाहते हैं',
-  'notice.supportBreakGlass': 'ZoCampus सहायता टीम के {name} ने स्वीकृति की प्रतीक्षा किए बिना आपके विद्यालय का डेटा केवल देखने के लिए खोला है',
+  'notice.supportBreakGlass':
+    'ZoCampus सहायता टीम के {name} ने स्वीकृति की प्रतीक्षा किए बिना आपके विद्यालय का डेटा केवल देखने के लिए खोला है',
   'notice.ticketReply': 'ZoCampus सहायता टीम ने टिकट {number} का उत्तर दिया',
   'notice.ticketResolved': 'टिकट {number} हल के रूप में चिह्नित किया गया',
+  'notice.admissionsAssigned': 'मिलने के लिए नए परिवार: {count}',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',
@@ -137,7 +143,8 @@ const hi: Translation<typeof en> = {
   'install.title': 'सूचनाओं के लिए ऐप इंस्टॉल करें',
   'install.body': 'ऐप बंद होने पर भी इस डिवाइस पर अनुपस्थिति की सूचना और नोटिस पाएँ।',
   'install.button': 'ऐप इंस्टॉल करें',
-  'install.iosBody': 'iPhone पर: शेयर पर टैप करें, फिर “होम स्क्रीन में जोड़ें” चुनें। फिर सूचनाएँ पाने के लिए होम स्क्रीन से ऐप खोलें।',
+  'install.iosBody':
+    'iPhone पर: शेयर पर टैप करें, फिर “होम स्क्रीन में जोड़ें” चुनें। फिर सूचनाएँ पाने के लिए होम स्क्रीन से ऐप खोलें।',
   'install.dismiss': 'बंद करें',
   'install.staffBody': 'ऐप बंद होने पर भी इस डिवाइस पर स्कूल की सूचनाएँ पाएँ।',
   'install.playBody': 'ऐप बंद होने पर भी फ़ोन पर सूचनाएँ पाने के लिए Google Play से {app} ऐप लें।',
@@ -168,15 +175,18 @@ const hi: Translation<typeof en> = {
   roleSwitched: 'अब इस भूमिका में: {role}',
 
   'suspended.title': 'यह स्कूल अभी केवल देखने के लिए है',
-  'suspended.body': 'स्कूल का ZoCampus खाता निलंबित है। आप सब कुछ देख सकते हैं, लेकिन खाता फिर से चालू होने तक बदलाव सहेजे नहीं जा सकते।',
+  'suspended.body':
+    'स्कूल का ZoCampus खाता निलंबित है। आप सब कुछ देख सकते हैं, लेकिन खाता फिर से चालू होने तक बदलाव सहेजे नहीं जा सकते।',
 
   'testMode.title.uat': 'टेस्ट मोड: यह स्कूल अभी UAT में है',
   'testMode.title.handover': 'टेस्ट मोड: इस स्कूल का हैंडओवर चल रहा है',
   'testMode.title.training': 'टेस्ट मोड: यह एक ट्रेनिंग सैंडबॉक्स है',
-  'testMode.body': 'संदेश केवल टेस्ट सूची तक जाते हैं, और भुगतान टेस्ट भुगतान हैं। यहाँ से कुछ भी अभिभावकों तक नहीं पहुँचता और न ही असली पैसे का लेन-देन होता है।',
+  'testMode.body':
+    'संदेश केवल टेस्ट सूची तक जाते हैं, और भुगतान टेस्ट भुगतान हैं। यहाँ से कुछ भी अभिभावकों तक नहीं पहुँचता और न ही असली पैसे का लेन-देन होता है।',
   'testMode.openHandover': 'हैंडओवर खोलें',
   // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
-  'banner.maintenance.scheduled': 'नियोजित रखरखाव: {title}। {day}, {start} से {end} तक। इस दौरान ZoCampus थोड़ी देर के लिए उपलब्ध नहीं रह सकता।',
+  'banner.maintenance.scheduled':
+    'नियोजित रखरखाव: {title}। {day}, {start} से {end} तक। इस दौरान ZoCampus थोड़ी देर के लिए उपलब्ध नहीं रह सकता।',
   'banner.maintenance.inProgress': 'रखरखाव चल रहा है: {title}। लगभग {end} तक कुछ चीज़ें धीमी या अनुपलब्ध रह सकती हैं।',
   'banner.incident': 'हम एक समस्या की जाँच कर रहे हैं: {title}।',
   'banner.statusPage': 'स्थिति पृष्ठ',
@@ -203,7 +213,8 @@ const hi: Translation<typeof en> = {
   'native.lock.setting': 'फ़िंगरप्रिंट या चेहरे से अनलॉक करें',
   'native.lock.settingHint': 'ऐप खोलते समय फ़िंगरप्रिंट, चेहरा या फ़ोन का पिन माँगें।',
   'native.lock.notOn': 'फ़िंगरप्रिंट या चेहरे से अनलॉक चालू नहीं हुआ।',
-  'native.lock.turnedOff': 'फ़िंगरप्रिंट या चेहरे से अनलॉक बंद कर दिया गया। इस फ़ोन में कोई फ़िंगरप्रिंट या चेहरा सेट नहीं है।',
+  'native.lock.turnedOff':
+    'फ़िंगरप्रिंट या चेहरे से अनलॉक बंद कर दिया गया। इस फ़ोन में कोई फ़िंगरप्रिंट या चेहरा सेट नहीं है।',
   'native.links.otherSchool.title': 'दूसरे स्कूल का लिंक',
   'native.links.otherSchool.body': 'यह लिंक {school} के लिए है। आप {current} में साइन इन हैं।',
   'native.links.otherSchool.open': 'ब्राउज़र में खोलें',

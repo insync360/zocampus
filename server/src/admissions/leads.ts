@@ -349,6 +349,14 @@ export async function assignees(scope: SchoolScope): Promise<Assignee[]> {
   })
 }
 
+/** Of these staff, those who do field visits (a sales executive, or the switch on with an app role). */
+export async function fieldStaffIds(scope: SchoolScope, staffIds: readonly string[]): Promise<Set<string>> {
+  const wanted = new Set(staffIds)
+  const people = (await staffPeople(scope)).filter((p) => wanted.has(p.staff_id))
+  const holding = await holdingOf(scope, people)
+  return new Set(people.filter((p) => holding.get(p.staff_id)?.field).map((p) => p.staff_id))
+}
+
 /** The person (staff id) if they can own leads, else 422 not_assignable. Returns their name. */
 export async function assignableName(scope: SchoolScope, staffId: string): Promise<string> {
   const [person] = await staffPeople(scope, staffId)
@@ -365,13 +373,13 @@ export async function assignableName(scope: SchoolScope, staffId: string): Promi
 // ── Writing ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Serialises writes about one family and year, so the duplicate check holds under concurrent requests. */
-async function lockFamily({ tx, schoolId }: SchoolScope, year: string, phone: string): Promise<void> {
+export async function lockFamily({ tx, schoolId }: SchoolScope, year: string, phone: string): Promise<void> {
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${`admission_lead:${schoolId}:${year}:${phone}`}, 0))`,
   )
 }
 
-interface Existing {
+export interface Existing {
   id: string
   stage: EnquiryStage
   owner_id: string | null
@@ -379,7 +387,7 @@ interface Existing {
   [key: string]: unknown
 }
 
-async function familyLead(
+export async function familyLead(
   { tx }: SchoolScope,
   year: string,
   phone: string,

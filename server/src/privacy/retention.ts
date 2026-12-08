@@ -28,6 +28,7 @@ import { AppError } from '../lib/errors'
 import type { Logger } from '../lib/logger'
 import { uuidv7 } from '../lib/uuid'
 import type { FileStore } from '../storage/files'
+import { runAdmissionsRetention } from '../admissions/retention'
 import { deleteErasureFiles, eraseStudentRows, prepareErasure } from './erasure'
 import { expireExports } from './exports'
 
@@ -325,6 +326,16 @@ export async function runRetentionJob(deps: RetentionDeps): Promise<Record<strin
     } catch (error) {
       failed++
       log.error({ err: error, school_id: id }, 'retention: the school’s run failed')
+    }
+    // Admissions (Phase 4): visit photos after the admission season, and families not admitted 12 months later. Not a
+    // school-set period (the spec fixes it), so it runs whatever the school's retention rules say.
+    try {
+      const adm = await runAdmissionsRetention(deps, id)
+      records += adm.photosDeleted + adm.leadsAnonymised
+      if (adm.failed) failed++
+    } catch (error) {
+      failed++
+      log.error({ err: error, school_id: id }, 'retention: the school’s admissions run failed')
     }
   }
   if (failed) throw new Error(`retention: ${failed} of ${rows.length} schools failed (pg-boss will retry)`)

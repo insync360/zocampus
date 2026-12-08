@@ -40,9 +40,18 @@ function nulPath(value: unknown, path: string[], depth = 0): string[] | null {
   return null
 }
 
+export interface ValidateOptions {
+  /**
+   * A route's own refusal for some failures (e.g. 422 consent_required for a visit photo without consent): given the
+   * issues, an error to throw instead of the usual 400 validation_failed, or undefined to keep that.
+   */
+  refuse?: (issues: ValidationIssue[]) => AppError | undefined
+}
+
 export function validate<Target extends keyof ValidationTargets, Schema extends z.ZodType>(
   target: Target,
   schema: Schema,
+  options: ValidateOptions = {},
 ) {
   const handler = validator(target, async (value): Promise<z.output<Schema>> => {
     // Postgres text can't hold a NUL character: one would reach the database and fail there as a 500 (Prompt 36: ZAP
@@ -55,9 +64,11 @@ export function validate<Target extends keyof ValidationTargets, Schema extends 
     }
     const result = await schema.safeParseAsync(value)
     if (!result.success) {
-      throw new AppError('validation_failed', 'Some fields are missing or invalid.', {
-        details: toValidationIssues(result.error),
-      })
+      const issues = toValidationIssues(result.error)
+      throw (
+        options.refuse?.(issues) ??
+        new AppError('validation_failed', 'Some fields are missing or invalid.', { details: issues })
+      )
     }
     return result.data
   })

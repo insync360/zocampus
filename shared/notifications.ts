@@ -38,6 +38,8 @@ import type { ModuleKey } from './modules'
  * school (for its admins), or the platform owner opened access without consent (for its admins and principal).
  * notice.ticketReply and notice.ticketResolved (BILL-6): the platform team answered or resolved a ticket, for the
  * person who raised it. They carry the ticket's number, never its text.
+ * notice.admissionsAssigned (Phase 4, admissions field visits): the office assigned leads to a field person; one item
+ * per person per assign call, with how many. Never a family's name, phone or place.
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
@@ -64,6 +66,7 @@ export const NOTIFICATION_KEYS = [
   'notice.supportBreakGlass',
   'notice.ticketReply',
   'notice.ticketResolved',
+  'notice.admissionsAssigned',
 ] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
@@ -344,6 +347,12 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     kn: { title: 'ಟಿಕೆಟ್ ಪರಿಹಾರವಾಗಿದೆ', body: 'ಟಿಕೆಟ್ {number} ಪರಿಹರಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ' },
   },
   // A new message: who wrote (a teacher's or a parent's name), never the message (personal data stays in the app).
+  // Phase 4: leads assigned to a field person, batched per assign call. Only how many: never a family's name or phone.
+  'notice.admissionsAssigned': {
+    en: { title: 'Admissions', body: 'New families to visit: {count}' },
+    hi: { title: 'प्रवेश', body: 'मिलने के लिए नए परिवार: {count}' },
+    kn: { title: 'ಪ್ರವೇಶ', body: 'ಭೇಟಿ ಮಾಡಬೇಕಾದ ಹೊಸ ಕುಟುಂಬಗಳು: {count}' },
+  },
   'notice.message': {
     en: { title: 'New message', body: 'New message from {name}' },
     hi: { title: 'नया संदेश', body: '{name} का नया संदेश' },

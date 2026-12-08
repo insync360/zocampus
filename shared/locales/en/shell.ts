@@ -56,7 +56,8 @@ export default {
   'year.past': 'past year',
   'yearBanner.archived': '{year} is archived: you can look, not change. Switch to {current} to collect or edit.',
   'yearBanner.past': '{year} is a past year: you can look, not change. Switch to {current} to collect or edit.',
-  'yearBanner.upcoming': 'You are setting up {year}. It has not started yet: only its setup (new admissions and students’ classes, fee structures, timetable, holidays) can be changed.',
+  'yearBanner.upcoming':
+    'You are setting up {year}. It has not started yet: only its setup (new admissions and students’ classes, fee structures, timetable, holidays) can be changed.',
   'yearBanner.other': 'You are looking at {year}.',
   'yearBanner.back': 'Back to {year}',
   'yearBanner.backToCurrent': 'Back to the current year',
@@ -64,7 +65,8 @@ export default {
   'yearLock.upcoming': '{year} has not started yet: this can be done once it starts.',
   'yearLock.archivedNoCurrent': '{year} is archived. Switch to the current year to make changes.',
   'yearLock.archived': '{year} is archived. Switch to {current} to make changes.',
-  'yearBanner.archivedNoCurrent': '{year} is archived: you can look, not change. Switch to the current year to collect or edit.',
+  'yearBanner.archivedNoCurrent':
+    '{year} is archived: you can look, not change. Switch to the current year to collect or edit.',
 
   searchLabel: 'Search',
   searchParent: 'Search receipts and teachers',
@@ -120,9 +122,11 @@ export default {
   // month the notice carries ("2026-09" → "September 2026"). Never an amount.
   'notice.payslip': 'Your payslip for {monthName} is ready',
   'notice.supportRequest': '{name} from ZoCampus support asks to view your school',
-  'notice.supportBreakGlass': '{name} from ZoCampus support opened read-only access to your school without waiting for approval',
+  'notice.supportBreakGlass':
+    '{name} from ZoCampus support opened read-only access to your school without waiting for approval',
   'notice.ticketReply': 'ZoCampus support replied to ticket {number}',
   'notice.ticketResolved': 'Ticket {number} was marked resolved',
+  'notice.admissionsAssigned': 'New families to visit: {count}',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',
@@ -150,7 +154,8 @@ export default {
   'install.title': 'Install the app for alerts',
   'install.body': 'Get absence alerts and notices on this device, even when the app is closed.',
   'install.button': 'Install app',
-  'install.iosBody': 'On iPhone: tap Share, then “Add to Home Screen”. Then open the app from your home screen to get alerts.',
+  'install.iosBody':
+    'On iPhone: tap Share, then “Add to Home Screen”. Then open the app from your home screen to get alerts.',
   'install.dismiss': 'Dismiss',
   // Prompt 38: staff get the banner too; the Play listing once the app is public; moving to a new version.
   'install.staffBody': 'Get school notices on this device, even when the app is closed.',
@@ -177,16 +182,20 @@ export default {
   roleSwitched: 'Now working as: {role}',
 
   'suspended.title': 'This school is read-only',
-  'suspended.body': "The school's ZoCampus account is suspended. You can view everything, but changes can't be saved until it is resumed.",
+  'suspended.body':
+    "The school's ZoCampus account is suspended. You can view everything, but changes can't be saved until it is resumed.",
 
   'testMode.title.uat': 'Test mode: this school is in UAT',
   'testMode.title.handover': 'Test mode: this school is being handed over',
   'testMode.title.training': 'Test mode: this is a training sandbox',
-  'testMode.body': 'Messages go only to the test list, and payments are test payments. Nothing here reaches parents or moves real money.',
+  'testMode.body':
+    'Messages go only to the test list, and payments are test payments. Nothing here reaches parents or moves real money.',
   'testMode.openHandover': 'Open the handover',
   // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
-  'banner.maintenance.scheduled': 'Planned maintenance: {title}. {day}, {start} to {end}. ZoCampus may be unavailable for a short time.',
-  'banner.maintenance.inProgress': 'Maintenance in progress: {title}. Some things may be slow or unavailable until about {end}.',
+  'banner.maintenance.scheduled':
+    'Planned maintenance: {title}. {day}, {start} to {end}. ZoCampus may be unavailable for a short time.',
+  'banner.maintenance.inProgress':
+    'Maintenance in progress: {title}. Some things may be slow or unavailable until about {end}.',
   'banner.incident': 'We’re looking into a problem: {title}.',
   'banner.statusPage': 'Status page',
   'banner.dismiss': 'Hide this notice',

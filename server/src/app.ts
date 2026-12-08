@@ -23,6 +23,7 @@ import type { AppDeps, AppEnv } from './http/types'
 import { apiHostGate, authenticate, csrfProtection, supportViewGuard } from './auth/middleware'
 import { authenticatePlatform } from './auth/platform'
 import { admissionsRoutes } from './routes/admissions'
+import { admissionsVisitRoutes } from './routes/admissions-visits'
 import { attendanceRoutes } from './routes/attendance'
 import { attendanceLeaveRoutes } from './routes/attendance-leave'
 import { attendanceOfficeRoutes } from './routes/attendance-office'
@@ -255,6 +256,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', noticeRoutes())
   // Native app Phase 4: admissions leads (shared/admissions-field.ts); lane A2 adds the visit routes.
   v1.route('/', admissionsRoutes())
+  v1.route('/', admissionsVisitRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.
