@@ -27,7 +27,7 @@ import {
   type SubdomainAvailability,
 } from '@shared/onboarding'
 import { isLifecycleState } from '@shared/lifecycle'
-import { MODULE_KEYS, V1_1_MODULES } from '@shared/modules'
+import { DEFAULT_OFF_MODULES, MODULE_KEYS, V1_1_MODULES } from '@shared/modules'
 import { adminContact, prepareAdminInvite, type PreparedInvite } from '../auth/platform-invites'
 import { normalizeEmail, normalizePhone } from '../auth/phone'
 import type { PlatformTx } from '../db/school-scope'
@@ -122,10 +122,12 @@ export async function onboardSchool(
     yearLabel: ONBOARDING_YEAR,
     ids,
   })
-  // The school's own preferences start with its contact and modules (v1.1 modules stay off: not a real school's).
+  // The school's own preferences start with its contact and modules (v1.1 modules stay off: not a real school's; a
+  // default-off module such as Admissions is written off too, until the school's admin switches it on).
   const modules = Object.fromEntries([
     ...request.modulesOff.map((m) => [m, false] as const),
     ...V1_1_MODULES.map((m) => [m, false] as const),
+    ...DEFAULT_OFF_MODULES.map((m) => [m, false] as const),
   ])
   const school = {
     name: request.name.trim(),

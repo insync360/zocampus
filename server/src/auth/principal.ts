@@ -9,6 +9,7 @@ import { DEFAULT_SCOPE } from '@shared/auth'
 import {
   can,
   FIXED_ACTIONS,
+  holdsFixedAction,
   isMatrixRole,
   moduleLevelsOf,
   supportPrincipal,
@@ -51,7 +52,10 @@ export async function principalOf(c: Context<AppEnv>): Promise<Principal> {
       .where(and(eq(userRoles.userId, session.userId), eq(userRoles.role, role)))
     // authenticate() already refused a session whose role is gone; this is the same check, failing closed.
     if (!held) throw new AppError('forbidden', "You don't have that role at this school.")
-    const [me] = await tx.select({ id: staff.id }).from(staff).where(eq(staff.userId, session.userId))
+    const [me] = await tx
+      .select({ id: staff.id, admissionsField: staff.admissionsField })
+      .from(staff)
+      .where(eq(staff.userId, session.userId))
     const staffId = me?.id ?? null
     const sectionIds =
       held.scope === 'own_sections' && staffId
@@ -93,6 +97,8 @@ export async function principalOf(c: Context<AppEnv>): Promise<Principal> {
       childIds,
       modules: moduleLevelsOf(role, table.modules),
       fields: table.fields,
+      // Admissions field visits (Phase 4): the staff profile's "Admissions visits" switch (can() reads it).
+      admissionsField: me?.admissionsField ?? false,
     }
     return p
   })
@@ -113,7 +119,7 @@ export function myPermissions(p: Principal): MyPermissions {
     // A support view holds only what can() gives it: the read-only settings, never a fixed action of the role its
     // screens are drawn as.
     actions: (Object.keys(FIXED_ACTIONS) as FixedAction[]).filter((a) =>
-      p.support ? can(p, a) : (FIXED_ACTIONS[a] as readonly string[]).includes(p.role),
+      p.support ? can(p, a) : holdsFixedAction(p, a),
     ),
   }
 }

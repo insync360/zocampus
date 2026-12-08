@@ -1,6 +1,7 @@
 // Drizzle table definitions. They describe tables the SQL migrations in server/db/migrations create; the migrations
 // are the source of truth, and these must match them (the integration tests use both).
 import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { admissionsSchema } from './admissions-schema'
 import { attendanceOfficeSchema } from './attendance-office-schema'
 import { attendanceSchema } from './attendance-schema'
 import { authSchema } from './auth-schema'
@@ -78,5 +79,6 @@ export const schema = {
   ...examsSchema,
   ...paymentsSchema,
   ...privacySchema,
+  ...admissionsSchema,
   ...lifecycleSchema,
 }

@@ -9,6 +9,7 @@ import { auditActions, Browser, createAuthHarness, DAY_MS, lastCode, type Harnes
 
 let h: Harness
 const PASSWORD = 'correct horse battery'
+const SALES_EMAIL = 'sales.person@app.example'
 const emails: Record<'teacherAdmin' | 'adminOnly' | 'teacherAccountant', string> = {
   teacherAdmin: '',
   adminOnly: '',
@@ -50,6 +51,19 @@ beforeAll(async () => {
       },
       { name: n1.name, email: n1.email, phone: n1.phone, roles: ['admin'], staffId: n1.id, password: PASSWORD },
     ],
+    { hasher: h.runtime.deps.auth.hasher },
+  )
+  // Phase 4: a sales executive (an app role), with a staff record of their own.
+  const salesId = randomUUID()
+  await h.db.pool.query(
+    `INSERT INTO staff (id, school_id, employee_id, name, staff_type, joining_date)
+     VALUES ($1, $2, 'SE-001', 'Sales Person', 'non_teaching', '2026-06-01')`,
+    [salesId, h.a.id],
+  )
+  await seedSchoolUsers(
+    h.appDb,
+    h.a.id,
+    [{ name: 'Sales Person', email: SALES_EMAIL, roles: ['sales_executive'], staffId: salesId, password: PASSWORD }],
     { hasher: h.runtime.deps.auth.hasher },
   )
 }, 90_000)
@@ -172,6 +186,17 @@ describe('staff', () => {
     expect((await appCall(h.app, 'GET', '/api/v1/me', { token: tokens.accessToken, school: school() })).status).toBe(
       200,
     )
+  })
+
+  it('a sales executive (Phase 4) gets an app session with role sales_executive', async () => {
+    const res = await staffTokens(SALES_EMAIL)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const tokens = AppTokens.parse(res.body)
+    expect(tokens.role).toBe('sales_executive')
+    const me = await appCall(h.app, 'GET', '/api/v1/me', { token: tokens.accessToken, school: school() })
+    expect(me.status).toBe(200)
+    // Admissions is off by default in a real school, so no Admissions tab yet.
+    expect(me.body).toMatchObject({ activeRole: 'sales_executive', admissionsField: false })
   })
 
   it('admin-only person gets 403 desk_role_only', async () => {

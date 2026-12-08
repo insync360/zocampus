@@ -30,6 +30,8 @@ export const ERROR_STATUS = {
   // A support view never changes anything, and reads only the routes on its allowlist (src/support/readable.ts).
   support_read_only: 403,
   support_not_allowed: 403,
+  // Admissions (Phase 4): the person's "Admissions visits" switch went off before this visit was captured.
+  field_access_removed: 403,
   csrf_failed: 403,
   school_unavailable: 403,
   not_found: 404,
@@ -68,9 +70,15 @@ export const ERROR_STATUS = {
   rollover_blocked: 409,
   plan_changed: 409,
   transition_refused: 409,
+  // Admissions field visits (Phase 4; shared/admissions-field.ts ADMISSIONS_ERRORS): the phone already has a lead this
+  // admission year (details: leadId, ownerName); an Admitted lead's owner is fixed.
+  duplicate_lead: 409,
+  admitted_locked: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
+  // Admissions (Phase 4): the person can't own leads (no field visits, no office Admissions).
+  not_assignable: 422,
   // WhatsApp sign-in codes: WhatsApp refused a known parent's code and no SMS can carry it (auth/parent.ts). Only for a
   // number that is a parent's; any other number keeps the usual 202.
   code_undeliverable: 422,

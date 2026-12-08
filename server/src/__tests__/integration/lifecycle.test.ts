@@ -357,7 +357,8 @@ describe('v1.1 modules and the demo school', { timeout: 30_000 }, () => {
     const demo = await school('lc-demo', 'live')
     await db.pool.query('UPDATE schools SET is_demo = true WHERE id = $1', [demo])
     const app = createDatabase(db.appPool)
-    for (const key of ['adm', 'ops', 'ai']) {
+    // Admissions left v1.1 in Phase 4 (migration 0043): a real school may store it on (it is off by default).
+    for (const key of ['ops', 'ai']) {
       const error = await withSchool(app, real, ({ tx }) =>
         tx.execute(
           sql`UPDATE schools SET settings = jsonb_build_object('modules', jsonb_build_object(${key}::text, true))`,
@@ -366,8 +367,9 @@ describe('v1.1 modules and the demo school', { timeout: 30_000 }, () => {
       expect(pgCode(error), key).toBe('23514')
     }
     await withSchool(app, real, ({ tx }) =>
-      tx.execute(sql`UPDATE schools SET settings = '{"modules": {"adm": false, "fin": false}}'`),
+      tx.execute(sql`UPDATE schools SET settings = '{"modules": {"ops": false, "fin": false}}'`),
     )
+    await withSchool(app, real, ({ tx }) => tx.execute(sql`UPDATE schools SET settings = '{"modules": {"adm": true}}'`))
     await withSchool(app, demo, ({ tx }) => tx.execute(sql`UPDATE schools SET settings = '{"modules": {"adm": true}}'`))
   })
 

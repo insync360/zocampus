@@ -217,8 +217,9 @@ describe('modules (v1.1 only in the demo school)', { timeout: 60_000 }, () => {
     expect(status.body).toMatchObject({
       isDemo: false,
       readOnly: false,
+      // Admissions (Phase 4) is available but off until switched on.
       modules: { adm: false, ops: false, ai: false, fin: true },
-      available: { adm: false, ops: false, ai: false, fin: true },
+      available: { adm: true, ops: false, ai: false, fin: true },
     })
     const put = (body: unknown) =>
       admin.request<SchoolStatus & { error?: { code: string; details?: unknown } }>(
@@ -229,9 +230,9 @@ describe('modules (v1.1 only in the demo school)', { timeout: 60_000 }, () => {
           headers: { 'idempotency-key': key() },
         },
       )
-    const refused = await put({ modules: { adm: true } })
+    const refused = await put({ modules: { ops: true } })
     expect(refused.status).toBe(409)
-    expect(refused.body.error).toMatchObject({ code: 'module_unavailable', details: { modules: ['adm'] } })
+    expect(refused.body.error).toMatchObject({ code: 'module_unavailable', details: { modules: ['ops'] } })
     const off = await put({ modules: { fin: false } })
     expect(off.status).toBe(200)
     expect(off.body.modules).toMatchObject({ fin: false, stu: true })
@@ -245,6 +246,11 @@ describe('modules (v1.1 only in the demo school)', { timeout: 60_000 }, () => {
       [{ fin: true }, { fin: false }],
       [{ fin: false }, { fin: true }],
     ])
+    // Admissions (Phase 4): a real school's admin may switch it on, and off again.
+    const admissions = await put({ modules: { adm: true } })
+    expect(admissions.status).toBe(200)
+    expect(admissions.body.modules.adm).toBe(true)
+    expect((await put({ modules: { adm: false } })).body.modules.adm).toBe(false)
   })
 
   it('the demo school can switch v1.1 modules on and off', async () => {
@@ -303,8 +309,8 @@ describe('modules (v1.1 only in the demo school)', { timeout: 60_000 }, () => {
     const teacher = await put(admin, { fin: { teacher: true }, com: { accountant: true } })
     expect(teacher.status).toBe(400)
     expect(teacher.body.error).toMatchObject({ code: 'validation_failed', details: { menus: ['fin.teacher'] } })
-    const later = await put(admin, { adm: { accountant: true } })
-    expect(later.body.error).toMatchObject({ code: 'module_unavailable', details: { modules: ['adm'] } })
+    const later = await put(admin, { ops: { accountant: true } })
+    expect(later.body.error).toMatchObject({ code: 'module_unavailable', details: { modules: ['ops'] } })
     expect((await put(admin, { zzz: { admin: true } })).status).toBe(400)
     expect((await put(admin, { fin: { owner: true } })).status).toBe(400)
     expect((await admin.get<SchoolStatus>('/api/v1/school')).body.menus).toEqual({

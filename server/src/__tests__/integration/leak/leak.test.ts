@@ -9,6 +9,7 @@ import { routeRegistrations } from '../../../http/route-gates'
 import { createPlatformDatabase, withPlatform, withSchool } from '../../../db/school-scope'
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
+import { loadAdmissionsFixture } from './admissions-fixture'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
 import { loadAppFixture, type AppFixture } from './app-fixture'
@@ -50,6 +51,9 @@ import {
 // works (a broken query that found nothing would otherwise pass everything).
 const KNOWN_SCHOOL_TABLES = [
   'academic_years',
+  'admission_lead_notes',
+  'admission_leads',
+  'admission_visits',
   'attendance_corrections',
   'attendance_marks',
   'attendance_registers',
@@ -234,6 +238,8 @@ beforeAll(async () => {
   await loadPrivacyFixture(db.pool, b.schoolId)
   await loadLifecycleFixture(db.pool, a.schoolId)
   await loadLifecycleFixture(db.pool, b.schoolId)
+  await loadAdmissionsFixture(db.pool, a.schoolId, authA.userId)
+  await loadAdmissionsFixture(db.pool, b.schoolId, authB.userId)
   const supportUser = await supportFixtureUser(db.pool)
   support = {
     a: await loadSupportFixture(db.pool, a.schoolId, supportUser, authA.userId),

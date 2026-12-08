@@ -22,6 +22,8 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { rolesAllowedFor, SCHOOL_ROLES, TOTP_ELIGIBLE_ROLES, type MeResponse, type SchoolContext } from '@shared/auth'
+import { can } from '@shared/permissions'
+import { admissionsOn } from '../admissions/leads'
 import { auditAuth } from '../auth/audit'
 import { acceptInvite, createInvite, previewInvite } from '../auth/invites'
 import { endSessionCookie, setSessionCookie, signedIn } from '../auth/middleware'
@@ -248,9 +250,12 @@ export function meRoutes() {
     const session = signedIn(c)
     const user = await findUserById(db, session.userId)
     if (!user) throw new AppError('unauthorized', 'Sign in to continue.')
-    const permissions = myPermissions(await principalOf(c))
+    const principal = await principalOf(c)
+    const permissions = myPermissions(principal)
     const body = await withSchool(db, session.schoolId, async (scope) => {
       const { tx } = scope
+      // Admissions field visits (Phase 4): the app's Admissions tab, for whoever may record visits where the module is on.
+      const admissionsField = can(principal, 'admissions.field.visit') && (await admissionsOn(scope))
       const [school] = await tx.select({ name: schools.name, subdomain: schools.subdomain }).from(schools)
       const all = await rolesIn(scope, user.id)
       const allowed = rolesAllowedFor(
@@ -305,6 +310,7 @@ export function meRoutes() {
         },
         today: c.var.deps.clock.todayIST(),
         now: c.var.deps.clock.now().toISOString(),
+        admissionsField,
       }
       return me
     })

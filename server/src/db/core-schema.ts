@@ -142,6 +142,9 @@ export const staff = pgTable('staff', {
   basicPayPaise: bigint('basic_pay_paise', { mode: 'number' }),
   /** The person behind the record, once they accepted an invite (migration 0004). */
   userId: uuid('user_id'),
+  /** Admissions field visits (migration 0043): the profile's "Admissions visits" switch, and when it last went off. */
+  admissionsField: boolean('admissions_field').notNull().default(false),
+  admissionsFieldOffAt: timestamptz('admissions_field_off_at'),
   ...audit,
 })
 

@@ -54,6 +54,9 @@ describe('migrate', { timeout: 30_000 }, () => {
     )
     expect(rows.map((r) => r.table_name)).toEqual([
       'academic_years',
+      'admission_lead_notes',
+      'admission_leads',
+      'admission_visits',
       'app_refresh_tokens',
       'attendance_corrections',
       'attendance_marks',
