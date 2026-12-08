@@ -68,6 +68,8 @@ export interface AdmissionsRetentionResult {
   leadsAnonymised: number
   /** Uploaded photos no visit named, deleted. */
   orphansDeleted: number
+  /** Old uploads no visit named, locked and checked again (the sweep's candidates; at most ORPHAN_RUN_CAP). */
+  orphansChecked: number
   failed: number
 }
 
@@ -113,7 +115,13 @@ export async function runAdmissionsRetention(
   const ended = lastEndedSeason(today, seasonEnd)
   // A season ended ANONYMISE_AFTER_MONTHS before today (whole years: the setting is a day of the year).
   const longEnded = ended - yearsOf
-  const result: AdmissionsRetentionResult = { photosDeleted: 0, leadsAnonymised: 0, orphansDeleted: 0, failed: 0 }
+  const result: AdmissionsRetentionResult = {
+    photosDeleted: 0,
+    leadsAnonymised: 0,
+    orphansDeleted: 0,
+    orphansChecked: 0,
+    failed: 0,
+  }
   // A photo goes when its lead's season and its own visit's season have both ended.
   const photoDue = sql`((l.stage <> 'admitted' AND ${startYear} <= ${ended})
       OR (l.stage = 'admitted' AND l.admitted_student_id IS NULL AND ${startYear} <= ${longEnded}))
@@ -210,7 +218,9 @@ export async function runAdmissionsRetention(
   }
   // ── Orphan uploads ──
   try {
-    result.orphansDeleted = await deleteOrphanPhotos(deps, schoolId)
+    const sweep = await deleteOrphanPhotos(deps, schoolId)
+    result.orphansDeleted = sweep.deleted
+    result.orphansChecked = sweep.checked
   } catch (error) {
     result.failed++
     log.error({ err: error, school_id: schoolId }, 'admissions retention: orphan photos not swept')
@@ -218,8 +228,22 @@ export async function runAdmissionsRetention(
   return result
 }
 
-/** Deletes uploads under the school's visit-photo folder that no visit names and that are ORPHAN_PHOTO_DAYS old. */
-async function deleteOrphanPhotos(deps: AdmissionsRetentionDeps, schoolId: string): Promise<number> {
+/** Photos locked and re-checked per transaction by the orphan sweep (advisory locks share one server-wide table). */
+export const ORPHAN_BATCH = 200
+/** The most orphan candidates one night handles per school; the rest wait for the next night. */
+export const ORPHAN_RUN_CAP = 2000
+/** Keys per set-based "does any visit name these?" query. */
+const ORPHAN_CHECK_CHUNK = 1000
+
+/**
+ * Deletes uploads under the school's visit-photo folder that no visit names and that are ORPHAN_PHOTO_DAYS old. First
+ * a set-based query (no locks) narrows the old uploads to those no visit names; then, ORPHAN_BATCH per transaction,
+ * each candidate is locked (photos.ts lockPhoto) and checked again, so a visit saving it right now keeps it.
+ */
+async function deleteOrphanPhotos(
+  deps: AdmissionsRetentionDeps,
+  schoolId: string,
+): Promise<{ deleted: number; checked: number }> {
   const { db, files, clock } = deps
   const cutoff = clock.now().getTime() - ORPHAN_PHOTO_DAYS * 86_400_000
   const old: string[] = []
@@ -232,31 +256,47 @@ async function deleteOrphanPhotos(deps: AdmissionsRetentionDeps, schoolId: strin
     // The key is <prefix><staff>/<uploadId>.jpg; anything else isn't ours to judge.
     if (isUuid(uploadId) && uuidv7Timestamp(uploadId) < cutoff) old.push(object.key)
   }
-  if (!old.length) return 0
-  return withSchool(db, schoolId, async (scope) => {
-    const orphans: string[] = []
-    for (const key of old) {
-      // Under the photo's lock (photos.ts lockPhoto): a visit naming it either committed (and is seen here) or waits,
-      // then finds the photo gone and answers 409 photo_missing (the app uploads again).
-      await lockPhoto(scope, key)
-      const { rows } = await scope.tx.execute(sql`SELECT 1 FROM admission_visits WHERE photo_key = ${key} LIMIT 1`)
-      if (rows.length) continue
-      await files.delete(key)
-      orphans.push(key)
+  if (!old.length) return { deleted: 0, checked: 0 }
+
+  const candidates = await withSchool(db, schoolId, async ({ tx }) => {
+    const found: string[] = []
+    for (let i = 0; i < old.length && found.length < ORPHAN_RUN_CAP; i += ORPHAN_CHECK_CHUNK) {
+      const { rows } = await tx.execute<{ key: string }>(sql`
+        SELECT k AS key FROM unnest(${sql.param(old.slice(i, i + ORPHAN_CHECK_CHUNK))}::text[]) AS k
+         WHERE NOT EXISTS (SELECT 1 FROM admission_visits v WHERE v.school_id = ${schoolId}::uuid AND v.photo_key = k)`)
+      found.push(...rows.map((r) => r.key))
     }
-    if (orphans.length) {
-      await scope.tx.insert(auditLog).values({
-        id: uuidv7(),
-        schoolId,
-        actorType: 'system',
-        actorId: null,
-        action: 'admission_visit.orphan_photos_deleted',
-        entityType: 'school',
-        entityId: schoolId,
-        before: null,
-        after: { by: 'retention', count: orphans.length, days: ORPHAN_PHOTO_DAYS },
-      })
-    }
-    return orphans.length
+    return found.slice(0, ORPHAN_RUN_CAP)
   })
+
+  let deleted = 0
+  for (let i = 0; i < candidates.length; i += ORPHAN_BATCH) {
+    const batch = candidates.slice(i, i + ORPHAN_BATCH)
+    deleted += await withSchool(db, schoolId, async (scope) => {
+      // Under each photo's lock: a visit naming it either committed (and is seen below) or waits, then finds the photo
+      // gone and answers 409 photo_missing (the app uploads again).
+      for (const key of batch) await lockPhoto(scope, key)
+      const { rows } = await scope.tx.execute<{ photo_key: string }>(
+        sql`SELECT photo_key FROM admission_visits WHERE photo_key = ANY(${sql.param(batch)}::text[])`,
+      )
+      const named = new Set(rows.map((r) => r.photo_key))
+      const orphans = batch.filter((k) => !named.has(k))
+      for (const key of orphans) await files.delete(key)
+      if (orphans.length) {
+        await scope.tx.insert(auditLog).values({
+          id: uuidv7(),
+          schoolId,
+          actorType: 'system',
+          actorId: null,
+          action: 'admission_visit.orphan_photos_deleted',
+          entityType: 'school',
+          entityId: schoolId,
+          before: null,
+          after: { by: 'retention', count: orphans.length, days: ORPHAN_PHOTO_DAYS },
+        })
+      }
+      return orphans.length
+    })
+  }
+  return { deleted, checked: candidates.length }
 }

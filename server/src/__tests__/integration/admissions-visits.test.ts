@@ -773,6 +773,46 @@ describe('retention (injected clock)', () => {
     }
   })
 
+  it('re-review R3: the sweep narrows to unnamed uploads first and locks only those', async () => {
+    const files = p.h.runtime.deps.files
+    // Clear anything earlier tests left, so this run's candidates are exactly the uploads below.
+    await runAt(NOW + 8 * DAY)
+    const named: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const t = await uploadPhoto('se1')
+      await record('se1', body({}, { ...withConsent(t.uploadId), lat: 15 + i * 0.01, lng: 74 }))
+      named.push(t.key)
+    }
+    const orphans = [await uploadPhoto('se1'), await uploadPhoto('se2')].map((t) => t.key)
+    const locks: string[] = []
+    const client = await p.h.db.pool.connect()
+    try {
+      // Count the photo locks the sweep takes, from pg_locks, while it holds them: block it on the last orphan's lock.
+      await client.query('BEGIN')
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `admission_photo:${p.h.a.id}:${orphans[1]}`,
+      ])
+      const sweep = runAt(NOW + 8 * DAY)
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      const { rows } = await client.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid <> pg_backend_pid()`,
+      )
+      locks.push(String(rows[0]!.n))
+      await client.query('COMMIT')
+      const result = await sweep
+      expect(result.failed).toBe(0)
+      expect(result.orphansChecked).toBe(2)
+      expect(result.orphansDeleted).toBe(2)
+    } finally {
+      await client.query('ROLLBACK').catch(() => undefined)
+      client.release()
+    }
+    // While blocked, the sweep held exactly one lock (the first orphan's); the named photos were never locked.
+    expect(locks).toEqual(['1'])
+    for (const key of orphans) expect(await files.head(key)).toBeNull()
+    for (const key of named) expect(await files.head(key)).not.toBeNull()
+  })
+
   it('review I1: a photo waits for its own visit’s season end, even on a lead whose season already ended', async () => {
     const files = p.h.runtime.deps.files
     // 15 August 2026: admission year 2026-27, whose season ended on 31 July 2026.
@@ -881,6 +921,6 @@ describe('retention (injected clock)', () => {
     expect((await (await as('admin')).get(`${API}/leads/${plain.lead.id}`)).status).toBe(404)
     // A second run finds nothing more to do.
     const again = await at('2028-07-31T18:30:00.000Z')
-    expect(again).toEqual({ photosDeleted: 0, leadsAnonymised: 0, orphansDeleted: 0, failed: 0 })
+    expect(again).toEqual({ photosDeleted: 0, leadsAnonymised: 0, orphansDeleted: 0, orphansChecked: 0, failed: 0 })
   })
 })
