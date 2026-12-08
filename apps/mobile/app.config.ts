@@ -75,9 +75,54 @@ function resolveVariant(raw: string | undefined): Variant {
   throw new Error(`APP_VARIANT must be "staging" or "production", got "${raw}"`)
 }
 
+/**
+ * Crashlytics and Performance (Phase 3): their config plugins wire google-services.json into the Gradle build, so
+ * they are added only when the build has one. Without it the app still builds and runs, and reporting stays off
+ * (src/reporting.ts). Collection is off in the manifest until the JS turns it on (firebase.json).
+ */
+/**
+ * The Firebase file must belong to this variant: staging reports go to the staging project and production to
+ * production. A file without an Android client for this build's package fails the config here, with a message that
+ * says which file to use, rather than deep inside Gradle.
+ */
+// This file runs in Node at build time, but the app's types have no Node: declare the two pieces used here.
+declare const __dirname: string
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { readFileSync } = require('fs') as { readFileSync(path: string, encoding: 'utf8'): string }
+
+function checkGoogleServices(file: string, variant: Variant, packageId: string): void {
+  // Relative paths are from this folder (apps/mobile), as Expo resolves googleServicesFile.
+  const path = /^([A-Za-z]:)?[\\/]/.test(file) ? file : `${__dirname}/${file}`
+  let json: { client?: { client_info?: { android_client_info?: { package_name?: string } } }[] }
+  try {
+    json = JSON.parse(readFileSync(path, 'utf8'))
+  } catch (e) {
+    throw new Error(`GOOGLE_SERVICES_JSON (${path}) could not be read as JSON: ${(e as Error).message}`)
+  }
+  const packages = (json.client ?? []).map((c) => c.client_info?.android_client_info?.package_name).filter(Boolean)
+  if (!packages.includes(packageId)) {
+    throw new Error(
+      `GOOGLE_SERVICES_JSON (${path}) has no Android app ${packageId} (it lists: ${packages.join(', ') || 'none'}). ` +
+        `A ${variant} build needs the ${variant} Firebase project's google-services.json.`,
+    )
+  }
+}
+
+function firebasePlugins(): NonNullable<ExpoConfig['plugins']> {
+  if (!process.env.GOOGLE_SERVICES_JSON) return []
+  return [
+    '@react-native-firebase/app',
+    '@react-native-firebase/crashlytics',
+    '@react-native-firebase/perf',
+    // Perf's automatic network traces would carry full paths with ids; the app traces by route pattern instead.
+    './plugins/withFirebasePerfNoAutoNetwork',
+  ]
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = resolveVariant(process.env.APP_VARIANT)
   const v = VARIANTS[variant]
+  if (process.env.GOOGLE_SERVICES_JSON) checkGoogleServices(process.env.GOOGLE_SERVICES_JSON, variant, v.packageId)
   return {
     ...config,
     name: v.name,
@@ -100,7 +145,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       'expo-router',
       'expo-font',
       // React Native 0.88's Gradle plugin needs this exact NDK; Gradle's default (27.x) crashes clang on reanimated.
-      ['expo-build-properties', { android: { ndkVersion: '28.2.13676358' } }],
+      // iOS: React Native Firebase's pods need static frameworks (iOS builds come later; Android ignores this).
+      ['expo-build-properties', { android: { ndkVersion: '28.2.13676358' }, ios: { useFrameworks: 'static' } }],
       'expo-notifications',
       // Optional fingerprint unlock (src/lock): adds USE_BIOMETRIC and USE_FINGERPRINT on Android.
       'expo-local-authentication',
@@ -109,6 +155,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // The camera, for a homework photo or a claim's receipt (expo-document-picker needs no plugin on Android).
       ['expo-image-picker', { cameraPermission: 'ZoCampus uses the camera to attach a photo to homework or a reimbursement claim.', microphonePermission: false, photosPermission: false }],
       ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 160, backgroundColor: '#FFFFFF' }],
+      ...firebasePlugins(),
     ],
     experiments: { typedRoutes: true },
     extra: { variant, apiBase: v.apiBase },

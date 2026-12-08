@@ -4,16 +4,25 @@
 // answers differently.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-client'
 import { ApiError } from '@shared/api/client'
 import { config } from '../config'
+import { isUnexpectedError, reportError } from '../reporting'
 
 const DAY_MS = 24 * 3600 * 1000
 export const CACHE_MAX_AGE_MS = 7 * DAY_MS
 export const CACHE_KEY = 'zocampus.query-cache'
 
+// Unexpected failures reach Crashlytics (scrubbed: src/reporting.ts). A 4xx refusal is the screen's to show, and being
+// offline is normal on a school phone: neither is reported.
+const reportUnexpected = (where: string) => (error: unknown) => {
+  if (isUnexpectedError(error)) reportError(error, where)
+}
+
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: reportUnexpected('query') }),
+  mutationCache: new MutationCache({ onError: reportUnexpected('mutation') }),
   defaultOptions: {
     queries: {
       // Kept at least as long as the persisted copy, or persisting would save nothing.

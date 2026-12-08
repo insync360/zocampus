@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { attendancePercent, leaveCoveringDay, type DayKind } from '@shared/attendance-office'
 import { formatDate, formatDateLong, formatDayMonth, formatDateTime, formatRelativeDay, formatRupeesFromPaise, formatTime, parseISODate, weekdayName } from '@shared/format'
@@ -15,6 +15,7 @@ import { useChildren, useSelectedChild, type Child } from '../../src/data/childr
 import { feeSummary, useFeeAccount, useLatestHomework, useLatestMarks, useLatestUnreadCircular, useWeekCalendar } from '../../src/data/home'
 import { addDays, useSchoolToday } from '../../src/data/today'
 import { useT } from '../../src/i18n'
+import { markFirstScreen } from '../../src/reporting'
 import { usePrefs } from '../../src/store/prefs'
 import { colors, modules, radii } from '../../src/theme'
 import { Button, Card, EmptyState, Screen, Text, useRoleAccent } from '../../src/ui'
@@ -27,6 +28,11 @@ export default function ParentHome() {
   const today = useSchoolToday()
   const lang = usePrefs((s) => s.language)
   const firstName = child?.name.split(' ')[0] ?? ''
+  // The first tab has its data on screen: the end of this launch's first_screen trace.
+  const ready = status === 'ready' && !!today
+  useEffect(() => {
+    if (ready) markFirstScreen()
+  }, [ready])
   return (
     <Screen>
       <View style={styles.header}>

@@ -5,6 +5,7 @@ import { LockSetting } from '../../lock/LockSetting'
 import { signOut } from '../../session'
 import { Button, Text, useToast } from '../../ui'
 import { LanguageSwitch } from '../LanguageSwitch'
+import { VersionRow } from '../VersionRow'
 
 /** The language switch and Sign out: reachable from Me for every staff role. */
 export function AccountControls() {
@@ -27,6 +28,7 @@ export function AccountControls() {
         <LanguageSwitch />
       </View>
       <LockSetting />
+      <VersionRow />
       <Button tone="secondary" label={t('app.signOut')} loading={leaving} onPress={() => void leave()} />
     </View>
   )

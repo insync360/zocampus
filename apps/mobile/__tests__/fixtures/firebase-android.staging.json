@@ -1,0 +1,4 @@
+{
+  "project_info": { "project_id": "test-staging" },
+  "client": [{ "client_info": { "android_client_info": { "package_name": "in.zocampus.app.staging" } } }]
+}

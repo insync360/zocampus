@@ -8,6 +8,7 @@ import { AppLockGate } from '../src/lock/AppLockGate'
 import { LockSetting } from '../src/lock/LockSetting'
 import { LOCK_AFTER_BACKGROUND_MS, useLock } from '../src/lock/lockStore'
 import { useOpenPendingStaffLink, usePendingLink } from '../src/notificationTaps'
+import { abandonFirstScreen } from '../src/reporting'
 import { signOut } from '../src/session'
 import { acceptWebLink, useWebLinks } from '../src/webLinks'
 import { prefsReady, usePrefs } from '../src/store/prefs'
@@ -25,6 +26,7 @@ jest.mock('expo-router', () => ({
   usePathname: () => mockPath,
 }))
 jest.mock('../src/session', () => ({ signOut: jest.fn(async () => undefined) }))
+jest.mock('../src/reporting', () => ({ ...jest.requireActual('../src/reporting'), abandonFirstScreen: jest.fn() }))
 
 configure({ asyncUtilTimeout: 5_000 })
 
@@ -170,6 +172,28 @@ describe('the lock', () => {
     await act(async () => finish(OK))
     expect(await screen.findByText('tabs are open')).toBeTruthy()
     expect(screen.queryByText('ZoCampus is locked')).toBeNull()
+  })
+
+  it('drops the first_screen trace when a cold start opens on the lock (review N1)', async () => {
+    usePrefs.setState({ lockEnabled: true })
+    await render(app())
+    expect(await screen.findByText('tabs are open')).toBeTruthy()
+    expect(abandonFirstScreen).toHaveBeenCalled()
+  })
+
+  it('keeps the first_screen trace when unlock is off, and a later relock does not touch it', async () => {
+    usePrefs.setState({ lockEnabled: true })
+    useLock.setState({ locked: false })
+    await render(app())
+    expect(await screen.findByText('tabs are open')).toBeTruthy()
+    await goTo('background')
+    now += 61_000
+    let finish: (r: typeof CANCELLED) => void = () => undefined
+    auth.authenticateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve as typeof finish)))
+    await goTo('active')
+    expect(await screen.findByText('ZoCampus is locked')).toBeTruthy()
+    expect(abandonFirstScreen).not.toHaveBeenCalled()
+    await act(async () => finish(CANCELLED))
   })
 
   it('does not lock after 30 seconds in the background, and does after 61', async () => {

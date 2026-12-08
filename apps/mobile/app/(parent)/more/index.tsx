@@ -1,12 +1,11 @@
 import * as WebBrowser from 'expo-web-browser'
-import Constants from 'expo-constants'
 import { router } from 'expo-router'
 import { ChevronRight } from 'lucide-react-native'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { LanguageSwitch } from '../../../src/components/LanguageSwitch'
 import { Loadable } from '../../../src/components/Loadable'
-import { config } from '../../../src/config'
+import { VersionRow } from '../../../src/components/VersionRow'
 import { useChildren } from '../../../src/data/children'
 import { useMe } from '../../../src/data/me'
 import { useT } from '../../../src/i18n'
@@ -41,7 +40,6 @@ export default function ParentMore() {
   const openHelp = () => {
     if (school) void WebBrowser.openBrowserAsync(`${schoolWebAddress(school.subdomain)}/help`)
   }
-  const version = `${Constants.expoConfig?.version ?? config.versionCode}${config.variant === 'staging' ? ' (staging)' : ''}`
 
   return (
     <Screen>
@@ -108,9 +106,7 @@ export default function ParentMore() {
         />
       </Card>
 
-      <Text variant="caption" tone="ink3">
-        {shell('native.more.version', { version })}
-      </Text>
+      <VersionRow />
       <Button tone="secondary" label={t('app.signOut')} loading={leaving} onPress={() => void leave()} />
     </Screen>
   )

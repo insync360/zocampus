@@ -11,6 +11,7 @@ import { randomUUID } from 'expo-crypto'
 import { createApiCore, type AuthAdapter, type FetchLike, type ResponseLike } from '@shared/api/client'
 import { APP_HEADERS, AppTokens } from '@shared/app-auth'
 import { config } from '../config'
+import { traceFetch } from '../reporting'
 import { prefsReady, usePrefs, type PrefsStore } from '../store/prefs'
 import { clearTokens, readTokens, saveTokens } from './tokens'
 
@@ -174,8 +175,9 @@ export type AppApi = ReturnType<typeof createAppApi>
 /** The app's one client, on this build's API host. */
 export const appApi: AppApi = createAppApi({
   baseUrl: config.apiBase,
-  // React Native's fetch, wrapped so the shared core's narrower types fit (its signal is typed loosely).
-  fetch: (url, init) => fetch(url, init as RequestInit),
+  // React Native's fetch, wrapped so the shared core's narrower types fit (its signal is typed loosely), and traced
+  // by route pattern while reporting is on (src/reporting.ts).
+  fetch: traceFetch((url, init) => fetch(url, init as RequestInit)),
   versionCode: config.versionCode,
 })
 

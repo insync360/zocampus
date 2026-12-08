@@ -2,6 +2,7 @@ import { router, usePathname } from 'expo-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BackHandler, Modal, StyleSheet, View } from 'react-native'
 import { useT } from '../i18n'
+import { abandonFirstScreen } from '../reporting'
 import { usePrefsHydrated } from '../store/prefs'
 import { useToast } from '../ui'
 import { LockScreen } from './LockScreen'
@@ -33,6 +34,11 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const base = hydrated && enabled && locked
   const showing = base || (hydrated && leaving)
   if (hydrated && !base) opened.current = true
+
+  // A cold start that opens on the lock is not timed as first_screen: the unlock is the person's time, not the app's.
+  useEffect(() => {
+    if (base && !opened.current) abandonFirstScreen()
+  }, [base])
 
   // Ask the phone as soon as the lock shows (a cold start, or coming back after a while).
   useEffect(() => {

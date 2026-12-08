@@ -70,3 +70,16 @@ jest.mock('@react-native-community/datetimepicker', () => {
   const DateTimePicker = (props: Record<string, unknown>) => React.createElement(View, props)
   return { __esModule: true, default: DateTimePicker, DateTimePickerAndroid: { open: jest.fn(), dismiss: jest.fn() } }
 })
+
+// Firebase (Crashlytics and Performance, src/reporting.ts): no Firebase app in Jest, so reporting stays off and nothing
+// is called. __tests__/reporting.test.ts replaces these with recorders of its own.
+jest.mock('@react-native-firebase/app', () => ({ getApps: jest.fn(() => []), getApp: jest.fn() }))
+jest.mock('@react-native-firebase/crashlytics', () => ({
+  getCrashlytics: jest.fn(),
+  setCrashlyticsCollectionEnabled: jest.fn(async () => null),
+  recordError: jest.fn(),
+  log: jest.fn(),
+  setAttributes: jest.fn(async () => null),
+  crash: jest.fn(),
+}))
+jest.mock('@react-native-firebase/perf', () => ({ getPerformance: jest.fn(), httpMetric: jest.fn(), trace: jest.fn() }))
