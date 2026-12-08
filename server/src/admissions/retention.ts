@@ -5,13 +5,17 @@
 // A lead's admission season ends on the school's season end (schools.settings.admissions.seasonEnd, "MM-DD", default
 // DEFAULT_SEASON_END "07-31") in the first year of its admission year: "2027-28" → 31 July 2027.
 //   - Not Admitted: from the day after the season end, its visit photos are deleted from the file store and the visits
-//     keep their time and place without them.
+//     keep their time and place without them. A photo also waits for its own visit's season: the first season end on
+//     or after the day it was taken (IST), so a visit on 15 August keeps its photo until next 31 July, even on a lead
+//     whose season already ended (review I1).
 //   - Not Admitted, ANONYMISE_AFTER_MONTHS (12) after the season end: the family's names, phone, address, area, PIN
 //     code, current school, lost reason and notes are cleared (notes deleted), and so are its visits' coordinates,
 //     notes and the parent's name in the consent; anonymised_at is set. The rows stay (stage, source, owner, dates,
 //     outcomes), so the scoreboard still adds up.
 //   - Admitted and linked to a student: kept as it is.
 //   - Admitted but never linked to a student: keeps its data; its photos go at the same 12 months.
+//   - Photos uploaded but never named by a visit (the visit was refused, discarded, or never sent): deleted once the
+//     upload is ORPHAN_PHOTO_DAYS old (its age is in its upload id, a UUID v7), one audit entry with the count.
 // Each lead is its own transaction and its own audit entry (actor 'system'): a failure leaves whole leads done, and the
 // next night picks up the rest. Files are deleted before their keys are cleared, so a failure between the two only
 // repeats the (harmless) delete tomorrow.
@@ -22,8 +26,12 @@ import type { Database } from '../db/pool'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
-import { uuidv7 } from '../lib/uuid'
+import { isUuid, uuidv7, uuidv7Timestamp } from '../lib/uuid'
 import type { FileStore } from '../storage/files'
+import { visitPhotoPrefix } from './photos'
+
+/** How long an uploaded photo may wait for its visit before the sweep deletes it (a stuck outbox retries for days). */
+export const ORPHAN_PHOTO_DAYS = 7
 
 const SEASON_END = /^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
@@ -58,6 +66,8 @@ export interface AdmissionsRetentionResult {
   photosDeleted: number
   /** Leads anonymised (with their visits). */
   leadsAnonymised: number
+  /** Uploaded photos no visit named, deleted. */
+  orphansDeleted: number
   failed: number
 }
 
@@ -69,6 +79,11 @@ export interface AdmissionsRetentionDeps {
 }
 
 const startYear = sql`substr(l.admission_year, 1, 4)::int`
+/** The year of the first season end on or after the visit's IST day (its own season). */
+const visitSeason = (seasonEnd: string) => sql`(CASE
+    WHEN to_char((v.captured_at AT TIME ZONE 'Asia/Kolkata')::date, 'MM-DD') <= ${seasonEnd}
+    THEN extract(year FROM (v.captured_at AT TIME ZONE 'Asia/Kolkata')::date)::int
+    ELSE extract(year FROM (v.captured_at AT TIME ZONE 'Asia/Kolkata')::date)::int + 1 END)`
 const yearsOf = ANONYMISE_AFTER_MONTHS / 12
 
 async function systemAudit(scope: SchoolScope, action: string, leadId: string, after: Record<string, unknown>) {
@@ -98,16 +113,19 @@ export async function runAdmissionsRetention(
   const ended = lastEndedSeason(today, seasonEnd)
   // A season ended ANONYMISE_AFTER_MONTHS before today (whole years: the setting is a day of the year).
   const longEnded = ended - yearsOf
-  const result: AdmissionsRetentionResult = { photosDeleted: 0, leadsAnonymised: 0, failed: 0 }
+  const result: AdmissionsRetentionResult = { photosDeleted: 0, leadsAnonymised: 0, orphansDeleted: 0, failed: 0 }
+  // A photo goes when its lead's season and its own visit's season have both ended.
+  const photoDue = sql`((l.stage <> 'admitted' AND ${startYear} <= ${ended})
+      OR (l.stage = 'admitted' AND l.admitted_student_id IS NULL AND ${startYear} <= ${longEnded}))
+    AND ${visitSeason(seasonEnd)} <= ${ended}`
 
   // ── Photos ──
   const withPhotos = await run(async ({ tx }) => {
     const { rows } = await tx.execute<{ id: string; admitted: boolean }>(sql`
       SELECT l.id, l.stage = 'admitted' AS admitted FROM admission_leads l
        WHERE EXISTS (SELECT 1 FROM admission_visits v
-                      WHERE v.school_id = l.school_id AND v.lead_id = l.id AND v.photo_key IS NOT NULL)
-         AND ((l.stage <> 'admitted' AND ${startYear} <= ${ended})
-           OR (l.stage = 'admitted' AND l.admitted_student_id IS NULL AND ${startYear} <= ${longEnded}))
+                      WHERE v.school_id = l.school_id AND v.lead_id = l.id AND v.photo_key IS NOT NULL
+                        AND ${photoDue})
        ORDER BY l.id`)
     return rows
   })
@@ -118,9 +136,7 @@ export async function runAdmissionsRetention(
         const { rows } = await scope.tx.execute<{ id: string; photo_key: string }>(sql`
           SELECT v.id, v.photo_key FROM admission_visits v
             JOIN admission_leads l ON l.school_id = v.school_id AND l.id = v.lead_id
-           WHERE v.lead_id = ${lead.id}::uuid AND v.photo_key IS NOT NULL
-             AND ((l.stage <> 'admitted' AND ${startYear} <= ${ended})
-               OR (l.stage = 'admitted' AND l.admitted_student_id IS NULL AND ${startYear} <= ${longEnded}))
+           WHERE v.lead_id = ${lead.id}::uuid AND v.photo_key IS NOT NULL AND ${photoDue}
            FOR UPDATE OF v`)
         if (!rows.length) return 0
         for (const v of rows) await files.delete(v.photo_key)
@@ -192,5 +208,51 @@ export async function runAdmissionsRetention(
       log.error({ err: error, school_id: schoolId, lead_id: lead.id }, 'admissions retention: lead not anonymised')
     }
   }
+  // ── Orphan uploads ──
+  try {
+    result.orphansDeleted = await deleteOrphanPhotos(deps, schoolId)
+  } catch (error) {
+    result.failed++
+    log.error({ err: error, school_id: schoolId }, 'admissions retention: orphan photos not swept')
+  }
   return result
+}
+
+/** Deletes uploads under the school's visit-photo folder that no visit names and that are ORPHAN_PHOTO_DAYS old. */
+async function deleteOrphanPhotos(deps: AdmissionsRetentionDeps, schoolId: string): Promise<number> {
+  const { db, files, clock } = deps
+  const cutoff = clock.now().getTime() - ORPHAN_PHOTO_DAYS * 86_400_000
+  const old: string[] = []
+  for await (const object of files.list(visitPhotoPrefix(schoolId))) {
+    const uploadId =
+      object.key
+        .split('/')
+        .pop()
+        ?.replace(/\.jpg$/, '') ?? ''
+    // The key is <prefix><staff>/<uploadId>.jpg; anything else isn't ours to judge.
+    if (isUuid(uploadId) && uuidv7Timestamp(uploadId) < cutoff) old.push(object.key)
+  }
+  if (!old.length) return 0
+  return withSchool(db, schoolId, async (scope) => {
+    const { rows } = await scope.tx.execute<{ photo_key: string }>(
+      sql`SELECT photo_key FROM admission_visits WHERE photo_key = ANY(${sql.param(old)}::text[])`,
+    )
+    const named = new Set(rows.map((r) => r.photo_key))
+    const orphans = old.filter((k) => !named.has(k))
+    for (const key of orphans) await files.delete(key)
+    if (orphans.length) {
+      await scope.tx.insert(auditLog).values({
+        id: uuidv7(),
+        schoolId,
+        actorType: 'system',
+        actorId: null,
+        action: 'admission_visit.orphan_photos_deleted',
+        entityType: 'school',
+        entityId: schoolId,
+        before: null,
+        after: { by: 'retention', count: orphans.length, days: ORPHAN_PHOTO_DAYS },
+      })
+    }
+    return orphans.length
+  })
 }

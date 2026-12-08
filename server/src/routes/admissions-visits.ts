@@ -13,7 +13,7 @@
 //
 // "Field" routes are gated signed_in and decide in the handler, as the lead routes do: the switch-off rule lets a
 // person without admissions.field.visit still send a visit captured before their switch went off (403
-// field_access_removed otherwise). Coordinates go only to admissions.visits.view (never front office) and to the
+// field_access_removed otherwise; forbidden for someone who never recorded visits) and read their own past visits. Coordinates go only to admissions.visits.view (never front office) and to the
 // person who recorded the visit. Request bodies are never logged (they hold a family's phone and place).
 import type { Context } from 'hono'
 import { Hono } from 'hono'
@@ -22,15 +22,8 @@ import { can, type Principal } from '@shared/permissions'
 import { leadActorOf, requireAdmissionsOn } from '../admissions/leads'
 import { requestVisitPhotoUpload, visitPhotoLink } from '../admissions/photos'
 import { scoreboard } from '../admissions/scoreboard'
-import {
-  fieldOffAt,
-  leadVisits,
-  listVisits,
-  recordVisit,
-  uploadAccess,
-  type Visitor,
-  type VisitViewer,
-} from '../admissions/visits'
+import { leadVisits, listVisits, type VisitViewer } from '../admissions/visit-reads'
+import { fieldOffAt, recordVisit, uploadAccess, type Visitor } from '../admissions/visits'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
 import type { SchoolScope } from '../db/school-scope'
@@ -38,7 +31,7 @@ import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate, type ValidationIssue } from '../http/validate'
-import { AppError } from '../lib/errors'
+import { AppError, pgCodeOf } from '../lib/errors'
 import { byId, scoreboardQuery, visitListQuery } from './admissions-schemas'
 
 const forbidden = () => new AppError('forbidden', "You don't have permission to do that.")
@@ -73,18 +66,38 @@ async function visitorIn(scope: SchoolScope, principal: Principal & { staffId: s
   }
 }
 
-/** Who is reading visits: the office, or a field person (own); anyone else 403. */
-async function viewerOf(c: Context<AppEnv>): Promise<VisitViewer> {
+/**
+ * Who is reading visits: the office, a field person, or someone whose switch went off (their own past visits,
+ * read-only); anyone else 403. Runs inside the school transaction (the switch-off stamp is read there).
+ */
+async function viewerIn(c: Context<AppEnv>, scope: SchoolScope): Promise<VisitViewer> {
   const principal = await principalOf(c)
   const actor = leadActorOf(principal)
-  if (!actor.office && !actor.field) throw forbidden()
   if (actor.field && principal.staffId) await authorize(c, 'admissions.field.visit', { staffId: principal.staffId })
+  const pastField =
+    !actor.office && !actor.field && principal.staffId !== null
+      ? (await fieldOffAt(scope, principal.staffId)) !== null
+      : false
+  if (!actor.office && !actor.field && !pastField) throw forbidden()
   return {
     staffId: principal.staffId,
     office: actor.office,
     viewPlaces: can(principal, 'admissions.visits.view'),
     field: actor.field,
+    pastField,
   }
+}
+
+/** The one unique index a visit write can hit in a race: the same photo named by two visits at once. */
+function photoTaken(error: unknown): boolean {
+  return (
+    pgCodeOf(error) === '23505' &&
+    String(
+      (error as { constraint?: unknown }).constraint ??
+        (error as { cause?: { constraint?: unknown } }).cause?.constraint ??
+        '',
+    ).includes('admission_visits_photo_uidx')
+  )
 }
 
 export function admissionsVisitRoutes() {
@@ -114,35 +127,38 @@ export function admissionsVisitRoutes() {
       const ctx = auditContextOf(c)
       const principal = await visitorPrincipal(c)
       const deviceId = c.var.session?.deviceId ?? null
-      const { result, status } = await withSchoolFor(c, async (scope) => {
-        await requireAdmissionsOn(scope)
-        const visitor = await visitorIn(scope, principal)
-        const { result, replay } = await recordVisit(scope, { clock, files }, ctx, visitor, input, deviceId)
-        const status = replay ? (200 as const) : (201 as const)
-        await completeIdempotentIn(c, scope.tx, status, result)
-        return { result, status }
-      })
-      return c.json(result, status)
+      try {
+        const { result, status } = await withSchoolFor(c, async (scope) => {
+          await requireAdmissionsOn(scope)
+          const visitor = await visitorIn(scope, principal)
+          const { result, replay } = await recordVisit(scope, { clock, files }, ctx, visitor, input, deviceId)
+          const status = replay ? (200 as const) : (201 as const)
+          await completeIdempotentIn(c, scope.tx, status, result)
+          return { result, status }
+        })
+        return c.json(result, status)
+      } catch (error) {
+        if (photoTaken(error)) throw new AppError('conflict', 'That photo belongs to another visit.')
+        throw error
+      }
     },
   )
 
   r.get('/admissions/leads/:id/visits', permission('signed_in'), validate('param', byId), async (c) => {
     const { id } = c.req.valid('param')
-    const viewer = await viewerOf(c)
     const visits = await withSchoolFor(c, async (scope) => {
       await requireAdmissionsOn(scope)
-      return leadVisits(scope, viewer, id)
+      return leadVisits(scope, await viewerIn(c, scope), id)
     })
     return c.json(visits)
   })
 
   r.get('/admissions/visits', permission('signed_in'), validate('query', visitListQuery), async (c) => {
     const q = c.req.valid('query')
-    const viewer = await viewerOf(c)
     const date = q.date ?? c.var.deps.clock.todayIST()
     const visits = await withSchoolFor(c, async (scope) => {
       await requireAdmissionsOn(scope)
-      return listVisits(scope, viewer, { ...(q.personId ? { personId: q.personId } : {}), date })
+      return listVisits(scope, await viewerIn(c, scope), { ...(q.personId ? { personId: q.personId } : {}), date })
     })
     return c.json(visits)
   })

@@ -331,7 +331,7 @@ export async function runRetentionJob(deps: RetentionDeps): Promise<Record<strin
     // school-set period (the spec fixes it), so it runs whatever the school's retention rules say.
     try {
       const adm = await runAdmissionsRetention(deps, id)
-      records += adm.photosDeleted + adm.leadsAnonymised
+      records += adm.photosDeleted + adm.leadsAnonymised + adm.orphansDeleted
       if (adm.failed) failed++
     } catch (error) {
       failed++

@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type {
   ApiLead,
+  ApiLeadReadOnly,
   ApiVisit,
   LeadPage,
   ScoreRow,
@@ -33,6 +34,8 @@ const API = '/api/v1/admissions'
 const NOW = Date.parse(TEST_NOW)
 const MIN = 60_000
 type Refusal = { error: { code: string; message: string; details?: unknown } }
+/** A visit answer as tests read it: the whole lead's fields, or the read-only view's. */
+type Answer = Omit<VisitResult, 'lead'> & { lead: ApiLead & Partial<ApiLeadReadOnly> } & Refusal
 type Who = Person | 'se1' | 'se2'
 
 beforeAll(async () => {
@@ -109,7 +112,7 @@ function body(
 }
 
 async function record(who: Who, b: ReturnType<typeof body>, expected = 201, k = p.key()) {
-  const r = await (await as(who)).post<VisitResult & Refusal>(`${API}/visits`, b, { headers: { 'idempotency-key': k } })
+  const r = await (await as(who)).post<Answer>(`${API}/visits`, b, { headers: { 'idempotency-key': k } })
   expect(r.status, `${who} ${JSON.stringify(r.body)}`).toBe(expected)
   return r.body
 }
@@ -210,9 +213,11 @@ describe('recording a visit', () => {
     expect(told).toHaveLength(1)
     const owner = told[0] === a ? 'two' : 'one'
     expect(told[0]!.duplicateOwnerName).toBe(se[owner].name)
-    // The one told sees the lead read-only: no notes, no follow-up.
-    expect(told[0]!.lead.ownerId).toBe(se[owner].staffId)
-    expect(told[0]!.lead.notes).toEqual([])
+    // The one told sees the lead read-only: who it is, whose it is, and their own visit; nothing else (review I3).
+    const view = told[0]!.lead
+    expect(Object.keys(view).sort()).toEqual(['childName', 'classApplying', 'id', 'ownerName', 'readOnly', 'visits'])
+    expect(view).toMatchObject({ readOnly: true, ownerName: se[owner].name })
+    expect(view.visits!.map((v) => v.id)).toEqual([told[0]!.visit.id])
     // The office sees "visited by another person".
     const office = await (await as('counsellor')).get<ApiLead>(`${API}/leads/${a.lead.id}`)
     expect(office.body.visitedByOthers).toBe(true)
@@ -239,7 +244,7 @@ describe('recording a visit', () => {
     expect(r.duplicateOwnerName).toBeNull()
   })
 
-  it('an unassigned family is taken by the visitor (audited as an assign); an existing lead by id gets the visit', async () => {
+  it('an unassigned family found by phone is taken by the visitor (audited as an assign); their lead by id gets the visit', async () => {
     const made = await (
       await as('counsellor')
     ).post<ApiLead>(
@@ -247,7 +252,7 @@ describe('recording a visit', () => {
       { childName: 'Pool Lead', classApplying: 'Class 1', parentName: 'Pool Parent', phone: newPhone() },
       key(),
     )
-    const r = await record('se1', body({ id: made.body.id, phone: made.body.phone }))
+    const r = await record('se1', body({ phone: made.body.phone }))
     expect(r.lead).toMatchObject({ id: made.body.id, ownerId: se.one.staffId, stage: 'contacted' })
     const { rows } = await p.h.db.pool.query(
       `SELECT after FROM audit_log WHERE school_id = $1 AND action = 'admission_lead.assign' AND entity_id = $2`,
@@ -271,10 +276,10 @@ describe('recording a visit', () => {
     expect((await b.post<Refusal>(`${API}/visits`, body())).body.error.code).toBe('idempotency_key_required')
   })
 
-  it('who may record: a teacher without the switch, a parent and an accountant are refused', async () => {
+  it('who may record: a teacher who never had the switch (forbidden, review m9), a parent and an accountant are refused', async () => {
     const teacher = await (await as('otherTeacher')).post<Refusal>(`${API}/visits`, body(), key())
     expect(teacher.status).toBe(403)
-    expect(teacher.body.error.code).toBe('field_access_removed')
+    expect(teacher.body.error.code).toBe('forbidden')
     expect((await (await p.asParent()).post<Refusal>(`${API}/visits`, body(), key())).status).toBe(403)
     expect((await (await as('accountant')).post<Refusal>(`${API}/visits`, body(), key())).status).toBe(403)
   })
@@ -298,14 +303,29 @@ describe('Review Focus 2: the switch turned off with visits queued', () => {
       body({}, { capturedAt: new Date(NOW - MIN).toISOString(), ...withConsent(queued.uploadId) }),
     )
     expect(before.visit.hasPhoto).toBe(true)
-    expect(before.lead.ownerId).toBeNull()
+    // Left unassigned (they no longer hold leads), so they see it read-only.
+    expect(before.lead).toMatchObject({ readOnly: true, ownerName: null })
     const audit = await p.h.db.pool.query(
       `SELECT after FROM audit_log WHERE school_id = $1 AND action = 'admission_visit.create' AND entity_id = $2`,
       [p.h.a.id, before.visit.id],
     )
     expect(audit.rows[0].after.acceptedAfterSwitchOff).toBe(true)
-    // An upload ticket is still given (the queue may hold photos from before).
-    await uploadPhoto('teacher')
+    // No new upload tickets after the switch-off (review I2): a queued visit uses a photo uploaded before it.
+    const ticket = await (
+      await as('teacher')
+    ).post<Refusal>(`${API}/visits/upload`, {
+      contentType: 'image/jpeg',
+      sizeBytes: 100,
+    })
+    expect(ticket.status).toBe(403)
+    expect(ticket.body.error.code).toBe('field_access_removed')
+    // Their own past visits stay readable, read-only (review m8); nothing of others'.
+    const ownDay = await (await as('teacher')).get<ApiVisit[]>(`${API}/visits?date=2026-10-02`)
+    expect(ownDay.status).toBe(200)
+    expect(ownDay.body.map((v) => v.id).sort()).toEqual([mine.visit.id, before.visit.id].sort())
+    const ownLead = await (await as('teacher')).get<ApiVisit[]>(`${API}/leads/${mine.lead.id}/visits`)
+    expect(ownLead.body.map((v) => v.id)).toEqual([mine.visit.id])
+    expect((await (await as('teacher')).get(`${API}/visits?personId=${se.one.staffId}`)).status).toBe(403)
 
     const after = await record('teacher', body({}, { capturedAt: new Date(NOW + MIN).toISOString() }), 403)
     expect(after.error.code).toBe('field_access_removed')
@@ -394,10 +414,70 @@ describe('the photo', () => {
     // Not a JPEG by its bytes.
     const fake = await uploadPhoto('se1', Buffer.from('%PDF-1.4 not a photo'))
     expect((await record('se1', body({}, withConsent(fake.uploadId)), 400)).error.code).toBeDefined()
-    expect(
-      (await (await as('otherTeacher')).post(`${API}/visits/upload`, { contentType: 'image/jpeg', sizeBytes: 10 }))
-        .status,
-    ).toBe(403)
+    const never = await (
+      await as('otherTeacher')
+    ).post<Refusal>(`${API}/visits/upload`, {
+      contentType: 'image/jpeg',
+      sizeBytes: 10,
+    })
+    expect(never.status).toBe(403)
+    expect(never.body.error.code).toBe('forbidden')
+  })
+
+  it('review m3: two visits naming one upload at once: one is recorded, the other is 409', async () => {
+    const t = await uploadPhoto('se1')
+    const [a, b] = await Promise.all([
+      (await as('se1')).post<Answer>(`${API}/visits`, body({}, withConsent(t.uploadId)), key()),
+      (await as('se1')).post<Answer>(`${API}/visits`, body({}, withConsent(t.uploadId)), key()),
+    ])
+    expect([a.status, b.status].sort()).toEqual([201, 409])
+    expect([a, b].find((r) => r.status === 409)!.body.error.code).toBe('conflict')
+    expect(await count('admission_visits', 'photo_key = $2', [t.key])).toBe(1)
+  })
+})
+
+describe('the proof itself', () => {
+  it('review m1: a fix too inaccurate, or too far in time from the photo, is 422 bad_fix', async () => {
+    const vague = await record('se1', body({}, { accuracyM: 150 }), 422)
+    expect(vague.error).toMatchObject({ code: 'bad_fix', details: { problem: 'inaccurate' } })
+    const at = NOW - 10 * MIN
+    const stale = await record(
+      'se1',
+      body({}, { capturedAt: new Date(at).toISOString(), locationAt: new Date(at - 3 * MIN).toISOString() }),
+      422,
+    )
+    expect(stale.error).toMatchObject({ code: 'bad_fix', details: { problem: 'stale' } })
+  })
+
+  it('review m2: consent to a text the school never showed is refused', async () => {
+    const r = await record(
+      'se1',
+      body({}, { consent: { given: true, parentName: 'A B', version: 'v2', lang: 'en' } }),
+      400,
+    )
+    expect(r.error.code).toBe('validation_failed')
+  })
+
+  it('review m10: by id, the phone must be the lead’s, and only the visitor’s own lead is reopened or taken', async () => {
+    const counsellor = await as('counsellor')
+    const made = await counsellor.post<ApiLead>(
+      `${API}/leads`,
+      { childName: 'Id Lead', classApplying: 'Class 2', parentName: 'Id Parent', phone: newPhone() },
+      key(),
+    )
+    const wrong = await record('se1', body({ id: made.body.id, phone: newPhone() }), 422)
+    expect(wrong.error.code).toBe('lead_phone_mismatch')
+    // Unassigned, named by id: the visit is added, nobody takes the lead.
+    const pool = await record('se1', body({ id: made.body.id, phone: made.body.phone }))
+    expect(pool.lead).toMatchObject({ readOnly: true, id: made.body.id, ownerName: null })
+    // Lost, named by id by someone who doesn't own it: not reopened.
+    await counsellor.request('PATCH', `${API}/leads/${made.body.id}`, { stage: 'lost', lostReason: 'No reply' }, key())
+    const lost = await record('se2', body({ id: made.body.id, phone: made.body.phone }))
+    expect(lost.reopened).toBe(false)
+    const { rows } = await p.h.db.pool.query('SELECT stage, owner_id FROM admission_leads WHERE id = $1', [
+      made.body.id,
+    ])
+    expect(rows[0]).toEqual({ stage: 'lost', owner_id: null })
   })
 })
 
@@ -435,9 +515,22 @@ describe('who sees which visits', () => {
     expect(dup.duplicateOwnerName).toBe(se.one.name)
     await (await as('se1')).post(`${API}/leads/${own.lead.id}/notes`, { text: 'Prefers evening calls' }, key())
 
-    const seen = await (await as('se2')).get<ApiLead>(`${API}/leads/${own.lead.id}`)
+    const seen = await (await as('se2')).get<ApiLeadReadOnly>(`${API}/leads/${own.lead.id}`)
     expect(seen.status).toBe(200)
-    expect(seen.body).toMatchObject({ id: own.lead.id, ownerId: se.one.staffId, ownerName: se.one.name, notes: [] })
+    // Exactly the read-only view (review I3): no phone, parent, area, PIN, address, stage, notes, creator or owner id.
+    expect(seen.body).toEqual({
+      id: own.lead.id,
+      childName: own.lead.childName,
+      classApplying: own.lead.classApplying,
+      ownerName: se.one.name,
+      readOnly: true,
+      visits: [expect.objectContaining({ id: dup.visit.id, lat: dup.visit.lat })],
+    })
+    const text = JSON.stringify([seen.body, dup.lead])
+    for (const leaked of [own.lead.phone, own.lead.parentName, 'Prefers evening calls', se.one.staffId, '"stage"']) {
+      expect(text).not.toContain(leaked)
+    }
+    expect(dup.lead).toMatchObject({ readOnly: true, id: own.lead.id, ownerName: se.one.name })
     const theirVisits = await (await as('se2')).get<ApiVisit[]>(`${API}/leads/${own.lead.id}/visits`)
     expect(theirVisits.body.map((v) => v.id)).toEqual([dup.visit.id])
     // The owner sees both visits, the other person's without coordinates.
@@ -584,6 +677,63 @@ describe('the module', () => {
 
 // Last: it anonymises school A's 2027-28 families.
 describe('retention (injected clock)', () => {
+  const runAt = (instant: string | number) =>
+    runAdmissionsRetention(
+      {
+        db: p.h.appDb,
+        files: p.h.runtime.deps.files,
+        clock: fixedClock(new Date(instant).toISOString()),
+        log: p.h.runtime.deps.log,
+      },
+      p.h.a.id,
+    )
+  const DAY = 86_400_000
+
+  it('review I2: an upload no visit names is deleted once it is 7 days old (audited as a count); named ones stay', async () => {
+    const files = p.h.runtime.deps.files
+    const orphan = await uploadPhoto('se1')
+    const t = await uploadPhoto('se1')
+    await record('se1', body({}, withConsent(t.uploadId)))
+    expect((await runAt(NOW + 6 * DAY)).orphansDeleted).toBe(0)
+    expect(await files.head(orphan.key)).not.toBeNull()
+    const swept = await runAt(NOW + 8 * DAY)
+    expect(swept.failed).toBe(0)
+    expect(swept.orphansDeleted).toBeGreaterThanOrEqual(1)
+    expect(await files.head(orphan.key)).toBeNull()
+    expect(await files.head(t.key)).not.toBeNull()
+    const { rows } = await p.h.db.pool.query<{ after: { count: number } }>(
+      `SELECT after FROM audit_log WHERE school_id = $1 AND action = 'admission_visit.orphan_photos_deleted'`,
+      [p.h.a.id],
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.after.count).toBe(swept.orphansDeleted)
+    expect(JSON.stringify(rows)).not.toContain(orphan.uploadId)
+  })
+
+  it('review I1: a photo waits for its own visit’s season end, even on a lead whose season already ended', async () => {
+    const files = p.h.runtime.deps.files
+    // 15 August 2026: admission year 2026-27, whose season ended on 31 July 2026.
+    const aug = '2026-08-15T05:00:00.000Z'
+    const t1 = await uploadPhoto('se1')
+    const augVisit = await record('se1', body({}, { capturedAt: aug, locationAt: aug, ...withConsent(t1.uploadId) }))
+    expect(augVisit.lead.admissionYear).toBe('2026-27')
+    // The same (older-year) lead visited again now, named by id, with a photo.
+    const t2 = await uploadPhoto('se1')
+    await record('se1', body({ id: augVisit.lead.id, phone: augVisit.lead.phone }, withConsent(t2.uploadId)))
+
+    // The night after: both photos kept (they belong to the season ending 31 July 2027).
+    expect((await runAt(NOW + DAY)).failed).toBe(0)
+    expect(await files.head(t1.key)).not.toBeNull()
+    expect(await files.head(t2.key)).not.toBeNull()
+    // 31 July 2027, 23:00 IST: still kept.
+    await runAt('2027-07-31T17:30:00.000Z')
+    expect(await files.head(t1.key)).not.toBeNull()
+    // 1 August 2027: both gone.
+    expect((await runAt('2027-07-31T18:30:00.000Z')).failed).toBe(0)
+    expect(await files.head(t1.key)).toBeNull()
+    expect(await files.head(t2.key)).toBeNull()
+  })
+
   it('photos go the day after the season ends, families 12 months later; Admitted ones are kept', async () => {
     const { h } = p
     const files = h.runtime.deps.files
@@ -668,6 +818,6 @@ describe('retention (injected clock)', () => {
     expect((await (await as('admin')).get(`${API}/leads/${plain.lead.id}`)).status).toBe(404)
     // A second run finds nothing more to do.
     const again = await at('2028-07-31T18:30:00.000Z')
-    expect(again).toEqual({ photosDeleted: 0, leadsAnonymised: 0, failed: 0 })
+    expect(again).toEqual({ photosDeleted: 0, leadsAnonymised: 0, orphansDeleted: 0, failed: 0 })
   })
 })

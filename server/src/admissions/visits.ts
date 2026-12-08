@@ -1,11 +1,14 @@
-// Admissions visits (native app Phase 4, lane A2): a field person's proof of a visit to a family, recorded from the app's
-// outbox. The contract is shared/admissions-field.ts; the routes are routes/admissions-visits.ts. Every function runs in
-// the request's school transaction (RLS).
+// Recording admissions visits (native app Phase 4, lane A2): a field person's proof of a visit to a family, sent from the
+// app's outbox. The contract is shared/admissions-field.ts; the routes are routes/admissions-visits.ts; reading is
+// visit-reads.ts. Every function runs in the request's school transaction (RLS).
 //
 // POST /visits, in one transaction:
 //   1. The same visit twice (its client_id: the outbox item's id) is one row: a replay answers with the first visit.
-//   2. The family: the lead named by id, else the one for (admission year from defaultAdmissionYear(capturedAt),
-//      phone), under the family's advisory lock (two people adding the same family at once get one lead):
+//   0. The fix must prove the visit (fixProblem: 422 bad_fix) and the consent must be to a text that exists.
+//   2. The family: the lead named by id (its phone must be the body's: 422 lead_phone_mismatch; by id, only the
+//      visitor's own lead can be reopened or taken), else the one for (admission year from
+//      defaultAdmissionYear(capturedAt), phone), under the family's advisory lock (two people adding the same family at
+//      once get one lead):
 //        none            → a new lead, source field, owned by the visitor;
 //        Lost            → reopened: New, "Reopened", owned by the visitor;
 //        the visitor's   → the visit is added;
@@ -18,20 +21,20 @@
 //   4. The flags (visitFlags): late upload, clock ahead, mock location, duplicate place (which marks the other visit too).
 //   5. stageAfterVisit: a New lead becomes Contacted (audited); the visit's next follow-up becomes the lead's when the
 //      lead is the visitor's.
-// What each person sees of visits: the office (admissions.leads.work) every visit, with coordinates only with
-// admissions.visits.view (never front office); a field person their own visits (with coordinates), every visit on a
-// lead they own (others' without coordinates), and a read-only view of a lead they visited but don't own.
+// The answer carries the whole lead when it is the visitor's, else ApiLeadReadOnly (visit-reads.ts).
 // Never logged: phones, names, coordinates (src/lib/redact.ts masks lat/lng keys as well).
-import { sql, type SQL } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import {
+  CONSENT_VERSION,
   defaultAdmissionYear,
+  fixProblem,
   DUP_PLACE_M,
   DUP_PLACE_MS,
   distanceM,
   stageAfterVisit,
   visitFlags,
   type ApiLead,
-  type ApiVisit,
+  type ApiLeadReadOnly,
   type ConsentLang,
   type EnquiryStage,
   type VisitFlag,
@@ -46,6 +49,7 @@ import { orderedUuidv7 } from '../lib/uuid'
 import type { FileStore } from '../storage/files'
 import { familyLead, leadAuditView, leadsByIds, lockFamily, type Existing } from './leads'
 import { verifiedVisitPhoto } from './photos'
+import { iso, readOnlyLead, toApiVisit, visitRows } from './visit-reads'
 
 // ── Who is recording ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -74,177 +78,27 @@ const accessRemoved = () =>
     'Your Admissions visits were switched off, so visits recorded after that can’t be saved.',
   )
 
+const forbidden = () => new AppError('forbidden', "You don't have permission to do that.")
+
 /**
  * The switch-off rule (Review Focus 2): someone who records visits now may send any visit; someone whose switch went
- * off may still send a visit captured before it went off (the phone was offline); anything else is 403
- * field_access_removed.
+ * off may still send a visit captured before it went off (the phone was offline), else 403 field_access_removed;
+ * someone who never recorded visits gets 403 forbidden.
  */
 export function visitAccess(visitor: Visitor, capturedAt: Date): 'field' | 'before_switch_off' {
   if (visitor.fieldNow) return 'field'
-  if (visitor.offAt && capturedAt.getTime() < visitor.offAt.getTime()) return 'before_switch_off'
+  if (!visitor.offAt) throw forbidden()
+  if (capturedAt.getTime() < visitor.offAt.getTime()) return 'before_switch_off'
   throw accessRemoved()
 }
 
-/** An upload ticket: for someone who records visits, or who may still have visits queued from before a switch-off. */
+/**
+ * An upload ticket: only for someone who records visits now. A visit queued from before a switch-off can still be sent
+ * with a photo uploaded before it (the app uploads first); a new upload after the switch-off would be an orphan.
+ */
 export function uploadAccess(visitor: Visitor): void {
-  if (!visitor.fieldNow && !visitor.offAt) throw accessRemoved()
-}
-
-// ── Reading ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-interface VisitRow {
-  id: string
-  lead_id: string
-  visited_by: string
-  visited_by_name: string | null
-  has_photo: boolean
-  consent_given: boolean
-  consent_parent_name: string | null
-  consent_version: string
-  consent_lang: ConsentLang
-  lat: number | null
-  lng: number | null
-  accuracy_m: number
-  location_at: Date | string
-  captured_at: Date | string
-  received_at: Date | string
-  mock_location: boolean
-  outcome: VisitOutcome
-  note: string | null
-  next_follow_up: string | null
-  flags: VisitFlag[]
-  [key: string]: unknown
-}
-
-const VISIT_SELECT = sql`SELECT v.id, v.lead_id, v.visited_by, s.name AS visited_by_name,
-    v.photo_key IS NOT NULL AS has_photo, v.consent_given, v.consent_parent_name, v.consent_version, v.consent_lang,
-    v.lat, v.lng, v.accuracy_m, v.location_at, v.captured_at, v.received_at, v.mock_location, v.outcome, v.note,
-    v.next_follow_up::text AS next_follow_up, v.flags
-  FROM admission_visits v LEFT JOIN staff s ON s.school_id = v.school_id AND s.id = v.visited_by`
-
-const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString()
-
-function toApiVisit(r: VisitRow, showPlace: boolean): ApiVisit {
-  const visit: ApiVisit = {
-    id: r.id,
-    leadId: r.lead_id,
-    visitedBy: r.visited_by,
-    visitedByName: r.visited_by_name ?? '',
-    hasPhoto: r.has_photo,
-    consent: {
-      given: r.consent_given,
-      parentName: r.consent_parent_name,
-      version: r.consent_version,
-      lang: r.consent_lang,
-    },
-    lat: showPlace ? r.lat : null,
-    lng: showPlace ? r.lng : null,
-    accuracyM: Number(r.accuracy_m),
-    locationAt: iso(r.location_at),
-    capturedAt: iso(r.captured_at),
-    receivedAt: iso(r.received_at),
-    mockLocation: r.mock_location,
-    outcome: r.outcome,
-    flags: r.flags,
-  }
-  if (r.note) visit.note = r.note
-  if (r.next_follow_up) visit.nextFollowUp = r.next_follow_up
-  return visit
-}
-
-async function visitRows(scope: SchoolScope, where: SQL, order: 'asc' | 'desc'): Promise<VisitRow[]> {
-  const { rows } = await scope.tx.execute<VisitRow>(sql`${VISIT_SELECT} WHERE ${where}
-    ORDER BY v.captured_at ${order === 'asc' ? sql`ASC` : sql`DESC`}, v.id`)
-  return rows
-}
-
-/** Who is reading visits. */
-export interface VisitViewer {
-  staffId: string | null
-  /** Works leads in the office (admissions.leads.work): sees every visit. */
-  office: boolean
-  /** admissions.visits.view: sees places (and may open photos). Front office: no. */
-  viewPlaces: boolean
-  /** Records visits now, or did (their own visits stay readable after a switch-off). */
-  field: boolean
-}
-
-/** A lead as a field person sees one they visited but don't own: who it is, its stage and owner; nothing more. */
-export function readOnlyLead(lead: ApiLead): ApiLead {
-  return {
-    id: lead.id,
-    childName: lead.childName,
-    classApplying: lead.classApplying,
-    parentName: lead.parentName,
-    phone: lead.phone,
-    ...(lead.area ? { area: lead.area } : {}),
-    ...(lead.pinCode ? { pinCode: lead.pinCode } : {}),
-    source: lead.source,
-    stage: lead.stage,
-    ownerId: lead.ownerId,
-    ownerName: lead.ownerName,
-    createdBy: lead.createdBy,
-    createdByName: lead.createdByName,
-    admissionYear: lead.admissionYear,
-    nextFollowUp: null,
-    admittedOwnerId: null,
-    admittedStudentId: null,
-    reopened: lead.reopened,
-    visitedByOthers: lead.visitedByOthers,
-    notes: [],
-    createdAt: lead.createdAt,
-    updatedAt: lead.updatedAt,
-  }
-}
-
-async function hasOwnVisit({ tx }: SchoolScope, staffId: string, leadId: string): Promise<boolean> {
-  const { rows } = await tx.execute(
-    sql`SELECT 1 FROM admission_visits WHERE lead_id = ${leadId}::uuid AND visited_by = ${staffId}::uuid LIMIT 1`,
-  )
-  return rows.length > 0
-}
-
-/** GET /leads/:id for a field person who doesn't own the lead: the read-only view if they visited it, else 404. */
-export async function visitedLead(scope: SchoolScope, staffId: string | null, id: string): Promise<ApiLead> {
-  const [lead] = staffId && (await hasOwnVisit(scope, staffId, id)) ? await leadsByIds(scope, [id]) : []
-  if (!lead) throw new AppError('not_found', 'No such lead.')
-  return readOnlyLead(lead)
-}
-
-/** GET /leads/:id/visits, newest first. 404 when the viewer may see none of it. */
-export async function leadVisits(scope: SchoolScope, viewer: VisitViewer, leadId: string): Promise<ApiVisit[]> {
-  const [lead] = await leadsByIds(scope, [leadId])
-  if (!lead) throw new AppError('not_found', 'No such lead.')
-  const onLead = sql`v.lead_id = ${leadId}::uuid`
-  if (viewer.office) return (await visitRows(scope, onLead, 'desc')).map((r) => toApiVisit(r, viewer.viewPlaces))
-  const me = viewer.staffId
-  if (!viewer.field || !me) throw new AppError('not_found', 'No such lead.')
-  if (lead.ownerId === me) {
-    return (await visitRows(scope, onLead, 'desc')).map((r) => toApiVisit(r, r.visited_by === me))
-  }
-  const own = await visitRows(scope, sql`${onLead} AND v.visited_by = ${me}::uuid`, 'desc')
-  if (!own.length) throw new AppError('not_found', 'No such lead.')
-  return own.map((r) => toApiVisit(r, true))
-}
-
-/** GET /visits: one IST day's visits in time order, one person's or (office) everyone's. */
-export async function listVisits(
-  scope: SchoolScope,
-  viewer: VisitViewer,
-  query: { personId?: string; date: string },
-): Promise<ApiVisit[]> {
-  let person = query.personId
-  if (!viewer.office) {
-    if (!viewer.field || !viewer.staffId) throw new AppError('forbidden', "You don't have permission to do that.")
-    if (person && person !== viewer.staffId) {
-      throw new AppError('forbidden', "You don't have permission to see other people's visits.")
-    }
-    person = viewer.staffId
-  }
-  const where = [sql`(v.captured_at AT TIME ZONE 'Asia/Kolkata')::date = ${query.date}::date`]
-  if (person) where.push(sql`v.visited_by = ${person}::uuid`)
-  const rows = await visitRows(scope, sql.join(where, sql` AND `), 'asc')
-  return rows.map((r) => toApiVisit(r, viewer.office ? viewer.viewPlaces : true))
+  if (visitor.fieldNow) return
+  throw visitor.offAt ? accessRemoved() : forbidden()
 }
 
 // ── Recording ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -283,10 +137,23 @@ export interface RecordDeps {
 }
 
 /** The lead as the visitor may see it in the answer: whole when theirs, the read-only view otherwise. */
-async function leadForVisitor(scope: SchoolScope, visitor: Visitor, leadId: string): Promise<ApiLead> {
-  const [lead] = await leadsByIds(scope, [leadId])
-  if (!lead) throw new AppError('not_found', 'No such lead.')
-  return lead.ownerId === visitor.staffId ? lead : readOnlyLead(lead)
+async function leadForVisitor(scope: SchoolScope, staffId: string, lead: ApiLead): Promise<ApiLead | ApiLeadReadOnly> {
+  return lead.ownerId === staffId ? lead : readOnlyLead(scope, lead, staffId)
+}
+
+/** 422 bad_fix when the location can't prove the visit; 400 for a consent text that doesn't exist. */
+function checkProof(v: VisitBody['visit']): void {
+  const problem = fixProblem({ accuracyM: v.accuracyM, locationAt: Date.parse(v.locationAt) }, Date.parse(v.capturedAt))
+  if (problem) {
+    throw new AppError('bad_fix', 'The location was not accurate or recent enough to prove the visit.', {
+      details: { problem },
+    })
+  }
+  if (v.consent.version !== CONSENT_VERSION) {
+    throw new AppError('validation_failed', 'That consent text is not one the school shows.', {
+      details: [{ path: 'visit.consent.version', code: 'custom', message: `must be ${CONSENT_VERSION}` }],
+    })
+  }
 }
 
 const otherOwner = (lead: ApiLead, staffId: string) =>
@@ -305,6 +172,7 @@ export async function recordVisit(
   const v = input.visit
   const captured = new Date(v.capturedAt)
   const access = visitAccess(visitor, captured)
+  checkProof(v)
   const me = visitor.staffId
 
   // 1. Once per outbox item.
@@ -314,9 +182,11 @@ export async function recordVisit(
   const [prior] = await visitRows(scope, sql`v.client_id = ${v.clientId}::uuid`, 'asc')
   if (prior) {
     if (prior.visited_by !== me) throw new AppError('conflict', 'That visit id belongs to another visit.')
-    const lead = await leadForVisitor(scope, visitor, prior.lead_id)
+    const [current] = await leadsByIds(scope, [prior.lead_id])
+    if (!current) throw new AppError('not_found', 'No such lead.')
+    const lead = await leadForVisitor(scope, me, current)
     return {
-      result: { lead, visit: toApiVisit(prior, true), duplicateOwnerName: otherOwner(lead, me), reopened: false },
+      result: { lead, visit: toApiVisit(prior, true), duplicateOwnerName: otherOwner(current, me), reopened: false },
       replay: true,
     }
   }
@@ -327,14 +197,18 @@ export async function recordVisit(
   // 2. The family.
   const now = deps.clock.now()
   const owner = access === 'field' ? me : null
-  let target: Existing | undefined
+  let target: (Existing & { byId?: boolean }) | undefined
   if (input.lead.id) {
-    const { rows } = await tx.execute<Existing>(sql`
-      SELECT l.id, l.stage, l.owner_id, o.name AS owner_name
+    const { rows } = await tx.execute<Existing & { phone_e164: string }>(sql`
+      SELECT l.id, l.stage, l.owner_id, o.name AS owner_name, l.phone_e164
         FROM admission_leads l LEFT JOIN staff o ON o.school_id = l.school_id AND o.id = l.owner_id
        WHERE l.id = ${input.lead.id}::uuid AND l.anonymised_at IS NULL
        FOR UPDATE OF l`)
-    target = rows[0]
+    const byId = rows[0]
+    if (byId && byId.phone_e164 !== input.lead.phone) {
+      throw new AppError('lead_phone_mismatch', 'That phone number is not this family’s.')
+    }
+    if (byId) target = { ...byId, byId: true }
   }
   if (!target) {
     const year = defaultAdmissionYear(captured)
@@ -360,7 +234,7 @@ async function finish(
   ctx: AuditContext,
   visitor: Visitor,
   input: VisitBody,
-  target: Existing | { id: string; created: true },
+  target: (Existing & { byId?: boolean }) | { id: string; created: true },
   photoKey: string | null,
   deviceId: string | null,
   access: 'field' | 'before_switch_off',
@@ -380,7 +254,9 @@ async function finish(
   } else {
     const [current] = await leadsByIds(scope, [leadId])
     before = current ? leadAuditView(current) : null
-    if (target.stage === 'lost') {
+    // Named by id, only the visitor's own lead changes hands or reopens (an id is no proof of finding the family).
+    const mayTake = !target.byId || target.owner_id === me
+    if (target.stage === 'lost' && mayTake) {
       const f = input.lead
       await tx.execute(sql`
         UPDATE admission_leads SET stage = 'new', reopened = true, lost_reason = NULL, owner_id = ${owner}::uuid,
@@ -391,7 +267,7 @@ async function finish(
          WHERE id = ${leadId}::uuid`)
       reopened = true
       leadAction = 'admission_lead.reopen'
-    } else if (target.owner_id === null && owner && target.stage !== 'admitted') {
+    } else if (target.owner_id === null && owner && target.stage !== 'admitted' && mayTake) {
       // An unassigned family the visitor found: theirs now (the office sees the assign in the lead's history).
       await tx.execute(
         sql`UPDATE admission_leads SET owner_id = ${owner}::uuid, updated_at = ${now} WHERE id = ${leadId}::uuid`,
@@ -481,7 +357,7 @@ async function finish(
   })
 
   const [row] = await visitRows(scope, sql`v.id = ${visitId}::uuid`, 'asc')
-  const lead = after!.ownerId === me ? after! : readOnlyLead(after!)
+  const lead = await leadForVisitor(scope, me, after!)
   return {
     result: { lead, visit: toApiVisit(row!, true), duplicateOwnerName: otherOwner(after!, me), reopened },
     replay: false,

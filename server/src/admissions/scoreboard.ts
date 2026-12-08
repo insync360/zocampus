@@ -12,15 +12,16 @@ import { sql } from 'drizzle-orm'
 import type { ScoreRow } from '@shared/admissions-field'
 import type { SchoolScope } from '../db/school-scope'
 import { assignees } from './leads'
+import { istRange } from './visit-reads'
 
 export async function scoreboard(
   scope: SchoolScope,
   range: { from: string; to: string },
   today: string,
 ): Promise<ScoreRow[]> {
-  const { from, to } = range
-  const inRange = (col: ReturnType<typeof sql>) =>
-    sql`(${col} AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${from}::date AND ${to}::date`
+  // The raw column against the range's IST bounds, so the (school_id, …, time) indexes can be used.
+  const { start, end } = istRange(range.from, range.to)
+  const inRange = (col: ReturnType<typeof sql>) => sql`${col} >= ${start} AND ${col} < ${end}`
   const { rows } = await scope.tx.execute<{
     staff_id: string
     name: string

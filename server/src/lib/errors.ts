@@ -83,6 +83,8 @@ export const ERROR_STATUS = {
   not_app_user: 422,
   // Admissions (Phase 4): a visit names a photo the parent did not agree to (consent.given false).
   consent_required: 422,
+  bad_fix: 422,
+  lead_phone_mismatch: 422,
   // WhatsApp sign-in codes: WhatsApp refused a known parent's code and no SMS can carry it (auth/parent.ts). Only for a
   // number that is a parent's; any other number keeps the usual 202.
   code_undeliverable: 422,

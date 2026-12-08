@@ -39,7 +39,7 @@ import {
   type LeadActor,
 } from '../admissions/leads'
 import { noticeLeadsAssigned } from '../admissions/notify'
-import { visitedLead } from '../admissions/visits'
+import { visitedLead } from '../admissions/visit-reads'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
 import { decodeCursor } from '../http/cursor'

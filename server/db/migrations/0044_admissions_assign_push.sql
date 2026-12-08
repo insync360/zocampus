@@ -1,10 +1,10 @@
 -- 0044: Admissions field visits, lane A2 (native app Phase 4; docs/superpowers/specs/2026-12-08-admissions-field-visits-design.md).
 -- Forward-only: never edit this file once merged; add a new numbered migration instead.
 --
--- Expand only. The office assigning leads tells the new owner, in the bell and on their phone: "New families to visit:
+-- Expand only. (1) The office assigning leads tells the new owner, in the bell and on their phone: "New families to visit:
 -- N" (shared/notifications.ts notice.admissionsAssigned, pushed with message purpose admissions_assigned). The release
 -- before this one never writes either value. Built from the constraints themselves, as 0031 did, so nothing another
--- migration added is dropped.
+-- migration added is dropped. (2) A unique index: one photo belongs to one visit (at the end).
 SET LOCAL ROLE migrator;
 SET lock_timeout = '5s';
 
@@ -45,3 +45,8 @@ BEGIN
   ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;
 END
 $$;
+
+-- One photo, one visit (review m3): the server checks before it inserts, but two visits naming the same upload at once
+-- would both pass that check, and retention deleting one visit's photo would take the other's. The table is new in
+-- 0043 and small, so a plain (locking) build is fine. school_id leads, as every school index does.
+CREATE UNIQUE INDEX admission_visits_photo_uidx ON admission_visits (school_id, photo_key) WHERE photo_key IS NOT NULL;
