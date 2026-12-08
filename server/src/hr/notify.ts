@@ -15,6 +15,7 @@ import {
   type ApiClaim,
   type ApiStaffLeaveRequest,
 } from '@shared/hr'
+import type { ModuleKey } from '@shared/modules'
 import type { NotificationKey } from '@shared/notifications'
 import { staffAccounts } from '../auth/circular-accounts'
 import { deciderAccounts } from '../auth/hr-accounts'
@@ -40,13 +41,18 @@ export interface Notice {
   dedupe: string
 }
 
-/** Writes the bell items; returns the ids of those actually added. */
-export async function writeNotices(scope: SchoolScope, clock: Clock, notices: readonly Notice[]): Promise<string[]> {
+/** Writes the bell items, under `module` (HR's by default; admissions passes 'adm'); returns the ids actually added. */
+export async function writeNotices(
+  scope: SchoolScope,
+  clock: Clock,
+  notices: readonly Notice[],
+  module: ModuleKey = 'hr',
+): Promise<string[]> {
   if (!notices.length) return []
   const now = clock.now()
   const values = notices.map(
     (n) => sql`(${uuidv7(now.getTime())}::uuid, ${scope.schoolId}::uuid, ${n.userId}::uuid, ${n.key},
-                ${JSON.stringify(n.vars)}::jsonb, ${JSON.stringify(n.params)}::jsonb, ${n.link}, 'hr', 'en',
+                ${JSON.stringify(n.vars)}::jsonb, ${JSON.stringify(n.params)}::jsonb, ${n.link}, ${module}, 'en',
                 ${n.dedupe}, ${now.toISOString()}::timestamptz)`,
   )
   const { rows } = await scope.tx.execute<{ id: string }>(sql`

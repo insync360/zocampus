@@ -7,7 +7,7 @@ import type { LeadCreateInput } from '@shared/admissions-field'
 import { COUNSELLOR_IDS, getEnquiries, getEnquiry, getStaff, isFollowUpOverdue, TODAY_ISO, type Enquiry } from '@/mock'
 import { useDataStore, useSession } from '@/store'
 import { useCan } from '@/lib/permissions'
-import { useIsRealSchool, useSchoolStatus } from '@/lib/schoolStatus'
+import { refreshSchoolStatus, useIsRealSchool, useSchoolStatus, useSchoolStatusError } from '@/lib/schoolStatus'
 import { attendanceToday } from '@/data/attendance/today'
 import { combineLoaders, fromQuery, READY, type Loader } from '@/data/loader'
 import { useAdmissionsActions, useAssigneesQuery, useLeadsQuery } from '@/data/admissions/hooks'
@@ -69,6 +69,15 @@ export function useAdmissions(): AdmissionsView {
   return view
 }
 
+/**
+ * The loader while a server session's school isn't known (review N1): loading while the status is on its way; if its
+ * request failed, that error, with a Retry that loads the status again (it used to wait for a window focus).
+ */
+export function unknownSchoolLoader(statusError: unknown, retry: () => unknown = refreshSchoolStatus): Loader {
+  if (statusError == null) return { status: 'pending', error: null, retry: () => undefined }
+  return { status: 'error', error: statusError, retry: () => void retry() }
+}
+
 /** The page's loader: the leads (and who they can go to) for a real school, nothing for the mock. */
 export function AdmissionsProvider({ children, render }: { children?: ReactNode; render?: (loader: Loader) => ReactNode }) {
   const real = useIsRealSchool()
@@ -85,6 +94,7 @@ export function AdmissionsProvider({ children, render }: { children?: ReactNode;
   const subdomain = useSession((s) => s.school?.subdomain)
   const status = useSchoolStatus()
   const unknown = source === 'server' && !status && !subdomain
+  const statusError = useSchoolStatusError()
 
   const view = useMemo<AdmissionsView>(() => {
     if (!real) {
@@ -151,7 +161,7 @@ export function AdmissionsProvider({ children, render }: { children?: ReactNode;
   }, [real, leads.data, assignees.data, canAssign, canVisits, canScoreboard, actions, store])
 
   const loader: Loader = unknown
-    ? { status: 'pending', error: null, retry: () => undefined }
+    ? unknownSchoolLoader(statusError)
     : real
       ? combineLoaders(fromQuery(leads), canAssign ? fromQuery(assignees) : READY)
       : READY

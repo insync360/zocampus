@@ -8,14 +8,17 @@
 //     keep their time and place without them. A photo also waits for its own visit's season: the first season end on
 //     or after the day it was taken (IST), so a visit on 15 August keeps its photo until next 31 July, even on a lead
 //     whose season already ended (review I1).
-//   - Not Admitted, ANONYMISE_AFTER_MONTHS (12) after the season end: the family's names, phone, address, area, PIN
-//     code, current school, lost reason and notes are cleared (notes deleted), and so are its visits' coordinates,
-//     notes and the parent's name in the consent; anonymised_at is set. The rows stay (stage, source, owner, dates,
-//     outcomes), so the scoreboard still adds up.
+//   - Not Admitted, ANONYMISE_AFTER_MONTHS (12) after the season end: exactly the spec's list is cleared: the family's
+//     names, phone, address, area and PIN code, the text of its notes (the note rows stay, with author and time, so
+//     counts stay right), and its visits' coordinates, notes and the parent's name in the consent; anonymised_at is
+//     set. The rows stay (stage, source, owner, dates, outcomes such as the lost reason, the current school), so the
+//     scoreboard still adds up.
 //   - Admitted and linked to a student: kept as it is.
 //   - Admitted but never linked to a student: keeps its data; its photos go at the same 12 months.
 //   - Photos uploaded but never named by a visit (the visit was refused, discarded, or never sent): deleted once the
-//     upload is ORPHAN_PHOTO_DAYS old (its age is in its upload id, a UUID v7), one audit entry with the count.
+//     upload is ORPHAN_PHOTO_DAYS old (its age is in its upload id, a UUID v7), one audit entry per batch with the
+//     count actually deleted. A delete that throws doesn't undo the batch: the files already gone are audited, and the
+//     one left is counted as failed and found again the next night (review m15).
 // Each lead is its own transaction and its own audit entry (actor 'system'): a failure leaves whole leads done, and the
 // next night picks up the rest. Files are deleted before their keys are cleared, so a failure between the two only
 // repeats the (harmless) delete tomorrow.
@@ -188,12 +191,12 @@ export async function runAdmissionsRetention(
         )
         for (const p of photos) await files.delete(p.photo_key)
         const { rowCount: notes } = await scope.tx.execute(
-          sql`DELETE FROM admission_lead_notes WHERE lead_id = ${lead.id}::uuid`,
+          sql`UPDATE admission_lead_notes SET body = NULL WHERE lead_id = ${lead.id}::uuid`,
         )
         await scope.tx.execute(sql`
           UPDATE admission_leads
              SET child_name = NULL, parent_name = NULL, phone_e164 = NULL, address = NULL, area = NULL,
-                 pin_code = NULL, current_school = NULL, lost_reason = NULL, anonymised_at = ${now}
+                 pin_code = NULL, anonymised_at = ${now}
            WHERE id = ${lead.id}::uuid`)
         const { rowCount: visits } = await scope.tx.execute(sql`
           UPDATE admission_visits
@@ -221,6 +224,10 @@ export async function runAdmissionsRetention(
     const sweep = await deleteOrphanPhotos(deps, schoolId)
     result.orphansDeleted = sweep.deleted
     result.orphansChecked = sweep.checked
+    if (sweep.failed) {
+      result.failed++
+      log.error({ err: sweep.failed.error, school_id: schoolId }, 'admissions retention: an orphan photo not deleted')
+    }
   } catch (error) {
     result.failed++
     log.error({ err: error, school_id: schoolId }, 'admissions retention: orphan photos not swept')
@@ -243,7 +250,7 @@ const ORPHAN_CHECK_CHUNK = 1000
 async function deleteOrphanPhotos(
   deps: AdmissionsRetentionDeps,
   schoolId: string,
-): Promise<{ deleted: number; checked: number }> {
+): Promise<{ deleted: number; checked: number; failed: { error: unknown } | null }> {
   const { db, files, clock } = deps
   const cutoff = clock.now().getTime() - ORPHAN_PHOTO_DAYS * 86_400_000
   const old: string[] = []
@@ -256,7 +263,7 @@ async function deleteOrphanPhotos(
     // The key is <prefix><staff>/<uploadId>.jpg; anything else isn't ours to judge.
     if (isUuid(uploadId) && uuidv7Timestamp(uploadId) < cutoff) old.push(object.key)
   }
-  if (!old.length) return { deleted: 0, checked: 0 }
+  if (!old.length) return { deleted: 0, checked: 0, failed: null }
 
   const candidates = await withSchool(db, schoolId, async ({ tx }) => {
     const found: string[] = []
@@ -270,6 +277,7 @@ async function deleteOrphanPhotos(
   })
 
   let deleted = 0
+  let failed: { error: unknown } | null = null
   for (let i = 0; i < candidates.length; i += ORPHAN_BATCH) {
     const batch = candidates.slice(i, i + ORPHAN_BATCH)
     deleted += await withSchool(db, schoolId, async (scope) => {
@@ -281,8 +289,19 @@ async function deleteOrphanPhotos(
       )
       const named = new Set(rows.map((r) => r.photo_key))
       const orphans = batch.filter((k) => !named.has(k))
-      for (const key of orphans) await files.delete(key)
-      if (orphans.length) {
+      // Deleted one by one, and a failure stops the batch without undoing it: the audit below counts exactly the files
+      // gone, and the rest stay orphans for the next night.
+      let gone = 0
+      for (const key of orphans) {
+        try {
+          await files.delete(key)
+          gone++
+        } catch (error) {
+          failed = { error }
+          break
+        }
+      }
+      if (gone) {
         await scope.tx.insert(auditLog).values({
           id: uuidv7(),
           schoolId,
@@ -292,11 +311,12 @@ async function deleteOrphanPhotos(
           entityType: 'school',
           entityId: schoolId,
           before: null,
-          after: { by: 'retention', count: orphans.length, days: ORPHAN_PHOTO_DAYS },
+          after: { by: 'retention', count: gone, days: ORPHAN_PHOTO_DAYS },
         })
       }
-      return orphans.length
+      return gone
     })
+    if (failed) break
   }
-  return { deleted, checked: candidates.length }
+  return { deleted, checked: candidates.length, failed }
 }

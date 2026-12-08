@@ -264,10 +264,14 @@ export async function sendVisitItem(item: OutboxItem): Promise<VisitResult> {
   }
 }
 
-/** The visit is on the server: its photo leaves the phone. */
+/**
+ * The visit is on the server: its photo leaves the phone, and so does any stuck card for it (review m9: the app died
+ * after keeping a refusal but before the outbox removed the item, so the next start sent it from the outbox).
+ */
 async function finished(item: OutboxItem): Promise<void> {
   backoff.delete(item.id)
   const { photo } = visitBodyOf(item)
   if (photo) deletePhoto(photo.uri)
   await forgetUpload(item.id)
+  await takeRefusedVisit(item.id)
 }

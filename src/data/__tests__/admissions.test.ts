@@ -276,7 +276,7 @@ describe('scoreboard', () => {
 
 // Fix round 1 (lane W review).
 describe('each write refreshes only what it changes (review M2)', () => {
-  it('notes refresh the leads; the switch refreshes the leads and who can own them; nothing refreshes photos', async () => {
+  it('notes refresh the leads; the switch refreshes the leads, who can own them and the scoreboard; nothing refreshes photos', async () => {
     const { client } = stub(() => LEAD)
     const run = async (f: (a: ReturnType<typeof admissionsActions>) => Promise<unknown>) => {
       const q = queryClient()
@@ -289,7 +289,12 @@ describe('each write refreshes only what it changes (review M2)', () => {
       admissionsKeys.leads,
       admissionsKeys.scoreboardAll,
     ])
-    expect(await run((a) => a.setStaffField('S1', true))).toEqual([admissionsKeys.leads, admissionsKeys.assignees])
+    // Phase 5a, review N2: off sends leads back to Unassigned, so the scoreboard (follow-ups overdue) changes too.
+    expect(await run((a) => a.setStaffField('S1', true))).toEqual([
+      admissionsKeys.leads,
+      admissionsKeys.assignees,
+      admissionsKeys.scoreboardAll,
+    ])
   })
 })
 

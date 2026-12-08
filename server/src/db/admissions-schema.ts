@@ -42,7 +42,8 @@ export const admissionLeadNotes = pgTable('admission_lead_notes', {
   leadId: uuid('lead_id').notNull(),
   /** users.id */
   authorId: uuid('author_id').notNull(),
-  body: text('body').notNull(),
+  /** Null once the lead is anonymised (retention keeps the row, clears the text). */
+  body: text('body'),
   createdAt: timestamptz('created_at').notNull(),
 })
 

@@ -20,7 +20,9 @@
 //      A visitor whose switch went off after the visit was captured (accepted, see visitAccess) takes nothing: new and
 //      reopened leads are left unassigned, as the switch-off left their other leads.
 //   3. The photo, if any, must be the visitor's own upload (photos.ts).
-//   4. The flags (visitFlags): late upload, clock ahead, mock location, duplicate place (which marks the other visit too).
+//   4. The flags (visitFlags): late upload, clock ahead, mock location, duplicate place (which marks the other visit too),
+//      and after switch-off (accepted from a switched-off sender: the phone's clock is trusted for the cut-off, so the
+//      office sees every such visit; one received more than LATE_UPLOAD_MS after capture is also late_upload, as any).
 //   5. stageAfterVisit: a New lead becomes Contacted (audited); the visit's next follow-up becomes the lead's when the
 //      lead is the visitor's.
 // The answer carries the whole lead when it is the visitor's, else ApiLeadReadOnly (visit-reads.ts).
@@ -154,7 +156,8 @@ function checkProof(v: VisitBody['visit']): void {
 /** The body's family when it carries all a new lead needs (always without an id; by id, only when every detail came). */
 function newFamily(lead: VisitBody['lead']) {
   const { childName, classApplying, parentName, phone } = lead
-  if (childName === undefined || classApplying === undefined || parentName === undefined || phone === undefined) return null
+  if (childName === undefined || classApplying === undefined || parentName === undefined || phone === undefined)
+    return null
   return { ...lead, childName, classApplying, parentName, phone }
 }
 
@@ -310,7 +313,15 @@ async function finish(
      WHERE visited_by = ${me}::uuid AND lat IS NOT NULL
        AND captured_at BETWEEN ${new Date(Date.parse(v.capturedAt) - DUP_PLACE_MS)} AND ${new Date(Date.parse(v.capturedAt) + DUP_PLACE_MS)}`)
   const flags = visitFlags(
-    { capturedAt: v.capturedAt, receivedAt: now, mockLocation: v.mockLocation, lat: v.lat, lng: v.lng, leadId },
+    {
+      capturedAt: v.capturedAt,
+      receivedAt: now,
+      mockLocation: v.mockLocation,
+      lat: v.lat,
+      lng: v.lng,
+      leadId,
+      afterSwitchOff: access === 'before_switch_off',
+    },
     near.map((n) => ({ lat: n.lat, lng: n.lng, capturedAt: iso(n.captured_at), leadId: n.lead_id })),
   )
   if (flags.includes('duplicate_place')) {

@@ -13,7 +13,7 @@ import { WaitingVisits } from '../src/components/admissions/bits'
 import { describeOutcome } from '../src/components/staff/outboxReports'
 import { CAMERA_FILES_KEY, discardVisit, rememberCameraFile, retryVisit, saveVisit, sweepVisitPhotos, useWaitingVisits, VisitInvalidError, type VisitDraft } from '../src/data/staff/admissions'
 import { enqueueOutbox, flushOutbox, OUTBOX_STORAGE_KEY, resetOutboxForTests, setOutboxIdentity } from '../src/data/staff/outbox'
-import { addRefusedVisit, takeRefusedVisit, UPLOAD_REFUSED, useRefusedVisits, VISIT_REFUSED_KEY } from '../src/data/staff/visitOutbox'
+import { addRefusedVisit, loadRefusedVisits, takeRefusedVisit, UPLOAD_REFUSED, useRefusedVisits, VISIT_REFUSED_KEY } from '../src/data/staff/visitOutbox'
 import { refusedText } from '../src/components/admissions/visitText'
 import { t, type TFunction } from '../src/i18n'
 import { device, goodDevice, visitResult } from './helpers/admissionsFixtures'
@@ -249,6 +249,29 @@ describe('round 2 (n1, n3, n4)', () => {
   it('a photo storage refused has its own message (n4)', () => {
     const n = (key: string) => t('native', key)
     expect(refusedText(UPLOAD_REFUSED, n)).toBe("The photo couldn't be uploaded. Try again; if it keeps failing, ask the office.")
+  })
+})
+
+describe('a crash between keeping a refusal and leaving the outbox (Phase 4 review m9)', () => {
+  it('on the next start, the visit the server accepts from the outbox drops its stuck card', async () => {
+    // The app died after the refusal was kept but before the outbox removed the item: it is in both lists.
+    online = false
+    await act(() => saveVisit(draft()))
+    const item = (await saved())[0] as never
+    await addRefusedVisit({ item, reason: 'validation_failed', at: clock })
+    expect(JSON.parse((await AsyncStorage.getItem(VISIT_REFUSED_KEY)) ?? '[]')).toHaveLength(1)
+
+    // Next start: nothing in memory, both lists on the phone; the outbox sends it and the server takes it.
+    resetOutboxForTests()
+    setOutboxIdentity({ userId: 'u-priya', schoolId: 'aarambh', role: 'teacher' })
+    await loadRefusedVisits()
+    expect(useRefusedVisits.getState().list).toHaveLength(1)
+    online = true
+    await act(async () => void (await flushOutbox()))
+    await waitFor(async () => expect(await saved()).toEqual([]))
+    expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(1)
+    expect(useRefusedVisits.getState().list).toEqual([])
+    expect(await AsyncStorage.getItem(VISIT_REFUSED_KEY)).toBeNull()
   })
 })
 

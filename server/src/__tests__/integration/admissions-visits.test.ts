@@ -310,6 +310,18 @@ describe('Review Focus 2: the switch turned off with visits queued', () => {
       [p.h.a.id, before.visit.id],
     )
     expect(audit.rows[0].after.acceptedAfterSwitchOff).toBe(true)
+    // Review m4: the office sees it on the visit as a flag, not only in the audit; a visit while on has none.
+    expect(before.visit.flags).toEqual(['after_switch_off'])
+    expect(mine.visit.flags).toEqual([])
+    const officeView = await (await as('principal')).get<ApiVisit[]>(`${API}/leads/${before.lead.id}/visits`)
+    expect(officeView.body[0]!.flags).toEqual(['after_switch_off'])
+    // Bounded by the usual late-upload rule: captured 8 days before it reached the server (by the phone's clock, before
+    // the switch-off) is still accepted, never dropped, and flagged both late and after the switch-off.
+    const eightDays = await record(
+      'teacher',
+      body({}, { capturedAt: new Date(NOW - 8 * 24 * 3600_000).toISOString(), lat: 12.5, lng: 77.1 }),
+    )
+    expect(eightDays.visit.flags).toEqual(['late_upload', 'after_switch_off'])
     // Re-review R1: a visit captured before the switch-off whose photo reaches the server only after it: a ticket is
     // still given; the visit first finds the photo missing (409), then, once it is uploaded, is recorded (201).
     const late = await (
@@ -530,17 +542,29 @@ describe('a family named by id alone (lane M re-review: no phone asked on someon
       'SELECT child_name, parent_name, phone_e164, owner_id FROM admission_leads WHERE id = $1',
       [owned.lead.id],
     )
-    expect(rows[0]).toEqual({ child_name: 'Ishaan Verma', parent_name: 'Neha Verma', phone_e164: owned.lead.phone, owner_id: se.one.staffId })
+    expect(rows[0]).toEqual({
+      child_name: 'Ishaan Verma',
+      parent_name: 'Neha Verma',
+      phone_e164: owned.lead.phone,
+      owner_id: se.one.staffId,
+    })
     expect(await count('admission_visits', 'lead_id = $2 AND visited_by = $3', [owned.lead.id, se.two.staffId])).toBe(2)
   })
 
   it('the visitor’s own lead by id alone: recorded (and a Lost one reopens with its details kept)', async () => {
     const own = await record('se1', body())
     expect((await record('se1', byIdOnly(own.lead.id))).lead.id).toBe(own.lead.id)
-    await (await as('counsellor')).request('PATCH', `${API}/leads/${own.lead.id}`, { stage: 'lost', lostReason: 'No reply' }, key())
+    await (
+      await as('counsellor')
+    ).request('PATCH', `${API}/leads/${own.lead.id}`, { stage: 'lost', lostReason: 'No reply' }, key())
     const back = await record('se1', byIdOnly(own.lead.id))
     expect(back.reopened).toBe(true)
-    expect(back.lead).toMatchObject({ stage: 'contacted', childName: 'Ishaan Verma', parentName: 'Neha Verma', phone: own.lead.phone })
+    expect(back.lead).toMatchObject({
+      stage: 'contacted',
+      childName: 'Ishaan Verma',
+      parentName: 'Neha Verma',
+      phone: own.lead.phone,
+    })
   })
 
   it('a lead they never visited and don’t own, by id alone: refused (an id is no proof of finding the family)', async () => {
@@ -699,6 +723,20 @@ describe('the scoreboard', () => {
     const today = new Date().toISOString().slice(0, 10)
     const real = await (await as('principal')).get<ScoreRow[]>(`${API}/scoreboard?from=${today}&to=${today}`)
     expect(real.body.find((x) => x.personId === se.two.staffId)!.leadsAssigned).toBeGreaterThanOrEqual(3)
+    // Review m5: only the office's assignments count, not a family taken by visiting it (reason field_visit).
+    const assigns = async (staffId: string, field: boolean) => {
+      const { rows } = await p.h.db.pool.query<{ n: number }>(
+        `SELECT count(DISTINCT entity_id)::int AS n FROM audit_log
+          WHERE school_id = $1 AND action = 'admission_lead.assign' AND after ->> 'ownerId' = $2
+            AND ((after ->> 'reason') IS NOT DISTINCT FROM 'field_visit') = $3`,
+        [p.h.a.id, staffId, field],
+      )
+      return rows[0]!.n
+    }
+    expect(await assigns(se.one.staffId, true)).toBeGreaterThan(0)
+    expect(real.body.find((x) => x.personId === se.one.staffId)!.leadsAssigned).toBe(
+      await assigns(se.one.staffId, false),
+    )
     // Everyone who can own leads has a row.
     expect(r.body.map((x) => x.personId)).toContain(p.staffIds.principal)
 
@@ -955,7 +993,17 @@ describe('retention (injected clock)', () => {
     expect(await lead(plain.lead.id)).toMatchObject({ child_name: null, phone_e164: null })
     expect((await lead(plain.lead.id)).anonymised_at).not.toBeNull()
     expect(await visit(plain.visit.id)).toMatchObject({ lat: null, consent_parent_name: null })
-    expect(await count('admission_lead_notes', 'lead_id = $2', [plain.lead.id])).toBe(0)
+    // Review m7: exactly the spec's fields. The note row stays (counts stay right), its text cleared.
+    const notes = await h.db.pool.query<{ body: string | null }>(
+      'SELECT body FROM admission_lead_notes WHERE lead_id = $1',
+      [plain.lead.id],
+    )
+    expect(notes.rows).toEqual([{ body: null }])
+    const kept = await h.db.pool.query(
+      'SELECT stage, source, owner_id, admission_year, class_applying FROM admission_leads WHERE id = $1',
+      [plain.lead.id],
+    )
+    expect(kept.rows[0]).toMatchObject({ source: 'field', owner_id: se.one.staffId, class_applying: 'Class 2' })
     expect(await count('audit_log', "action = 'admission_lead.anonymised' AND entity_id = $2", [plain.lead.id])).toBe(1)
     expect(await files.head(unlinked.key)).toBeNull()
     expect((await lead(unlinked.lead.id)).child_name).not.toBeNull()
@@ -966,5 +1014,85 @@ describe('retention (injected clock)', () => {
     // A second run finds nothing more to do.
     const again = await at('2028-07-31T18:30:00.000Z')
     expect(again).toEqual({ photosDeleted: 0, leadsAnonymised: 0, orphansDeleted: 0, orphansChecked: 0, failed: 0 })
+  })
+
+  /** The test's file store, whose deletes throw from the `failAt`th call on (1-based); null: never. */
+  function flakyFiles(failAt: number | null) {
+    const real = p.h.runtime.deps.files
+    let calls = 0
+    const flakyDelete = async (key: string) => {
+      calls++
+      if (failAt !== null && calls >= failAt) throw new Error('S3 is down')
+      return real.delete(key)
+    }
+    return new Proxy(real, {
+      get(target, prop) {
+        if (prop === 'delete') return flakyDelete
+        const value: unknown = Reflect.get(target, prop, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+  }
+  const runWith = (files: ReturnType<typeof flakyFiles>, instant: string) =>
+    runAdmissionsRetention({ db: p.h.appDb, files, clock: fixedClock(instant), log: p.h.runtime.deps.log }, p.h.a.id)
+
+  it('review m13: a photo delete that throws partway: counted as failed, the visits untouched, the next night succeeds', async () => {
+    const t1 = await uploadPhoto('se1')
+    const first = await record('se1', body({}, withConsent(t1.uploadId)))
+    const t2 = await uploadPhoto('se1')
+    await record('se1', body({ id: first.lead.id, phone: first.lead.phone }, { ...withConsent(t2.uploadId), lat: 16 }))
+    const photoKeys = async () =>
+      (
+        await p.h.db.pool.query<{ photo_key: string | null }>(
+          'SELECT photo_key FROM admission_visits WHERE lead_id = $1 ORDER BY photo_key',
+          [first.lead.id],
+        )
+      ).rows.map((r) => r.photo_key)
+    const before = await photoKeys()
+    expect(before.every((k) => k !== null)).toBe(true)
+
+    // 1 August 2027: the first delete works, the second throws.
+    const broken = await runWith(flakyFiles(2), '2027-07-31T18:30:00.000Z')
+    expect(broken.failed).toBe(1)
+    expect(broken.photosDeleted).toBe(0)
+    expect(await photoKeys()).toEqual(before)
+    expect(
+      await count('audit_log', "action = 'admission_lead.photos_deleted' AND entity_id = $2", [first.lead.id]),
+    ).toBe(0)
+
+    const next = await runWith(flakyFiles(null), '2027-08-01T18:30:00.000Z')
+    expect(next.failed).toBe(0)
+    expect(next.photosDeleted).toBe(2)
+    expect(await photoKeys()).toEqual([null, null])
+    for (const key of [t1.key, t2.key]) expect(await p.h.runtime.deps.files.head(key)).toBeNull()
+    expect(
+      await count('audit_log', "action = 'admission_lead.photos_deleted' AND entity_id = $2", [first.lead.id]),
+    ).toBe(1)
+  })
+
+  it('review m15: an orphan delete that throws partway: the files already gone are audited, the rest go next night', async () => {
+    const orphans = [await uploadPhoto('se1'), await uploadPhoto('se2')]
+    const audits = async () =>
+      (
+        await p.h.db.pool.query<{ after: { count: number } }>(
+          `SELECT after FROM audit_log WHERE school_id = $1 AND action = 'admission_visit.orphan_photos_deleted'
+            ORDER BY occurred_at, id`,
+          [p.h.a.id],
+        )
+      ).rows.map((r) => r.after.count)
+    const earlier = await audits()
+
+    const broken = await runWith(flakyFiles(2), '2027-08-02T18:30:00.000Z')
+    expect(broken.failed).toBe(1)
+    expect(broken.orphansDeleted).toBe(1)
+    const gone = await Promise.all(orphans.map(async (o) => (await p.h.runtime.deps.files.head(o.key)) === null))
+    expect(gone.filter(Boolean)).toHaveLength(1)
+    expect(await audits()).toEqual([...earlier, 1])
+
+    const next = await runWith(flakyFiles(null), '2027-08-03T18:30:00.000Z')
+    expect(next.failed).toBe(0)
+    expect(next.orphansDeleted).toBe(1)
+    for (const o of orphans) expect(await p.h.runtime.deps.files.head(o.key)).toBeNull()
+    expect(await audits()).toEqual([...earlier, 1, 1])
   })
 })

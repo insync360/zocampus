@@ -71,7 +71,17 @@ export type LeadSource = (typeof LEAD_SOURCES)[number]
 export const VISIT_OUTCOMES = ['interested', 'follow_up', 'not_interested', 'not_home'] as const
 export type VisitOutcome = (typeof VISIT_OUTCOMES)[number]
 
-export const VISIT_FLAGS = ['late_upload', 'clock_ahead', 'mock_location', 'duplicate_place'] as const
+/**
+ * after_switch_off: sent by someone whose "Admissions visits" switch went off, captured (by the phone's clock) before it
+ * went off, so it was accepted; the office should look at it.
+ */
+export const VISIT_FLAGS = [
+  'late_upload',
+  'clock_ahead',
+  'mock_location',
+  'duplicate_place',
+  'after_switch_off',
+] as const
 export type VisitFlag = (typeof VISIT_FLAGS)[number]
 
 /** The languages the consent text is shown in. */
@@ -467,6 +477,8 @@ export function visitFlags(
     lat: number | null
     lng: number | null
     leadId: string
+    /** Accepted only because it was captured before the sender's switch went off (visitAccess 'before_switch_off'). */
+    afterSwitchOff?: boolean
   },
   sameDaySamePerson: ReadonlyArray<{ lat: number | null; lng: number | null; capturedAt: Instant; leadId: string }>,
 ): VisitFlag[] {
@@ -488,6 +500,7 @@ export function visitFlags(
     )
     if (near) flags.push('duplicate_place')
   }
+  if (v.afterSwitchOff) flags.push('after_switch_off')
   return flags
 }
 

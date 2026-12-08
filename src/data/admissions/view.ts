@@ -183,6 +183,7 @@ export const FLAG_META: Record<VisitFlag, { label: string; explain: string }> = 
   clock_ahead: { label: 'Phone clock ahead', explain: "The phone's clock was more than 10 minutes ahead of the server's, so the time may be wrong." },
   mock_location: { label: 'Mock location', explain: 'The phone reported a mock (fake) location app at the time of the visit.' },
   duplicate_place: { label: 'Same place', explain: 'Within 30 m and 5 minutes of another family visited by the same person. It can be genuine, e.g. one building.' },
+  after_switch_off: { label: 'After switch-off', explain: "Sent after this person's Admissions visits were switched off. The phone says it was taken before, so it was kept: check the time." },
 }
 
 /** https://www.google.com/maps?q=<lat>,<lng> (no paid map service). */

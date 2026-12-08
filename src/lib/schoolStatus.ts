@@ -15,12 +15,16 @@ interface SchoolStatusState {
   /** Whose status it is: shown only to that person. */
   userId: string | null
   set: (status: SchoolStatus | null, userId: string | null) => void
+  /** The last load failed, for this person (cleared when a load starts or succeeds): a screen that can't go on
+   * without the status shows an error with a retry instead of loading for ever. */
+  failed: { userId: string; error: unknown } | null
 }
 
 export const useSchoolStatusStore = create<SchoolStatusState>()((set) => ({
   status: null,
   userId: null,
-  set: (status, userId) => set({ status, userId }),
+  set: (status, userId) => set({ status, userId, failed: null }),
+  failed: null,
 }))
 
 /** Applies a status from the server (also after Settings → Modules saves one), for the signed-in person. */
@@ -49,12 +53,15 @@ export function refreshSchoolStatus(): Promise<void> {
   const userId = currentUserId()
   if (!userId) return Promise.resolve()
   if (inFlight?.userId === userId) return inFlight.promise
+  if (useSchoolStatusStore.getState().failed) useSchoolStatusStore.setState({ failed: null })
   const promise = api
     .get<SchoolStatus>('/v1/school', { currentYear: true })
     .then((status) => {
       if (currentUserId() === userId) applySchoolStatus(status)
     })
-    .catch(() => undefined)
+    .catch((error: unknown) => {
+      if (currentUserId() === userId) useSchoolStatusStore.setState({ failed: { userId, error } })
+    })
     .finally(() => {
       if (inFlight?.promise === promise) inFlight = null
     })
@@ -77,6 +84,14 @@ export function useSchoolStatus(): SchoolStatus | null {
   }, [source, userId])
   // Another person's (or no server session): never show the previous one's school.
   return source === 'server' && userId && owner === userId ? status : null
+}
+
+/** Why the last status load failed, for the signed-in person (null: it didn't, or one is loading again). */
+export function useSchoolStatusError(): unknown {
+  const source = useSession((s) => s.source)
+  const userId = useSession((s) => s.currentUser?.id)
+  const failed = useSchoolStatusStore((s) => s.failed)
+  return source === 'server' && failed && failed.userId === userId ? failed.error : null
 }
 
 /**

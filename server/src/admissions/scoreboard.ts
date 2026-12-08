@@ -2,7 +2,8 @@
 // row per person who can own leads, or who did anything in the range, for an IST date range (inclusive).
 //   visits           visits they recorded, captured in the range
 //   leadsCreated     leads their account created in the range (field or office)
-//   leadsAssigned    leads assigned to them in the range (the audit log's admission_lead.assign entries)
+//   leadsAssigned    leads the office assigned to them in the range (the audit log's admission_lead.assign entries;
+//                    not a field person taking an unassigned family by visiting it, reason field_visit)
 //   followUpsOverdue their open leads (not Admitted, not Lost) whose follow-up is before today: today's state, not
 //                    the range's
 //   admitted         leads credited to them (admitted_owner_id) that became Admitted in the range (the audit log)
@@ -43,7 +44,8 @@ export async function scoreboard(
     ), a AS (
       SELECT (after ->> 'ownerId')::uuid AS staff_id, count(DISTINCT entity_id)::int AS assigned
         FROM audit_log
-       WHERE action = 'admission_lead.assign' AND after ->> 'ownerId' IS NOT NULL AND ${inRange(sql`occurred_at`)}
+       WHERE action = 'admission_lead.assign' AND after ->> 'ownerId' IS NOT NULL
+         AND after ->> 'reason' IS DISTINCT FROM 'field_visit' AND ${inRange(sql`occurred_at`)}
        GROUP BY 1
     ), o AS (
       SELECT owner_id AS staff_id, count(*)::int AS overdue FROM admission_leads

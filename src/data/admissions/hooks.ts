@@ -90,8 +90,10 @@ export function admissionsActions(api: AdmissionsApi, client: Pick<QueryClient, 
     updateLead: (id, body) => leadsAndScores(api.updateLead(id, body, newIdempotencyKey())),
     addNote: (id, text) => then(admissionsKeys.leads)(api.addNote(id, { text }, newIdempotencyKey())),
     assign: (leadIds, ownerId) => leadsAndScores(api.assign({ leadIds, ownerId }, newIdempotencyKey())),
-    // Off sends their open leads back to Unassigned; on or off changes who is marked for field visits.
-    setStaffField: (staffId, on) => then(admissionsKeys.leads, admissionsKeys.assignees)(api.setStaffField(staffId, { on }, newIdempotencyKey())),
+    // Off sends their open leads back to Unassigned (the scoreboard's counts move: review N2); on or off changes who
+    // is marked for field visits.
+    setStaffField: (staffId, on) =>
+      then(admissionsKeys.leads, admissionsKeys.assignees, admissionsKeys.scoreboardAll)(api.setStaffField(staffId, { on }, newIdempotencyKey())),
   }
 }
 

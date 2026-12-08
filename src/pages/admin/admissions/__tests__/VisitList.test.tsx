@@ -71,6 +71,12 @@ describe('VisitList', () => {
     expect(html).not.toContain('aria-label="Flags"')
   })
 
+  it('a visit accepted after the sender was switched off shows that flag (Phase 5a, review m4)', () => {
+    const html = render([{ ...base, flags: ['after_switch_off'] }])
+    expect(html).toContain('After switch-off')
+    expect(html).toContain(FLAG_META.after_switch_off.explain.replace(/'/g, '&#x27;').replace(/"/g, '&quot;'))
+  })
+
   it('an empty list says so', () => {
     expect(render([])).toContain('No visits')
   })

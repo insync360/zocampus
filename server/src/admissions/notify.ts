@@ -1,13 +1,12 @@
 // Telling a field person about leads assigned to them (native app Phase 4, lane A2): one bell item per person per assign
 // call ("New families to visit: N", opening the app's Admissions tab), pushed through the one message gateway like
-// HR's notices (src/hr/notify.ts queueStaffPush / pushStaffNotices). Only the count: never a family's name, phone or
-// place (a push can be read on a locked screen). Office people who own leads work them on the website and get none.
-import { sql } from 'drizzle-orm'
+// HR's notices (src/hr/notify.ts writeNotices, queueStaffPush / pushStaffNotices). Only the count: never a family's
+// name, phone or place (a push can be read on a locked screen). Office people who own leads work them on the website and get none.
 import type { ApiLead } from '@shared/admissions-field'
 import { staffAccounts } from '../auth/circular-accounts'
 import type { SchoolScope } from '../db/school-scope'
+import { writeNotices } from '../hr/notify'
 import type { Clock } from '../lib/clock'
-import { uuidv7 } from '../lib/uuid'
 import { fieldStaffIds } from './leads'
 
 /** Where the push opens: the app's Admissions tab. */
@@ -36,17 +35,17 @@ export async function noticeLeadsAssigned(
     [...counts.keys()].filter((id) => field.has(id)),
   )
   if (!accounts.length) return []
-  const now = clock.now()
-  const values = accounts.map(
-    (a) => sql`(${uuidv7(now.getTime())}::uuid, ${scope.schoolId}::uuid, ${a.userId}::uuid, 'notice.admissionsAssigned',
-                ${JSON.stringify({ count: String(counts.get(a.staffId)) })}::jsonb, '{}'::jsonb, ${ADMISSIONS_APP_LINK},
-                'adm', 'en', ${`admissions-assign:${event}`}, ${now.toISOString()}::timestamptz)`,
+  return writeNotices(
+    scope,
+    clock,
+    accounts.map((a) => ({
+      userId: a.userId,
+      key: 'notice.admissionsAssigned',
+      vars: { count: String(counts.get(a.staffId)) },
+      params: {},
+      link: ADMISSIONS_APP_LINK,
+      dedupe: `admissions-assign:${event}`,
+    })),
+    'adm',
   )
-  const { rows } = await scope.tx.execute<{ id: string }>(sql`
-    INSERT INTO notifications (id, school_id, user_id, title_key, title_vars, params, link, module, language, dedupe_key,
-                               created_at)
-    VALUES ${sql.join(values, sql`, `)}
-    ON CONFLICT (school_id, user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
-    RETURNING id`)
-  return rows.map((r) => r.id)
 }

@@ -153,6 +153,16 @@ describe('visit flags', () => {
     expect(visitFlags({ ...base, mockLocation: true }, [])).toEqual(['mock_location'])
   })
 
+  it('after switch-off: a visit accepted from someone whose switch went off is flagged, with late upload as usual', () => {
+    expect(visitFlags({ ...base, afterSwitchOff: true }, [])).toEqual(['after_switch_off'])
+    expect(visitFlags({ ...base, afterSwitchOff: false }, [])).toEqual([])
+    const eightDays = 8 * 24 * 3600_000
+    expect(visitFlags({ ...base, receivedAt: captured + eightDays, afterSwitchOff: true }, [])).toEqual([
+      'late_upload',
+      'after_switch_off',
+    ])
+  })
+
   it('duplicate place: another family 29 m away and 4 minutes apart; never the same family', () => {
     // 29 m north: 29 / 111,195 m per degree of latitude.
     const near = { lat: base.lat + 29 / 111_195, lng: base.lng, capturedAt: captured - 4 * 60_000 }
@@ -205,13 +215,23 @@ describe('a visit to a family named by id (lane M re-review: id-only lead)', () 
     expect(visitBody.parse({ lead: { id }, visit }).lead).toEqual({ id })
     expect(visitBody.safeParse({ lead: { id, phone: '9876543210' }, visit }).success).toBe(true)
     expect(visitBody.safeParse({ lead: { id, phone: '12345' }, visit }).success).toBe(false)
-    expect(visitBody.safeParse({ lead: { id, childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' }, visit }).success).toBe(true)
+    expect(
+      visitBody.safeParse({
+        lead: { id, childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' },
+        visit,
+      }).success,
+    ).toBe(true)
   })
 
   it('without an id the family is still required in full', () => {
     expect(visitBody.safeParse({ lead: {}, visit }).success).toBe(false)
-    expect(visitBody.safeParse({ lead: { childName: 'A', classApplying: '1', parentName: 'B' }, visit }).success).toBe(false)
-    expect(visitBody.safeParse({ lead: { childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' }, visit }).success).toBe(true)
+    expect(visitBody.safeParse({ lead: { childName: 'A', classApplying: '1', parentName: 'B' }, visit }).success).toBe(
+      false,
+    )
+    expect(
+      visitBody.safeParse({ lead: { childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' }, visit })
+        .success,
+    ).toBe(true)
     expect(visitBody.safeParse({ lead: { id: 'not-a-uuid' }, visit }).success).toBe(false)
   })
 })
