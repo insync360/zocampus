@@ -18,7 +18,7 @@ import type {
 } from '@shared/admissions-field'
 import { runAdmissionsRetention } from '../../admissions/retention'
 import { seedSchoolUsers } from '../../db/seed/users'
-import { fixedClock } from '../../lib/clock'
+import { fixedClock, istDateOf } from '../../lib/clock'
 import { uuidv7 } from '../../lib/uuid'
 import { TEST_NOW } from '../helpers'
 import { Browser } from './auth-harness'
@@ -719,8 +719,8 @@ describe('the scoreboard', () => {
     expect(two.visits).toBe(await visits(se.two.staffId))
     expect(two.flaggedVisits).toBeGreaterThanOrEqual(3)
     expect(one.leadsCreated).toBeGreaterThan(0)
-    // Assignments are counted by the audit log's own (real) time.
-    const today = new Date().toISOString().slice(0, 10)
+    // Assignments are counted by the audit log's own (real) time, on its IST day (not UTC's: 00:00 to 05:30 IST differ).
+    const today = istDateOf(new Date())
     const real = await (await as('principal')).get<ScoreRow[]>(`${API}/scoreboard?from=${today}&to=${today}`)
     expect(real.body.find((x) => x.personId === se.two.staffId)!.leadsAssigned).toBeGreaterThanOrEqual(3)
     // Review m5: only the office's assignments count, not a family taken by visiting it (reason field_visit).

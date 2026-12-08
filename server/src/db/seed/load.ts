@@ -10,6 +10,7 @@ import { withPlatform, withSchool, type PlatformDatabase, type SchoolTx } from '
 import * as t from '../core-schema'
 import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
 import { holidays, messageTemplates, schoolSetupSteps } from '../onboarding-schema'
+import { admissionLeadNotes, admissionLeads, admissionVisits } from '../admissions-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { importBatches, importRecords, importRows } from '../imports-schema'
 import { notifications, pushDevices, pushSubscriptions } from '../notifications-schema'
@@ -1184,6 +1185,13 @@ const EXAM_TABLES = [reportCards, reportCardNotes, markModerations, examMarks, e
 const LIFECYCLE_TABLES = [rolloverFeeCarries, studentCertificates, studentLifecycleEvents, rolloverDecisions] as const
 
 const RESET_ORDER = [
+  // Admissions leads (native app Phase 4) first: they name the staff and students deleted below; their visits and notes
+  // name them, so those first. Leads and visits are permanent to the app (anonymised, never deleted); a reset deletes
+  // them under 0033's year purge, which deleteSchoolRows asks for (migration 0046). Visit photos stay in the file store
+  // like every other upload a reset leaves; the admissions retention job sweeps photos that no visit names.
+  admissionVisits,
+  admissionLeadNotes,
+  admissionLeads,
   // Privacy (Prompt 35) first of all: requests name their export, and all three name students and guardians. The
   // school's privacy settings and retention periods go too, so a reset puts the seed's back.
   dataRequests,

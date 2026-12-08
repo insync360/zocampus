@@ -34,6 +34,7 @@ import { loadThreadsFixture } from './leak/threads-fixture'
 import { loadTimetableFixture } from './leak/timetable-fixture'
 import { loadSupportFixture, supportFixtureUser } from './leak/support-fixture'
 import { loadPrivacyFixture } from './leak/privacy-fixture'
+import { loadAdmissionsFixture } from './leak/admissions-fixture'
 import { schoolTables } from './leak/leak-checks'
 import type { Browser } from './auth-harness'
 import { createPeopleHarness, type PeopleHarness, type Person } from './people-harness'
@@ -90,6 +91,10 @@ const ID_TABLES: [RegExp, Record<string, string>][] = [
   // Prompt 35: a family's or the office's privacy requests, and the exports they make.
   [/^\/privacy\/(me\/)?requests\/:id/, { id: 'data_requests' }],
   [/^\/privacy\/exports\/:id/, { id: 'privacy_exports' }],
+  // Native app Phase 4: admissions leads, a staff member's "Admissions visits" switch, and a visit's photo.
+  [/^\/admissions\/leads\/:id/, { id: 'admission_leads' }],
+  [/^\/admissions\/staff\/:id/, { id: 'staff' }],
+  [/^\/admissions\/visits\/:id/, { id: 'admission_visits' }],
 ]
 
 /** Parameters that name a thing every school has (a template, a step, a mode): no record to take from another. */
@@ -100,6 +105,14 @@ const QUERIES: Record<string, string> = {
   '/attendance/sections/:id/month': 'month=2026-09',
   '/attendance/students/:id/days': 'from=2026-09-01&to=2026-09-30',
   '/exams/:id/report-cards': 'sectionId={sections}',
+}
+
+/**
+ * Fields added to a write's generated body where its schema has no required field but refuses an empty body (a
+ * refinement), keyed by method and path: just enough to reach the handler's record check.
+ */
+const BODY_EXTRA: Record<string, Record<string, unknown>> = {
+  'PATCH /admissions/leads/:id': { stage: 'contacted' }, // "nothing to change" refuses {}
 }
 
 /** Rows of the right kind for a route (an import batch of the route's own kind). */
@@ -122,6 +135,7 @@ const NO_POSITIVE_CONTROL = new Set([
   '/payroll/payslips/:id', // only the payslip's own person reads it (payroll.payslips.own), and none of them signs in
   '/exams/:id/analysis', // 409 until the exam is published; the fixture's isn't
   '/privacy/requests/:id/erasure', // 409 unless the request is an erasure; the fixtures' are access requests
+  '/admissions/visits/:id/photo', // the fixture's visit has no photo (and no consent for one)
 ])
 
 /** Who may try a route, in order: a refusal by role (403 with a school-wide role) moves on to the next. */
@@ -188,7 +202,7 @@ const BODY_ID_TABLES: Record<string, string> = {
 const NIL = '00000000-0000-7000-8000-000000000000'
 
 /** Class 1's counts when last raised (the ratchet). */
-const PROVEN_AT_LEAST = 129
+const PROVEN_AT_LEAST = 135
 const AT_VALIDATION_AT_MOST = 11
 
 /** A value that satisfies `schema`, with ids taken by `pick` from the table their field name names. */
@@ -281,6 +295,15 @@ beforeAll(async () => {
     await loadLifecycleFixture(h.db.pool, school.id)
     await loadSupportFixture(h.db.pool, school.id, await supportFixtureUser(h.db.pool), userId)
     await loadPrivacyFixture(h.db.pool, school.id)
+    // Admissions (native app Phase 4): a lead with a note and a visit, and the module on (its routes are 409 when off).
+    await loadAdmissionsFixture(h.db.pool, school.id, userId)
+    await h.db.pool.query(
+      `UPDATE schools
+          SET settings = settings || jsonb_build_object('modules',
+                           coalesce(settings -> 'modules', '{}'::jsonb) || '{"adm": true}'::jsonb)
+        WHERE id = $1`,
+      [school.id],
+    )
     // Every family has a request with its own export, so another family's is always there to try (class 2).
     await h.db.pool.query(
       `WITH fam AS (
@@ -383,7 +406,9 @@ async function send(
 ) {
   const headers = { 'idempotency-key': crypto.randomUUID() }
   const write = route.method !== 'GET' && route.method !== 'DELETE'
-  const body = !write ? undefined : route.body ? await sampleOf(route.body, '', pick) : {}
+  const generated = !write ? undefined : route.body ? await sampleOf(route.body, '', pick) : {}
+  const extra = BODY_EXTRA[`${route.method} ${route.path}`]
+  const body = extra && generated && typeof generated === 'object' ? { ...generated, ...extra } : generated
   return browser.request(route.method, url, body, { headers })
 }
 

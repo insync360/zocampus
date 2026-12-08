@@ -13,6 +13,7 @@ import { schoolTables } from './leak/leak-checks'
 import { loadOnboardingFixture } from './leak/onboarding-fixture'
 import { loadImportFixture } from './leak/import-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
+import { loadAdmissionsFixture } from './leak/admissions-fixture'
 import { seedId } from '../../db/seed/ids'
 import { takesPeriod } from '../../attendance/teaching'
 import { approvedLeave } from '../../attendance/leave'
@@ -93,6 +94,15 @@ const AARAMBH_COUNTS = {
   concession_rules: 5,
   fee_accounts: 160,
   ledger_entries: 836,
+}
+
+/** A lead with a note and a visit at the school (native app Phase 4), written by a new user of no school. */
+async function loadAdmissions(schoolId: string) {
+  const { rows } = await db.pool.query<{ id: string }>(
+    `INSERT INTO users (id, name, email) VALUES (gen_random_uuid(), 'Admissions Writer', gen_random_uuid() || '@adm.test')
+     RETURNING id`,
+  )
+  await loadAdmissionsFixture(db.pool, schoolId, rows[0]!.id)
 }
 
 async function tableCounts(schoolId: string) {
@@ -456,10 +466,20 @@ describe('db:seed', () => {
   it('reset deletes only that school, keeps its audit log, and the seed restores it', async () => {
     const schoolId = schoolIdFor('aarambh')
     const bBefore = await tableCounts(schoolIdFor('test-school-b'))
+    // A lead with a note and a visit (native app Phase 4): the reset empties those too (migration 0046).
+    await loadAdmissions(schoolId)
     const deleted = await resetSchool(app(), schoolId)
     expect(deleted).toMatchObject({ students: 160, guardians: 299, staff: 36, enrolments: 160 })
+    expect(deleted).toMatchObject({ admission_visits: 1, admission_lead_notes: 1, admission_leads: 1 })
     const emptied = await tableCounts(schoolId)
     expect(Object.entries(emptied).filter(([t, n]) => t !== 'audit_log' && n !== 0)).toEqual([])
+    const { rows: admissionsLeft } = await db.pool.query(
+      `SELECT (SELECT count(*) FROM admission_leads WHERE school_id = $1)::int AS leads,
+              (SELECT count(*) FROM admission_lead_notes WHERE school_id = $1)::int AS notes,
+              (SELECT count(*) FROM admission_visits WHERE school_id = $1)::int AS visits`,
+      [schoolId],
+    )
+    expect(admissionsLeft[0]).toEqual({ leads: 0, notes: 0, visits: 0 })
     expect(emptied.audit_log).toBe(2)
     expect(await tableCounts(schoolIdFor('test-school-b'))).toEqual(bBefore)
 
@@ -470,7 +490,30 @@ describe('db:seed', () => {
     const again = await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(again.deleted).toMatchObject({ students: 160, guardians: 299 })
     expect(again.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 4 })
-  }, 30_000) // resets and re-seeds the whole demo school (fees, the counter, circulars): seconds on a busy machine
+  }, 90_000) // a reset (~3 s) and two whole demo seeds (~11 s, ~14 s) took ~28 s alone on the dev machine (Dec 2026)
+
+  it('the app deletes an admissions lead or visit only inside a reset’s purge (migration 0046)', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    await loadAdmissions(schoolId)
+    for (const table of ['admission_visits', 'admission_leads']) {
+      const refused = await withSchool(app(), schoolId, ({ tx }) => tx.execute(sql.raw(`DELETE FROM ${table}`))).then(
+        () => null,
+        (e: unknown) => e,
+      )
+      expect(refused, table).toBeInstanceOf(Error)
+    }
+    // Inside the purge (the demo school's records aren't real), the same deletes go through.
+    await withSchool(app(), schoolId, async ({ tx }) => {
+      await tx.execute(sql`SELECT set_config('app.year_purge', ${schoolId}, true)`)
+      await tx.execute(sql`DELETE FROM admission_visits`)
+      await tx.execute(sql`DELETE FROM admission_lead_notes`)
+      await tx.execute(sql`DELETE FROM admission_leads`)
+    })
+    const { rows } = await db.pool.query('SELECT count(*)::int AS n FROM admission_leads WHERE school_id = $1', [
+      schoolId,
+    ])
+    expect(rows[0].n).toBe(0)
+  })
 })
 
 describe('fees (Prompt 16): the demo school’s accounts are the mock’s', () => {
@@ -1128,5 +1171,5 @@ describe('payroll with the sealing key (Prompt 29)', () => {
     const form16 = await withSchool(app(), schoolId, (scope) => form16List(scope, undefined, '2026-09-10'))
     expect(form16).toMatchObject({ fy: '2026-27', monthsCovered: ['2026-07', '2026-08', '2026-09'] })
     expect(form16.rows.filter((r) => r.status === 'pan_missing').map((r) => r.staff.name)).toEqual(['Joseph Mathew'])
-  })
+  }, 60_000) // re-seeds the whole demo school (about 12 s alone on the dev machine, Dec 2026), then a payroll run
 })
