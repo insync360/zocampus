@@ -310,19 +310,34 @@ describe('Review Focus 2: the switch turned off with visits queued', () => {
       [p.h.a.id, before.visit.id],
     )
     expect(audit.rows[0].after.acceptedAfterSwitchOff).toBe(true)
-    // No new upload tickets after the switch-off (review I2): a queued visit uses a photo uploaded before it.
-    const ticket = await (
+    // Re-review R1: a visit captured before the switch-off whose photo reaches the server only after it: a ticket is
+    // still given; the visit first finds the photo missing (409), then, once it is uploaded, is recorded (201).
+    const late = await (
       await as('teacher')
-    ).post<Refusal>(`${API}/visits/upload`, {
+    ).post<VisitUploadTicket>(`${API}/visits/upload`, {
       contentType: 'image/jpeg',
-      sizeBytes: 100,
+      sizeBytes: JPEG.length,
     })
-    expect(ticket.status).toBe(403)
-    expect(ticket.body.error.code).toBe('field_access_removed')
+    expect(late.status).toBe(201)
+    const queuedBody = body(
+      {},
+      { capturedAt: new Date(NOW - 2 * MIN).toISOString(), ...withConsent(late.body.uploadId) },
+    )
+    const k = p.key()
+    const missing = await record('teacher', queuedBody, 409, k)
+    expect(missing.error).toMatchObject({ code: 'conflict', details: { reason: 'photo_missing' } })
+    const put = await p.h.app.request(late.body.url, {
+      method: 'PUT',
+      headers: late.body.headers,
+      body: new Uint8Array(JPEG),
+    })
+    expect(put.status).toBe(200)
+    const sent = await record('teacher', queuedBody, 201, k)
+    expect(sent.visit.hasPhoto).toBe(true)
     // Their own past visits stay readable, read-only (review m8); nothing of others'.
     const ownDay = await (await as('teacher')).get<ApiVisit[]>(`${API}/visits?date=2026-10-02`)
     expect(ownDay.status).toBe(200)
-    expect(ownDay.body.map((v) => v.id).sort()).toEqual([mine.visit.id, before.visit.id].sort())
+    expect(ownDay.body.map((v) => v.id).sort()).toEqual([mine.visit.id, before.visit.id, sent.visit.id].sort())
     const ownLead = await (await as('teacher')).get<ApiVisit[]>(`${API}/leads/${mine.lead.id}/visits`)
     expect(ownLead.body.map((v) => v.id)).toEqual([mine.visit.id])
     expect((await (await as('teacher')).get(`${API}/visits?personId=${se.one.staffId}`)).status).toBe(403)
@@ -478,6 +493,22 @@ describe('the proof itself', () => {
       made.body.id,
     ])
     expect(rows[0]).toEqual({ stage: 'lost', owner_id: null })
+  })
+
+  it('re-review R2: the office corrects the phone of an executive’s lead; their queued visit by id is still recorded', async () => {
+    const own = await record('se1', body())
+    const fixed = await (
+      await as('counsellor')
+    ).request<ApiLead>('PATCH', `${API}/leads/${own.lead.id}`, { phone: newPhone() }, key())
+    expect(fixed.status, JSON.stringify(fixed.body)).toBe(200)
+    expect(fixed.body.phone).not.toBe(own.lead.phone)
+    // The outbox still holds the old phone.
+    const queued = await record('se1', body({ id: own.lead.id, phone: own.lead.phone }))
+    expect(queued.lead.id).toBe(own.lead.id)
+    // Someone who never visited it still needs the right phone.
+    expect((await record('se2', body({ id: own.lead.id, phone: own.lead.phone }), 422)).error.code).toBe(
+      'lead_phone_mismatch',
+    )
   })
 })
 
@@ -708,6 +739,38 @@ describe('retention (injected clock)', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]!.after.count).toBe(swept.orphansDeleted)
     expect(JSON.stringify(rows)).not.toContain(orphan.uploadId)
+  })
+
+  it('re-review m14: the sweep waits for a visit saving the photo, and then keeps it', async () => {
+    const files = p.h.runtime.deps.files
+    const t = await uploadPhoto('se1')
+    const plain = await record('se1', body())
+    const client = await p.h.db.pool.connect()
+    try {
+      // Stand in for a visit transaction naming the photo: hold its lock.
+      await client.query('BEGIN')
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `admission_photo:${p.h.a.id}:${t.key}`,
+      ])
+      let done = false
+      const sweep = runAt(NOW + 8 * DAY).then((r) => {
+        done = true
+        return r
+      })
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect(done).toBe(false)
+      expect(await files.head(t.key)).not.toBeNull()
+      await client.query(
+        'UPDATE admission_visits SET photo_key = $1, consent_given = true, consent_parent_name = $2 WHERE id = $3',
+        [t.key, 'X Y', plain.visit.id],
+      )
+      await client.query('COMMIT')
+      expect((await sweep).failed).toBe(0)
+      expect(await files.head(t.key)).not.toBeNull()
+    } finally {
+      await client.query('ROLLBACK').catch(() => undefined)
+      client.release()
+    }
   })
 
   it('review I1: a photo waits for its own visit’s season end, even on a lead whose season already ended', async () => {

@@ -70,6 +70,8 @@ export async function verifiedVisitPhoto(
   files: FileStore,
 ): Promise<string> {
   const key = visitPhotoKey(scope.schoolId, staffId, uploadId)
+  // Held until the visit commits: the orphan sweep takes the same lock, so it can't delete the photo mid-save.
+  await lockPhoto(scope, key)
   const stored = await files.head(key)
   if (!stored) {
     throw new AppError('conflict', 'The photo has not arrived yet. Upload it, then try again.', {
@@ -87,6 +89,11 @@ export async function verifiedVisitPhoto(
   const { rows } = await scope.tx.execute(sql`SELECT 1 FROM admission_visits WHERE photo_key = ${key} LIMIT 1`)
   if (rows.length) throw new AppError('conflict', 'That photo belongs to another visit.')
   return key
+}
+
+/** The transaction-scoped lock on one photo (the visit that names it, and the orphan sweep). */
+export async function lockPhoto({ tx, schoolId }: SchoolScope, key: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`admission_photo:${schoolId}:${key}`}, 0))`)
 }
 
 /** A 5-minute link to a visit's photo (the route decides who may ask, and audits it). 404 when it has none. */

@@ -28,7 +28,7 @@ import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
 import { isUuid, uuidv7, uuidv7Timestamp } from '../lib/uuid'
 import type { FileStore } from '../storage/files'
-import { visitPhotoPrefix } from './photos'
+import { lockPhoto, visitPhotoPrefix } from './photos'
 
 /** How long an uploaded photo may wait for its visit before the sweep deletes it (a stuck outbox retries for days). */
 export const ORPHAN_PHOTO_DAYS = 7
@@ -234,12 +234,16 @@ async function deleteOrphanPhotos(deps: AdmissionsRetentionDeps, schoolId: strin
   }
   if (!old.length) return 0
   return withSchool(db, schoolId, async (scope) => {
-    const { rows } = await scope.tx.execute<{ photo_key: string }>(
-      sql`SELECT photo_key FROM admission_visits WHERE photo_key = ANY(${sql.param(old)}::text[])`,
-    )
-    const named = new Set(rows.map((r) => r.photo_key))
-    const orphans = old.filter((k) => !named.has(k))
-    for (const key of orphans) await files.delete(key)
+    const orphans: string[] = []
+    for (const key of old) {
+      // Under the photo's lock (photos.ts lockPhoto): a visit naming it either committed (and is seen here) or waits,
+      // then finds the photo gone and answers 409 photo_missing (the app uploads again).
+      await lockPhoto(scope, key)
+      const { rows } = await scope.tx.execute(sql`SELECT 1 FROM admission_visits WHERE photo_key = ${key} LIMIT 1`)
+      if (rows.length) continue
+      await files.delete(key)
+      orphans.push(key)
+    }
     if (orphans.length) {
       await scope.tx.insert(auditLog).values({
         id: uuidv7(),

@@ -5,7 +5,8 @@
 // POST /visits, in one transaction:
 //   1. The same visit twice (its client_id: the outbox item's id) is one row: a replay answers with the first visit.
 //   0. The fix must prove the visit (fixProblem: 422 bad_fix) and the consent must be to a text that exists.
-//   2. The family: the lead named by id (its phone must be the body's: 422 lead_phone_mismatch; by id, only the
+//   2. The family: the lead named by id (unless it is the visitor's or they visited it before, its phone must be the
+//      body's: 422 lead_phone_mismatch; by id, only the
 //      visitor's own lead can be reopened or taken), else the one for (admission year from
 //      defaultAdmissionYear(capturedAt), phone), under the family's advisory lock (two people adding the same family at
 //      once get one lead):
@@ -93,12 +94,13 @@ export function visitAccess(visitor: Visitor, capturedAt: Date): 'field' | 'befo
 }
 
 /**
- * An upload ticket: only for someone who records visits now. A visit queued from before a switch-off can still be sent
- * with a photo uploaded before it (the app uploads first); a new upload after the switch-off would be an orphan.
+ * An upload ticket: for someone who records visits now, or whose switch went off (a visit captured before the
+ * switch-off may still need its photo uploaded, or uploaded again after 409 photo_missing). Someone who never recorded
+ * visits: 403 forbidden. Uploads no visit names are swept after ORPHAN_PHOTO_DAYS (retention.ts).
  */
 export function uploadAccess(visitor: Visitor): void {
-  if (visitor.fieldNow) return
-  throw visitor.offAt ? accessRemoved() : forbidden()
+  if (visitor.fieldNow || visitor.offAt) return
+  throw forbidden()
 }
 
 // ── Recording ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -199,13 +201,17 @@ export async function recordVisit(
   const owner = access === 'field' ? me : null
   let target: (Existing & { byId?: boolean }) | undefined
   if (input.lead.id) {
-    const { rows } = await tx.execute<Existing & { phone_e164: string }>(sql`
-      SELECT l.id, l.stage, l.owner_id, o.name AS owner_name, l.phone_e164
+    const { rows } = await tx.execute<Existing & { phone_e164: string; visited: boolean }>(sql`
+      SELECT l.id, l.stage, l.owner_id, o.name AS owner_name, l.phone_e164,
+             EXISTS (SELECT 1 FROM admission_visits v WHERE v.school_id = l.school_id AND v.lead_id = l.id
+                        AND v.visited_by = ${me}::uuid) AS visited
         FROM admission_leads l LEFT JOIN staff o ON o.school_id = l.school_id AND o.id = l.owner_id
        WHERE l.id = ${input.lead.id}::uuid AND l.anonymised_at IS NULL
        FOR UPDATE OF l`)
     const byId = rows[0]
-    if (byId && byId.phone_e164 !== input.lead.phone) {
+    // The phone proves the visitor found this family. Their own lead, or one they visited before, needs no proof: the
+    // office may have corrected its phone while the visit sat in the outbox.
+    if (byId && byId.owner_id !== me && !byId.visited && byId.phone_e164 !== input.lead.phone) {
       throw new AppError('lead_phone_mismatch', 'That phone number is not this family’s.')
     }
     if (byId) target = { ...byId, byId: true }
