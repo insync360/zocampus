@@ -106,6 +106,9 @@ const hi: Translation<typeof EN> = {
   'admissions.setFollowUp': 'तारीख चुनें',
   'admissions.save': 'भेंट सहेजें',
   'admissions.saveFailed': 'भेंट इस फ़ोन पर सहेजी नहीं जा सकी। फिर कोशिश करें।',
+  'admissions.theirsPhoneHint': 'यह परिवार पहले से स्कूल में है। अभिभावक से उनका मोबाइल नंबर पूछें: विज़िट भेजने के लिए इसकी ज़रूरत है। स्कूल में परिवार का विवरण नहीं बदलता।',
+  'admissions.visitInvalid': 'इस विज़िट में कुछ ठीक नहीं है, इसलिए स्कूल इसे नहीं ले सकता। वापस जाएँ, विवरण जाँचें और फिर से सहेजें।',
+  'admissions.consentReadParent': 'यह अभिभावक को पढ़कर सुनाएँ:',
   'admissions.moduleOff': 'आपके स्कूल में प्रवेश बंद है।',
 }
 

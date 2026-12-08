@@ -286,6 +286,51 @@ describe('per-item time to live (admissions visits, spec decision 8)', () => {
     expect(store.items.map((i) => i.id)).toEqual(['v1', 'fresh'])
   })
 
+  it('lanes: a visit failing (5xx) at the head never holds a register behind it; the register goes first', async () => {
+    const store = memoryStore([visit({ createdAt: T0 }), item({ id: 'reg', idempotencyKey: 'reg', createdAt: T0 + 1 })])
+    const order: string[] = []
+    const outbox = createOutbox({
+      store,
+      now: () => T0 + 2,
+      lane: (i) => (i.kind === 'visit' ? 1 : 0),
+      send: async (i) => {
+        order.push(i.id)
+        if (i.kind === 'visit') throw new ApiError({ code: 'internal_error', status: 500, message: 'down' })
+      },
+    })
+    const result = await outbox.flush(PRIYA)
+    expect(order).toEqual(['reg', 'v1'])
+    expect(result).toMatchObject({ sent: ['reg'], kept: ['v1'] })
+    expect(store.items.map((i) => i.id)).toEqual(['v1'])
+  })
+
+  it('lanes: a register offline does not stop the visit lane from being tried', async () => {
+    const store = memoryStore([item({ id: 'reg', idempotencyKey: 'reg' }), visit({ createdAt: T0 + 1 })])
+    const order: string[] = []
+    const outbox = createOutbox({
+      store,
+      now: () => T0 + 2,
+      lane: (i) => (i.kind === 'visit' ? 1 : 0),
+      send: async (i) => {
+        order.push(i.id)
+        if (i.kind === 'register') throw offline()
+      },
+    })
+    const result = await outbox.flush(PRIYA)
+    expect(order).toEqual(['reg', 'v1'])
+    expect(result).toMatchObject({ sent: ['v1'], kept: ['reg'] })
+  })
+
+  it('ready: an item backing off is skipped (kept, untried, not counted as an attempt)', async () => {
+    const store = memoryStore([visit({ createdAt: T0 }), visit({ id: 'v2', idempotencyKey: 'v2', createdAt: T0 + 1 })])
+    const order: string[] = []
+    const outbox = createOutbox({ store, now: () => T0 + 2, ready: (i) => i.id !== 'v1', send: async (i) => void order.push(i.id) })
+    const result = await outbox.flush(PRIYA)
+    expect(order).toEqual(['v2'])
+    expect(result).toMatchObject({ sent: ['v2'], kept: ['v1'] })
+    expect(store.items).toMatchObject([{ id: 'v1', attempts: 0 }])
+  })
+
   it('a number ttlMs is its own limit', () => {
     expect(isOutboxItemExpired({ createdAt: T0, ttlMs: DAY }, T0 + DAY + 1)).toBe(true)
     expect(isOutboxItemExpired({ createdAt: T0, ttlMs: 30 * DAY }, T0 + 8 * DAY)).toBe(false)

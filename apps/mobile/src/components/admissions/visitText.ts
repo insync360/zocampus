@@ -10,9 +10,9 @@ export function refusedText(reason: string | null, n: N): string {
   if (reason === ADMISSIONS_ERRORS.fieldAccessRemoved) return n('admissions.stuckFieldAccess')
   if (reason === PHOTO_NOT_ON_PHONE) return n('admissions.stuckPhotoMissing')
   // Permanent refusals from the server's own checks (lane A2): never retried by the outbox, said plainly.
-  if (reason === 'consent_required') return n('admissions.stuckConsent')
-  if (reason === 'bad_fix') return n('admissions.stuckBadFix')
-  if (reason === 'lead_phone_mismatch') return n('admissions.stuckPhoneMismatch')
+  if (reason === ADMISSIONS_ERRORS.consentRequired) return n('admissions.stuckConsent')
+  if (reason === ADMISSIONS_ERRORS.badFix) return n('admissions.stuckBadFix')
+  if (reason === ADMISSIONS_ERRORS.leadPhoneMismatch) return n('admissions.stuckPhoneMismatch')
   return n('admissions.stuckRefused')
 }
 

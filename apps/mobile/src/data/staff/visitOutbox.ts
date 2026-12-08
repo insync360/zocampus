@@ -14,7 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { ADMISSIONS_ERRORS, type VisitInput, type VisitResult } from '@shared/admissions-field'
 import { ApiError, newIdempotencyKey } from '@shared/api/client'
-import { putUpload, type UploadFetch } from '@shared/api/upload'
+import { putUpload, UploadError, type UploadFetch } from '@shared/api/upload'
 import { isRetryable, type OutboxItem } from '@shared/outbox'
 import { admissionsApi } from '../client'
 import { deletePhoto, photoExists, readPhotoBody } from './visitDevice'
@@ -108,10 +108,48 @@ export async function takeRefusedVisit(id: string): Promise<RefusedVisit | null>
   return taken
 }
 
+/** A refused visit, still on the list (null when it isn't). */
+export async function peekRefusedVisit(id: string): Promise<RefusedVisit | null> {
+  return (await loadRefusedVisits()).find((r) => r.item.id === id) ?? null
+}
+
+// ── Discarded this session ────────────────────────────────────────────────────────────────────────────────────────
+
+/** Visits the person discarded: a send already under way for one must not bring it back as stuck. */
+const discarded = new Set<string>()
+export const markDiscarded = (id: string) => discarded.add(id)
+
+// ── Backing off ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** After the server (or storage) failed a visit this many times in a row, it waits before the next try. */
+const BACKOFF_AFTER = 2
+const BACKOFF_FIRST_MS = 60_000
+const BACKOFF_MAX_MS = 30 * 60_000
+
+const backoff = new Map<string, { failures: number; nextAt: number }>()
+
+/** Whether a visit may be tried now (the outbox's `ready`): other kinds always may. Offline failures never back off. */
+export function isVisitReady(item: Pick<OutboxItem, 'id' | 'kind'>, now: number = Date.now()): boolean {
+  if (item.kind !== 'visit') return true
+  const b = backoff.get(item.id)
+  return !b || now >= b.nextAt
+}
+
+function failedAnswer(id: string): void {
+  const failures = (backoff.get(id)?.failures ?? 0) + 1
+  const wait = failures < BACKOFF_AFTER ? 0 : Math.min(BACKOFF_FIRST_MS * 2 ** (failures - BACKOFF_AFTER), BACKOFF_MAX_MS)
+  backoff.set(id, { failures, nextAt: Date.now() + wait })
+}
+
+/** "Try again": the person asked, so it goes now. */
+export const clearBackoff = (id: string) => backoff.delete(id)
+
 /** Test only. */
 export function resetVisitOutboxForTests(): void {
   chain = Promise.resolve()
   useRefusedVisits.setState({ list: [], loaded: false })
+  discarded.clear()
+  backoff.clear()
 }
 
 // ── Sending ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -127,7 +165,7 @@ export function refusedReason(error: unknown): RefusedReason {
   return 'unknown'
 }
 
-export const isFieldAccessRemoved = (error: unknown) => error instanceof ApiError && (error.code as string) === ADMISSIONS_ERRORS.fieldAccessRemoved
+export const isFieldAccessRemoved = (error: unknown) => error instanceof ApiError && error.code === ADMISSIONS_ERRORS.fieldAccessRemoved
 
 async function uploadPhoto(itemId: string, photo: NonNullable<VisitOutboxBody['photo']>): Promise<string> {
   const known = await uploadedId(itemId)
@@ -136,15 +174,46 @@ async function uploadPhoto(itemId: string, photo: NonNullable<VisitOutboxBody['p
     // The phone lost the file (storage cleared): sending again can't help; the person decides.
     throw new ApiError({ code: 'bad_request', status: 400, message: 'The visit photo is no longer on this phone.', details: { reason: PHOTO_NOT_ON_PHONE } })
   }
-  const ticket = await admissionsApi.requestPhotoUpload({ contentType: 'image/jpeg', sizeBytes: photo.sizeBytes }, newIdempotencyKey())
-  await putUpload(sendFetch, ticket, await readPhotoBody(photo.uri))
-  await rememberUpload(itemId, ticket.uploadId)
-  return ticket.uploadId
+  const once = async () => {
+    const ticket = await admissionsApi.requestPhotoUpload({ contentType: 'image/jpeg', sizeBytes: photo.sizeBytes }, newIdempotencyKey())
+    await putUpload(sendFetch, ticket, await readPhotoBody(photo.uri))
+    return ticket.uploadId
+  }
+  let uploadId: string
+  try {
+    uploadId = await once()
+  } catch (error) {
+    if (!isStorageRefusal(error)) throw error
+    // Storage refused the PUT (an expired signature, a header mismatch): one fresh ticket, then the person decides.
+    try {
+      uploadId = await once()
+    } catch (again) {
+      if (!isStorageRefusal(again)) throw again
+      throw new ApiError({ code: 'bad_request', status: 400, message: 'The visit photo could not be uploaded.', details: { reason: UPLOAD_REFUSED } })
+    }
+  }
+  await rememberUpload(itemId, uploadId)
+  return uploadId
+}
+
+/** Storage answered the PUT with a final 4xx (not 408 or 429, which are worth sending again). */
+const isStorageRefusal = (error: unknown) => error instanceof UploadError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429
+
+/** Storage refused the photo twice. */
+export const UPLOAD_REFUSED = 'upload_refused'
+
+/** The HTTP status a failed send got: 0 when nothing answered (offline). */
+function answeredStatus(error: unknown): number {
+  if (error instanceof ApiError || error instanceof UploadError) return error.status
+  return 0
 }
 
 /** The server no longer has the uploaded photo (409 photo_missing). */
 export const isServerPhotoMissing = (error: unknown) =>
-  error instanceof ApiError && error.status === 409 && (refusedReason(error) === 'photo_missing' || (error.code as string) === 'photo_missing')
+  error instanceof ApiError && error.status === 409 && refusedReason(error) === PHOTO_MISSING
+
+/** The server's 409 reason when an upload it was given is gone (details.reason, code 'conflict'). */
+const PHOTO_MISSING = 'photo_missing'
 
 /** One send of a visit item: the photo, then the visit, under the item's own key. Throws as the API answered. */
 export async function sendVisitItem(item: OutboxItem): Promise<VisitResult> {
@@ -169,9 +238,14 @@ export async function sendVisitItem(item: OutboxItem): Promise<VisitResult> {
       // The server already recorded this key's first send: the visit is there (the outbox counts it as done).
       await finished(item)
     } else if (!isRetryable(error)) {
-      // Refused for good: kept as stuck (never dropped). A refused upload id is not reused on "Try again".
+      // Refused for good: kept as stuck (never dropped), unless the person discarded it while it was being sent.
+      // A refused upload id is not reused on "Try again".
+      backoff.delete(item.id)
       await forgetUpload(item.id)
-      await addRefusedVisit({ item, reason: refusedReason(error), at: Date.now() })
+      if (!discarded.has(item.id)) await addRefusedVisit({ item, reason: refusedReason(error), at: Date.now() })
+    } else if (answeredStatus(error) !== 0) {
+      // The server or storage answered with a failure: wait longer each time (offline costs nothing to retry).
+      failedAnswer(item.id)
     }
     throw error
   }
@@ -179,6 +253,7 @@ export async function sendVisitItem(item: OutboxItem): Promise<VisitResult> {
 
 /** The visit is on the server: its photo leaves the phone. */
 async function finished(item: OutboxItem): Promise<void> {
+  backoff.delete(item.id)
   const { photo } = visitBodyOf(item)
   if (photo) deletePhoto(photo.uri)
   await forgetUpload(item.id)

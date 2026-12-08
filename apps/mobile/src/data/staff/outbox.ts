@@ -25,7 +25,7 @@ import { queryClient } from '../../api/queryClient'
 import { usePrefs } from '../../store/prefs'
 import { attendanceApi, officeApi } from '../client'
 import { useMe } from '../me'
-import { resetVisitOutboxForTests, sendVisitItem } from './visitOutbox'
+import { isVisitReady, resetVisitOutboxForTests, sendVisitItem } from './visitOutbox'
 
 export type { OutboxItem } from '@shared/outbox'
 
@@ -116,6 +116,10 @@ const outbox = createOutbox({
   },
   // Reusing an id for a changed write is a bug: refuse it in development and tests (shared/outbox.ts `strict`).
   strict: typeof __DEV__ === 'undefined' ? true : __DEV__,
+  // Visits drain in their own lane, after the rest: a visit failing (its photo, the server) never holds attendance.
+  lane: (item) => (item.kind === 'visit' ? 1 : 0),
+  // A visit the server keeps failing backs off (src/data/staff/visitOutbox.ts).
+  ready: (item) => isVisitReady(item),
 })
 
 type FlushListener = (result: OutboxFlushResult) => void

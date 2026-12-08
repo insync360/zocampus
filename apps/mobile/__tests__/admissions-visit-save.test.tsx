@@ -19,6 +19,7 @@ jest.mock('../src/data/staff/visitDevice', () => ({
   deletePhoto: jest.fn(),
   photoExists: jest.fn(),
   keptPhotos: jest.fn(() => []),
+  cameraLeftovers: jest.fn(async () => []),
   readPhotoBody: jest.fn(),
   openAppSettings: jest.fn(),
 }))
@@ -92,8 +93,10 @@ it('agreed, photo and fix: one outbox item with ttlMs null; then a refused photo
   await settle(server)
   await screen.findByRole('button', { name: 'Call' })
   await fireEvent.press(screen.getByRole('button', { name: 'Record visit' }))
-  // An existing family is prefilled.
-  await waitFor(() => expect(screen.getByLabelText("Child's name").props.value).toBe('Aarohi Rao'))
+  // An existing family of mine is shown, not edited (the server keeps its details: review m5).
+  expect(await screen.findByText('Class 1 · Kiran Rao · +919876543210')).toBeTruthy()
+  expect(screen.queryByLabelText("Child's name")).toBeNull()
+  expect(screen.queryByLabelText("Parent's mobile")).toBeNull()
   await fireEvent.press(button('Continue'))
   await screen.findByTestId('consent-text')
   await fireEvent.press(button('Parent said no to the photo'))
@@ -112,6 +115,6 @@ it('agreed, photo and fix: one outbox item with ttlMs null; then a refused photo
   expect(d.askCameraPermission).not.toHaveBeenCalled()
   expect(second!.target).toBe(LEAD_ID)
   expect(secondBody.photo).toBeNull()
-  expect(secondBody.input.lead.id).toBe(LEAD_ID)
+  expect(secondBody.input.lead).toEqual({ id: LEAD_ID, childName: 'Aarohi Rao', classApplying: 'Class 1', parentName: 'Kiran Rao', phone: '+919876543210', area: 'Jayanagar' })
   expect(secondBody.input.visit).toMatchObject({ photoUploadId: null, consent: { given: false, parentName: null }, lat: 12.9301, lng: 77.5802, outcome: 'not_home' })
 })

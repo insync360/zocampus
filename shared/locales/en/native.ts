@@ -110,5 +110,8 @@ export default {
   'admissions.setFollowUp': 'Set a date',
   'admissions.save': 'Save visit',
   'admissions.saveFailed': 'The visit could not be saved on this phone. Try again.',
+  'admissions.theirsPhoneHint': "This family is already at the school. Ask the parent for their mobile number: the visit needs it to be sent. The family's details at the school don't change.",
+  'admissions.visitInvalid': "Something in this visit isn't right, so the school couldn't take it. Go back, check the details and save again.",
+  'admissions.consentReadParent': 'Read this to the parent:',
   'admissions.moduleOff': 'Admissions is switched off at your school.',
 } satisfies Dict

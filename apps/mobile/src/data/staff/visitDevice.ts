@@ -153,6 +153,36 @@ export function keptPhotos(): string[] {
   }
 }
 
+/** A camera file older than this in the picker's cache is a leftover (no homework or claim upload is still using it). */
+const LEFTOVER_AGE_MS = 60 * 60_000
+
+/**
+ * Camera files left behind by a visit flow the system killed while the camera was open (common on low-memory Android
+ * phones): the picker's pending result, and old files in its cache folder. Full-size photos of a child: deleted.
+ */
+export async function cameraLeftovers(now: number = Date.now()): Promise<string[]> {
+  const found = new Set<string>()
+  try {
+    const pending = await ImagePicker.getPendingResultAsync()
+    if (pending && 'assets' in pending && !pending.canceled) for (const asset of pending.assets) found.add(asset.uri)
+  } catch {
+    // Nothing pending (or not on this platform).
+  }
+  try {
+    const dir = new FileSystem.Directory(FileSystem.Paths.cache, 'ImagePicker')
+    if (dir.exists) {
+      for (const entry of dir.list()) {
+        if (!(entry instanceof FileSystem.File)) continue
+        const at = entry.lastModified
+        if (typeof at === 'number' && now - at > LEFTOVER_AGE_MS) found.add(entry.uri)
+      }
+    }
+  } catch {
+    // The cache can't be listed: nothing to delete.
+  }
+  return [...found]
+}
+
 /** The photo's bytes, as the upload's fetch takes them (React Native's fetch reads a local uri as a Blob). */
 export async function readPhotoBody(uri: string): Promise<Blob> {
   return (await fetch(uri)).blob()

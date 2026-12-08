@@ -11,7 +11,7 @@ import { ApiError } from '@shared/api/client'
 import { queryClient } from '../src/api/queryClient'
 import { WaitingVisits } from '../src/components/admissions/bits'
 import { describeOutcome } from '../src/components/staff/outboxReports'
-import { saveVisit, useWaitingVisits, type VisitDraft } from '../src/data/staff/admissions'
+import { discardVisit, retryVisit, saveVisit, sweepVisitPhotos, useWaitingVisits, VisitInvalidError, type VisitDraft } from '../src/data/staff/admissions'
 import { enqueueOutbox, flushOutbox, OUTBOX_STORAGE_KEY, resetOutboxForTests, setOutboxIdentity } from '../src/data/staff/outbox'
 import { useRefusedVisits, VISIT_REFUSED_KEY } from '../src/data/staff/visitOutbox'
 import { t, type TFunction } from '../src/i18n'
@@ -28,6 +28,7 @@ jest.mock('../src/data/staff/visitDevice', () => ({
   deletePhoto: jest.fn(),
   photoExists: jest.fn(),
   keptPhotos: jest.fn(() => []),
+  cameraLeftovers: jest.fn(async () => []),
   readPhotoBody: jest.fn(),
   openAppSettings: jest.fn(),
 }))
@@ -165,6 +166,116 @@ describe('sending a visit', () => {
     expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(1)
     await renderStaff(<Waiting />)
     expect(await screen.findByText(text)).toBeTruthy()
+  })
+})
+
+const REGISTER = { sectionId: 'sec-10a', date: '2026-12-07', period: null, marks: [] }
+
+describe('a visit never holds attendance (review I2)', () => {
+  it('a visit failing with 5xx at the head: the register queued behind it is still sent', async () => {
+    server.on('POST', '/v1/admissions/visits', () => fail(500, 'internal_error'))
+    server.on('POST', '/v1/attendance/registers', () => ({ status: 201, body: { id: 'reg-1' } }))
+    online = false
+    await act(() => saveVisit(draft()))
+    clock += 1000
+    await enqueueOutbox({ kind: 'register', idempotencyKey: 'k-reg', body: REGISTER, target: 't' })
+    online = true
+    await act(async () => void (await flushOutbox()))
+    expect(server.callsTo('POST', '/v1/attendance/registers')).toHaveLength(1)
+    expect((await saved()).map((i) => i.kind)).toEqual(['visit'])
+  })
+
+  it("the storage refusing the photo (403) twice: the register behind it is sent and the visit is kept as stuck", async () => {
+    server.on('POST', '/v1/attendance/registers', () => ({ status: 201, body: { id: 'reg-1' } }))
+    const api = globalThis.fetch
+    globalThis.fetch = (async (url: string, init: never) => {
+      if (url === UPLOAD_URL) return { status: 403, ok: false, headers: { get: () => null }, json: async () => ({}), text: async () => '' }
+      return api(url, init)
+    }) as unknown as typeof fetch
+    online = false
+    await act(() => saveVisit(draft()))
+    clock += 1000
+    await enqueueOutbox({ kind: 'register', idempotencyKey: 'k-reg', body: REGISTER, target: 't' })
+    online = true
+    await act(async () => void (await flushOutbox()))
+    expect(server.callsTo('POST', '/v1/attendance/registers')).toHaveLength(1)
+    // One fresh ticket was tried before giving up.
+    expect(server.callsTo('POST', '/v1/admissions/visits/upload')).toHaveLength(2)
+    expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(0)
+    expect(await saved()).toEqual([])
+    expect(useRefusedVisits.getState().list).toHaveLength(1)
+    expect(device().deletePhoto).not.toHaveBeenCalled()
+  })
+
+  it('a visit the server keeps failing backs off: not resent on every flush', async () => {
+    server.on('POST', '/v1/admissions/visits', () => fail(503, 'service_unavailable'))
+    await act(() => saveVisit(draft()))
+    await waitFor(() => expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(1))
+    await act(async () => void (await flushOutbox()))
+    expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(2)
+    // Two failures in a row: it waits before the next try.
+    await act(async () => void (await flushOutbox()))
+    expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(2)
+    clock += 10 * 60_000
+    await act(async () => void (await flushOutbox()))
+    expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(3)
+  })
+})
+
+describe('Try again and Discard keep a visit safe (review I3, m4)', () => {
+  it('Try again that cannot re-queue (signed out meanwhile) keeps the visit in the refused list', async () => {
+    server.on('POST', '/v1/admissions/visits', () => fail(422, 'validation_failed'))
+    await act(() => saveVisit(draft()))
+    await waitFor(() => expect(useRefusedVisits.getState().list).toHaveLength(1))
+    setOutboxIdentity(null)
+    await expect(retryVisit(draft().clientId)).rejects.toThrow()
+    expect(useRefusedVisits.getState().list).toHaveLength(1)
+    expect(JSON.parse((await AsyncStorage.getItem(VISIT_REFUSED_KEY)) ?? '[]')).toHaveLength(1)
+  })
+
+  it('Try again re-queues first, then leaves the refused list', async () => {
+    server.on('POST', '/v1/admissions/visits', () => fail(422, 'validation_failed'))
+    await act(() => saveVisit(draft()))
+    await waitFor(() => expect(useRefusedVisits.getState().list).toHaveLength(1))
+    online = false
+    await act(() => retryVisit(draft().clientId))
+    expect(useRefusedVisits.getState().list).toEqual([])
+    expect((await saved()).map((i) => i.id)).toEqual([draft().clientId])
+  })
+
+  it('a visit discarded while it is being sent does not come back as stuck', async () => {
+    let answer!: (reply: unknown) => void
+    server.on('POST', '/v1/admissions/visits', () => new Promise((r) => (answer = r)) as never)
+    await act(() => saveVisit(draft()))
+    await waitFor(() => expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(1))
+    await act(() => discardVisit(draft().clientId))
+    await act(async () => {
+      answer(fail(422, 'validation_failed'))
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(useRefusedVisits.getState().list).toEqual([])
+    expect(await saved()).toEqual([])
+  })
+})
+
+describe('before and after (review m6, m3)', () => {
+  it("a visit the API's schema would refuse is not saved: Save says so, nothing is stranded", async () => {
+    online = false
+    await expect(saveVisit(draft({ lead: { childName: 'Aarohi Rao', classApplying: 'Class 1', parentName: 'Kiran Rao', phone: '12345' } }))).rejects.toBeInstanceOf(VisitInvalidError)
+    await expect(saveVisit(draft({ fix: { lat: 120, lng: 77.58, accuracyM: 12, locationAt: clock, mocked: false } }))).rejects.toBeInstanceOf(VisitInvalidError)
+    expect(await saved()).toEqual([])
+    await saveVisit(draft())
+    expect((await saved()).map((i) => i.kind)).toEqual(['visit'])
+  })
+
+  it('the sweep deletes photos no visit names and camera files left by a killed app, and keeps the waiting one', async () => {
+    online = false
+    await act(() => saveVisit(draft()))
+    const d = device()
+    d.keptPhotos.mockReturnValue(['file:///docs/visit-photos/p1.jpg', 'file:///docs/visit-photos/orphan.jpg'])
+    d.cameraLeftovers.mockResolvedValue(['file:///cache/ImagePicker/raw-1.jpg'])
+    expect(await sweepVisitPhotos()).toBe(2)
+    expect(d.deletePhoto.mock.calls.map(([uri]) => uri).sort()).toEqual(['file:///cache/ImagePicker/raw-1.jpg', 'file:///docs/visit-photos/orphan.jpg'])
   })
 })
 

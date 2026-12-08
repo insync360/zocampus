@@ -5,7 +5,9 @@ import { useStaffMe } from '../../data/staff/me'
 import { useSchoolToday } from '../../data/today'
 import { useT } from '../../i18n'
 import { Card, EmptyState, Screen, Tabs, Text, type TabItem } from '../../ui'
+import { useWaitingVisits } from '../../data/staff/admissions'
 import { OutboxBanner } from '../OutboxBanner'
+import { WaitingVisits } from '../admissions/bits'
 import { Loadable } from '../Loadable'
 import { UpdatedAt } from '../UpdatedAt'
 import { AccountControls } from './AccountControls'
@@ -47,6 +49,9 @@ export function StaffMe({ initialTab }: { initialTab?: MeTab | null }) {
   const items: TabItem<MeTab>[] = tabs.map((k) => ({ key: k, label: k === 'timetable' ? t('native.staff.me.tab.timetable') : t(`tabs.${k}`) }))
   const query = tab === 'leave' ? leave : tab === 'payslips' ? payslips : tab === 'claims' ? claims : timetable
   const person = leave.data?.staff ?? me.data?.staff ?? null
+  // Admissions visits not sent yet, here too: the Admissions tab is hidden once the person's switch goes off, and a
+  // visit refused for that reason must still be seen, sent again or discarded (empty: nothing shows).
+  const waiting = useWaitingVisits()
 
   return (
     <Screen>
@@ -55,6 +60,7 @@ export function StaffMe({ initialTab }: { initialTab?: MeTab | null }) {
           {t('native.staff.me.title')}
         </Text>
         <OutboxBanner />
+        <WaitingVisits visits={waiting} />
         <Card style={{ gap: 4 }}>
           <Text variant="heading">{me.data?.user.name ?? ''}</Text>
           {person ? (

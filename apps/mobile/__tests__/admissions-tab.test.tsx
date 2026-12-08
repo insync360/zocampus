@@ -17,6 +17,7 @@ jest.mock('../src/data/staff/visitDevice', () => ({
   deletePhoto: jest.fn(),
   photoExists: jest.fn(),
   keptPhotos: jest.fn(() => []),
+  cameraLeftovers: jest.fn(async () => []),
   readPhotoBody: jest.fn(),
   openAppSettings: jest.fn(),
 }))
@@ -83,6 +84,13 @@ describe('Admissions tab', () => {
     expect(screen.getByRole('button', { name: 'WhatsApp' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Mark contacted' })).toBeTruthy()
     expect(await screen.findByText('With photo')).toBeTruthy()
+  })
+
+  it('a note shows its day as well as its time (m8)', async () => {
+    const server = await signedInField({ leads: [lead({ notes: [{ at: '2026-12-03T05:00:00.000Z', by: 'Divya Shetty', text: 'Call after 6' }] })] })
+    await renderRouter('./app', { initialUrl: `/admissions/${LEAD_ID}` })
+    await settle(server)
+    expect(await screen.findByText('Divya Shetty · Thu, 3 Dec, 10:30 AM')).toBeTruthy()
   })
 
   it("someone else's family (read-only view) shows only the child, the class, its owner and Record visit", async () => {

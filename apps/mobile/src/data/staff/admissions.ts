@@ -7,8 +7,8 @@ import {
   CONSENT_VERSION,
   LEADS_PAGE_MAX,
   VISIT_STUCK_AFTER_MS,
+  visitBody,
   type ApiLead,
-  type ApiVisit,
   type ConsentLang,
   type EnquiryStage,
   type VisitInput,
@@ -16,11 +16,14 @@ import {
   type VisitOutcome,
 } from '@shared/admissions-field'
 import { newIdempotencyKey } from '@shared/api/client'
+
+/** Someone else's family as a field person sees it (child, class, owner, my own visits): shared with the server. */
+export { isReadOnlyLead, type ApiLeadReadOnly } from '@shared/admissions-field'
 import type { OutboxItem } from '@shared/outbox'
 import { admissionsApi } from '../client'
 import { asyncStorageOutboxStore, discardOutboxItem, enqueueOutbox, flushOutbox, useOutboxState } from './outbox'
-import { deletePhoto, keptPhotos } from './visitDevice'
-import { forgetUpload, loadRefusedVisits, takeRefusedVisit, useRefusedVisits, visitBodyOf, type RefusedReason, type RefusedVisit, type VisitOutboxBody } from './visitOutbox'
+import { cameraLeftovers, deletePhoto, keptPhotos } from './visitDevice'
+import { clearBackoff, forgetUpload, loadRefusedVisits, markDiscarded, peekRefusedVisit, takeRefusedVisit, useRefusedVisits, visitBodyOf, type RefusedReason, type RefusedVisit, type VisitOutboxBody } from './visitOutbox'
 
 export const ADMISSIONS_KEY = ['admissions'] as const
 export const myLeadsKey = [...ADMISSIONS_KEY, 'leads', 'mine'] as const
@@ -33,25 +36,10 @@ export function useMyLeads() {
   return useQuery({ queryKey: myLeadsKey, queryFn: () => admissionsApi.leads({ mine: true, limit: LEADS_PAGE_MAX }) })
 }
 
-/**
- * Someone else's family, as the server shows it to a field person (lane A2, commit 13aa468: shared `ApiLeadReadOnly`
- * with `isReadOnlyLead()`, not on main yet; swap these two for the shared ones at merge): the child, the class, who
- * owns it, and only my own visits on it. No phone, parent, area, stage or notes.
- */
-export interface ApiLeadReadOnly {
-  id: string
-  childName: string
-  classApplying: string
-  ownerName: string | null
-  readOnly: true
-  visits?: ApiVisit[]
-}
-export const isReadOnlyLead = (lead: ApiLead | ApiLeadReadOnly): lead is ApiLeadReadOnly => (lead as { readOnly?: unknown }).readOnly === true
-
 export function useLead(id: string | null) {
   return useQuery({
     queryKey: leadKey(id ?? ''),
-    queryFn: () => admissionsApi.lead(id!) as Promise<ApiLead | ApiLeadReadOnly>,
+    queryFn: () => admissionsApi.lead(id!),
     enabled: !!id,
   })
 }
@@ -182,9 +170,27 @@ export function visitOutboxDraft(d: VisitDraft): Omit<OutboxItem, 'userId' | 'sc
   }
 }
 
-/** Saves the visit to the outbox (it is safe on the phone from here) and starts sending it. */
+/** How long the visit flow waits for a location fix before offering Try again (a setting, so tests can shorten it). */
+export const visitTiming = { fixTimeoutMs: 20_000 }
+
+/** The visit isn't what the API takes (shared visitBody): saving it would only strand it as refused. */
+export class VisitInvalidError extends Error {
+  override name = 'VisitInvalidError'
+  constructor(readonly issues: string[]) {
+    super(`The visit can't be sent as it is: ${issues.join('; ')}`)
+  }
+}
+
+/**
+ * Saves the visit to the outbox (it is safe on the phone from here) and starts sending it. It is checked against the
+ * API's own schema first: a 400 later could only be discarded, losing the proof. Throws VisitInvalidError.
+ */
 export async function saveVisit(d: VisitDraft): Promise<void> {
-  await enqueueOutbox(visitOutboxDraft(d))
+  const draft = visitOutboxDraft(d)
+  const { input } = draft.body as VisitOutboxBody
+  const checked = visitBody.safeParse(input)
+  if (!checked.success) throw new VisitInvalidError(checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`))
+  await enqueueOutbox(draft)
   void flushOutbox().catch(() => undefined)
 }
 
@@ -228,18 +234,25 @@ export function useWaitingVisits(now: number = Date.now()): WaitingVisit[] {
   return useMemo(() => waitingVisits(pending, refused, identity, minute * 60_000), [pending, refused, identity, minute])
 }
 
-/** "Try again": a refused visit goes back into the outbox under its own key; then everything waiting is sent. */
+/**
+ * "Try again": a refused visit goes back into the outbox under its own key, and only then leaves the refused list (if
+ * the re-queue fails, it is still listed: never in neither); then everything waiting is sent, the visit at once.
+ */
 export async function retryVisit(id: string): Promise<void> {
-  const refused = await takeRefusedVisit(id)
+  const refused = await peekRefusedVisit(id)
   if (refused) {
     const { item } = refused
     await enqueueOutbox({ id: item.id, kind: item.kind, idempotencyKey: item.idempotencyKey, body: item.body, target: item.target, label: item.label, ttlMs: null, createdAt: item.createdAt })
+    await takeRefusedVisit(id)
   }
+  clearBackoff(id)
   await flushOutbox()
 }
 
 /** "Discard" (after the person confirmed the proof will be lost): the visit and its photo leave the phone. */
 export async function discardVisit(id: string): Promise<void> {
+  // A send already under way must not bring it back as stuck.
+  markDiscarded(id)
   const refused = await takeRefusedVisit(id)
   const pending = useOutboxState.getState().pending.find((i) => i.id === id)
   const item = refused?.item ?? pending
@@ -270,7 +283,8 @@ export async function sweepVisitPhotos(): Promise<number> {
     if (uri) named.add(uri)
   }
   let removed = 0
-  for (const uri of keptPhotos()) {
+  // Kept photos no visit names, and raw camera files left when the system killed the app behind the camera.
+  for (const uri of [...keptPhotos(), ...(await cameraLeftovers())]) {
     if (named.has(uri) || inProgress.has(uri)) continue
     deletePhoto(uri)
     removed += 1

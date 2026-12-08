@@ -9,7 +9,13 @@
 //   6. the outcome, a note and the next follow-up, then Save: one outbox item (ttlMs null) with the photo file and the
 //      VisitInput. It is sent from the outbox (src/data/staff/visitOutbox.ts).
 // Leaving before Save (Back, or the screen unmounting) deletes the photo: nothing is half-saved. If the app is killed
-// instead, the Admissions tab sweeps the orphaned file on its next open (sweepVisitPhotos).
+// instead, the Admissions tab sweeps the orphaned file on its next open (sweepVisitPhotos). Back while the camera or the
+// location is still working cancels that step: whatever it returns afterwards is let go (a generation counter).
+//
+// An existing family is not edited here (the server keeps its details): one of mine shows them read-only. Someone
+// else's family (the read-only view) comes without its parent or phone; the visit's lead must still carry both
+// (shared visitBody), so the parent's name comes from the consent step and the parent is asked for their mobile, with
+// a line saying the family's details don't change.
 import { router, type Href } from 'expo-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -27,7 +33,7 @@ import {
 } from '@shared/admissions-field'
 import { newIdempotencyKey } from '@shared/api/client'
 import { useToday } from '../../data/inbox'
-import { holdPhoto, isReadOnlyLead, releasePhoto, saveVisit, useLead } from '../../data/staff/admissions'
+import { holdPhoto, isReadOnlyLead, releasePhoto, saveVisit, useLead, VisitInvalidError, visitTiming } from '../../data/staff/admissions'
 import * as device from '../../data/staff/visitDevice'
 import { useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
@@ -55,6 +61,9 @@ interface Family {
   area: string
 }
 
+/** new: a new family (every field asked); mine: my lead (shown, not edited); theirs: someone else's (the phone asked). */
+type FamilyKind = 'new' | 'mine' | 'theirs'
+
 const EMPTY: Family = { childName: '', classApplying: '', parentName: '', phone: '', area: '' }
 
 const addDays = (iso: string, days: number) => {
@@ -78,15 +87,33 @@ export function VisitFlow({ leadId }: { leadId: string | null }) {
   }
   const d = lead.data
   // Someone else's family comes without its phone or parent: the person asks the parent they are meeting.
+  const kind: FamilyKind = !d ? 'new' : isReadOnlyLead(d) ? 'theirs' : 'mine'
   const initial: Family = !d
     ? EMPTY
     : isReadOnlyLead(d)
       ? { ...EMPTY, childName: d.childName, classApplying: d.classApplying }
       : { childName: d.childName, classApplying: d.classApplying, parentName: d.parentName, phone: d.phone, area: d.area ?? '' }
-  return <Flow leadId={leadId} initial={initial} onDone={back} />
+  return <Flow leadId={leadId} kind={kind} initial={initial} onDone={back} />
 }
 
-function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Family; onDone: () => void }) {
+/** The location read, given up after visitTiming.fixTimeoutMs (weak signal indoors): null, which offers Try again. */
+function readFixInTime(): Promise<device.Fix | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), visitTiming.fixTimeoutMs)
+    device.readFix().then(
+      (fix) => {
+        clearTimeout(timer)
+        resolve(fix)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(null)
+      },
+    )
+  })
+}
+
+function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: FamilyKind; initial: Family; onDone: () => void }) {
   const n = useT('native')
   const lang = usePrefs((s) => s.language)
   const toast = useToast()
@@ -110,7 +137,9 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
     fix: device.Fix | null
     saved: boolean
     alive: boolean
-  }>({ agreed: false, raw: null, photo: null, shutterAt: 0, fix: null, saved: false, alive: true })
+    /** Bumped by Back and by leaving: a camera or location step started before it is cancelled. */
+    gen: number
+  }>({ agreed: false, raw: null, photo: null, shutterAt: 0, fix: null, saved: false, alive: true, gen: 0 })
   const clientId = useRef(newIdempotencyKey())
 
   const dropPhotos = () => {
@@ -130,6 +159,7 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
     h.alive = true
     return () => {
       h.alive = false
+      h.gen += 1
       if (!h.saved) dropPhotos()
     }
     // dropPhotos reads the ref only: this runs once, on mount and unmount.
@@ -139,7 +169,9 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
 
   function checkFamily(): boolean {
     const e: typeof errors = {}
-    for (const key of ['childName', 'classApplying', 'parentName'] as const) if (!family[key].trim()) e[key] = n('admissions.required')
+    // My own family's details are the server's: nothing to check here (Save validates the whole visit).
+    if (kind === 'mine') return true
+    if (kind === 'new') for (const key of ['childName', 'classApplying', 'parentName'] as const) if (!family[key].trim()) e[key] = n('admissions.required')
     if (!normaliseIndianMobile(family.phone)) e.phone = n('admissions.phoneInvalid')
     setErrors(e)
     return Object.keys(e).length === 0
@@ -151,7 +183,8 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
       ...(leadId ? { id: leadId } : {}),
       childName: family.childName.trim(),
       classApplying: family.classApplying.trim(),
-      parentName: family.parentName.trim(),
+      // Someone else's family: the parent named at the consent step.
+      parentName: kind === 'theirs' ? consentName.trim() : family.parentName.trim(),
       phone: normaliseIndianMobile(family.phone) ?? family.phone,
       ...(family.area.trim() ? { area: family.area.trim() } : {}),
     }
@@ -160,19 +193,22 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
   /** Consent given or refused: the location permission, the camera if agreed, then the location at the shutter. */
   async function start(agreed: boolean) {
     const h = held.current
-    if (agreed && !consentName.trim()) return setErrors({ consentName: n('admissions.required') })
+    // Someone else's family: the parent's name is the visit's only name for them, whatever they say to the photo.
+    if ((agreed || kind === 'theirs') && !consentName.trim()) return setErrors({ consentName: n('admissions.required') })
     setErrors({})
     h.agreed = agreed
+    const gen = h.gen
+    const gone = () => !h.alive || h.gen !== gen
     setStep({ kind: 'busy' })
     const location = await device.askLocationPermission()
-    if (!h.alive) return
+    if (gone()) return
     if (location !== 'granted') return setStep({ kind: 'permission', what: 'location', blocked: location === 'blocked' })
     if (agreed) {
       const camera = await device.askCameraPermission()
-      if (!h.alive) return
+      if (gone()) return
       if (camera !== 'granted') return setStep({ kind: 'permission', what: 'camera', blocked: camera === 'blocked' })
       const shot = await device.openCamera()
-      if (!h.alive) {
+      if (gone()) {
         if (shot) device.deletePhoto(shot.uri)
         return
       }
@@ -180,6 +216,7 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
       holdPhoto(shot.uri)
       h.raw = shot
     }
+    // The camera has returned: its preview and confirm take seconds, well inside the 2 minutes fixProblem allows.
     h.shutterAt = Date.now()
     await locate()
   }
@@ -187,18 +224,19 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
   /** The location now, checked against the shutter; then the photo's resize, then the outcome. */
   async function locate() {
     const h = held.current
+    const gen = h.gen
+    const gone = () => !h.alive || h.gen !== gen
     setStep({ kind: 'busy' })
-    const fix = await device.readFix()
-    if (!h.alive) return
+    const fix = await readFixInTime()
+    if (gone()) return
     const problem = fixProblem(fix ? { accuracyM: fix.accuracyM, locationAt: fix.locationAt } : null, h.shutterAt)
     if (problem) return setStep({ kind: 'fix', problem })
-    h.fix = fix
     if (h.raw) {
       const raw = h.raw
       try {
         const photo = await device.preparePhoto(raw)
         holdPhoto(photo.uri)
-        if (!h.alive) {
+        if (gone()) {
           device.deletePhoto(photo.uri)
           releasePhoto(photo.uri)
           return
@@ -207,11 +245,12 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
         h.raw = null
         releasePhoto(raw.uri)
       } catch {
-        if (!h.alive) return
+        if (gone()) return
         dropPhotos()
         return setStep({ kind: 'photoFailed' })
       }
     }
+    h.fix = fix
     setStep({ kind: 'outcome' })
   }
 
@@ -246,9 +285,9 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
         note,
         ...(followUp ? { nextFollowUp: followUp } : {}),
       })
-    } catch {
+    } catch (error) {
       setSaving(false)
-      return setSaveError(n('admissions.saveFailed'))
+      return setSaveError(n(error instanceof VisitInvalidError ? 'admissions.visitInvalid' : 'admissions.saveFailed'))
     }
     // The outbox owns the photo now.
     h.saved = true
@@ -260,7 +299,9 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
   const backFromStep = () => {
     if (step.kind === 'family') return onDone()
     if (step.kind === 'consent') return setStep({ kind: 'family' })
-    // Anything after consent goes back to it, and any photo taken is let go.
+    // Anything after consent goes back to it, and any photo taken is let go. A camera or location step still running
+    // is cancelled: what it returns later is dropped.
+    held.current.gen += 1
     dropPhotos()
     held.current.fix = null
     setStep({ kind: 'consent' })
@@ -274,11 +315,28 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
       </Text>
       {step.kind === 'family' ? (
         <View style={styles.gap}>
-          <TextField label={n('admissions.field.childName')} value={family.childName} onChangeText={set('childName')} maxLength={LEAD_NAME_MAX} error={errors.childName} />
-          <TextField label={n('admissions.field.class')} value={family.classApplying} onChangeText={set('classApplying')} maxLength={LEAD_CLASS_MAX} error={errors.classApplying} />
-          <TextField label={n('admissions.field.parentName')} value={family.parentName} onChangeText={set('parentName')} maxLength={LEAD_NAME_MAX} error={errors.parentName} />
-          <TextField label={n('admissions.field.phone')} value={family.phone} onChangeText={set('phone')} keyboardType="phone-pad" autoComplete="tel" error={errors.phone} />
-          <TextField label={n('admissions.field.area')} value={family.area} onChangeText={set('area')} maxLength={LEAD_AREA_MAX} />
+          {kind === 'new' ? (
+            <>
+              <TextField label={n('admissions.field.childName')} value={family.childName} onChangeText={set('childName')} maxLength={LEAD_NAME_MAX} error={errors.childName} />
+              <TextField label={n('admissions.field.class')} value={family.classApplying} onChangeText={set('classApplying')} maxLength={LEAD_CLASS_MAX} error={errors.classApplying} />
+              <TextField label={n('admissions.field.parentName')} value={family.parentName} onChangeText={set('parentName')} maxLength={LEAD_NAME_MAX} error={errors.parentName} />
+              <TextField label={n('admissions.field.phone')} value={family.phone} onChangeText={set('phone')} keyboardType="phone-pad" autoComplete="tel" error={errors.phone} />
+              <TextField label={n('admissions.field.area')} value={family.area} onChangeText={set('area')} maxLength={LEAD_AREA_MAX} />
+            </>
+          ) : (
+            <Card style={{ gap: 4 }}>
+              <Text variant="heading">{family.childName}</Text>
+              <Text variant="body" tone="ink2">
+                {kind === 'mine' ? `${family.classApplying} · ${family.parentName} · ${family.phone}` : family.classApplying}
+              </Text>
+            </Card>
+          )}
+          {kind === 'theirs' ? (
+            <>
+              <Text variant="body">{n('admissions.theirsPhoneHint')}</Text>
+              <TextField label={n('admissions.field.phone')} value={family.phone} onChangeText={set('phone')} keyboardType="phone-pad" autoComplete="tel" error={errors.phone} />
+            </>
+          ) : null}
           <Button
             label={n('admissions.continue')}
             onPress={() => {
@@ -293,7 +351,9 @@ function Flow({ leadId, initial, onDone }: { leadId: string | null; initial: Fam
           <Text variant="heading" accessibilityRole="header">
             {n('admissions.consentTitle')}
           </Text>
-          <Text variant="label">{n('admissions.consentRead', { name: consentName.trim() || family.parentName.trim() })}</Text>
+          <Text variant="label">
+            {consentName.trim() || family.parentName.trim() ? n('admissions.consentRead', { name: consentName.trim() || family.parentName.trim() }) : n('admissions.consentReadParent')}
+          </Text>
           <Card>
             <Text variant="body" testID="consent-text">
               {n('admissions.consent')}

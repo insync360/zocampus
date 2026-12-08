@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Linking, StyleSheet, View } from 'react-native'
 import { fieldMayMove, LEAD_LOST_REASON_MAX, LEAD_NOTE_MAX, type ApiLead, type ApiVisit } from '@shared/admissions-field'
 import { formatDate, formatTime, parseISODate } from '@shared/format'
+import type { Lang } from '@shared/locales'
 import { istParts } from '@shared/threads'
 import { useToday } from '../../data/inbox'
 import { isReadOnlyLead, useAddNote, useLead, useLeadVisits, useMoveLead, useWaitingVisits, type ApiLeadReadOnly } from '../../data/staff/admissions'
@@ -169,14 +170,13 @@ function Visits({ leadId, given }: { leadId: string; given?: ApiVisit[] }) {
             .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))
             .map((v) => {
               const at = new Date(v.capturedAt)
-              const day = formatDate(parseISODate(istParts(at).date), { lang })
               return (
                 <Card key={v.id}>
                   <Text variant="body" weight="semibold">
                     {n(`admissions.outcome.${v.outcome}`)}
                   </Text>
                   <Text variant="caption" tone="ink2">
-                    {n('admissions.visitBy', { time: `${day}, ${formatTime(at)}`, name: v.visitedByName })}
+                    {n('admissions.visitBy', { time: dayAndTime(at, lang), name: v.visitedByName })}
                   </Text>
                   <Text variant="caption" tone="ink3">
                     {v.hasPhoto ? n('admissions.withPhoto') : n('admissions.withoutPhoto')}
@@ -195,8 +195,14 @@ function Visits({ leadId, given }: { leadId: string; given?: ApiVisit[] }) {
   )
 }
 
+/** "Mon, 7 Dec, 10:00 AM": the IST day and the time, so an older entry never reads as today. */
+export function dayAndTime(at: Date, lang: Lang): string {
+  return `${formatDate(parseISODate(istParts(at).date), { lang })}, ${formatTime(at)}`
+}
+
 function Notes({ lead }: { lead: ApiLead }) {
   const n = useT('native')
+  const lang = usePrefs((s) => s.language)
   const toast = useToast()
   const writeError = useWriteError()
   const add = useAddNote(lead.id)
@@ -212,7 +218,7 @@ function Notes({ lead }: { lead: ApiLead }) {
           <Card key={`${note.at}-${i}`}>
             <Text variant="body">{note.text}</Text>
             <Text variant="caption" tone="ink3">
-              {`${note.by} · ${formatTime(new Date(note.at))}`}
+              {`${note.by} · ${dayAndTime(new Date(note.at), lang)}`}
             </Text>
           </Card>
         ))

@@ -10,7 +10,23 @@ import { resetOutboxForTests } from '../src/data/staff/outbox'
 import { usePendingLink } from '../src/notificationTaps'
 import { a11yFailures, MIN_TARGET } from './helpers/a11yWalk'
 import { openRegister } from './helpers/staffFixtures'
-import { parentServer, principalServer, staffServer, teacherServer } from './helpers/a11yServers'
+import { fieldTeacherServer, parentServer, principalServer, salesExecutiveServer, staffServer, teacherServer } from './helpers/a11yServers'
+import { goodDevice } from './helpers/admissionsFixtures'
+
+// The visit flow's camera and location (there is no phone behind Jest).
+jest.mock('../src/data/staff/visitDevice', () => ({
+  askLocationPermission: jest.fn(),
+  askCameraPermission: jest.fn(),
+  openCamera: jest.fn(),
+  readFix: jest.fn(),
+  preparePhoto: jest.fn(),
+  deletePhoto: jest.fn(),
+  photoExists: jest.fn(),
+  keptPhotos: jest.fn(() => []),
+  cameraLeftovers: jest.fn(async () => []),
+  readPhotoBody: jest.fn(),
+  openAppSettings: jest.fn(),
+}))
 import type { fakeServer } from './helpers/fakeServer'
 
 jest.setTimeout(60_000)
@@ -110,6 +126,48 @@ describe.each(['teacher', 'principal', 'staff'] as const)('a11y walk: %s tabs', 
   it.each(STAFF[role])('%s: every pressable has a role, a label and a 48 dp target', async (_name, url, ready) => {
     const server = await SERVERS[role]()
     expect(await walk(server, url, ready)).toEqual([])
+  })
+})
+
+// The Admissions tab (Phase 4): a sales executive's two tabs, and a teacher with the switch on. Today, My leads, a
+// family, and the visit flow's family, consent and outcome steps.
+const ADMISSIONS: [string, string, RegExp][] = [
+  ['Admissions: Today', '/(staff)/admissions', /New families to visit/],
+  ['Admissions: a family', '/admissions/0f9d6a7e-1111-4a5b-8c9d-000000000001', /Call after 6/],
+  ['Visit: family', '/admissions/visit', /Child's name/],
+  ['Me', '/(staff)/me', /Casual leave/],
+]
+
+describe.each([
+  ['sales_executive', salesExecutiveServer],
+  ['teacher with the admissions switch', fieldTeacherServer],
+] as const)('a11y walk: admissions, %s', (_who, serve) => {
+  it.each(ADMISSIONS)('%s: every pressable has a role, a label and a 48 dp target', async (_name, url, ready) => {
+    const server = await serve()
+    expect(await walk(server, url, ready)).toEqual([])
+  })
+
+  it('Admissions: My leads', async () => {
+    const server = await serve()
+    await renderRouter('./app', { initialUrl: '/(staff)/admissions' })
+    await settle(server)
+    await fireEvent.press((await screen.findAllByRole('tab')).find((el) => (el.props.accessibilityLabel ?? '').startsWith('My leads'))!)
+    await screen.findByLabelText('Search families')
+    await settle(server)
+    expect(a11yFailures(screen.root)).toEqual([])
+  })
+
+  it('Visit: consent and outcome steps', async () => {
+    const server = await serve()
+    goodDevice()
+    await renderRouter('./app', { initialUrl: '/admissions/visit?leadId=0f9d6a7e-1111-4a5b-8c9d-000000000001' })
+    await settle(server)
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continue' }))
+    await screen.findByTestId('consent-text')
+    expect(a11yFailures(screen.root)).toEqual([])
+    await fireEvent.press(screen.getByRole('button', { name: 'Parent agreed' }))
+    await screen.findByText('How did the visit go?')
+    expect(a11yFailures(screen.root)).toEqual([])
   })
 })
 

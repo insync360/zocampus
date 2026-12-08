@@ -214,6 +214,13 @@ export interface OutboxDeps {
    * off in production builds, where the newer item then replaces the waiting one.
    */
   strict?: boolean
+  /**
+   * Which lane an item drains in (default: one lane). Lanes drain one after another, lowest first, each on its own:
+   * an item kept in one lane never holds the items of another (an admissions visit failing must not hold a register).
+   */
+  lane?: (item: OutboxItem) => number
+  /** Whether an item may be tried now (default: always). One that isn't (backing off) is kept untried this flush. */
+  ready?: (item: OutboxItem) => boolean
 }
 
 /** Whether an enqueue repeats the waiting item's write exactly (key, kind, target and body). */
@@ -224,7 +231,7 @@ export function sameBody(a: OutboxItem, b: NewOutboxItem): boolean {
 const DONE = new Set(['sent', 'taken', 'resolved'])
 const FAILED = new Set(['refused', 'expired'])
 
-export function createOutbox({ store, send, now = Date.now, confirm, strict = true }: OutboxDeps) {
+export function createOutbox({ store, send, now = Date.now, confirm, strict = true, lane = () => 0, ready = () => true }: OutboxDeps) {
   // Every read-modify-write of the store runs one at a time, so an enqueue during a flush is never lost.
   let chain: Promise<unknown> = Promise.resolve()
   const locked = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -246,14 +253,18 @@ export function createOutbox({ store, send, now = Date.now, confirm, strict = tr
     const own = isMine(who)
     await update((all) => all.filter((i) => own(i) || !expired(i)))
     // An item made in another of this person's roles is held (kept, unsent) until a session in that role flushes.
-    const items = (await mine(who)).filter((i) => !i.role || !who.role || i.role === who.role || expired(i))
-    const outcomes = await drainQueue(items, {
+    // An item backing off (ready false) is held too, unless it has expired (it then leaves as usual).
+    const items = (await mine(who)).filter((i) => (!i.role || !who.role || i.role === who.role || expired(i)) && (ready(i) || expired(i)))
+    const steps: DrainSteps<OutboxItem, unknown> = {
       expired,
       confirm,
       send,
       remove: (i) => update((all) => all.filter((x) => x.id !== i.id)),
       retry: (i) => update((all) => all.map((x) => (x.id === i.id ? { ...x, attempts: x.attempts + 1 } : x))),
-    })
+    }
+    const lanes = [...new Set(items.map(lane))].sort((a, b) => a - b)
+    const outcomes: DrainOutcome<OutboxItem>[] = []
+    for (const l of lanes) outcomes.push(...(await drainQueue(items.filter((i) => lane(i) === l), steps)))
     const sent = outcomes.filter((o) => DONE.has(o.kind)).map((o) => o.item.id)
     const failed = outcomes.filter((o) => FAILED.has(o.kind)).map((o) => o.item.id)
     const left = new Set([...sent, ...failed])

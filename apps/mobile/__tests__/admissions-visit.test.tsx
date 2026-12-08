@@ -2,13 +2,14 @@
 // saves, a refused permission explains (and opens Settings), an agreed visit is one never-expiring outbox item with
 // its photo, a refused photo still records the location, and leaving between the shutter and Save leaves nothing.
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { cleanup, fireEvent, renderRouter, screen } from 'expo-router/testing-library'
+import { act, cleanup, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library'
 import { AppState } from 'react-native'
 import type { OutboxItem } from '@shared/outbox'
 import { queryClient } from '../src/api/queryClient'
+import { visitTiming } from '../src/data/staff/admissions'
 import { OUTBOX_STORAGE_KEY, resetOutboxForTests } from '../src/data/staff/outbox'
 import { usePendingLink } from '../src/notificationTaps'
-import { goodDevice, lead, settle, signedInField } from './helpers/admissionsFixtures'
+import { goodDevice, lead, LEAD_ID, settle, signedInField, visit } from './helpers/admissionsFixtures'
 import type { fakeServer } from './helpers/fakeServer'
 
 jest.mock('../src/data/staff/visitDevice', () => ({
@@ -20,6 +21,7 @@ jest.mock('../src/data/staff/visitDevice', () => ({
   deletePhoto: jest.fn(),
   photoExists: jest.fn(),
   keptPhotos: jest.fn(() => []),
+  cameraLeftovers: jest.fn(async () => []),
   readPhotoBody: jest.fn(),
   openAppSettings: jest.fn(),
 }))
@@ -153,7 +155,64 @@ describe('visit flow', () => {
     expect(await outboxItems()).toEqual([])
   })
 
+  it('Back while the location is being read cancels it: back on consent, the photo let go, no jump forward later (m1)', async () => {
+    await setUp()
+    const d = goodDevice()
+    let give!: (fix: unknown) => void
+    d.readFix.mockImplementation(() => new Promise((r) => (give = r)) as never)
+    await newFamilyToConsent()
+    await fireEvent.press(button('Parent agreed'))
+    await screen.findByText('Reading the location…')
+    await waitFor(() => expect(d.readFix).toHaveBeenCalled())
+    await fireEvent.press(button('Back'))
+    expect(await screen.findByTestId('consent-text')).toBeTruthy()
+    expect(d.deletePhoto).toHaveBeenCalledWith('file:///cache/camera-1.jpg')
+    await act(async () => {
+      give({ lat: 12.93, lng: 77.58, accuracyM: 12, locationAt: Date.now(), mocked: false })
+      for (let i = 0; i < 20; i += 1) await Promise.resolve()
+    })
+    expect(screen.queryByText('How did the visit go?')).toBeNull()
+    expect(screen.getByTestId('consent-text')).toBeTruthy()
+    expect(d.preparePhoto).not.toHaveBeenCalled()
+  })
 
+  it('a location read that never answers gives up: the Try again screen (m2)', async () => {
+    await setUp()
+    const d = goodDevice()
+    d.readFix.mockImplementation(() => new Promise(() => undefined) as never)
+    visitTiming.fixTimeoutMs = 50
+    try {
+      await newFamilyToConsent()
+      await fireEvent.press(button('Parent said no to the photo'))
+      expect(await screen.findByText('Turn on location or step outside')).toBeTruthy()
+      expect(button('Try again')).toBeTruthy()
+    } finally {
+      visitTiming.fixTimeoutMs = 20_000
+    }
+  })
+
+  it("someone else's family: shown, not edited; only the parent's mobile asked, and the parent named at consent (m5)", async () => {
+    await setUp()
+    server.on('GET', `/v1/admissions/leads/${LEAD_ID}`, () => ({
+      status: 200,
+      body: { id: LEAD_ID, childName: 'Aarohi Rao', classApplying: 'Class 1', ownerName: 'Ravi Kumar', readOnly: true, visits: [visit()] },
+    }))
+    goodDevice()
+    await renderRouter('./app', { initialUrl: `/admissions/visit?leadId=${LEAD_ID}` })
+    expect(await screen.findByText("This family is already at the school. Ask the parent for their mobile number: the visit needs it to be sent. The family's details at the school don't change.")).toBeTruthy()
+    expect(screen.getByText('Aarohi Rao')).toBeTruthy()
+    expect(screen.queryByLabelText("Child's name")).toBeNull()
+    expect(screen.queryByLabelText("Parent's name")).toBeNull()
+    await fireEvent.press(button('Continue'))
+    expect(await screen.findByText('Enter a 10-digit Indian mobile number.')).toBeTruthy()
+    await fireEvent.changeText(screen.getByLabelText("Parent's mobile"), '98765 43210')
+    await fireEvent.press(button('Continue'))
+    await screen.findByTestId('consent-text')
+    expect(screen.getByText('Read this to the parent:')).toBeTruthy()
+    // The parent's name is needed even when they say no to the photo: it is the visit's only name for them.
+    await fireEvent.press(button('Parent said no to the photo'))
+    expect(await screen.findByText('Fill this in.')).toBeTruthy()
+  })
 
   it('Review Focus 3: unmounted between the shutter and Save, nothing is saved and the photo is deleted', async () => {
     await setUp()

@@ -60,9 +60,13 @@ export default function Admissions() {
             onChange={setTab}
           />
           {moduleOff ? (
-            <Card>
-              <Text variant="body">{n('admissions.moduleOff')}</Text>
-            </Card>
+            <View style={{ gap: 16 }}>
+              {/* Visits saved before the school switched Admissions off stay reachable. */}
+              <WaitingVisits visits={waiting} />
+              <Card>
+                <Text variant="body">{n('admissions.moduleOff')}</Text>
+              </Card>
+            </View>
           ) : tab === 'leads' ? (
             <Loadable status={leads.status} error={leads.error} retry={() => void leads.refetch()}>
               <TextField label={n('admissions.searchLabel')} hint={n('admissions.searchHint')} value={query} onChangeText={setQuery} autoCapitalize="none" />
