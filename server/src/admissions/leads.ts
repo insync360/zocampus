@@ -36,6 +36,7 @@ import type { SchoolScope } from '../db/school-scope'
 import { encodeCursor } from '../http/cursor'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
+import { userNames } from '../auth/users'
 import { orderedUuidv7 } from '../lib/uuid'
 import { likeEscape, uuidArray } from '../people/common'
 import { loadRolePermissions } from '../permissions/store'
@@ -104,7 +105,6 @@ interface LeadRow {
   owner_id: string | null
   owner_name: string | null
   created_by: string
-  created_by_name: string | null
   admission_year: string
   next_follow_up: string | null
   follow_up_time: string | null
@@ -120,7 +120,7 @@ interface LeadRow {
 
 const LEAD_COLUMNS = sql`l.id, l.child_name, l.class_applying, l.parent_name, l.phone_e164, l.area, l.pin_code,
   l.address, l.current_school, l.source, l.stage, l.lost_reason, l.owner_id, o.name AS owner_name, l.created_by,
-  u.name AS created_by_name, l.admission_year, l.next_follow_up::text AS next_follow_up, l.follow_up_time,
+  l.admission_year, l.next_follow_up::text AS next_follow_up, l.follow_up_time,
   l.admitted_owner_id, l.admitted_student_id, l.reopened,
   EXISTS (SELECT 1 FROM admission_visits v
            WHERE v.school_id = l.school_id AND v.lead_id = l.id AND v.visited_by IS DISTINCT FROM l.owner_id)
@@ -129,12 +129,11 @@ const LEAD_COLUMNS = sql`l.id, l.child_name, l.class_applying, l.parent_name, l.
   to_char(l.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS page_time`
 
 const LEAD_FROM = sql`FROM admission_leads l
-  LEFT JOIN staff o ON o.school_id = l.school_id AND o.id = l.owner_id
-  LEFT JOIN users u ON u.id = l.created_by`
+  LEFT JOIN staff o ON o.school_id = l.school_id AND o.id = l.owner_id`
 
 const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString()
 
-function toApiLead(r: LeadRow, notes: ApiLeadNote[]): ApiLead {
+function toApiLead(r: LeadRow, notes: ApiLeadNote[], names: Map<string, string>): ApiLead {
   const lead: ApiLead = {
     id: r.id,
     childName: r.child_name,
@@ -146,7 +145,7 @@ function toApiLead(r: LeadRow, notes: ApiLeadNote[]): ApiLead {
     ownerId: r.owner_id,
     ownerName: r.owner_name,
     createdBy: r.created_by,
-    createdByName: r.created_by_name ?? '',
+    createdByName: names.get(r.created_by) ?? '',
     admissionYear: r.admission_year,
     nextFollowUp: r.next_follow_up,
     admittedOwnerId: r.admitted_owner_id,
@@ -166,35 +165,45 @@ function toApiLead(r: LeadRow, notes: ApiLeadNote[]): ApiLead {
   return lead
 }
 
-async function notesOf({ tx }: SchoolScope, leadIds: readonly string[]): Promise<Map<string, ApiLeadNote[]>> {
+// Names of the people who created leads and wrote notes come from sign-in's userNames: only src/auth/** may read the
+// users table (auth-boundary.test.ts).
+async function notesOf(
+  { tx }: SchoolScope,
+  leadIds: readonly string[],
+  names: (ids: readonly string[]) => Promise<Map<string, string>>,
+): Promise<Map<string, ApiLeadNote[]>> {
   const out = new Map<string, ApiLeadNote[]>()
   if (!leadIds.length) return out
   const { rows } = await tx.execute<{
     lead_id: string
     created_at: Date | string
-    by: string | null
+    author_id: string | null
     /** Null once the lead is anonymised (retention clears the text); such leads are never read, but stay safe. */
     body: string | null
   }>(sql`
-    SELECT n.lead_id, n.created_at, u.name AS by, n.body
-      FROM admission_lead_notes n LEFT JOIN users u ON u.id = n.author_id
+    SELECT n.lead_id, n.created_at, n.author_id, n.body
+      FROM admission_lead_notes n
      WHERE n.lead_id = ANY(${uuidArray(leadIds)})
      ORDER BY n.created_at, n.id`)
+  const by = await names(rows.flatMap((r) => (r.author_id ? [r.author_id] : [])))
   for (const r of rows) {
     const list = out.get(r.lead_id) ?? []
     if (r.body === null) continue
-    list.push({ at: iso(r.created_at), by: r.by ?? '', text: r.body })
+    list.push({ at: iso(r.created_at), by: (r.author_id && by.get(r.author_id)) || '', text: r.body })
     out.set(r.lead_id, list)
   }
   return out
 }
 
 async function withNotes(scope: SchoolScope, rows: LeadRow[]): Promise<ApiLead[]> {
+  const names = (ids: readonly string[]) => userNames(scope.tx, [...new Set(ids)])
   const notes = await notesOf(
     scope,
     rows.map((r) => r.id),
+    names,
   )
-  return rows.map((r) => toApiLead(r, notes.get(r.id) ?? []))
+  const creators = await names(rows.map((r) => r.created_by).filter((id): id is string => !!id))
+  return rows.map((r) => toApiLead(r, notes.get(r.id) ?? [], creators))
 }
 
 /** Leads by id as the API shows them (anonymised ones are never shown), in the order given. */

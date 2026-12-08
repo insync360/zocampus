@@ -2,7 +2,7 @@
 // source scan, auth-boundary.test.ts, checks). Roles are school data, read and written inside withSchool.
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { DEFAULT_SCOPE, ROLE_PRIORITY, type RoleScope, type SchoolRole } from '@shared/auth'
-import type { Database } from '../db/pool'
+import type { Database, Transaction } from '../db/pool'
 import { userCredentials, userRoles, users } from '../db/auth-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { uuidv7 } from '../lib/uuid'
@@ -111,7 +111,7 @@ export function landingRole(roles: readonly SchoolRole[]): SchoolRole | undefine
 }
 
 /** People's display names by id (the audit log's actors). Platform-level, so only src/auth/** reads it. */
-export async function userNames(db: Database, ids: readonly string[]): Promise<Map<string, string>> {
+export async function userNames(db: Database | Transaction, ids: readonly string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
   const rows = await db
     .select({ id: users.id, name: users.name })

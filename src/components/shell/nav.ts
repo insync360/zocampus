@@ -114,6 +114,8 @@ export const NAV: Record<AppRole, NavGroup[]> = {
         { label: 'Academics', labelKey: 'nav.academics', to: '/staff/academics', icon: BookOpen, module: 'aca' },
         { label: 'People', labelKey: 'nav.people', to: '/staff/people', icon: Users },
         { label: 'Money', labelKey: 'nav.money', to: '/staff/money', icon: Wallet, module: 'fin' },
+        // Owner, 8 Dec 2026: the principal sees Admissions by default (DEFAULT_MENU_ROLES.adm).
+        A.admissions,
         { label: 'Ask AI', labelKey: 'nav.askAi', to: '/staff/ask', icon: Sparkles, module: 'ai' },
       ],
     },

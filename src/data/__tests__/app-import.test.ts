@@ -44,7 +44,7 @@ describe('loading the app for a real school with zero students', () => {
   })
 
   it('App and every page module import without throwing', async () => {
-    const modules = import.meta.glob(['/src/App.tsx', '/src/pages/**/*.tsx', '/src/components/**/*.tsx'])
+    const modules = import.meta.glob(['/src/App.tsx', '/src/pages/**/*.tsx', '/src/components/**/*.tsx', '!/src/**/__tests__/**'])
     expect(Object.keys(modules).length).toBeGreaterThan(50)
     const failures: string[] = []
     for (const [path, load] of Object.entries(modules)) {
