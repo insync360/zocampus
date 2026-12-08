@@ -372,6 +372,10 @@ jobs:
 
       # The new app goes live only once the servers it talks to are running; a failed rollout leaves the old app up.
       - name: Switch the app to the new build (index.html last)
+        env:
+          # The iOS universal-links file is published only once the owner sets this repository variable (the Apple
+          # Developer Team ID; public, not a secret). Unset: a warning, and no apple-app-site-association.
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: bash scripts/deploy/publish-app.sh activate app-dist "$APP_BUCKET"
 
       - name: Invalidate index.html in CloudFront

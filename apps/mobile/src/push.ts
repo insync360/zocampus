@@ -15,7 +15,17 @@ const FCM_KEY = 'zocampus.fcm'
 /** The platform the server records the token under (it accepts android and ios). */
 export const devicePlatform = (): 'android' | 'ios' => (Platform.OS === 'ios' ? 'ios' : 'android')
 
-export type PushResult = 'registered' | 'not_allowed' | 'failed'
+/** 'unsupported': this phone can't take push yet (an iPhone, until Firebase Messaging is added). */
+export type PushResult = 'registered' | 'not_allowed' | 'failed' | 'unsupported'
+
+/**
+ * The FCM token in a device token, or null. On iOS expo-notifications gives the APNs token (type 'ios'), which the
+ * server's FCM sender can't use: registering it would store a token that fails on every send. iOS push needs an FCM
+ * token from Firebase Messaging (apps/mobile/scripts/ios-checklist.md); until then an iPhone doesn't register.
+ */
+function fcmTokenOf(token: { type: string; data: unknown }): string | null {
+  return token.type === 'android' && typeof token.data === 'string' && token.data ? token.data : null
+}
 
 export interface PushDeps {
   api: ApiCore
@@ -25,8 +35,11 @@ export interface PushDeps {
 }
 
 export async function registerPush({ api, prefs, variant }: PushDeps): Promise<PushResult> {
+  // iOS can't register yet (fcmTokenOf), so it isn't asked for a permission that would bring nothing; the prompt stays
+  // unused for when it can.
+  if (Platform.OS !== 'android') return 'unsupported'
   try {
-    // Android 13+ shows the permission prompt only once a channel exists.
+    // Android 13+ shows the permission prompt only once a channel exists. Channels are Android's alone.
     await Notifications.setNotificationChannelAsync('default', {
       name: 'ZoCampus', // i18n-ignore: the brand name
       importance: Notifications.AndroidImportance.DEFAULT,
@@ -37,8 +50,7 @@ export async function registerPush({ api, prefs, variant }: PushDeps): Promise<P
       permission = await Notifications.requestPermissionsAsync()
     }
     if (!permission.granted) return 'not_allowed'
-    const token = await Notifications.getDevicePushTokenAsync()
-    const fcmToken = typeof token.data === 'string' ? token.data : null
+    const fcmToken = fcmTokenOf(await Notifications.getDevicePushTokenAsync())
     if (!fcmToken) return 'failed'
     await api.put('/v1/push/devices', { fcmToken, platform: devicePlatform(), variant })
     await SecureStore.setItemAsync(FCM_KEY, fcmToken)
@@ -68,7 +80,7 @@ export async function unregisterPush(api: ApiCore): Promise<void> {
 export function watchPushToken({ api, prefs, variant }: PushDeps): () => void {
   const sub = Notifications.addPushTokenListener(async (token) => {
     try {
-      const fcmToken = typeof token.data === 'string' ? token.data : null
+      const fcmToken = fcmTokenOf(token)
       if (!fcmToken || !prefs.getState().role) return
       const previous = await SecureStore.getItemAsync(FCM_KEY)
       if (previous === fcmToken) return

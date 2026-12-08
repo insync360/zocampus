@@ -175,6 +175,56 @@ export function buildAssetLinks(
   ]
 }
 
+// ── Apple universal links ────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The web paths the native app opens (apps/mobile/app.config.ts APP_LINK_PATHS, the Android intent filters'
+ * pathPrefixes): the parent and staff portals. Everything else stays in the browser.
+ */
+export const UNIVERSAL_LINK_PATHS: readonly string[] = ['/parent', '/staff']
+
+/**
+ * Stands in for the Apple Team ID in the built file. It can never be a real Team ID (those are ten upper-case
+ * letters and digits), and scripts/deploy/publish-app.sh replaces it with APPLE_TEAM_ID at publish time or publishes
+ * no file at all: the placeholder is never served.
+ */
+export const APPLE_TEAM_ID_PLACEHOLDER = 'APPLE_TEAM_ID'
+
+/** An Apple Developer Team ID: ten upper-case letters and digits. */
+export function isAppleTeamId(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Z0-9]{10}$/.test(value)
+}
+
+export interface AppleAppSiteAssociation {
+  applinks: { details: { appIDs: string[]; components: { '/': string; comment?: string }[] }[] }
+}
+
+/**
+ * /.well-known/apple-app-site-association: this site says the iOS app <teamId>.<bundle id> may open its /parent and
+ * /staff pages (universal links). The iOS bundle id is the Android package (app.config.ts). Served as JSON with no
+ * extension and no redirect; iOS fetches it for a wildcard associated domain (*.zocampus.in) from the bare domain,
+ * which serves the same file as every school host, as assetlinks.json is.
+ */
+export function buildAppleAppSiteAssociation(
+  teamId: string,
+  identity: Pick<AppIdentity, 'packageId'> = APP_IDENTITY,
+): AppleAppSiteAssociation {
+  if (teamId !== APPLE_TEAM_ID_PLACEHOLDER && !isAppleTeamId(teamId)) {
+    throw new Error(`Not an Apple Team ID (ten upper-case letters and digits): ${teamId}`)
+  }
+  return {
+    applinks: {
+      details: [
+        {
+          appIDs: [`${teamId}.${identity.packageId}`],
+          // "/parent" and "/parent/*": the portal and anything under it, and not "/parentx".
+          components: UNIVERSAL_LINK_PATHS.flatMap((path) => [{ '/': path }, { '/': `${path}/*` }]),
+        },
+      ],
+    },
+  }
+}
+
 // ── The Android wrapper (Bubblewrap) ─────────────────────────────────────────────────────────────────────────────────
 
 /** A school's address label, as shared/onboarding.ts allows it. */

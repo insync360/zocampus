@@ -5,16 +5,19 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": { "APP_VARIANT": "staging" },
-      "android": { "buildType": "apk" }
+      "android": { "buildType": "apk" },
+      "ios": { "simulator": true }
     },
     "staging": {
       "distribution": "internal",
       "env": { "APP_VARIANT": "staging" },
-      "android": { "buildType": "apk" }
+      "android": { "buildType": "apk" },
+      "ios": { "simulator": false }
     },
     "production": {
       "env": { "APP_VARIANT": "production" },
-      "android": { "buildType": "app-bundle" }
+      "android": { "buildType": "app-bundle" },
+      "ios": { "simulator": false }
     }
   },
   "submit": { "production": {} }

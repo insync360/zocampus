@@ -64,8 +64,35 @@ function appLinkFilters(v: VariantSettings) {
   ]
 }
 
+/**
+ * iOS universal links: the same hosts and paths as the Android intent filters. iOS fetches
+ * /.well-known/apple-app-site-association for a wildcard domain from the bare domain (zocampus.in,
+ * staging.zocampus.in), which the app bucket serves as JSON with no redirect; scripts/deploy/publish-app.sh publishes
+ * it with the Apple Team ID (APPLE_TEAM_ID), and the file lists the paths (shared/installApp.ts UNIVERSAL_LINK_PATHS).
+ */
+function associatedDomains(v: VariantSettings): string[] {
+  return [`applinks:*.${v.schoolDomain}`]
+}
+
 // The store build already shipped versionCode 1 (the Trusted Web Activity); the native app must be higher.
 const ANDROID_VERSION_CODE = 2
+// iOS's CFBundleVersion. Nothing has shipped on iOS; raise it for every App Store Connect upload.
+const IOS_BUILD_NUMBER = '1'
+
+/**
+ * The iOS permission prompts, one per permission the app can ask for. Each says what it is used for, in the same words
+ * as the Android plugins' strings (Apple rejects vague ones, and a missing one crashes the app at the prompt). The hi
+ * and kn versions are in locales/ios (machine-written).
+ */
+export const IOS_PERMISSIONS = {
+  camera:
+    'ZoCampus uses the camera to attach a photo to homework or a reimbursement claim, and to photograph an admissions visit.',
+  locationWhenInUse: 'ZoCampus uses your location only when you photograph an admissions visit, as proof of the visit.',
+  faceId: 'ZoCampus uses Face ID only to unlock the app, when you have turned on fingerprint or face unlock.',
+  // Claims (src/components/staffMe/ClaimsTab.tsx) let a receipt photo be picked from the library. Homework uses the
+  // camera and the Files picker, which needs no permission.
+  photoLibrary: 'ZoCampus opens your photos only when you choose a receipt photo to attach to a reimbursement claim.',
+} as const
 
 function resolveVariant(raw: string | undefined): Variant {
   // Unset means staging: a plain `expo start` must never point a dev build at the live API.
@@ -108,8 +135,52 @@ function checkGoogleServices(file: string, variant: Variant, packageId: string):
   }
 }
 
+/**
+ * The iOS Firebase file must belong to this variant too: its BUNDLE_ID must be this build's bundle id. Read as text
+ * (an XML plist); no plist library for one key.
+ */
+function checkGoogleServiceInfoPlist(file: string, variant: Variant, bundleId: string): void {
+  const path = /^([A-Za-z]:)?[\\/]/.test(file) ? file : `${__dirname}/${file}`
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch (e) {
+    throw new Error(`GOOGLE_SERVICE_INFO_PLIST (${path}) could not be read: ${(e as Error).message}`)
+  }
+  const found = /<key>BUNDLE_ID<\/key>\s*<string>([^<]*)<\/string>/.exec(text)?.[1]
+  if (found !== bundleId) {
+    throw new Error(
+      `GOOGLE_SERVICE_INFO_PLIST (${path}) is for ${found ? `iOS app ${found}` : 'no iOS app'}, not ${bundleId}. ` +
+        `A ${variant} build needs the ${variant} Firebase project's GoogleService-Info.plist.`,
+    )
+  }
+}
+
+/**
+ * Which platform this build is for. EAS sets EAS_BUILD_PLATFORM on its builders; a local `expo config` or Android
+ * build (scripts/build-android-local.sh) leaves it unset.
+ */
+function buildPlatform(): 'ios' | 'android' | undefined {
+  const p = process.env.EAS_BUILD_PLATFORM
+  return p === 'ios' || p === 'android' ? p : undefined
+}
+
+/**
+ * Whether the Firebase plugins go in. React Native Firebase's plugins fail an iOS build without
+ * GoogleService-Info.plist and an Android build without google-services.json, so an EAS build goes by its own
+ * platform's file. Elsewhere (a local prebuild or `expo config`) either file turns them on.
+ */
+function firebaseOn(): boolean {
+  const json = Boolean(process.env.GOOGLE_SERVICES_JSON)
+  const plist = Boolean(process.env.GOOGLE_SERVICE_INFO_PLIST)
+  const platform = buildPlatform()
+  if (platform === 'ios') return plist
+  if (platform === 'android') return json
+  return json || plist
+}
+
 function firebasePlugins(): NonNullable<ExpoConfig['plugins']> {
-  if (!process.env.GOOGLE_SERVICES_JSON) return []
+  if (!firebaseOn()) return []
   return [
     '@react-native-firebase/app',
     '@react-native-firebase/crashlytics',
@@ -123,6 +194,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = resolveVariant(process.env.APP_VARIANT)
   const v = VARIANTS[variant]
   if (process.env.GOOGLE_SERVICES_JSON) checkGoogleServices(process.env.GOOGLE_SERVICES_JSON, variant, v.packageId)
+  const plist = process.env.GOOGLE_SERVICE_INFO_PLIST
+  if (plist) checkGoogleServiceInfoPlist(plist, variant, v.packageId)
+  // Fails closed: a production iOS build without its Firebase file would ship with no push and no crash reports.
+  if (!plist && variant === 'production' && buildPlatform() === 'ios') {
+    throw new Error(
+      'GOOGLE_SERVICE_INFO_PLIST is not set: a production iOS build needs the production Firebase project\'s ' +
+        'GoogleService-Info.plist (an EAS file environment variable; apps/mobile/scripts/ios-checklist.md).',
+    )
+  }
   return {
     ...config,
     name: v.name,
@@ -143,27 +223,50 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // EAS file secret; without it the app runs, and push registration just reports that it failed.
       ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
     },
-    ios: { bundleIdentifier: v.packageId, supportsTablet: false },
+    ios: {
+      bundleIdentifier: v.packageId,
+      buildNumber: IOS_BUILD_NUMBER,
+      supportsTablet: false,
+      associatedDomains: associatedDomains(v),
+      // HTTPS only (the system's TLS), which is exempt: no export-compliance question on every TestFlight upload.
+      config: { usesNonExemptEncryption: false },
+      // App Transport Security pinned here, not left to the template: HTTPS only (the API, Razorpay, the web links).
+      // Local networking stays allowed, so a development build still reaches Metro on the LAN.
+      infoPlist: { NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true } },
+      // The permission strings (IOS_PERMISSIONS) are written by the plugins below.
+      ...(plist ? { googleServicesFile: plist } : {}),
+    },
+    // Hindi and Kannada permission prompts on iOS. iOS builds only: Expo would also write empty values-hi and
+    // values-kn resource files into the Android project, which must not change.
+    ...(buildPlatform() === 'ios' ? { locales: { hi: './locales/ios/hi.json', kn: './locales/ios/kn.json' } } : {}),
     plugins: [
       'expo-router',
       'expo-font',
       // React Native 0.88's Gradle plugin needs this exact NDK; Gradle's default (27.x) crashes clang on reanimated.
       // iOS: React Native Firebase's pods need static frameworks (iOS builds come later; Android ignores this).
       ['expo-build-properties', { android: { ndkVersion: '28.2.13676358' }, ios: { useFrameworks: 'static' } }],
-      'expo-notifications',
+      // aps-environment: the production APNs gateway for the production app, development otherwise (iOS only; the
+      // Android side of the plugin doesn't read `mode`).
+      ['expo-notifications', { mode: variant === 'production' ? 'production' : 'development' }],
       // Optional fingerprint unlock (src/lock): adds USE_BIOMETRIC and USE_FINGERPRINT on Android.
-      'expo-local-authentication',
+      ['expo-local-authentication', { faceIDPermission: IOS_PERMISSIONS.faceId }],
       // The native date picker for the apply-leave sheet.
       '@react-native-community/datetimepicker',
       // The camera, for a homework photo, a claim's receipt or an admissions visit (expo-document-picker needs no plugin
       // on Android).
-      ['expo-image-picker', { cameraPermission: 'ZoCampus uses the camera to attach a photo to homework or a reimbursement claim, and to photograph an admissions visit.', microphonePermission: false, photosPermission: false }],
+      ['expo-image-picker', { cameraPermission: IOS_PERMISSIONS.camera, microphonePermission: false, photosPermission: IOS_PERMISSIONS.photoLibrary }],
       // Location for an admissions visit's proof, read once at the shutter (src/data/staff/visitDevice.ts): foreground
       // only (ACCESS_FINE_LOCATION), no background location and no foreground service.
       [
         'expo-location',
         {
-          locationWhenInUsePermission: 'ZoCampus uses your location only when you photograph an admissions visit, as proof of the visit.',
+          locationWhenInUsePermission: IOS_PERMISSIONS.locationWhenInUse,
+          // iOS: when in use only. false removes the plugin's default "Always" strings, and with no background mode
+          // the app can never ask for Always. No motion data, and no temporary full-accuracy request.
+          locationAlwaysAndWhenInUsePermission: false,
+          locationAlwaysPermission: false,
+          motionUsagePermission: false,
+          locationFullAccuracyPermission: false,
           isAndroidBackgroundLocationEnabled: false,
           isAndroidForegroundServiceEnabled: false,
           isIosBackgroundLocationEnabled: false,

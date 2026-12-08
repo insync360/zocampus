@@ -175,6 +175,8 @@ bash scripts/deploy/release.sh prune <deploy bucket> 10
 
 On staging's app bucket only, `activate` uploads `apps/android-twa/staging/assetlinks.json` in place of the build's (the Android test app; `apps/android-twa/README.md`).
 
+The build also writes `/.well-known/apple-app-site-association` (iOS universal links) with a placeholder Team ID. `activate` never uploads the build's copy: with the repository variable `APPLE_TEAM_ID` set it uploads one with the real Team ID (and the staging bundle id on staging's bucket) as `application/json`; without it, it warns and uploads none; a malformed Team ID or file stops it before any upload. `prune` doesn't require the file in the bucket listing. CloudFront's `spa_rewrite.js` passes `/.well-known/` through, so the extension-less file is never answered with `index.html`.
+
 `invalidate-app.sh` turns path conversion off for its one call only. `publish-app.sh` hands aws.exe the build dir you give it, which an absolute POSIX-style path (`/c/...`) would need converted, so don't export `MSYS_NO_PATHCONV=1` for the whole shell. (`lib/tunnel.sh` does export it, for scripts that pass aws no local paths.)
 
 The fake-CLI tests in `scripts/deploy/__tests__/prune.test.ts` feed CRLF output to both prunes and the invalidation.

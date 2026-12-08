@@ -7,7 +7,7 @@ import { createAppApi } from '../src/api/client'
 import { clearTokens, saveTokens } from '../src/api/tokens'
 import { linkOfResponse, useNotificationTaps, usePendingLink } from '../src/notificationTaps'
 import { routeForLink } from '../src/links'
-import { watchPushToken } from '../src/push'
+import { devicePlatform, watchPushToken } from '../src/push'
 import { createPrefsStore } from '../src/store/prefs'
 import { appTokens, fakeServer } from './helpers/fakeServer'
 
@@ -195,8 +195,9 @@ describe('push token refresh', () => {
     stop()
   })
 
-  it('registers an iPhone as ios', async () => {
+  it("names an iPhone's platform ios, but never registers its APNs token as an FCM token (Phase 5a)", async () => {
     jest.replaceProperty(Platform, 'OS', 'ios')
+    expect(devicePlatform()).toBe('ios')
     const server = fakeServer()
     server.on('PUT', '/v1/push/devices', () => ({ status: 204 }))
     const prefs = createPrefsStore()
@@ -204,8 +205,9 @@ describe('push token refresh', () => {
     const app = createAppApi({ baseUrl: 'https://api.staging.zocampus.in', fetch: server.fetch, versionCode: 2, prefs })
     await saveTokens(appTokens(1, 'parent'))
     watchPushToken({ api: app.api, prefs, variant: 'staging' })
-    await notifications.addPushTokenListener.mock.calls[0]![0]({ type: 'ios', data: 'apns-or-fcm-token' })
-    expect(server.callsTo('PUT', '/v1/push/devices')[0]!.body).toMatchObject({ platform: 'ios' })
+    // expo-notifications gives iOS's APNs token (type 'ios'); the server sends through FCM, which can't use it.
+    await notifications.addPushTokenListener.mock.calls[0]![0]({ type: 'ios', data: 'apns-token' })
+    expect(server.callsTo('PUT', '/v1/push/devices')).toEqual([])
   })
 
   it('does nothing when no one is signed in', async () => {
