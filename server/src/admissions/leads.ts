@@ -339,13 +339,15 @@ async function holdingOf(scope: SchoolScope, people: StaffPerson[]) {
   return out
 }
 
-/** GET /assignees: everyone who can own leads; `field` for those who do field visits. */
+/** GET /assignees: everyone who can own leads; `field` for those who do field visits; `fieldSwitch`, their own switch. */
 export async function assignees(scope: SchoolScope): Promise<Assignee[]> {
   const people = await staffPeople(scope)
   const holding = await holdingOf(scope, people)
   return people.flatMap((p) => {
     const h = holding.get(p.staff_id)
-    return h && (h.field || h.office) ? [{ id: p.staff_id, name: p.name, field: h.field }] : []
+    return h && (h.field || h.office)
+      ? [{ id: p.staff_id, name: p.name, field: h.field, fieldSwitch: p.admissions_field }]
+      : []
   })
 }
 

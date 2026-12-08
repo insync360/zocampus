@@ -266,6 +266,11 @@ export interface Assignee {
   id: string
   name: string
   field: boolean
+  /**
+   * Their own "Admissions visits" switch (staff.admissions_field). `field` can be true with it off: a sales executive's
+   * role records visits whatever the switch says. Optional: added after A1 (lane W review I2).
+   */
+  fieldSwitch?: boolean
 }
 
 /** GET /v1/admissions/scoreboard */

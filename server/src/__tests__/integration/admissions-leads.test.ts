@@ -289,8 +289,9 @@ describe('assigning', () => {
     const r = await (await as('admin')).get<Assignee[]>('/api/v1/admissions/assignees')
     expect(r.status).toBe(200)
     const byId = new Map(r.body.map((a) => [a.id, a]))
-    expect(byId.get(se.one.staffId)).toMatchObject({ field: true })
-    expect(byId.get(p.staffIds.admin)).toMatchObject({ field: false })
+    // A sales executive does field visits by role, with their own switch off (review I2: the web shows the switch).
+    expect(byId.get(se.one.staffId)).toMatchObject({ field: true, fieldSwitch: false })
+    expect(byId.get(p.staffIds.admin)).toMatchObject({ field: false, fieldSwitch: false })
     expect(byId.has(p.staffIds.teacher)).toBe(false)
   })
 
@@ -351,6 +352,8 @@ describe('the "Admissions visits" switch', () => {
     p.signInAgain()
     const me = await (await as('otherTeacher')).get<MeResponse>('/api/v1/me')
     expect(me.body.admissionsField).toBe(true)
+    const listed = await (await as('admin')).get<Assignee[]>('/api/v1/admissions/assignees')
+    expect(listed.body.find((x) => x.id === p.staffIds.otherTeacher)).toMatchObject({ field: true, fieldSwitch: true })
     const open = await create('otherTeacher', family())
     expect(open).toMatchObject({ ownerId: p.staffIds.otherTeacher, source: 'field' })
     const lost = await create('otherTeacher', family())

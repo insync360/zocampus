@@ -3528,10 +3528,11 @@ export function getEnquiry(id: string): Enquiry | undefined {
 }
 
 /** When the enquiry came in (its first note). */
-export const enquiryReceivedOn = (e: Enquiry) => e.notes[0]?.at.slice(0, 10) ?? TODAY_ISO
+export const enquiryReceivedOn = (e: Enquiry) => e.lead?.receivedOn ?? e.notes[0]?.at.slice(0, 10) ?? TODAY_ISO
 
 /** An open enquiry whose follow-up date has passed. */
-export const isFollowUpOverdue = (e: Enquiry) => e.stage !== 'admitted' && e.stage !== 'lost' && e.nextFollowUp < TODAY_ISO
+export const isFollowUpOverdue = (e: Enquiry, today: string = TODAY_ISO) =>
+  e.stage !== 'admitted' && e.stage !== 'lost' && Boolean(e.nextFollowUp) && e.nextFollowUp < today
 
 /** A class's sections across the school, with current strength and seats left (students admitted this session included). */
 export function getClassSections(className: string) {

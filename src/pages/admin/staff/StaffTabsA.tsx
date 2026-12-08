@@ -43,6 +43,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { dateRange, daysText, leaveDays, REQUEST_STATUS } from '@/pages/staff/me/leave'
 import { Field, useStaffName } from '../students/studentsUi'
 import { staffUrl, TeachesChips, yearsOfService } from './staffUi'
+import { AppAccessCard } from './AppAccessCard'
 
 const day = (iso: string) => formatDate(parseISODate(iso))
 
@@ -123,6 +124,9 @@ export function OverviewTab({ member, onOpenTab }: { member: Staff; onOpenTab: (
             {member.type !== 'teaching' && <p className="text-ink3">Non-teaching staff don't take classes.</p>}
           </div>
         </SectionCard>
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <AppAccessCard member={member} />
       </div>
     </div>
   )
