@@ -7,6 +7,8 @@ import { getSeasonTotals, getStudent, type Enquiry, type EnquiryStage } from '@/
 import { Avatar, StatusPill, toast } from '@/components/app'
 import { BOARD_STAGES, classLabel, SOURCE_META, STAGE_LABEL } from './meta'
 import { admissionsErrorText, useAdmissions } from './source'
+import { stageMove } from '@/data/admissions/view'
+import { useAdmittedConfirm } from './AdmittedConfirm'
 
 interface PipelineTabProps {
   onOpen: (id: string) => void
@@ -18,8 +20,9 @@ const followUpKey = (e: Enquiry) => `${e.nextFollowUp}T${e.followUpTime ?? '23:5
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
- * Kanban board: New → … → Admitted, then a collapsed Lost column. Drag a card to change its stage (saved in the store);
- * dropping on Admitted opens the Admit dialog and dropping on Lost asks for a reason. ?stage= highlights a column.
+ * Kanban board: New → … → Admitted, then a collapsed Lost column. Drag a card to change its stage; dropping on Lost asks
+ * for a reason. On Admitted, the demo opens the Admit dialog and a real school asks first, naming who gets the credit.
+ * ?stage= highlights a column.
  */
 export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
   const [params] = useSearchParams()
@@ -30,6 +33,7 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
   const columns = useRef<Partial<Record<EnquiryStage, HTMLElement | null>>>({})
   const view = useAdmissions()
   const { real, updateEnquiry, addEnquiryNote: addNote, isFollowUpOverdue } = view
+  const admitted = useAdmittedConfirm()
 
   const all = view.getEnquiries()
   // A real school's season is its leads on the board; the demo's adds the closed enquiries from earlier in the season.
@@ -49,19 +53,28 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
 
   async function move(id: string, stage: EnquiryStage) {
     const e = all.find((x) => x.id === id)
-    if (!e || e.stage === stage) return
-    if (e.stage === 'admitted') {
-      toast.info('Already admitted', { description: `${e.childName} stays in Admitted.` })
-      return
+    if (!e) return
+    // A real lead asks before it becomes Admitted and may leave it again; the demo's admitted enquiries stay put.
+    switch (stageMove({ real, from: e.stage, to: stage })) {
+      case 'none':
+        return
+      case 'locked':
+        toast.info('Already admitted', { description: `${e.childName} stays in Admitted.` })
+        return
+      case 'admit-form':
+        return onAdmit(id)
+      case 'confirm-admitted':
+        return admitted.ask(e)
+      case 'lost-reason':
+        return onLose(id)
+      case 'save':
+        break
     }
-    // A real school has no Admit form until v1.1: Admitted just sets the stage, and the student is added in Students.
-    if (stage === 'admitted' && !real) return onAdmit(id)
-    if (stage === 'lost') return onLose(id)
     try {
       await updateEnquiry(id, e.stage === 'lost' ? { stage, lostReason: undefined } : { stage })
       // The API audits stage changes itself; only the mock keeps a note of them.
       if (!real) await addNote(id, `Moved to ${STAGE_LABEL[stage]}.`)
-      toast.success(`Moved to ${STAGE_LABEL[stage]}`, { description: stage === 'admitted' ? `${e.childName} · add the student in Students` : e.childName })
+      toast.success(`Moved to ${STAGE_LABEL[stage]}`, { description: e.stage === 'admitted' ? `${e.childName} · no longer admitted: it can be reassigned` : e.childName })
     } catch (error) {
       toast.error('Stage not changed', { description: admissionsErrorText(error) })
     }
@@ -183,6 +196,7 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
           </button>
         )}
       </div>
+      {admitted.dialog}
     </div>
   )
 }
@@ -201,7 +215,8 @@ function EnquiryCard({ e, dragging, onOpen, onDragStart, onDragEnd }: EnquiryCar
   const source = SOURCE_META[e.source]
   const docs = e.documents.filter((d) => d.received).length
   const counsellor = ownerName(e) ?? 'Unassigned'
-  const student = e.admittedStudentId ? getStudent(e.admittedStudentId) : undefined
+  // The demo's admitted enquiry is a mock student; a real lead's student isn't read here (review M4).
+  const student = !real && e.admittedStudentId ? getStudent(e.admittedStudentId) : undefined
 
   return (
     <div

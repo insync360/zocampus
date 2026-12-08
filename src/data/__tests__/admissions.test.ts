@@ -9,8 +9,13 @@ import { VISIT_FLAGS } from '@shared/admissions-field'
 import type { ApiClient } from '@/lib/api'
 import { createAdmissionsApi } from '@/data/admissions/api'
 import { admissionsActions, admissionsKeys, fetchAllLeads } from '@/data/admissions/hooks'
+import { ApiError } from '@shared/api/client'
+import { can, DEFAULT_PERMISSIONS, type Principal } from '@shared/permissions'
+import type { SchoolRole } from '@shared/auth'
 import {
+  admissionsErrorText,
   admissionsTabs,
+  admitCreditText,
   admitAvailable,
   assigneeOptions,
   coordsText,
@@ -20,11 +25,15 @@ import {
   followUpOverdue,
   istLocal,
   leadAreas,
+  leadPatchOf,
   leadToEnquiry,
   mapsLink,
   monthToDate,
   scoreTotals,
   sourceToApi,
+  splitForAssign,
+  stageMove,
+  visitPeople,
   visitsInTimeOrder,
   visitsNewestFirst,
 } from '@/data/admissions/view'
@@ -122,7 +131,8 @@ describe('admissions API calls', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({ method: 'POST', path: '/v1/admissions/leads/assign', body: { leadIds: ['a', 'b', 'c'], ownerId: 'owner-1' } })
     expect(calls[0]!.key).toBeTruthy()
-    expect(q.invalidated).toEqual([admissionsKeys.all])
+    // Narrow refresh (review M2): the leads and the scoreboard, never the visits or the photo links.
+    expect(q.invalidated).toEqual([admissionsKeys.leads, admissionsKeys.scoreboardAll])
   })
 
   it('unassigns with ownerId null', async () => {
@@ -261,5 +271,127 @@ describe('scoreboard', () => {
   })
   it('defaults to the month so far', () => {
     expect(monthToDate('2026-12-08')).toEqual({ from: '2026-12-01', to: '2026-12-08' })
+  })
+})
+
+// Fix round 1 (lane W review).
+describe('each write refreshes only what it changes (review M2)', () => {
+  it('notes refresh the leads; the switch refreshes the leads and who can own them; nothing refreshes photos', async () => {
+    const { client } = stub(() => LEAD)
+    const run = async (f: (a: ReturnType<typeof admissionsActions>) => Promise<unknown>) => {
+      const q = queryClient()
+      await f(admissionsActions(createAdmissionsApi(client), q.client))
+      return q.invalidated
+    }
+    expect(await run((a) => a.addNote('L1', 'x'))).toEqual([admissionsKeys.leads])
+    expect(await run((a) => a.updateLead('L1', { stage: 'offered' }))).toEqual([admissionsKeys.leads, admissionsKeys.scoreboardAll])
+    expect(await run((a) => a.createLead({ childName: 'A', classApplying: '1', parentName: 'P', phone: '+919876543210' }))).toEqual([
+      admissionsKeys.leads,
+      admissionsKeys.scoreboardAll,
+    ])
+    expect(await run((a) => a.setStaffField('S1', true))).toEqual([admissionsKeys.leads, admissionsKeys.assignees])
+  })
+})
+
+describe("the provider's patch for a real lead (review M7)", () => {
+  it('reopening clears the lost reason; a cleared follow-up and time are sent as null', () => {
+    expect(leadPatchOf({ stage: 'contacted', lostReason: undefined })).toEqual({ stage: 'contacted', lostReason: null })
+    expect(leadPatchOf({ nextFollowUp: '', followUpTime: undefined })).toEqual({ nextFollowUp: null, followUpTime: null })
+    expect(leadPatchOf({ nextFollowUp: '2026-12-10', followUpTime: '16:30' })).toEqual({ nextFollowUp: '2026-12-10', followUpTime: '16:30' })
+    expect(leadPatchOf({ stage: 'lost', lostReason: 'Fees' })).toEqual({ stage: 'lost', lostReason: 'Fees' })
+    // Mock-only fields never reach the API.
+    expect(leadPatchOf({ documents: [], counsellorId: 'x' })).toEqual({})
+  })
+})
+
+describe('admissions errors in words (review M7)', () => {
+  const err = (code: string, status: number, details?: unknown) => new ApiError({ code: code as never, status, message: 'raw', details })
+  it('names the owner of a duplicate, and says nothing was assigned when an admitted lead blocks a batch', () => {
+    expect(admissionsErrorText(err('duplicate_lead', 409, { leadId: 'L1', ownerName: 'Ravi Kumar' }))).toBe(
+      'This phone number already has an enquiry this year, with Ravi Kumar.',
+    )
+    expect(admissionsErrorText(err('duplicate_lead', 409, { leadId: 'L1', ownerName: null }))).toBe('This phone number already has an enquiry this year.')
+    expect(admissionsErrorText(err('admitted_locked', 409))).toMatch(/^Nothing was assigned\./)
+    expect(admissionsErrorText(err('not_assignable', 422))).toMatch(/can't own enquiries/)
+    expect(admissionsErrorText(err('module_unavailable', 409))).toMatch(/Settings → Modules/)
+    expect(admissionsErrorText(err('conflict', 409))).toBe('raw')
+    expect(admissionsErrorText('boom')).toBe('Something went wrong. Try again.')
+  })
+})
+
+describe('moving a lead between stages (review I1)', () => {
+  it('a real lead asks before becoming Admitted, and may leave Admitted; the demo keeps its Admit form and lock', () => {
+    expect(stageMove({ real: true, from: 'offered', to: 'admitted' })).toBe('confirm-admitted')
+    expect(stageMove({ real: false, from: 'offered', to: 'admitted' })).toBe('admit-form')
+    expect(stageMove({ real: true, from: 'admitted', to: 'offered' })).toBe('save')
+    expect(stageMove({ real: false, from: 'admitted', to: 'offered' })).toBe('locked')
+    expect(stageMove({ real: true, from: 'admitted', to: 'lost' })).toBe('lost-reason')
+    expect(stageMove({ real: true, from: 'new', to: 'contacted' })).toBe('save')
+    expect(stageMove({ real: true, from: 'new', to: 'new' })).toBe('none')
+  })
+
+  it('names who gets the credit', () => {
+    expect(admitCreditText('Ravi Kumar')).toBe('Ravi Kumar will get the credit for this admission.')
+    expect(admitCreditText(null)).toMatch(/^Nobody will get the credit/)
+  })
+})
+
+describe('bulk assign leaves Admitted leads with their owner (review M1)', () => {
+  it('splits the selection', () => {
+    const a = leadToEnquiry({ ...LEAD, id: 'a' })
+    const b = leadToEnquiry({ ...LEAD, id: 'b', stage: 'admitted' })
+    const c = leadToEnquiry({ ...LEAD, id: 'c', stage: 'lost' })
+    const out = splitForAssign([a, b, c], ['a', 'b', 'c', 'gone'])
+    expect(out.assignable).toEqual(['a', 'c'])
+    expect(out.admitted.map((e) => e.id)).toEqual(['b'])
+  })
+})
+
+describe("the Visits tab's people (review M3)", () => {
+  it('everyone who can own leads, plus anyone with visits in the data whose switch is now off', () => {
+    const owners = [
+      { id: 'f1', name: 'Field One', field: true },
+      { id: 'o1', name: 'Office One', field: false },
+    ]
+    const people = visitPeople(owners, [visit('v1', '2026-12-08T05:00:00Z', { visitedBy: 'gone', visitedByName: 'Gone Person' }), visit('v2', '2026-12-08T06:00:00Z', { visitedBy: 'f1' })])
+    expect(people).toEqual([
+      { id: 'f1', name: 'Field One' },
+      { id: 'o1', name: 'Office One' },
+      { id: 'gone', name: 'Gone Person' },
+    ])
+  })
+})
+
+describe('front office and the Visits tab, through the real permissions (review M7)', () => {
+  const principal = (role: SchoolRole): Principal => ({
+    userId: 'u',
+    role,
+    scope: 'school',
+    staffId: 's',
+    sectionIds: [],
+    childIds: [],
+    modules: (DEFAULT_PERMISSIONS as Record<string, Principal['modules']>)[role] ?? {},
+    fields: {},
+  })
+  const tabsOf = (role: SchoolRole) => {
+    const p = principal(role)
+    return admissionsTabs({ real: true, canVisits: can(p, 'admissions.visits.view'), canScoreboard: can(p, 'admissions.scoreboard.view') })
+  }
+  it('front office gets neither Visits nor Scoreboard; admin and counsellor get both', () => {
+    expect(can(principal('front_office'), 'admissions.leads.assign')).toBe(true)
+    expect(tabsOf('front_office')).not.toContain('visits')
+    expect(tabsOf('front_office')).not.toContain('scoreboard')
+    expect(tabsOf('admin')).toEqual(expect.arrayContaining(['visits', 'scoreboard']))
+    expect(tabsOf('counsellor')).toEqual(expect.arrayContaining(['visits', 'scoreboard']))
+  })
+})
+
+describe('the staff invite goes through the data layer (review M6)', () => {
+  it('posts the staff id, roles and channel with the form key', async () => {
+    const { sendStaffInvite } = await import('@/data/people/invites')
+    const { client, calls } = stub(() => ({ inviteId: 'i1', expiresAt: '2026-12-15T00:00:00.000Z' }))
+    const out = await sendStaffInvite({ staffId: 'S1', roles: ['sales_executive'], channel: 'phone' }, 'form-key', client)
+    expect(out.inviteId).toBe('i1')
+    expect(calls).toEqual([{ method: 'POST', path: '/v1/auth/invites', body: { staffId: 'S1', roles: ['sales_executive'], channel: 'phone' }, key: 'form-key' }])
   })
 })

@@ -61,6 +61,13 @@ export type ApiErrorCode =
   | 'refresh_invalid'
   | 'desk_role_only'
   | 'app_update_required'
+  // Admissions (native app Phase 4, ADMISSIONS_ERRORS in shared/admissions-field.ts).
+  | 'duplicate_lead'
+  | 'admitted_locked'
+  | 'not_assignable'
+  | 'not_app_user'
+  | 'field_access_removed'
+  | 'consent_required'
   | 'internal_error'
   | 'service_unavailable'
   | 'network_error'

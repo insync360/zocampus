@@ -4,8 +4,19 @@
 // - A real school's lead (ApiLead) is shown in the app's Enquiry shape (leadToEnquiry), so the Pipeline, Enquiries
 //   and the enquiry panel read it like the mock's enquiries. What the mock doesn't have rides on `lead`.
 // - Which tabs a person gets, what a visit's flags mean, the map link and the scoreboard's totals.
-import type { ApiLead, ApiVisit, Assignee, LeadSource, ScoreRow, VisitFlag, VisitOutcome } from '@shared/admissions-field'
-import type { Enquiry, EnquirySource } from '@/mock/types'
+import { ApiError } from '@shared/api/errors'
+import {
+  ADMISSIONS_ERRORS,
+  type ApiLead,
+  type ApiVisit,
+  type Assignee,
+  type LeadPatchInput,
+  type LeadSource,
+  type ScoreRow,
+  type VisitFlag,
+  type VisitOutcome,
+} from '@shared/admissions-field'
+import type { Enquiry, EnquirySource, EnquiryStage } from '@/mock/types'
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000
 
@@ -208,4 +219,87 @@ export function scoreTotals(rows: ScoreRow[]): ScoreTotals {
 /** The scoreboard's default range: the first of `today`'s month to today. */
 export function monthToDate(today: string): { from: string; to: string } {
   return { from: `${today.slice(0, 8)}01`, to: today }
+}
+
+// ── Fix round 1 (lane W review) ──────────────────────────────────────────────────────────────────────────────────
+
+/** What a stage, lost or follow-up change sends (the mock store's patch; a real lead's goes through leadPatchOf). */
+export type EnquiryPatch = Pick<
+  Partial<Enquiry>,
+  'stage' | 'lostReason' | 'lostFromStage' | 'nextFollowUp' | 'followUpTime' | 'counsellorId' | 'documents' | 'testSlot' | 'testResult'
+>
+
+/**
+ * A real lead's PATCH body from the screens' patch: reopening clears the lost reason (null), a cleared follow-up date
+ * or time is null. Mock-only fields (documents, the test, the counsellor: assigning has its own call) never go.
+ */
+export function leadPatchOf(patch: EnquiryPatch): LeadPatchInput {
+  const body: LeadPatchInput = {}
+  if (patch.stage !== undefined) body.stage = patch.stage
+  if ('lostReason' in patch) body.lostReason = patch.lostReason || null
+  if ('nextFollowUp' in patch) body.nextFollowUp = patch.nextFollowUp || null
+  if ('followUpTime' in patch) body.followUpTime = patch.followUpTime || null
+  return body
+}
+
+/** A failed admissions write, in words for a toast. */
+export function admissionsErrorText(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code: string = error.code
+    if (code === ADMISSIONS_ERRORS.duplicateLead) {
+      const owner = (error.details as { ownerName?: string | null } | undefined)?.ownerName
+      return owner ? `This phone number already has an enquiry this year, with ${owner}.` : 'This phone number already has an enquiry this year.'
+    }
+    if (code === ADMISSIONS_ERRORS.admittedLocked) return "Nothing was assigned. An admitted enquiry keeps its owner: the credit stays with them."
+    if (code === ADMISSIONS_ERRORS.notAssignable) return "That person can't own enquiries. Pick someone from the list."
+    if (code === ADMISSIONS_ERRORS.moduleUnavailable) return 'Admissions is switched off. Switch it on in Settings → Modules.'
+    if (error.message) return error.message
+  }
+  return error instanceof Error && error.message ? error.message : 'Something went wrong. Try again.'
+}
+
+/**
+ * What moving a lead from one stage to another needs. A real lead asks before it becomes Admitted (the owner gets the
+ * credit, fixed from then on) and may leave Admitted again (the server allows it; the credit is cleared). The demo
+ * keeps its Admit form, and its admitted enquiries stay put (they are students now).
+ */
+export type StageMove = 'none' | 'save' | 'lost-reason' | 'admit-form' | 'confirm-admitted' | 'locked'
+export function stageMove({ real, from, to }: { real: boolean; from: EnquiryStage; to: EnquiryStage }): StageMove {
+  if (from === to) return 'none'
+  if (!real && from === 'admitted') return 'locked'
+  if (to === 'lost') return 'lost-reason'
+  if (to === 'admitted') return real ? 'confirm-admitted' : 'admit-form'
+  return 'save'
+}
+
+/** The confirmation's line on the credit. */
+export const admitCreditText = (ownerName: string | null): string =>
+  ownerName
+    ? `${ownerName} will get the credit for this admission.`
+    : 'Nobody will get the credit for this admission: it is unassigned. Assign it first if someone should.'
+
+/** A bulk assign's selection: Admitted leads keep their owner (the server refuses the whole batch otherwise). */
+export function splitForAssign(all: Enquiry[], ids: string[]): { assignable: string[]; admitted: Enquiry[] } {
+  const byId = new Map(all.map((e) => [e.id, e]))
+  const assignable: string[] = []
+  const admitted: Enquiry[] = []
+  for (const id of ids) {
+    const e = byId.get(id)
+    if (!e) continue
+    if (e.stage === 'admitted') admitted.push(e)
+    else assignable.push(id)
+  }
+  return { assignable, admitted }
+}
+
+/** The Visits tab's person picker: everyone who can own leads, then anyone in the visits data who no longer can. */
+export function visitPeople(owners: { id: string; name: string }[], visits: Pick<ApiVisit, 'visitedBy' | 'visitedByName'>[]): { id: string; name: string }[] {
+  const out = owners.map((o) => ({ id: o.id, name: o.name }))
+  const seen = new Set(out.map((o) => o.id))
+  for (const v of visits) {
+    if (seen.has(v.visitedBy)) continue
+    seen.add(v.visitedBy)
+    out.push({ id: v.visitedBy, name: v.visitedByName })
+  }
+  return out
 }

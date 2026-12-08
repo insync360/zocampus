@@ -4,15 +4,16 @@
 // - The switch (PUT /admissions/staff/:id/field, admissions.field.manage: admin and principal) shows an Admissions tab in
 //   the person's ZoCampus app. Turning it off sends their open leads back to Unassigned. It needs the Admissions module
 //   on, and an app role (422 not_app_user otherwise).
-// - Its current state is read from GET /admissions/assignees: someone listed with `field` does field visits. A sales
-//   executive always does, whatever the switch.
+// - Its state is `fieldSwitch` from GET /admissions/assignees (staff.admissions_field). A sales executive does field
+//   visits by role (`field` with the switch off): the card says so and the switch is not offered.
 // - The invite is POST /auth/invites { staffId, roles, channel }; the server decides which roles the inviter may give.
 // A dev-switcher (demo) session keeps both on the page only, like the rest of the mock.
 import { useState } from 'react'
 import type { SchoolRole } from '@shared/auth'
 import { ADMISSIONS_ERRORS } from '@shared/admissions-field'
 import type { Staff } from '@/mock'
-import { api, ApiError, newIdempotencyKey } from '@/lib/api'
+import { ApiError, newIdempotencyKey } from '@/lib/api'
+import { sendStaffInvite } from '@/data/people/invites'
 import { useCan } from '@/lib/permissions'
 import { useIsRealSchool } from '@/lib/schoolStatus'
 import { useSession } from '@/store'
@@ -23,7 +24,10 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 
-/** The roles an invite can give, in the order the picker lists them. `principalMay`: the principal may give it too. */
+/**
+ * The roles an invite can give, in the order the picker lists them. `principalMay`: the principal may give it too.
+ * Mirrors the server's GRANTABLE (server/src/auth/invites.ts), which decides; keep the two in step.
+ */
 export const INVITE_ROLES: { role: SchoolRole; label: string; hint?: string; principalMay: boolean }[] = [
   { role: 'teacher', label: 'Teacher', principalMay: true },
   { role: 'staff', label: 'Non-teaching staff', principalMay: true },
@@ -48,9 +52,13 @@ export function AppAccessCard({ member }: { member: Staff }) {
   const [inviting, setInviting] = useState(false)
 
   const listed = assignees.data?.find((a) => a.id === member.id)
-  const on = real ? Boolean(listed?.field) : mockOn
+  // Someone not listed (no account, or left) has their switch off as far as anyone can act on it.
+  const switchOn = real ? Boolean(listed?.fieldSwitch) : mockOn
+  // Field visits by role (a sales executive): always on, whatever the switch.
+  const byRole = real && Boolean(listed?.field) && !listed?.fieldSwitch
+  const on = switchOn || byRole
   const known = !real || assignees.data !== undefined
-  const disabled = !canManage || !admissionsOn || saving || !known
+  const disabled = !canManage || !admissionsOn || saving || !known || byRole
 
   async function toggle(next: boolean) {
     if (!real) {
@@ -95,6 +103,7 @@ export function AppAccessCard({ member }: { member: Staff }) {
               Shows an Admissions tab in their app, to record home visits with a photo and the location. Turning it off sends their open enquiries back
               to Unassigned.
             </p>
+            {byRole && <p className="mt-1 text-xs text-ink3">Always on: their Sales executive role records visits.</p>}
             {!admissionsOn && <p className="mt-1 text-xs text-ink3">Switch on Admissions in Settings → Modules first.</p>}
             {admissionsOn && !canManage && <p className="mt-1 text-xs text-ink3">Only the admin or the principal can change this.</p>}
           </div>
@@ -143,7 +152,7 @@ function InvitePanel({ member, open, onOpenChange, real, principal }: { member: 
     }
     setSaving(true)
     try {
-      await api.post('/v1/auth/invites', { staffId: member.id, roles, channel }, { idempotencyKey: key })
+      await sendStaffInvite({ staffId: member.id, roles, channel }, key)
       toast.success('Invite sent', { description: `${member.name} · ${label} · by ${channel === 'phone' ? 'SMS' : 'email'}` })
       onOpenChange(false)
     } catch (error) {

@@ -58,7 +58,7 @@ export function ScoreboardTab() {
         </div>
         {!valid && <p className="pb-2 text-xs font-medium text-bad">Pick a start date on or before the end date.</p>}
       </div>
-      {valid && query.isPending ? (
+      {!valid ? null : query.isPending ? (
         <Skeleton className="h-40 w-full" />
       ) : query.isError ? (
         <EmptyState compact module="adm" title="The scoreboard didn't load" description="Check the connection and try again." action={{ label: 'Try again', onClick: () => void query.refetch() }} />

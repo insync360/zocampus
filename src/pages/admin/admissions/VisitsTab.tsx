@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useVisitsQuery } from '@/data/admissions/hooks'
-import { visitsInTimeOrder } from '@/data/admissions/view'
+import { visitPeople, visitsInTimeOrder } from '@/data/admissions/view'
 import { EmptyState, Skeleton } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,10 +19,13 @@ const EVERYONE = 'everyone'
 export function VisitsTab({ onOpenLead }: { onOpenLead: (id: string) => void }) {
   const { owners, today, getEnquiry } = useAdmissions()
   const field = owners.filter((o) => o.field)
-  const people = field.length ? field : owners
   const [person, setPerson] = useState(EVERYONE)
   const [date, setDate] = useState(today)
   const query = useVisitsQuery({ personId: person === EVERYONE ? undefined : person, date: date || undefined }, Boolean(date))
+  // Everyone's visits that day (the same query when Everyone is picked): someone whose switch is now off, or who has
+  // left, still has their past visits, so they stay pickable (review M3).
+  const everyone = useVisitsQuery({ date: date || undefined }, Boolean(date))
+  const people = visitPeople(field.length ? field : owners, everyone.data ?? [])
   const visits = visitsInTimeOrder(query.data ?? [])
   const flagged = visits.filter((v) => v.flags.length > 0).length
 
@@ -91,7 +94,7 @@ export function VisitsTab({ onOpenLead }: { onOpenLead: (id: string) => void }) 
           }
         />
       )}
-      {people.length === 0 && (
+      {field.length === 0 && (
         <p className="text-xs text-ink3">
           Nobody does field visits yet. Turn on "Admissions visits" on a staff profile, or invite a sales executive.{' '}
           <Button variant="link" size="sm" className="h-auto p-0" asChild>

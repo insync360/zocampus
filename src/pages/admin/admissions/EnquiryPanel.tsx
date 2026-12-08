@@ -1,13 +1,11 @@
-import { useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
 import { CalendarPlus, MessageCircle, Phone, RotateCcw, UserPlus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { StatusKey } from '@/lib/design'
 import { formatDate, formatDateTime, formatTime, parseISODate } from '@/lib/format'
-import { enquiryReceivedOn, getStudent, sectionLabel, type Enquiry, type EnquiryStage } from '@/mock'
+import { enquiryReceivedOn, type Enquiry, type EnquiryStage } from '@/mock'
+import { stageMove } from '@/data/admissions/view'
 import { SidePanel, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -15,6 +13,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { BOARD_STAGES, classLabel, SOURCE_META, STAGE_LABEL } from './meta'
 import { admissionsErrorText, useAdmissions } from './source'
 import { LeadVisits } from './VisitList'
+import { useAdmittedConfirm } from './AdmittedConfirm'
+import { DemoApplicationBlocks, DemoTemplates, RealAdmittedBlock } from './EnquiryDemoBlocks'
+import { Block } from './PanelBlock'
 
 const UNASSIGNED = 'unassigned'
 /** The day after `iso` (YYYY-MM-DD). */
@@ -76,13 +77,13 @@ export function EnquiryPanel({ enquiryId, open, onOpenChange, onAdmit, onLose }:
         ))
       }
     >
-      {e ? <EnquiryDetail key={e.id} e={e} onAdmit={onAdmit} /> : null}
+      {e ? <EnquiryDetail key={e.id} e={e} onAdmit={onAdmit} onLose={onLose} /> : null}
     </SidePanel>
   )
 }
 
-function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => void }) {
-  const navigate = useNavigate()
+function EnquiryDetail({ e, onAdmit, onLose }: { e: Enquiry; onAdmit: (id: string) => void; onLose: (id: string) => void }) {
+  const admitted = useAdmittedConfirm()
   const { real, today, owners, canAssign, canVisits, isFollowUpOverdue, ownerName, updateEnquiry, addEnquiryNote, assign } = useAdmissions()
   // A write that fails says so and leaves the panel as it was (the mock's never fail).
   const update = (id: string, patch: Parameters<typeof updateEnquiry>[1]) => updateEnquiry(id, patch)
@@ -94,36 +95,32 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
   const [time, setTime] = useState(e.followUpTime ?? '11:00')
   const [followUpError, setFollowUpError] = useState('')
   const [note, setNote] = useState('')
-  const [slot, setSlot] = useState(e.testSlot ?? '')
-  const [result, setResult] = useState(e.testResult ?? '')
 
   const stageIndex = BOARD_STAGES.indexOf(e.stage)
   const overdue = isFollowUpOverdue(e)
-  const student = e.admittedStudentId ? getStudent(e.admittedStudentId) : undefined
-  const received = e.documents.filter((d) => d.received).length
   const source = SOURCE_META[e.source]
-  const appNo = `APP-26-${e.id.replace(/\D/g, '').padStart(3, '0')}`
-  const reached = (stage: EnquiryStage) => stageIndex >= BOARD_STAGES.indexOf(stage)
-  const application: { variant: StatusKey; label: string; detail: string } =
-    real && e.stage === 'admitted'
-      ? { variant: 'good', label: 'Admitted', detail: student ? `${student.admissionNo} · ${sectionLabel(student.sectionId)}` : 'Add the student in Students' }
-      : e.stage === 'admitted'
-      ? { variant: 'good', label: 'Admitted', detail: student ? `Admission no. ${student.admissionNo} · ${sectionLabel(student.sectionId)}` : 'Admission confirmed' }
-      : e.stage === 'lost'
-        ? { variant: 'neutral', label: 'Closed', detail: e.lostReason ?? 'Enquiry closed' }
-        : reached('offered')
-          ? { variant: 'good', label: 'Offer sent', detail: `${appNo} · waiting for the family to confirm` }
-          : reached('test')
-            ? { variant: 'warn', label: 'Assessment', detail: `${appNo} · ${e.testSlot ? formatDateTime(e.testSlot, today) : 'slot not set yet'}` }
-            : reached('applied')
-              ? { variant: 'neutral', label: 'Submitted', detail: `${appNo} · ${received} of ${e.documents.length} documents in` }
-              : { variant: 'neutral', label: 'Not applied yet', detail: 'The form is shared after the campus visit.' }
 
   function goTo(stage: EnquiryStage) {
-    if (stage === 'admitted' && !real) return onAdmit(e.id)
+    switch (stageMove({ real, from: e.stage, to: stage })) {
+      case 'none':
+      case 'locked':
+        return
+      case 'admit-form':
+        return onAdmit(e.id)
+      case 'confirm-admitted':
+        return admitted.ask(e)
+      case 'lost-reason':
+        return onLose(e.id)
+      case 'save':
+        break
+    }
     update(e.id, { stage })
       .then(() => addNote(e.id, `Moved to ${STAGE_LABEL[stage]}.`))
-      .then(() => toast.success(`Moved to ${STAGE_LABEL[stage]}`, { description: stage === 'admitted' ? `${e.childName} · add the student in Students` : e.childName }))
+      .then(() =>
+        toast.success(`Moved to ${STAGE_LABEL[stage]}`, {
+          description: e.stage === 'admitted' ? `${e.childName} · no longer admitted: it can be reassigned` : e.childName,
+        }),
+      )
       .catch(failed('Stage not changed'))
   }
 
@@ -157,22 +154,6 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
         setScheduling(false)
       })
       .catch(failed('Follow-up not saved'))
-  }
-
-  function sendTemplate(label: string) {
-    addNote(e.id, `${label} sent on WhatsApp.`)
-    toast.success(`${label} sent`, { description: `WhatsApp to ${e.guardianName} · ${e.phone}` })
-  }
-
-  function toggleDocument(index: number, isReceived: boolean) {
-    update(e.id, { documents: e.documents.map((d, i) => (i === index ? { ...d, received: isReceived } : d)) })
-    toast.success(isReceived ? 'Document received' : 'Marked as pending', { description: e.documents[index].name })
-  }
-
-  function saveAssessment() {
-    update(e.id, { testSlot: slot || undefined, testResult: result.trim() || undefined })
-    addNote(e.id, slot ? `Assessment set for ${formatDateTime(slot)}${result.trim() ? ` · result: ${result.trim()}` : ''}.` : 'Assessment details cleared.')
-    toast.success('Assessment saved', { description: slot ? formatDateTime(slot) : undefined })
   }
 
   function addTimelineNote() {
@@ -279,7 +260,9 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
                   {ownerName(e) ?? 'Unassigned'}
                 </p>
               )}
-              {real && e.stage === 'admitted' && <p className="text-xs text-ink3">Admitted: the credit stays with this person.</p>}
+              {real && e.stage === 'admitted' && (
+                <p className="text-xs text-ink3">Admitted: the credit stays with this person. Move it back a stage to reassign it.</p>
+              )}
             </div>
           </div>
         </div>
@@ -304,7 +287,8 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
                   <button
                     type="button"
                     aria-current={current ? 'step' : undefined}
-                    disabled={current || e.stage === 'admitted'}
+                    // The demo's admitted enquiry is a student now; a real one may move back (review I1).
+                    disabled={current || (!real && e.stage === 'admitted')}
                     onClick={() => goTo(s)}
                     className={cn(
                       'cursor-pointer rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset disabled:cursor-default',
@@ -377,16 +361,7 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
               )}
             </div>
           )}
-          {!real && <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => sendTemplate('Visit reminder')}>
-              <MessageCircle />
-              Send visit reminder
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => sendTemplate('Documents pending reminder')}>
-              <MessageCircle />
-              Documents pending
-            </Button>
-          </div>}
+          {!real && <DemoTemplates e={e} />}
         </Block>
       )}
 
@@ -396,66 +371,7 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
         </Block>
       )}
 
-      {real ? (
-        e.stage === 'admitted' && (
-          <Block title="Application">
-            <div className="flex flex-wrap items-center gap-3">
-              <StatusPill variant={application.variant}>{application.label}</StatusPill>
-              <span className="text-sm text-ink2">{application.detail}</span>
-              <Button size="sm" variant="outline" className="ml-auto" onClick={() => navigate(student ? `/admin/students/${student.id}` : '/admin/students?add=1')}>
-                {student ? 'Open student profile' : 'Add the student in Students'}
-              </Button>
-            </div>
-          </Block>
-        )
-      ) : (
-      <>
-      <Block title="Documents" aside={`${received} of ${e.documents.length} received`}>
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-2">
-          {e.documents.map((d, i) => (
-            <li key={d.name}>
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-ink2">
-                <Checkbox checked={d.received} onCheckedChange={(c) => toggleDocument(i, c === true)} />
-                <span className={d.received ? 'text-ink' : ''}>{d.name}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      </Block>
-
-      <Block title="Application">
-        <div className="flex flex-wrap items-center gap-3">
-          <StatusPill variant={application.variant}>{application.label}</StatusPill>
-          <span className="text-sm text-ink2">{application.detail}</span>
-          {student && (
-            <Button size="sm" variant="outline" className="ml-auto" onClick={() => navigate(`/admin/students/${student.id}`)}>
-              Open student profile
-            </Button>
-          )}
-        </div>
-      </Block>
-
-      <Block title="Test / interaction">
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="test-slot" className="text-xs text-ink3">
-              Slot
-            </Label>
-            <Input id="test-slot" type="datetime-local" value={slot} onChange={(ev) => setSlot(ev.target.value)} className="w-56 bg-paper" />
-          </div>
-          <div className="flex min-w-48 flex-1 flex-col gap-1">
-            <Label htmlFor="test-result" className="text-xs text-ink3">
-              Result
-            </Label>
-            <Input id="test-result" placeholder="e.g. Cleared" value={result} onChange={(ev) => setResult(ev.target.value.slice(0, 120))} className="bg-paper" />
-          </div>
-          <Button size="sm" variant="outline" onClick={saveAssessment}>
-            Save assessment
-          </Button>
-        </div>
-      </Block>
-      </>
-      )}
+      {real ? e.stage === 'admitted' && <RealAdmittedBlock /> : <DemoApplicationBlocks e={e} />}
 
       <Block title="Notes" aside={`${e.notes.length}`}>
         <div className="flex gap-2">
@@ -483,18 +399,7 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
           ))}
         </ol>
       </Block>
+      {admitted.dialog}
     </div>
-  )
-}
-
-function Block({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-b border-line py-4 first:pt-0 last:border-0">
-      <div className="mb-2.5 flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-bold text-ink">{title}</h3>
-        {aside && <span className="text-xs text-ink3">{aside}</span>}
-      </div>
-      {children}
-    </section>
   )
 }

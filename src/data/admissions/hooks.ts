@@ -3,7 +3,8 @@
 // school and the dev switcher stay on the mock, src/mock). Nothing here falls back to the mock: what hasn't loaded, or
 // what the role may not see (front office: visits), is honestly empty.
 //
-// Writes carry an Idempotency-Key and refresh every admissions query (['admissions'] prefix).
+// Writes carry an Idempotency-Key and refresh only the queries they change: never the visits or the photo links (a
+// photo link refetched is a new presigned URL, and every image would load again).
 import { useMemo } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -26,6 +27,7 @@ export const admissionsKeys = {
   leadVisits: (leadId: string) => ['admissions', 'visits', 'lead', leadId] as const,
   visits: (q: VisitListQuery) => ['admissions', 'visits', 'list', q.personId ?? '', q.date ?? ''] as const,
   photo: (visitId: string) => ['admissions', 'photo', visitId] as const,
+  scoreboardAll: ['admissions', 'scoreboard'] as const,
   scoreboard: (q: ScoreboardQuery) => ['admissions', 'scoreboard', q.from, q.to] as const,
 }
 
@@ -74,18 +76,22 @@ export interface AdmissionsActions {
 }
 
 export function admissionsActions(api: AdmissionsApi, client: Pick<QueryClient, 'invalidateQueries'>): AdmissionsActions {
-  const refresh = () => client.invalidateQueries({ queryKey: admissionsKeys.all })
-  const then = async <T>(p: Promise<T>): Promise<T> => {
-    const out = await p
-    await refresh()
-    return out
-  }
+  const then =
+    (...keys: (readonly string[])[]) =>
+    async <T>(p: Promise<T>): Promise<T> => {
+      const out = await p
+      for (const queryKey of keys) await client.invalidateQueries({ queryKey })
+      return out
+    }
+  // The scoreboard counts leads created, assigned and admitted; notes change none of those.
+  const leadsAndScores = then(admissionsKeys.leads, admissionsKeys.scoreboardAll)
   return {
-    createLead: (body, key = newIdempotencyKey()) => then(api.createLead(body, key)),
-    updateLead: (id, body) => then(api.updateLead(id, body, newIdempotencyKey())),
-    addNote: (id, text) => then(api.addNote(id, { text }, newIdempotencyKey())),
-    assign: (leadIds, ownerId) => then(api.assign({ leadIds, ownerId }, newIdempotencyKey())),
-    setStaffField: (staffId, on) => then(api.setStaffField(staffId, { on }, newIdempotencyKey())),
+    createLead: (body, key = newIdempotencyKey()) => leadsAndScores(api.createLead(body, key)),
+    updateLead: (id, body) => leadsAndScores(api.updateLead(id, body, newIdempotencyKey())),
+    addNote: (id, text) => then(admissionsKeys.leads)(api.addNote(id, { text }, newIdempotencyKey())),
+    assign: (leadIds, ownerId) => leadsAndScores(api.assign({ leadIds, ownerId }, newIdempotencyKey())),
+    // Off sends their open leads back to Unassigned; on or off changes who is marked for field visits.
+    setStaffField: (staffId, on) => then(admissionsKeys.leads, admissionsKeys.assignees)(api.setStaffField(staffId, { on }, newIdempotencyKey())),
   }
 }
 

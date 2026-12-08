@@ -3,16 +3,17 @@
 // enquiry panel and the dialogs read `useAdmissions()` and keep the mock's selector and action names (getEnquiries,
 // getEnquiry, isFollowUpOverdue, updateEnquiry, addEnquiryNote, addEnquiry), so the screens barely change.
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import { ApiError } from '@shared/api/client'
-import { ADMISSIONS_ERRORS, type LeadCreateInput, type LeadPatchInput } from '@shared/admissions-field'
+import type { LeadCreateInput } from '@shared/admissions-field'
 import { COUNSELLOR_IDS, getEnquiries, getEnquiry, getStaff, isFollowUpOverdue, TODAY_ISO, type Enquiry } from '@/mock'
-import { useDataStore } from '@/store'
+import { useDataStore, useSession } from '@/store'
 import { useCan } from '@/lib/permissions'
-import { useIsRealSchool } from '@/lib/schoolStatus'
+import { useIsRealSchool, useSchoolStatus } from '@/lib/schoolStatus'
 import { attendanceToday } from '@/data/attendance/today'
 import { combineLoaders, fromQuery, READY, type Loader } from '@/data/loader'
 import { useAdmissionsActions, useAssigneesQuery, useLeadsQuery } from '@/data/admissions/hooks'
-import { followUpOverdue, leadToEnquiry, sourceToApi } from '@/data/admissions/view'
+import { followUpOverdue, leadPatchOf, leadToEnquiry, sourceToApi, type EnquiryPatch } from '@/data/admissions/view'
+
+export { admissionsErrorText, type EnquiryPatch } from '@/data/admissions/view'
 
 /** Someone a lead can be assigned to. `field`: they do field visits (the app). */
 export interface Owner {
@@ -22,9 +23,6 @@ export interface Owner {
   /** The mock's designation, for the select. */
   detail?: string
 }
-
-/** What a stage, lost or follow-up change sends. */
-export type EnquiryPatch = Pick<Partial<Enquiry>, 'stage' | 'lostReason' | 'lostFromStage' | 'nextFollowUp' | 'followUpTime' | 'counsellorId' | 'documents' | 'testSlot' | 'testResult'>
 
 export interface NewEnquiry {
   childName: string
@@ -81,6 +79,12 @@ export function AdmissionsProvider({ children, render }: { children?: ReactNode;
   const assignees = useAssigneesQuery(real && canAssign)
   const actions = useAdmissionsActions()
   const store = useDataStore()
+  // A server session whose school isn't known yet (no status, no school in the session) would read as the demo and
+  // flash its enquiries: wait instead.
+  const source = useSession((s) => s.source)
+  const subdomain = useSession((s) => s.school?.subdomain)
+  const status = useSchoolStatus()
+  const unknown = source === 'server' && !status && !subdomain
 
   const view = useMemo<AdmissionsView>(() => {
     if (!real) {
@@ -120,11 +124,7 @@ export function AdmissionsProvider({ children, render }: { children?: ReactNode;
       canVisits,
       canScoreboard,
       updateEnquiry: async (id, patch) => {
-        const body: LeadPatchInput = {}
-        if (patch.stage !== undefined) body.stage = patch.stage
-        if ('lostReason' in patch) body.lostReason = patch.lostReason ?? null
-        if (patch.nextFollowUp !== undefined) body.nextFollowUp = patch.nextFollowUp || null
-        if ('followUpTime' in patch) body.followUpTime = patch.followUpTime || null
+        const body = leadPatchOf(patch)
         if (Object.keys(body).length) await actions.updateLead(id, body)
       },
       addEnquiryNote: async (id, text) => {
@@ -150,23 +150,10 @@ export function AdmissionsProvider({ children, render }: { children?: ReactNode;
     }
   }, [real, leads.data, assignees.data, canAssign, canVisits, canScoreboard, actions, store])
 
-  const loader = real ? combineLoaders(fromQuery(leads), canAssign ? fromQuery(assignees) : READY) : READY
+  const loader: Loader = unknown
+    ? { status: 'pending', error: null, retry: () => undefined }
+    : real
+      ? combineLoaders(fromQuery(leads), canAssign ? fromQuery(assignees) : READY)
+      : READY
   return <Ctx.Provider value={view}>{render ? render(loader) : children}</Ctx.Provider>
-}
-
-/** A failed admissions write, in words for a toast. */
-export function admissionsErrorText(error: unknown): string {
-  if (error instanceof ApiError) {
-    // The admissions codes (ADMISSIONS_ERRORS) aren't in the shared ApiErrorCode union, so compare as text.
-    const code: string = error.code
-    if (code === ADMISSIONS_ERRORS.duplicateLead) {
-      const owner = (error.details as { ownerName?: string | null } | undefined)?.ownerName
-      return owner ? `This phone number already has an enquiry this year, with ${owner}.` : 'This phone number already has an enquiry this year.'
-    }
-    if (code === ADMISSIONS_ERRORS.admittedLocked) return "An admitted enquiry can't be reassigned: the credit stays with who owned it."
-    if (code === ADMISSIONS_ERRORS.notAssignable) return "That person can't own enquiries. Pick someone from the list."
-    if (code === ADMISSIONS_ERRORS.moduleUnavailable) return 'Admissions is switched off. Switch it on in Settings → Modules.'
-    if (error.message) return error.message
-  }
-  return error instanceof Error && error.message ? error.message : 'Something went wrong. Try again.'
 }
