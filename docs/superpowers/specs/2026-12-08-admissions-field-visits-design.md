@@ -347,3 +347,10 @@ The executive reads it to the parent, then taps "Parent agreed" and types the pa
 - **The admission-season end setting's** default and where it lives.
 - **How the website's mock-backed Admissions screens switch to real data** (as was done for earlier modules), and
   which demo-only pieces (Seats, Analytics, Admit) stay on mock data with a "demo" note.
+
+## Owner decisions during the build (8 Dec 2026)
+
+1. The principal gets the Admissions menus on the website by default (`DEFAULT_MENU_ROLES.adm` includes principal).
+2. Only **admin** turns a staff member's "Admissions visits" switch on or off (`admissions.field.manage` = admin).
+3. Visiting an **unassigned** family makes the visitor its owner (audited, reason `field_visit`). Kept.
+4. The files bucket's 90-day copy of deleted objects is **kept**: no storage change for visit photos.
