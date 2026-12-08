@@ -95,6 +95,12 @@ export const ADMISSIONS_ERRORS = {
   fieldAccessRemoved: 'field_access_removed',
   /** 409: the school has Admissions switched off. */
   moduleUnavailable: 'module_unavailable',
+  /** 422: a visit names a photo without the parent's consent (lane A2). */
+  consentRequired: 'consent_required',
+  /** 422: the visit's location fix can't prove it (fixProblem: too inaccurate, or too far in time from the photo). */
+  badFix: 'bad_fix',
+  /** 422: a visit names a lead by id with a phone that isn't that lead's. */
+  leadPhoneMismatch: 'lead_phone_mismatch',
 } as const
 
 // ── Wire types ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -225,8 +231,28 @@ export interface VisitInput {
 }
 
 /** POST /v1/admissions/visits: what happened. */
+/**
+ * A lead as a field person sees one they visited but don't own (GET /leads/:id, and the POST /visits answer when the
+ * visit went to someone else's lead): enough to label their own visits and say "already with <owner>", nothing more.
+ */
+export interface ApiLeadReadOnly {
+  id: string
+  childName: string
+  classApplying: string
+  ownerName: string | null
+  readOnly: true
+  /** The reader's own visits to it, newest first. */
+  visits: ApiVisit[]
+}
+
+/** Whether a lead answer is the read-only view (someone else's lead). */
+export function isReadOnlyLead(lead: ApiLead | ApiLeadReadOnly): lead is ApiLeadReadOnly {
+  return 'readOnly' in lead && lead.readOnly === true
+}
+
 export interface VisitResult {
-  lead: ApiLead
+  /** The whole lead when it is the recorder's; the read-only view when it is someone else's. */
+  lead: ApiLead | ApiLeadReadOnly
   visit: ApiVisit
   /** The phone was already someone else's lead this year: the visit was added to it ("already with <name>"). */
   duplicateOwnerName: string | null
@@ -266,6 +292,11 @@ export interface Assignee {
   id: string
   name: string
   field: boolean
+  /**
+   * Their own "Admissions visits" switch (staff.admissions_field). `field` can be true with it off: a sales executive's
+   * role records visits whatever the switch says. Optional: added after A1 (lane W review I2).
+   */
+  fieldSwitch?: boolean
 }
 
 /** GET /v1/admissions/scoreboard */

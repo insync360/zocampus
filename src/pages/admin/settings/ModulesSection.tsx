@@ -15,7 +15,7 @@ import { Switch } from '@/components/ui/switch'
 import { SectionHeading } from './shared'
 
 const DESCRIPTION: Record<ModuleKey, string> = {
-  adm: 'Enquiries, applications, seats and the admission funnel.',
+  adm: 'Enquiries, assigning them, and home visits recorded in the ZoCampus app.',
   stu: 'Student records, profiles, documents and certificates.',
   att: 'Daily and period registers, corrections and student leave.',
   aca: 'Timetable, syllabus, homework, exams and marks.',
@@ -42,8 +42,9 @@ const ROLE_LABEL: Record<SchoolRole, string> = {
 /**
  * Module cards with a switch each, and the roles that get the module's menus (shared/menus.ts).
  * Uses the session's activeModules, which the menus and route guard already read.
- * A real (server) session saves to the API (Prompt 7), which keeps v1.1 modules (admissions, operations, Ask AI) off
- * outside the demo school: their switch shows "Coming in v1.1". The dev switcher is the demo school, where all exist.
+ * A real (server) session saves to the API (Prompt 7), which keeps v1.1 modules (operations, Ask AI) off outside the
+ * demo school: their switch shows "Coming in v1.1". Admissions (Phase 4) is switchable for every school and starts off
+ * for a real one. The dev switcher is the demo school, where all exist.
  */
 export function ModulesSection() {
   const active = useSession((s) => s.activeModules)

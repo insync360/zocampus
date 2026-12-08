@@ -1,22 +1,37 @@
 import { useEffect, useState } from 'react'
 import { ENQUIRY_DOCUMENTS, NOW_TIME, TODAY_ISO, TOMORROW_ISO, type EnquirySource } from '@/mock'
 import { useDataStore } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { assigneeOptions, OFFICE_SOURCES } from '@/data/admissions/view'
 import { SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { CLASS_OPTIONS, classLabel, SOURCE_META } from './meta'
+import { CLASS_OPTIONS, classLabel, SOURCE_META, sourcesFor } from './meta'
+import { admissionsErrorText, useAdmissions } from './source'
 
 interface NewEnquiryPanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-/** "New enquiry" form: child, class, guardian, phone, source, notes. It lands in New with Divya Shetty and a follow-up tomorrow. */
+const UNASSIGNED = 'unassigned'
+
+/**
+ * "New enquiry" form: child, class, guardian, phone, source, notes. In the demo it lands in New with Divya Shetty and a
+ * follow-up tomorrow. A real school's goes to the API (Phase 4): New, unassigned unless someone is picked, with the
+ * area and PIN code that help assign it later.
+ */
 export function NewEnquiryPanel({ open, onOpenChange }: NewEnquiryPanelProps) {
-  const addEnquiry = useDataStore((s) => s.addEnquiry)
+  const addMockEnquiry = useDataStore((s) => s.addEnquiry)
+  const { real, owners, canAssign, addEnquiry } = useAdmissions()
+  const [area, setArea] = useState('')
+  const [pin, setPin] = useState('')
+  const [owner, setOwner] = useState(UNASSIGNED)
+  const [saving, setSaving] = useState(false)
+  const [key, setKey] = useState('')
   const [child, setChild] = useState('')
   const [cls, setCls] = useState('1')
   const [guardian, setGuardian] = useState('')
@@ -34,20 +49,51 @@ export function NewEnquiryPanel({ open, onOpenChange }: NewEnquiryPanelProps) {
     setSource('walk-in')
     setNotes('')
     setTouched(false)
+    setArea('')
+    setPin('')
+    setOwner(UNASSIGNED)
+    setKey(newIdempotencyKey())
   }, [open])
 
   const errors = {
     child: !child.trim() ? "Enter the child's name." : '',
     guardian: !guardian.trim() ? "Enter the parent's name." : '',
-    phone: phone.length !== 10 ? 'Enter a 10-digit mobile number.' : '',
+    phone: phone.length !== 10 ? 'Enter a 10-digit mobile number.' : real && !/^[6-9]/.test(phone) ? 'Enter a mobile number: it starts with 6, 7, 8 or 9.' : '',
+    pin: pin && !/^[1-9]\d{5}$/.test(pin) ? 'A PIN code has 6 digits.' : '',
   }
-  const valid = !errors.child && !errors.guardian && !errors.phone
+  const valid = !errors.child && !errors.guardian && !errors.phone && !errors.pin
+
+  async function submitReal() {
+    setSaving(true)
+    try {
+      await addEnquiry({
+        childName: child.trim(),
+        classApplying: cls,
+        guardianName: guardian.trim(),
+        phone,
+        source,
+        note: notes.trim() || undefined,
+        area: area.trim() || undefined,
+        pinCode: pin || undefined,
+        ownerId: owner === UNASSIGNED ? undefined : owner,
+        idempotencyKey: key,
+      })
+      const ownerName = owners.find((o) => o.id === owner)?.name
+      toast.success('Enquiry added', { description: `${child.trim()} · ${classLabel(cls)} · ${ownerName ? `assigned to ${ownerName}` : 'unassigned'}` })
+      onOpenChange(false)
+    } catch (error) {
+      toast.error('Enquiry not added', { description: admissionsErrorText(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
 
   function submit() {
     setTouched(true)
-    if (!valid) return
+    if (!valid || saving) return
+    if (real) return void submitReal()
     const at = `${TODAY_ISO}T${NOW_TIME}`
-    addEnquiry({
+    addMockEnquiry({
       childName: child.trim(),
       classApplying: cls,
       guardianName: guardian.trim(),
@@ -71,13 +117,15 @@ export function NewEnquiryPanel({ open, onOpenChange }: NewEnquiryPanelProps) {
       open={open}
       onOpenChange={onOpenChange}
       title="New enquiry"
-      description="It goes into New, assigned to Divya Shetty, with a follow-up tomorrow."
+      description={real ? 'It goes into New, unassigned unless you pick someone.' : 'It goes into New, assigned to Divya Shetty, with a follow-up tomorrow.'}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={submit}>Add enquiry</Button>
+          <Button onClick={submit} disabled={saving}>
+            Add enquiry
+          </Button>
         </>
       }
     >
@@ -116,7 +164,7 @@ export function NewEnquiryPanel({ open, onOpenChange }: NewEnquiryPanelProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(SOURCE_META) as EnquirySource[]).map((s) => (
+                {(real ? OFFICE_SOURCES : sourcesFor(false)).map((s) => (
                   <SelectItem key={s} value={s}>
                     {SOURCE_META[s].label}
                   </SelectItem>
@@ -150,6 +198,50 @@ export function NewEnquiryPanel({ open, onOpenChange }: NewEnquiryPanelProps) {
           </div>
           {error(errors.phone)}
         </div>
+        {real && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ne-area" className="text-ink2">
+                Area <span className="font-normal text-ink3">(optional)</span>
+              </Label>
+              <Input id="ne-area" value={area} onChange={(ev) => setArea(ev.target.value.slice(0, 80))} placeholder="e.g. Jayanagar" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ne-pin" className="text-ink2">
+                PIN code <span className="font-normal text-ink3">(optional)</span>
+              </Label>
+              <Input
+                id="ne-pin"
+                inputMode="numeric"
+                value={pin}
+                onChange={(ev) => setPin(ev.target.value.replace(/\D/g, '').slice(0, 6))}
+                aria-invalid={Boolean(touched && errors.pin)}
+                className="tabular-nums"
+              />
+              {error(errors.pin)}
+            </div>
+          </div>
+        )}
+        {real && canAssign && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="ne-owner" className="text-ink2">
+              Assign to
+            </Label>
+            <Select value={owner} onValueChange={setOwner}>
+              <SelectTrigger id="ne-owner" className="w-full bg-paper">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
+                {assigneeOptions(owners).map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="ne-notes" className="text-ink2">
             Notes <span className="font-normal text-ink3">(optional)</span>

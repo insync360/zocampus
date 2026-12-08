@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { getEnquiry, LOST_REASONS } from '@/mock'
-import { useDataStore } from '@/store'
+import { LOST_REASONS } from '@/mock'
 import { Dialog, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { admissionsErrorText, useAdmissions } from './source'
 
 interface LostDialogProps {
   enquiryId?: string
@@ -15,11 +15,11 @@ interface LostDialogProps {
 
 /** "Mark lost" with a reason. Remembers the stage it was lost from (for the funnel and "Reopen"). */
 export function LostDialog({ enquiryId, open, onOpenChange }: LostDialogProps) {
-  const update = useDataStore((s) => s.updateEnquiry)
-  const addNote = useDataStore((s) => s.addEnquiryNote)
+  const { real, getEnquiry, updateEnquiry: update, addEnquiryNote: addNote } = useAdmissions()
   const e = enquiryId ? getEnquiry(enquiryId) : undefined
   const [reason, setReason] = useState(LOST_REASONS[0])
   const [note, setNote] = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -27,12 +27,21 @@ export function LostDialog({ enquiryId, open, onOpenChange }: LostDialogProps) {
     setNote('')
   }, [open])
 
-  function markLost() {
-    if (!e) return
-    update(e.id, { stage: 'lost', lostReason: reason, lostFromStage: e.stage === 'lost' ? e.lostFromStage : e.stage })
-    addNote(e.id, `Marked lost: ${reason}${note.trim() ? ` · ${note.trim()}` : ''}.`)
-    toast.info('Marked lost', { description: `${e.childName} · ${reason}` })
-    onOpenChange(false)
+  async function markLost() {
+    if (!e || saving) return
+    setSaving(true)
+    try {
+      await update(e.id, { stage: 'lost', lostReason: reason, lostFromStage: e.stage === 'lost' ? e.lostFromStage : e.stage })
+      // The API keeps the reason on the lead and audits the stage; only the note the person wrote is added there.
+      if (!real) await addNote(e.id, `Marked lost: ${reason}${note.trim() ? ` · ${note.trim()}` : ''}.`)
+      else if (note.trim()) await addNote(e.id, note.trim())
+      toast.info('Marked lost', { description: `${e.childName} · ${reason}` })
+      onOpenChange(false)
+    } catch (error) {
+      toast.error('Not marked lost', { description: admissionsErrorText(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -46,7 +55,7 @@ export function LostDialog({ enquiryId, open, onOpenChange }: LostDialogProps) {
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={markLost}>
+          <Button variant="destructive" onClick={() => void markLost()} disabled={saving}>
             Mark lost
           </Button>
         </>
