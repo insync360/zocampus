@@ -10,11 +10,13 @@ import {
   GraduationCap,
   Presentation,
   Sun,
+  UserPlus,
   Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react-native'
 import { useOutboxReporter } from '../../src/components/staff/outboxReports'
+import { useMe } from '../../src/data/me'
 import { useOutbox } from '../../src/data/staff/outbox'
 import { STAFF_TABS, useSchoolStatus, useStaffTabs, type StaffRole, type TabName } from '../../src/data/staff/tabs'
 import { useScript, useT } from '../../src/i18n'
@@ -24,7 +26,7 @@ import { roleAccent } from '../../src/theme'
 import { RoleProvider, tabBarOptions } from '../../src/ui'
 
 /** Every staff tab in route order, with the web's icons (src/components/shell/nav.ts). */
-const ORDER: readonly TabName[] = ['today', 'attendance', 'class', 'marks', 'students', 'academics', 'people', 'money', 'me']
+const ORDER: readonly TabName[] = ['today', 'attendance', 'class', 'marks', 'students', 'academics', 'people', 'money', 'admissions', 'me']
 
 const ICONS: Record<TabName, LucideIcon> = {
   today: Sun,
@@ -36,6 +38,7 @@ const ICONS: Record<TabName, LucideIcon> = {
   academics: BookOpen,
   people: Users,
   money: Wallet,
+  admissions: UserPlus,
 }
 
 // Teachers, the principal and non-teaching staff: each role's tabs (src/data/staff/tabs.ts), in the role's accent.
@@ -55,14 +58,15 @@ function StaffTabs({ role }: { role: StaffRole }) {
   const script = useScript()
   const tabs = useStaffTabs(role)
   const status = useSchoolStatus()
+  const me = useMe()
   // The offline outbox runs for the whole staff session: on start, back in the foreground, every 30 s while
   // anything waits, and after any answered call (src/data/staff/outbox.ts).
   useOutbox()
   // What the outbox couldn't send in the background is told to the person (a register someone else marked first, a
   // refusal, a write that waited too long).
   useOutboxReporter()
-  // A tapped notification waits until the school's modules are known, so it never opens a tab that then hides.
-  useOpenPendingStaffLink(tabs, status.isSuccess || status.isError)
+  // A tapped notification waits until the school's modules (and /v1/me's admissionsField) are known, so it never opens a tab that then hides.
+  useOpenPendingStaffLink(tabs, (status.isSuccess || status.isError) && (me.isSuccess || me.isError))
   const { fontScale } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const accent = roleAccent[role]

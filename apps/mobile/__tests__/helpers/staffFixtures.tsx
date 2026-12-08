@@ -18,7 +18,7 @@ export const TODAY = '2026-12-07'
 /** 10:11 AM IST. */
 export const NOW = '2026-12-07T04:41:00.000Z'
 
-export type StaffRole = 'teacher' | 'staff' | 'principal'
+export type StaffRole = 'teacher' | 'staff' | 'principal' | 'sales_executive'
 
 export function staffMe(role: StaffRole = 'teacher') {
   return {

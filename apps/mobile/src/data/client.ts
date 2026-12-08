@@ -1,5 +1,6 @@
 // The typed endpoint factories (shared/api/endpoints, the same ones the web uses), built once on the app's client.
 // Screens and the hooks in src/data call these, never `api.get('/v1/...')` with a path of their own.
+import { createAdmissionsApi } from '@shared/api/endpoints/admissions'
 import { createAttendanceApi } from '@shared/api/endpoints/attendance'
 import { createCommsApi } from '@shared/api/endpoints/comms'
 import { createDashboardsApi } from '@shared/api/endpoints/dashboards'
@@ -30,3 +31,4 @@ export const attendanceApi = createAttendanceApi(api)
 export const hrApi = createHrApi(api)
 export const payrollApi = createPayrollApi(api)
 export const dashboardsApi = createDashboardsApi(api)
+export const admissionsApi = createAdmissionsApi(api)

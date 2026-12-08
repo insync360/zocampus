@@ -6,7 +6,7 @@ import { AppState } from 'react-native'
 import { queryClient } from '../src/api/queryClient'
 import { resetOutboxForTests } from '../src/data/staff/outbox'
 import { usePendingLink } from '../src/notificationTaps'
-import { parentServer, principalServer, teacherServer } from './helpers/a11yServers'
+import { parentServer, principalServer, salesExecutiveServer, teacherServer } from './helpers/a11yServers'
 
 // Counts every mount of the kit's Tabs.
 jest.mock('../src/ui/Tabs', () => {
@@ -67,6 +67,14 @@ describe('pressing a tab keeps the tab strip', () => {
     await walkTabs('/(staff)/students', /Rahul/, [
       [/^Messages/, /Message|message/],
       [/^Students/, /Rahul/],
+    ])
+  })
+
+  it('sales executive Admissions: Today, My leads and back', async () => {
+    await salesExecutiveServer()
+    await walkTabs('/(staff)/admissions', /New families to visit/, [
+      [/^My leads/, /Name, phone, area or class/],
+      [/^Today/, /New families to visit/],
     ])
   })
 

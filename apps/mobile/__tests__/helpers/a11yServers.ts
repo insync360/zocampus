@@ -1,12 +1,15 @@
 // One fake API per role with data on every tab, for the accessibility walk (a11y.test.tsx). The bodies follow the
 // fixtures the tab tests already use (laneAFixtures, inbox, staffFixtures, principal-*.test, staff-*.test).
 import type { ApiOpenRegister } from '@shared/attendance'
+import { queryClient } from '../../src/api/queryClient'
+import { ME_QUERY_KEY } from '../../src/data/me'
 import { usePrefs } from '../../src/store/prefs'
+import { lead, LEAD_ID, page as leadPage, visit } from './admissionsFixtures'
 import { account } from './feeFixtures'
 import { CALENDAR, setUpFamily } from './inbox'
 import { serveParent, day, leaveRequest, instalment } from './laneAFixtures'
 import { homework } from './learning'
-import { notice, page, signedInStaff, TODAY as STAFF_TODAY } from './staffFixtures'
+import { notice, page, signedInStaff, staffMe, TODAY as STAFF_TODAY } from './staffFixtures'
 import type { fakeServer } from './fakeServer'
 
 type Server = ReturnType<typeof fakeServer>
@@ -221,5 +224,39 @@ export async function staffServer(): Promise<Server> {
   server.on('GET', '/v1/app/config', () => ({ status: 200, body: { minVersionCode: 1 } }))
   server.on('GET', '/v1/school', school)
   staffMeReads(server, mary)
+  return server
+}
+
+/** The admissions reads a field person's screens make: my leads (one due today), a lead with a visit and a note. */
+function admissionsReads(server: Server, role: 'teacher' | 'sales_executive') {
+  const me = { ...staffMe(role), admissionsField: true }
+  server.on('GET', '/v1/me', () => ({ status: 200, body: me }))
+  // Known before the first render (as after any earlier screen): the Admissions tab follows /v1/me.
+  queryClient.setQueryData(ME_QUERY_KEY, me)
+  const mine = [
+    lead({ notes: [{ at: '2026-12-03T05:00:00.000Z', by: 'Divya Shetty', text: 'Call after 6' }] }),
+    lead({ id: 'l-due', childName: 'Ishaan Patel', stage: 'contacted', nextFollowUp: '2026-12-05' }),
+  ]
+  server.on('GET', '/v1/admissions/leads', () => ({ status: 200, body: leadPage(mine) }))
+  server.on('GET', `/v1/admissions/leads/${LEAD_ID}`, () => ({ status: 200, body: mine[0] }))
+  server.on('GET', `/v1/admissions/leads/${LEAD_ID}/visits`, () => ({ status: 200, body: [visit()] }))
+  server.on('GET', '/v1/admissions/visits', () => ({ status: 200, body: [visit({ leadId: 'l-due' })] }))
+}
+
+/** A sales executive: Admissions and Me only. */
+export async function salesExecutiveServer(): Promise<Server> {
+  const priya = { ...hrStaff, id: 'st-priya', employeeId: 'SE1', name: 'Priya Sharma', designation: 'Sales executive' }
+  const server = await signedInStaff({ role: 'sales_executive', notices: [notice()] })
+  server.on('GET', '/v1/app/config', () => ({ status: 200, body: { minVersionCode: 1 } }))
+  server.on('GET', '/v1/school', school)
+  staffMeReads(server, priya)
+  admissionsReads(server, 'sales_executive')
+  return server
+}
+
+/** Priya, a teacher with the admissions switch on: her tabs plus Admissions. */
+export async function fieldTeacherServer(): Promise<Server> {
+  const server = await teacherServer()
+  admissionsReads(server, 'teacher')
   return server
 }

@@ -1,3 +1,4 @@
+import { Redirect, type Href } from 'expo-router'
 import { useEffect } from 'react'
 import { NonTeachingToday } from '../../src/components/staff/NonTeachingToday'
 import { PrincipalToday } from '../../src/components/staff/PrincipalToday'
@@ -15,6 +16,8 @@ export default function StaffToday() {
   useEffect(() => {
     if (ready) markFirstScreen()
   }, [ready])
+  // A sales executive has no Today: their tab is Admissions.
+  if (me.data?.role === 'sales_executive') return <Redirect href={'/(staff)/admissions' as Href} />
   if (me.data?.role === 'principal') return <PrincipalToday />
   if (me.data?.role === 'staff') return <NonTeachingToday me={me.data} />
   if (me.data) return <TeacherToday me={me.data} />

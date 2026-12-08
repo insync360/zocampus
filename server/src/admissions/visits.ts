@@ -6,7 +6,8 @@
 //   1. The same visit twice (its client_id: the outbox item's id) is one row: a replay answers with the first visit.
 //   0. The fix must prove the visit (fixProblem: 422 bad_fix) and the consent must be to a text that exists.
 //   2. The family: the lead named by id (unless it is the visitor's or they visited it before, its phone must be the
-//      body's: 422 lead_phone_mismatch; by id, only the
+//      body's: 422 lead_phone_mismatch, also when no phone is sent; an id with no lead is 404 when the body has no
+//      family to fall back on; the details may be left out by id; by id, only the
 //      visitor's own lead can be reopened or taken), else the one for (admission year from
 //      defaultAdmissionYear(capturedAt), phone), under the family's advisory lock (two people adding the same family at
 //      once get one lead):
@@ -39,6 +40,7 @@ import {
   type ConsentLang,
   type EnquiryStage,
   type VisitFlag,
+  type VisitLeadInput,
   type VisitOutcome,
   type VisitResult,
 } from '@shared/admissions-field'
@@ -106,17 +108,8 @@ export function uploadAccess(visitor: Visitor): void {
 // ── Recording ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface VisitBody {
-  lead: {
-    id?: string
-    childName: string
-    classApplying: string
-    parentName: string
-    phone: string
-    area?: string
-    pinCode?: string
-    address?: string
-    currentSchool?: string
-  }
+  /** A new family in full, or a lead by id with its details optional (shared VisitLeadInput). */
+  lead: VisitLeadInput
   visit: {
     clientId: string
     photoUploadId: string | null
@@ -156,6 +149,13 @@ function checkProof(v: VisitBody['visit']): void {
       details: [{ path: 'visit.consent.version', code: 'custom', message: `must be ${CONSENT_VERSION}` }],
     })
   }
+}
+
+/** The body's family when it carries all a new lead needs (always without an id; by id, only when every detail came). */
+function newFamily(lead: VisitBody['lead']) {
+  const { childName, classApplying, parentName, phone } = lead
+  if (childName === undefined || classApplying === undefined || parentName === undefined || phone === undefined) return null
+  return { ...lead, childName, classApplying, parentName, phone }
 }
 
 const otherOwner = (lead: ApiLead, staffId: string) =>
@@ -200,29 +200,33 @@ export async function recordVisit(
   const now = deps.clock.now()
   const owner = access === 'field' ? me : null
   let target: (Existing & { byId?: boolean }) | undefined
-  if (input.lead.id) {
+  const lead = input.lead
+  if (lead.id !== undefined) {
     const { rows } = await tx.execute<Existing & { phone_e164: string; visited: boolean }>(sql`
       SELECT l.id, l.stage, l.owner_id, o.name AS owner_name, l.phone_e164,
              EXISTS (SELECT 1 FROM admission_visits v WHERE v.school_id = l.school_id AND v.lead_id = l.id
                         AND v.visited_by = ${me}::uuid) AS visited
         FROM admission_leads l LEFT JOIN staff o ON o.school_id = l.school_id AND o.id = l.owner_id
-       WHERE l.id = ${input.lead.id}::uuid AND l.anonymised_at IS NULL
+       WHERE l.id = ${lead.id}::uuid AND l.anonymised_at IS NULL
        FOR UPDATE OF l`)
     const byId = rows[0]
     // The phone proves the visitor found this family. Their own lead, or one they visited before, needs no proof: the
-    // office may have corrected its phone while the visit sat in the outbox.
-    if (byId && byId.owner_id !== me && !byId.visited && byId.phone_e164 !== input.lead.phone) {
+    // office may have corrected its phone while the visit sat in the outbox. Anyone else must send it (an id alone is
+    // no proof).
+    if (byId && byId.owner_id !== me && !byId.visited && byId.phone_e164 !== lead.phone) {
       throw new AppError('lead_phone_mismatch', 'That phone number is not this family’s.')
     }
     if (byId) target = { ...byId, byId: true }
   }
   if (!target) {
+    const f = newFamily(lead)
+    // Named by id alone, and no such lead (anonymised, or never there): nothing to add the visit to.
+    if (!f) throw new AppError('not_found', 'No such lead.')
     const year = defaultAdmissionYear(captured)
-    await lockFamily(scope, year, input.lead.phone)
-    target = await familyLead(scope, year, input.lead.phone)
+    await lockFamily(scope, year, f.phone)
+    target = await familyLead(scope, year, f.phone)
     if (!target) {
       const id = orderedUuidv7(now.getTime())
-      const f = input.lead
       await tx.execute(sql`
         INSERT INTO admission_leads (id, school_id, child_name, class_applying, parent_name, phone_e164, area, pin_code,
                address, current_school, source, stage, owner_id, created_by, admission_year, created_at, updated_at)
@@ -263,10 +267,13 @@ async function finish(
     // Named by id, only the visitor's own lead changes hands or reopens (an id is no proof of finding the family).
     const mayTake = !target.byId || target.owner_id === me
     if (target.stage === 'lost' && mayTake) {
+      // A visit by id alone keeps the lead's own details.
       const f = input.lead
       await tx.execute(sql`
         UPDATE admission_leads SET stage = 'new', reopened = true, lost_reason = NULL, owner_id = ${owner}::uuid,
-               child_name = ${f.childName}, class_applying = ${f.classApplying}, parent_name = ${f.parentName},
+               child_name = coalesce(${f.childName ?? null}, child_name),
+               class_applying = coalesce(${f.classApplying ?? null}, class_applying),
+               parent_name = coalesce(${f.parentName ?? null}, parent_name),
                area = coalesce(${f.area ?? null}, area), pin_code = coalesce(${f.pinCode ?? null}, pin_code),
                address = coalesce(${f.address ?? null}, address),
                current_school = coalesce(${f.currentSchool ?? null}, current_school), updated_at = ${now}

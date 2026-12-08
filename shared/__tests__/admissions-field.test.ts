@@ -186,6 +186,36 @@ describe('visit flags', () => {
   })
 })
 
+describe('a visit to a family named by id (lane M re-review: id-only lead)', () => {
+  const visit = {
+    clientId: '01890000-0000-7000-8000-000000000001',
+    photoUploadId: null,
+    consent: { given: false, parentName: null, version: 'v1', lang: 'en' },
+    lat: 12.97,
+    lng: 77.59,
+    accuracyM: 12,
+    locationAt: '2026-12-08T10:00:00+05:30',
+    capturedAt: '2026-12-08T10:00:01+05:30',
+    mockLocation: false,
+    outcome: 'interested',
+  }
+  const id = '01890000-0000-7000-8000-0000000000aa'
+
+  it('an id alone is a lead; with an id the family fields are optional but still checked when sent', () => {
+    expect(visitBody.parse({ lead: { id }, visit }).lead).toEqual({ id })
+    expect(visitBody.safeParse({ lead: { id, phone: '9876543210' }, visit }).success).toBe(true)
+    expect(visitBody.safeParse({ lead: { id, phone: '12345' }, visit }).success).toBe(false)
+    expect(visitBody.safeParse({ lead: { id, childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' }, visit }).success).toBe(true)
+  })
+
+  it('without an id the family is still required in full', () => {
+    expect(visitBody.safeParse({ lead: {}, visit }).success).toBe(false)
+    expect(visitBody.safeParse({ lead: { childName: 'A', classApplying: '1', parentName: 'B' }, visit }).success).toBe(false)
+    expect(visitBody.safeParse({ lead: { childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' }, visit }).success).toBe(true)
+    expect(visitBody.safeParse({ lead: { id: 'not-a-uuid' }, visit }).success).toBe(false)
+  })
+})
+
 describe('blank optional text (review I1)', () => {
   const family = { childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' }
 

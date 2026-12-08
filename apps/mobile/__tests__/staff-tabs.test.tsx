@@ -40,11 +40,22 @@ describe('staffTabsFor', () => {
     expect(staffTabsFor('teacher', { menus: { stu: { teacher: false } } })).toEqual(['today', 'attendance', 'class', 'marks', 'me'])
     expect(staffTabsFor('principal', { menus: { fin: { principal: false } } })).toEqual(['today', 'academics', 'people', 'me'])
   })
+
+  it('a sales executive gets Admissions and Me only', () => {
+    expect(staffTabsFor('sales_executive', { modules: ALL_ON })).toEqual(['admissions', 'me'])
+  })
+
+  it('anyone with the admissions switch on gets their tabs plus Admissions, before Me; without it, none', () => {
+    expect(staffTabsFor('teacher', { modules: ALL_ON, admissionsField: true })).toEqual(['today', 'attendance', 'class', 'marks', 'students', 'admissions', 'me'])
+    expect(staffTabsFor('staff', { admissionsField: true })).toEqual(['today', 'admissions', 'me'])
+    expect(staffTabsFor('teacher', { modules: ALL_ON, admissionsField: false })).not.toContain('admissions')
+    expect(staffTabsFor('teacher', { modules: ALL_ON })).not.toContain('admissions')
+  })
 })
 
 let server: ReturnType<typeof fakeServer>
 
-function serveStaff(role: 'teacher' | 'principal' | 'staff', modules: Record<string, boolean> = ALL_ON) {
+function serveStaff(role: 'teacher' | 'principal' | 'staff' | 'sales_executive', modules: Record<string, boolean> = ALL_ON, admissionsField?: boolean) {
   server.on('GET', '/v1/app/config', () => ({ status: 200, body: { minVersionCode: 1 } }))
   server.on('GET', '/v1/me', () => ({
     status: 200,
@@ -57,18 +68,24 @@ function serveStaff(role: 'teacher' | 'principal' | 'staff', modules: Record<str
       children: [],
       permissions: { scope: 'school', modules: {}, fields: {}, actions: [] },
       session: { method: 'password', expiresAt: '2027-12-05T00:00:00Z', idleExpiresAt: '2027-06-05T00:00:00Z' },
+      ...(admissionsField === undefined ? {} : { admissionsField }),
     },
   }))
+  server.on('GET', '/v1/admissions/leads', () => ({ status: 200, body: { items: [], total: 0, nextCursor: null } }))
+  server.on('GET', '/v1/admissions/visits', () => ({ status: 200, body: [] }))
   server.on('GET', '/v1/school', () => ({
     status: 200,
     body: { name: AARAMBH.name, subdomain: 'aarambh', lifecycleState: 'live', readOnly: false, isDemo: false, testMode: null, paymentMode: 'live', modules, available: ALL_ON, menus: {} },
   }))
 }
 
-async function signIn(role: 'teacher' | 'principal' | 'staff') {
+async function signIn(role: 'teacher' | 'principal' | 'staff' | 'sales_executive') {
   usePrefs.setState({ language: 'en', school: AARAMBH, role, roles: [role], selectedChildId: null })
   await saveTokens(appTokens(1, role))
 }
+
+/** Waits until /v1/me has answered (the Admissions tab follows its admissionsField). */
+const settleMe = () => waitFor(() => expect(server.callsTo('GET', '/v1/me').length).toBeGreaterThan(0))
 
 const tabButton = (name: string) => screen.queryByRole('button', { name: new RegExp(`^${name}`) })
 
@@ -97,6 +114,33 @@ describe('staff tabs', () => {
     for (const name of ['Today', 'Attendance', 'Class', 'Marks', 'Students', 'Me']) expect(tabButton(name)).toBeTruthy()
     for (const name of ['Academics', 'People', 'Money']) expect(tabButton(name)).toBeNull()
     expect(r.getPathname()).toBe('/')
+  })
+
+  it('a sales executive lands on Admissions, with Admissions and Me only', async () => {
+    serveStaff('sales_executive')
+    await signIn('sales_executive')
+    const r = await renderRouter('./app', { initialUrl: '/' })
+    await waitFor(() => expect(r.getPathname()).toBe('/admissions'))
+    await waitFor(() => expect(tabButton('Admissions')).toBeTruthy())
+    expect(tabButton('Me')).toBeTruthy()
+    for (const name of ['Today', 'Attendance', 'Class', 'Marks', 'Students']) expect(tabButton(name)).toBeNull()
+  })
+
+  it('a teacher with the admissions switch on sees their tabs plus Admissions; without it, none', async () => {
+    serveStaff('teacher', ALL_ON, true)
+    await signIn('teacher')
+    await renderRouter('./app', { initialUrl: '/(staff)' })
+    await waitFor(() => expect(tabButton('Admissions')).toBeTruthy())
+    for (const name of ['Today', 'Attendance', 'Class', 'Marks', 'Students', 'Me']) expect(tabButton(name)).toBeTruthy()
+  })
+
+  it('a teacher without the switch has no Admissions tab', async () => {
+    serveStaff('teacher', ALL_ON, false)
+    await signIn('teacher')
+    await renderRouter('./app', { initialUrl: '/(staff)' })
+    await waitFor(() => expect(tabButton('Students')).toBeTruthy())
+    await settleMe()
+    expect(tabButton('Admissions')).toBeNull()
   })
 
   it('the principal sees Today, Academics, People, Money and Me', async () => {
