@@ -986,6 +986,12 @@ describe('retention (injected clock)', () => {
     // 31 July 2028: not yet anonymised.
     expect((await at('2028-07-31T12:00:00.000Z')).leadsAnonymised).toBe(0)
 
+    // Free text about the family (fix round 1, I1): a lost reason and the current school, both cleared below.
+    await h.db.pool.query(
+      `UPDATE admission_leads SET stage = 'lost', lost_reason = 'Father transferred to Pune',
+              current_school = 'St Joseph''s, Jayanagar' WHERE id = $1`,
+      [plain.lead.id],
+    )
     // 1 August 2028: the family not admitted is anonymised; the unlinked Admitted lead loses its photo, keeps its data.
     const next = await at('2028-07-31T18:30:00.000Z')
     expect(next.failed).toBe(0)
@@ -993,17 +999,25 @@ describe('retention (injected clock)', () => {
     expect(await lead(plain.lead.id)).toMatchObject({ child_name: null, phone_e164: null })
     expect((await lead(plain.lead.id)).anonymised_at).not.toBeNull()
     expect(await visit(plain.visit.id)).toMatchObject({ lat: null, consent_parent_name: null })
-    // Review m7: exactly the spec's fields. The note row stays (counts stay right), its text cleared.
+    // Review m7 and fix round 1 (I1): the note row stays (counts stay right), its text cleared; free text is cleared.
     const notes = await h.db.pool.query<{ body: string | null }>(
       'SELECT body FROM admission_lead_notes WHERE lead_id = $1',
       [plain.lead.id],
     )
     expect(notes.rows).toEqual([{ body: null }])
     const kept = await h.db.pool.query(
-      'SELECT stage, source, owner_id, admission_year, class_applying FROM admission_leads WHERE id = $1',
+      `SELECT stage, source, owner_id, admission_year, class_applying, lost_reason, current_school
+         FROM admission_leads WHERE id = $1`,
       [plain.lead.id],
     )
-    expect(kept.rows[0]).toMatchObject({ source: 'field', owner_id: se.one.staffId, class_applying: 'Class 2' })
+    expect(kept.rows[0]).toMatchObject({
+      stage: 'lost',
+      source: 'field',
+      owner_id: se.one.staffId,
+      class_applying: 'Class 2',
+      lost_reason: null,
+      current_school: null,
+    })
     expect(await count('audit_log', "action = 'admission_lead.anonymised' AND entity_id = $2", [plain.lead.id])).toBe(1)
     expect(await files.head(unlinked.key)).toBeNull()
     expect((await lead(unlinked.lead.id)).child_name).not.toBeNull()

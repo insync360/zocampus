@@ -173,7 +173,8 @@ async function notesOf({ tx }: SchoolScope, leadIds: readonly string[]): Promise
     lead_id: string
     created_at: Date | string
     by: string | null
-    body: string
+    /** Null once the lead is anonymised (retention clears the text); such leads are never read, but stay safe. */
+    body: string | null
   }>(sql`
     SELECT n.lead_id, n.created_at, u.name AS by, n.body
       FROM admission_lead_notes n LEFT JOIN users u ON u.id = n.author_id
@@ -181,6 +182,7 @@ async function notesOf({ tx }: SchoolScope, leadIds: readonly string[]): Promise
      ORDER BY n.created_at, n.id`)
   for (const r of rows) {
     const list = out.get(r.lead_id) ?? []
+    if (r.body === null) continue
     list.push({ at: iso(r.created_at), by: r.by ?? '', text: r.body })
     out.set(r.lead_id, list)
   }

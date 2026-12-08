@@ -22,6 +22,7 @@ import {
   displayPhone,
   filterEnquiries,
   FLAG_META,
+  flagMeta,
   followUpOverdue,
   istLocal,
   leadAreas,
@@ -245,6 +246,11 @@ describe('visits', () => {
       expect(FLAG_META[f].label).toBeTruthy()
       expect(FLAG_META[f].explain.split('\n')).toHaveLength(1)
     }
+  })
+  it('a flag this build does not know gets a generic label from its code, so a newer server never breaks the page', () => {
+    expect(flagMeta('late_upload')).toBe(FLAG_META.late_upload)
+    expect(flagMeta('something_new')).toEqual({ label: 'Something new', explain: 'A check the office should look at.' })
+    expect(flagMeta('')).toEqual({ label: 'Flag', explain: 'A check the office should look at.' })
   })
   it('the map is a plain Google Maps link, with the accuracy in metres', () => {
     const v = visit('v1', '2026-12-08T05:00:00.000Z')

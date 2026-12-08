@@ -186,6 +186,18 @@ export const FLAG_META: Record<VisitFlag, { label: string; explain: string }> = 
   after_switch_off: { label: 'After switch-off', explain: "Sent after this person's Admissions visits were switched off. The phone says it was taken before, so it was kept: check the time." },
 }
 
+const UNKNOWN_FLAG_EXPLAIN = 'A check the office should look at.'
+
+/**
+ * A flag's label and line. A flag this build doesn't know (a newer server added it) gets its code in words
+ * ("something_new" → "Something new"), or "Flag", rather than breaking the page (fix round 1, M1).
+ */
+export function flagMeta(flag: string): { label: string; explain: string } {
+  if (Object.hasOwn(FLAG_META, flag)) return FLAG_META[flag as VisitFlag]
+  const words = flag.replace(/[_-]+/g, ' ').trim()
+  return { label: words ? words[0]!.toUpperCase() + words.slice(1) : 'Flag', explain: UNKNOWN_FLAG_EXPLAIN }
+}
+
 /** https://www.google.com/maps?q=<lat>,<lng> (no paid map service). */
 export const mapsLink = (lat: number, lng: number): string => `https://www.google.com/maps?q=${lat},${lng}`
 

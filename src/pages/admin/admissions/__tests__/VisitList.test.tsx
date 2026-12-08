@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ApiVisit } from '@shared/admissions-field'
 import { admissionsKeys } from '@/data/admissions/hooks'
-import { FLAG_META } from '@/data/admissions/view'
+import { FLAG_META, flagMeta } from '@/data/admissions/view'
 import { VisitList } from '../VisitList'
 
 // The app's i18n sets <html lang> when it loads; Node has no document.
@@ -75,6 +75,14 @@ describe('VisitList', () => {
     const html = render([{ ...base, flags: ['after_switch_off'] }])
     expect(html).toContain('After switch-off')
     expect(html).toContain(FLAG_META.after_switch_off.explain.replace(/'/g, '&#x27;').replace(/"/g, '&quot;'))
+  })
+
+  it('a flag this build does not know renders as a generic pill, never a crash (fix round 1, M1)', () => {
+    const unknown = { ...base, flags: ['something_new', 'late_upload'] } as unknown as ApiVisit
+    const html = render([unknown])
+    expect(html).toContain('Something new')
+    expect(html).toContain(flagMeta('something_new').explain)
+    expect(html).toContain(FLAG_META.late_upload.label)
   })
 
   it('an empty list says so', () => {

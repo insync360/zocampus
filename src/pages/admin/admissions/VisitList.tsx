@@ -8,7 +8,7 @@ import { Camera, ExternalLink, ImageOff, MapPin } from 'lucide-react'
 import type { ApiVisit } from '@shared/admissions-field'
 import { formatDate, formatTime, parseISODate } from '@/lib/format'
 import { useLeadVisitsQuery, useVisitPhotoQuery } from '@/data/admissions/hooks'
-import { coordsText, FLAG_META, istLocal, mapsLink, OUTCOME_LABEL, visitsNewestFirst } from '@/data/admissions/view'
+import { coordsText, flagMeta, istLocal, mapsLink, OUTCOME_LABEL, visitsNewestFirst } from '@/data/admissions/view'
 // The components' own files rather than '@/components/app', so this renders in a Node test (the barrel loads toasts).
 import { EmptyState } from '@/components/app/EmptyState'
 import { Skeleton } from '@/components/app/Skeleton'
@@ -79,7 +79,7 @@ function VisitItem({ v, family }: { v: ApiVisit; family?: { name: string; onOpen
           </StatusPill>
           {v.flags.map((f) => (
             <StatusPill key={f} variant="warn" size="sm">
-              {FLAG_META[f].label}
+              {flagMeta(f).label}
             </StatusPill>
           ))}
         </div>
@@ -88,7 +88,7 @@ function VisitItem({ v, family }: { v: ApiVisit; family?: { name: string; onOpen
           <ul className="flex flex-col gap-0.5 text-xs text-ink2" aria-label="Flags">
             {v.flags.map((f) => (
               <li key={f}>
-                <span className="font-semibold">{FLAG_META[f].label}:</span> {FLAG_META[f].explain}
+                <span className="font-semibold">{flagMeta(f).label}:</span> {flagMeta(f).explain}
               </li>
             ))}
           </ul>

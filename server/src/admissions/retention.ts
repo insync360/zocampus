@@ -8,10 +8,10 @@
 //     keep their time and place without them. A photo also waits for its own visit's season: the first season end on
 //     or after the day it was taken (IST), so a visit on 15 August keeps its photo until next 31 July, even on a lead
 //     whose season already ended (review I1).
-//   - Not Admitted, ANONYMISE_AFTER_MONTHS (12) after the season end: exactly the spec's list is cleared: the family's
-//     names, phone, address, area and PIN code, the text of its notes (the note rows stay, with author and time, so
-//     counts stay right), and its visits' coordinates, notes and the parent's name in the consent; anonymised_at is
-//     set. The rows stay (stage, source, owner, dates, outcomes such as the lost reason, the current school), so the
+//   - Not Admitted, ANONYMISE_AFTER_MONTHS (12) after the season end: the family's names, phone, address, area, PIN
+//     code and current school, the lost reason (free text about the family), the text of its notes (the note rows
+//     stay, with author and time, so counts stay right), and its visits' coordinates, notes and the parent's name in
+//     the consent are cleared; anonymised_at is set. The rows stay (stage, source, owner, dates, outcomes), so the
 //     scoreboard still adds up.
 //   - Admitted and linked to a student: kept as it is.
 //   - Admitted but never linked to a student: keeps its data; its photos go at the same 12 months.
@@ -196,7 +196,7 @@ export async function runAdmissionsRetention(
         await scope.tx.execute(sql`
           UPDATE admission_leads
              SET child_name = NULL, parent_name = NULL, phone_e164 = NULL, address = NULL, area = NULL,
-                 pin_code = NULL, anonymised_at = ${now}
+                 pin_code = NULL, current_school = NULL, lost_reason = NULL, anonymised_at = ${now}
            WHERE id = ${lead.id}::uuid`)
         const { rowCount: visits } = await scope.tx.execute(sql`
           UPDATE admission_visits
