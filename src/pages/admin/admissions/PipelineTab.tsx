@@ -3,10 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import { CalendarClock, ChevronLeft, ChevronRight, FileCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDayMonth, formatRelativeDay, formatTime, parseISODate } from '@/lib/format'
-import { getEnquiries, getSeasonTotals, getStaff, getStudent, isFollowUpOverdue, TODAY_ISO, type Enquiry, type EnquiryStage } from '@/mock'
-import { useDataStore } from '@/store'
+import { getSeasonTotals, getStudent, type Enquiry, type EnquiryStage } from '@/mock'
 import { Avatar, StatusPill, toast } from '@/components/app'
 import { BOARD_STAGES, classLabel, SOURCE_META, STAGE_LABEL } from './meta'
+import { admissionsErrorText, useAdmissions } from './source'
 
 interface PipelineTabProps {
   onOpen: (id: string) => void
@@ -28,11 +28,14 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
   const [over, setOver] = useState<EnquiryStage | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const columns = useRef<Partial<Record<EnquiryStage, HTMLElement | null>>>({})
-  const updateEnquiry = useDataStore((s) => s.updateEnquiry)
-  const addNote = useDataStore((s) => s.addEnquiryNote)
+  const view = useAdmissions()
+  const { real, updateEnquiry, addEnquiryNote: addNote, isFollowUpOverdue } = view
 
-  const all = getEnquiries()
-  const season = getSeasonTotals()
+  const all = view.getEnquiries()
+  // A real school's season is its leads on the board; the demo's adds the closed enquiries from earlier in the season.
+  const season = real
+    ? { total: all.length, admitted: all.filter((e) => e.stage === 'admitted').length, lost: all.filter((e) => e.stage === 'lost').length }
+    : getSeasonTotals()
   const open = all.filter((e) => e.stage !== 'admitted' && e.stage !== 'lost').length
   // Overdue follow-ups first, then the soonest follow-up.
   const cardsIn = (stage: EnquiryStage) =>
@@ -44,18 +47,24 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
     if (focus) columns.current[focus]?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [focus])
 
-  function move(id: string, stage: EnquiryStage) {
+  async function move(id: string, stage: EnquiryStage) {
     const e = all.find((x) => x.id === id)
     if (!e || e.stage === stage) return
     if (e.stage === 'admitted') {
       toast.info('Already admitted', { description: `${e.childName} stays in Admitted.` })
       return
     }
-    if (stage === 'admitted') return onAdmit(id)
+    // A real school has no Admit form until v1.1: Admitted just sets the stage, and the student is added in Students.
+    if (stage === 'admitted' && !real) return onAdmit(id)
     if (stage === 'lost') return onLose(id)
-    updateEnquiry(id, e.stage === 'lost' ? { stage, lostReason: undefined } : { stage })
-    addNote(id, `Moved to ${STAGE_LABEL[stage]}.`)
-    toast.success(`Moved to ${STAGE_LABEL[stage]}`, { description: e.childName })
+    try {
+      await updateEnquiry(id, e.stage === 'lost' ? { stage, lostReason: undefined } : { stage })
+      // The API audits stage changes itself; only the mock keeps a note of them.
+      if (!real) await addNote(id, `Moved to ${STAGE_LABEL[stage]}.`)
+      toast.success(`Moved to ${STAGE_LABEL[stage]}`, { description: stage === 'admitted' ? `${e.childName} · add the student in Students` : e.childName })
+    } catch (error) {
+      toast.error('Stage not changed', { description: admissionsErrorText(error) })
+    }
   }
 
   const dropTarget = (stage: EnquiryStage) => ({
@@ -72,7 +81,7 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
       setOver(null)
       setDragging(null)
       const id = ev.dataTransfer.getData('text/plain')
-      if (id) move(id, stage)
+      if (id) void move(id, stage)
     },
   })
 
@@ -140,7 +149,9 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
           <span className="font-bold text-ink">Season total: {season.total} enquiries</span> · {season.admitted} admitted · {season.lost} lost ·{' '}
           {open} open on the board
         </p>
-        <p className="text-xs text-ink3">Drag a card to change its stage. Dropping on Admitted opens the admit form.</p>
+        <p className="text-xs text-ink3">
+          {real ? 'Drag a card to change its stage. Admitted cards: add the student in Students.' : 'Drag a card to change its stage. Dropping on Admitted opens the admit form.'}
+        </p>
       </div>
       {/* Snap points so a tablet or phone lands on a whole column when swiping (Prompt 35). */}
       <div className="flex snap-x snap-proximity items-start gap-3 overflow-x-auto pb-3" aria-label="Admissions pipeline">
@@ -185,10 +196,11 @@ interface EnquiryCardProps {
 }
 
 function EnquiryCard({ e, dragging, onOpen, onDragStart, onDragEnd }: EnquiryCardProps) {
+  const { real, today, isFollowUpOverdue, ownerName } = useAdmissions()
   const overdue = isFollowUpOverdue(e)
   const source = SOURCE_META[e.source]
   const docs = e.documents.filter((d) => d.received).length
-  const counsellor = getStaff(e.counsellorId)?.name ?? 'Unassigned'
+  const counsellor = ownerName(e) ?? 'Unassigned'
   const student = e.admittedStudentId ? getStudent(e.admittedStudentId) : undefined
 
   return (
@@ -223,7 +235,7 @@ function EnquiryCard({ e, dragging, onOpen, onDragStart, onDragEnd }: EnquiryCar
             {classLabel(e.classApplying)} · {e.guardianName}
           </p>
         </div>
-        <span title={`Counsellor: ${counsellor}`}>
+        <span title={`Assigned to: ${counsellor}`}>
           <Avatar name={counsellor} size="sm" />
         </span>
       </div>
@@ -232,24 +244,31 @@ function EnquiryCard({ e, dragging, onOpen, onDragStart, onDragEnd }: EnquiryCar
           <source.icon className="size-3.5" aria-hidden />
           {source.label}
         </Chip>
-        <Chip title="Documents received">
-          <FileCheck className="size-3.5" aria-hidden />
-          {docs}/{e.documents.length}
-        </Chip>
+        {!real && (
+          <Chip title="Documents received">
+            <FileCheck className="size-3.5" aria-hidden />
+            {docs}/{e.documents.length}
+          </Chip>
+        )}
+        {e.lead?.area && <Chip title="Area">{e.lead.area}</Chip>}
+        {e.lead?.reopened && <StatusPill variant="neutral" size="sm">Reopened</StatusPill>}
+        {e.lead?.visitedByOthers && <StatusPill variant="warn" size="sm">Visited by another person</StatusPill>}
       </div>
       <div className="mt-2 text-xs">
         {e.stage === 'admitted' ? (
-          <span className="text-ink2">{student ? `Admitted · ${student.admissionNo}` : 'Admission confirmed'}</span>
+          <span className="text-ink2">{student ? `Admitted · ${student.admissionNo}` : real ? 'Admitted · add the student in Students' : 'Admission confirmed'}</span>
         ) : e.stage === 'lost' ? (
           <span className="text-ink3">{e.lostReason ?? 'Closed'}</span>
         ) : overdue ? (
           <StatusPill variant="bad" size="sm">
             Follow-up overdue · {formatDayMonth(parseISODate(e.nextFollowUp))}
           </StatusPill>
+        ) : !e.nextFollowUp ? (
+          <span className="text-ink3">No follow-up set</span>
         ) : (
           <span className="inline-flex items-center gap-1 text-ink2">
             <CalendarClock className="size-3.5 text-ink3" aria-hidden />
-            {capitalise(formatRelativeDay(e.nextFollowUp, TODAY_ISO))}
+            {capitalise(formatRelativeDay(e.nextFollowUp, today))}
             {e.followUpTime ? `, ${formatTime(e.followUpTime)}` : ''}
           </span>
         )}

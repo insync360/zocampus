@@ -88,6 +88,7 @@ export const LOGIN_ROLE_LABEL: Record<LoginRole, string> = {
   teacher: 'Teacher',
   counsellor: 'Counsellor',
   staff: 'Staff (self-service)',
+  sales_executive: 'Sales executive (app only)',
 }
 
 export const emailFor = (name: string) =>

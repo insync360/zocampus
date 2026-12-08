@@ -1,32 +1,56 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, UserCheck } from 'lucide-react'
 import { formatDate, formatDayMonth, formatTime, parseISODate } from '@/lib/format'
-import { COUNSELLOR_IDS, enquiryReceivedOn, getEnquiries, getStaff, isFollowUpOverdue, type Enquiry } from '@/mock'
+import { enquiryReceivedOn, type Enquiry } from '@/mock'
+import { filterEnquiries, leadAreas, type EnquiryFilters } from '@/data/admissions/view'
 import { DataTable, EmptyState, FilterBar, StatusPill, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { CLASS_OPTIONS, classLabel, SOURCE_META, STAGE_LABEL } from './meta'
+import { CLASS_OPTIONS, classLabel, SOURCE_META, sourcesFor, STAGE_LABEL } from './meta'
+import { AssignDialog } from './AssignDialog'
+import { useAdmissions } from './source'
 
-const FILTERS: FilterDef[] = [
-  { type: 'search', id: 'q', placeholder: 'Child or parent name' },
-  { type: 'select', id: 'source', label: 'Source', options: Object.entries(SOURCE_META).map(([value, s]) => ({ value, label: s.label })) },
-  { type: 'select', id: 'counsellor', label: 'Counsellor', options: COUNSELLOR_IDS.map((id) => ({ value: id, label: getStaff(id)?.name ?? id })) },
-  { type: 'select', id: 'class', label: 'Class', options: CLASS_OPTIONS.map((c) => ({ value: c, label: classLabel(c) })) },
-  { type: 'toggle', id: 'overdue', label: 'Overdue follow-ups' },
-]
-
-/** Every enquiry in a table, with filters and "New enquiry". A row opens the detail panel. */
+/**
+ * Every enquiry in a table, with filters and "New enquiry". A row opens the detail panel. Selecting rows offers
+ * "Assign to" (Phase 4): for a real school, to anyone who can own leads (field people marked), with Unassigned,
+ * area and PIN code filters to help choose.
+ */
 export function EnquiriesTab({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () => void }) {
+  const view = useAdmissions()
+  const { real, owners, isFollowUpOverdue, ownerName, canAssign } = view
   const [filters, setFilters] = useState<FilterValues>({})
-  const all = getEnquiries()
-  const q = String(filters.q ?? '').toLowerCase()
-  const rows = all.filter(
-    (e) =>
-      (!q || `${e.childName} ${e.guardianName}`.toLowerCase().includes(q)) &&
-      (!filters.source || e.source === filters.source) &&
-      (!filters.counsellor || e.counsellorId === filters.counsellor) &&
-      (!filters.class || e.classApplying === filters.class) &&
-      (!filters.overdue || isFollowUpOverdue(e)),
+  const [assigning, setAssigning] = useState<string[] | null>(null)
+  const all = view.getEnquiries()
+  const q = String(filters.q ?? '')
+  const rows = filterEnquiries(
+    all,
+    {
+      q,
+      source: filters.source as string | undefined,
+      owner: filters.owner as string | undefined,
+      class: filters.class as string | undefined,
+      overdue: Boolean(filters.overdue),
+      unassigned: Boolean(filters.unassigned),
+      area: filters.area as string | undefined,
+      pin: filters.pin as string | undefined,
+    } satisfies EnquiryFilters,
+    isFollowUpOverdue,
   )
+
+  const areas = real ? leadAreas(all) : []
+  const FILTERS: FilterDef[] = [
+    { type: 'search', id: 'q', placeholder: 'Child or parent name' },
+    { type: 'select', id: 'source', label: 'Source', options: sourcesFor(real).map((value) => ({ value, label: SOURCE_META[value].label })) },
+    { type: 'select', id: 'owner', label: 'Assigned to', options: owners.map((o) => ({ value: o.id, label: o.name })) },
+    { type: 'select', id: 'class', label: 'Class', options: CLASS_OPTIONS.map((c) => ({ value: c, label: classLabel(c) })) },
+    ...(real
+      ? ([
+          { type: 'toggle', id: 'unassigned', label: 'Unassigned' },
+          ...(areas.length ? [{ type: 'select', id: 'area', label: 'Area', options: areas.map((a) => ({ value: a, label: a })) } as FilterDef] : []),
+          { type: 'search', id: 'pin', label: 'PIN code', placeholder: 'PIN code' },
+        ] satisfies FilterDef[])
+      : []),
+    { type: 'toggle', id: 'overdue', label: 'Overdue follow-ups' },
+  ]
 
   const columns: Column<Enquiry>[] = [
     {
@@ -38,7 +62,7 @@ export function EnquiriesTab({ onOpen, onNew }: { onOpen: (id: string) => void; 
       cell: (e) => (
         <span>
           <span className="block font-semibold text-ink">{e.childName}</span>
-          <span className="block text-xs text-ink3">{e.id.toUpperCase()}</span>
+          <span className="block text-xs text-ink3">{real ? (e.lead?.reopened ? 'Reopened' : e.lead?.admissionYear) : e.id.toUpperCase()}</span>
         </span>
       ),
     },
@@ -54,6 +78,25 @@ export function EnquiriesTab({ onOpen, onNew }: { onOpen: (id: string) => void; 
         </span>
       ),
     },
+    ...(real
+      ? ([
+          {
+            id: 'area',
+            header: 'Area',
+            accessor: (e) => e.lead?.area ?? '',
+            sortable: true,
+            cell: (e) =>
+              e.lead?.area || e.lead?.pinCode ? (
+                <span>
+                  <span className="block text-ink">{e.lead.area ?? '—'}</span>
+                  {e.lead.pinCode && <span className="block text-xs text-ink3 tabular-nums">{e.lead.pinCode}</span>}
+                </span>
+              ) : (
+                <span className="text-ink3">—</span>
+              ),
+          },
+        ] satisfies Column<Enquiry>[])
+      : []),
     {
       id: 'source',
       header: 'Source',
@@ -80,14 +123,23 @@ export function EnquiriesTab({ onOpen, onNew }: { onOpen: (id: string) => void; 
         </StatusPill>
       ),
     },
-    { id: 'counsellor', header: 'Counsellor', accessor: (e) => getStaff(e.counsellorId)?.name ?? e.counsellorId, sortable: true },
+    {
+      id: 'owner',
+      header: 'Assigned to',
+      accessor: (e) => ownerName(e) ?? '',
+      sortable: true,
+      cell: (e) => {
+        const name = ownerName(e)
+        return name ? <span className="text-ink">{name}</span> : <span className="text-ink3">Unassigned</span>
+      },
+    },
     {
       id: 'followUp',
       header: 'Next follow-up',
-      accessor: (e) => (e.stage === 'admitted' || e.stage === 'lost' ? null : `${e.nextFollowUp}T${e.followUpTime ?? ''}`),
+      accessor: (e) => (e.stage === 'admitted' || e.stage === 'lost' || !e.nextFollowUp ? null : `${e.nextFollowUp}T${e.followUpTime ?? ''}`),
       sortable: true,
       cell: (e) =>
-        e.stage === 'admitted' || e.stage === 'lost' ? (
+        e.stage === 'admitted' || e.stage === 'lost' || !e.nextFollowUp ? (
           <span className="text-ink3">—</span>
         ) : isFollowUpOverdue(e) ? (
           <StatusPill variant="bad" size="sm">
@@ -100,52 +152,61 @@ export function EnquiriesTab({ onOpen, onNew }: { onOpen: (id: string) => void; 
           </span>
         ),
     },
-    {
-      id: 'docs',
-      header: 'Documents',
-      align: 'right',
-      accessor: (e) => e.documents.filter((d) => d.received).length,
-      sortable: true,
-      cell: (e) => (
-        <span className="tabular-nums">
-          {e.documents.filter((d) => d.received).length}/{e.documents.length}
-        </span>
-      ),
-    },
+    ...(real
+      ? []
+      : ([
+          {
+            id: 'docs',
+            header: 'Documents',
+            align: 'right',
+            accessor: (e) => e.documents.filter((d) => d.received).length,
+            sortable: true,
+            cell: (e) => (
+              <span className="tabular-nums">
+                {e.documents.filter((d) => d.received).length}/{e.documents.length}
+              </span>
+            ),
+          },
+        ] satisfies Column<Enquiry>[])),
     { id: 'received', header: 'Received', accessor: (e) => enquiryReceivedOn(e), sortable: true, cell: (e) => formatDayMonth(parseISODate(enquiryReceivedOn(e))) },
   ]
 
   return (
-    <DataTable
-      label="Enquiries"
-      data={rows}
-      columns={columns}
-      getRowId={(e) => e.id}
-      onRowClick={(e) => onOpen(e.id)}
-      initialSort={{ id: 'followUp', dir: 'asc' }}
-      pageSize={25}
-      toolbar={
-        <FilterBar
-          filters={FILTERS}
-          values={filters}
-          onChange={setFilters}
-          actions={
-            <Button onClick={onNew}>
-              <Plus />
-              New enquiry
-            </Button>
-          }
-        />
-      }
-      emptyState={
-        <EmptyState
-          compact
-          module="adm"
-          title={all.length ? (q.trim() ? `No enquiries match "${String(filters.q).trim()}"` : 'No enquiries match these filters') : 'No enquiries yet'}
-          description={all.length ? 'Clear the filters to see every enquiry.' : 'Add the first enquiry from a call, walk-in or the website.'}
-          action={all.length ? { label: 'Clear filters', onClick: () => setFilters({}) } : { label: 'New enquiry', onClick: onNew }}
-        />
-      }
-    />
+    <>
+      <DataTable
+        label="Enquiries"
+        data={rows}
+        columns={columns}
+        getRowId={(e) => e.id}
+        onRowClick={(e) => onOpen(e.id)}
+        initialSort={{ id: 'followUp', dir: 'asc' }}
+        pageSize={25}
+        selectable={canAssign}
+        bulkActions={canAssign ? [{ label: (sel) => `Assign to… (${sel.length})`, icon: UserCheck, onClick: (sel) => setAssigning(sel.map((e) => e.id)) }] : []}
+        toolbar={
+          <FilterBar
+            filters={FILTERS}
+            values={filters}
+            onChange={setFilters}
+            actions={
+              <Button onClick={onNew}>
+                <Plus />
+                New enquiry
+              </Button>
+            }
+          />
+        }
+        emptyState={
+          <EmptyState
+            compact
+            module="adm"
+            title={all.length ? (q.trim() ? `No enquiries match "${q.trim()}"` : 'No enquiries match these filters') : 'No enquiries yet'}
+            description={all.length ? 'Clear the filters to see every enquiry.' : real ? 'Add the first enquiry, or record a home visit in the ZoCampus app.' : 'Add the first enquiry from a call, walk-in or the website.'}
+            action={all.length ? { label: 'Clear filters', onClick: () => setFilters({}) } : { label: 'New enquiry', onClick: onNew }}
+          />
+        }
+      />
+      <AssignDialog leadIds={assigning ?? []} open={assigning !== null} onOpenChange={(o) => !o && setAssigning(null)} />
+    </>
   )
 }

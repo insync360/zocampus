@@ -356,7 +356,8 @@ export interface LeaveRequest {
   days?: number
 }
 
-export type EnquirySource = 'walk-in' | 'website' | 'whatsapp' | 'referral' | 'phone'
+/** The mock's sources, plus the real leads' field, fair and import (shared/admissions-field.ts LEAD_SOURCES). */
+export type EnquirySource = 'walk-in' | 'website' | 'whatsapp' | 'referral' | 'phone' | 'field' | 'fair' | 'import'
 /** One list of stages for the mock CRM and the real leads (shared/admissions-field.ts, Phase 4). */
 export type { EnquiryStage } from '@shared/admissions-field'
 import type { EnquiryStage } from '@shared/admissions-field'
@@ -370,9 +371,28 @@ export interface Enquiry {
   source: EnquirySource
   stage: EnquiryStage
   counsellorId: string
+  /** '' for a real lead with no follow-up set. */
   nextFollowUp: ISODate
-  notes: { at: string; text: string }[]
+  /** `by`: who wrote it (real leads). */
+  notes: { at: string; text: string; by?: string }[]
   documents: { name: string; received: boolean }[]
+  /** A real school's lead (src/data/admissions/view.ts leadToEnquiry): what the mock's enquiries don't have. */
+  lead?: LeadExtras
+}
+
+/** The parts of a real lead (shared/admissions-field.ts ApiLead) beyond the mock's Enquiry. */
+export interface LeadExtras {
+  ownerName: string | null
+  area?: string
+  pinCode?: string
+  address?: string
+  currentSchool?: string
+  admissionYear: string
+  reopened: boolean
+  visitedByOthers: boolean
+  /** The IST date it was created. */
+  receivedOn: ISODate
+  createdByName: string
 }
 
 export interface Payslip {
@@ -1284,7 +1304,7 @@ export interface SchoolProfile extends School {
 }
 
 /** Staff login roles. Parents sign in through the parent app, not from Settings → Users. */
-export type LoginRole = Exclude<PermissionRole, 'parent'> | 'staff'
+export type LoginRole = Exclude<PermissionRole, 'parent'> | 'staff' | 'sales_executive'
 
 export interface UserLogin {
   id: string

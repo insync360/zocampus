@@ -4,20 +4,7 @@ import { CalendarPlus, MessageCircle, Phone, RotateCcw, UserPlus } from 'lucide-
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatDateTime, formatTime, parseISODate } from '@/lib/format'
-import {
-  COUNSELLOR_IDS,
-  enquiryReceivedOn,
-  getEnquiry,
-  getStaff,
-  getStudent,
-  isFollowUpOverdue,
-  sectionLabel,
-  TODAY_ISO,
-  TOMORROW_ISO,
-  type Enquiry,
-  type EnquiryStage,
-} from '@/mock'
-import { useDataStore } from '@/store'
+import { enquiryReceivedOn, getStudent, sectionLabel, type Enquiry, type EnquiryStage } from '@/mock'
 import { SidePanel, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -26,6 +13,16 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { BOARD_STAGES, classLabel, SOURCE_META, STAGE_LABEL } from './meta'
+import { admissionsErrorText, useAdmissions } from './source'
+import { LeadVisits } from './VisitList'
+
+const UNASSIGNED = 'unassigned'
+/** The day after `iso` (YYYY-MM-DD). */
+const nextDay = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
 
 interface EnquiryPanelProps {
   enquiryId?: string
@@ -35,10 +32,15 @@ interface EnquiryPanelProps {
   onLose: (id: string) => void
 }
 
-const when = (date: string, time?: string) => `${formatDate(parseISODate(date))}${time ? `, ${formatTime(time)}` : ''}`
+const when = (date: string, time?: string) => (date ? `${formatDate(parseISODate(date))}${time ? `, ${formatTime(time)}` : ''}` : 'Not set')
 
-/** Enquiry detail (wide SidePanel): contact, counsellor, stage, follow-up, WhatsApp templates, documents, application, assessment, notes. */
+/**
+ * Enquiry detail (wide SidePanel): contact, who it's assigned to, stage, follow-up, WhatsApp templates, documents,
+ * application, assessment, notes. A real school's lead (Phase 4) has no documents, assessment or Admit yet, and shows
+ * its field visits (photo, time, person, outcome, flags and the place) to those who may see them.
+ */
 export function EnquiryPanel({ enquiryId, open, onOpenChange, onAdmit, onLose }: EnquiryPanelProps) {
+  const { real, getEnquiry } = useAdmissions()
   const e = enquiryId ? getEnquiry(enquiryId) : undefined
   const closed = e?.stage === 'admitted' || e?.stage === 'lost'
 
@@ -48,7 +50,11 @@ export function EnquiryPanel({ enquiryId, open, onOpenChange, onAdmit, onLose }:
       onOpenChange={onOpenChange}
       size="wide"
       title={e?.childName ?? 'Enquiry'}
-      description={e ? `${classLabel(e.classApplying)} · ${e.id.toUpperCase()} · received ${formatDate(parseISODate(enquiryReceivedOn(e)))}` : undefined}
+      description={
+        e
+          ? `${classLabel(e.classApplying)} · ${real ? `for ${e.lead?.admissionYear ?? ''}` : e.id.toUpperCase()} · received ${formatDate(parseISODate(enquiryReceivedOn(e)))}`
+          : undefined
+      }
       footer={
         e &&
         (closed ? (
@@ -60,10 +66,12 @@ export function EnquiryPanel({ enquiryId, open, onOpenChange, onAdmit, onLose }:
             <Button variant="outline" onClick={() => onLose(e.id)}>
               Mark lost
             </Button>
-            <Button onClick={() => onAdmit(e.id)}>
-              <UserPlus />
-              Admit
-            </Button>
+            {!real && (
+              <Button onClick={() => onAdmit(e.id)}>
+                <UserPlus />
+                Admit
+              </Button>
+            )}
           </>
         ))
       }
@@ -75,10 +83,14 @@ export function EnquiryPanel({ enquiryId, open, onOpenChange, onAdmit, onLose }:
 
 function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => void }) {
   const navigate = useNavigate()
-  const update = useDataStore((s) => s.updateEnquiry)
-  const addNote = useDataStore((s) => s.addEnquiryNote)
+  const { real, today, owners, canAssign, canVisits, isFollowUpOverdue, ownerName, updateEnquiry, addEnquiryNote, assign } = useAdmissions()
+  // A write that fails says so and leaves the panel as it was (the mock's never fail).
+  const update = (id: string, patch: Parameters<typeof updateEnquiry>[1]) => updateEnquiry(id, patch)
+  const addNote = (id: string, text: string) => (real ? Promise.resolve() : addEnquiryNote(id, text))
+  const failed = (what: string) => (error: unknown) => toast.error(what, { description: admissionsErrorText(error) })
   const [scheduling, setScheduling] = useState(false)
-  const [date, setDate] = useState(e.nextFollowUp > TODAY_ISO ? e.nextFollowUp : TOMORROW_ISO)
+  const tomorrow = nextDay(today)
+  const [date, setDate] = useState(e.nextFollowUp > today ? e.nextFollowUp : tomorrow)
   const [time, setTime] = useState(e.followUpTime ?? '11:00')
   const [followUpError, setFollowUpError] = useState('')
   const [note, setNote] = useState('')
@@ -93,42 +105,58 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
   const appNo = `APP-26-${e.id.replace(/\D/g, '').padStart(3, '0')}`
   const reached = (stage: EnquiryStage) => stageIndex >= BOARD_STAGES.indexOf(stage)
   const application: { variant: StatusKey; label: string; detail: string } =
-    e.stage === 'admitted'
+    real && e.stage === 'admitted'
+      ? { variant: 'good', label: 'Admitted', detail: student ? `${student.admissionNo} · ${sectionLabel(student.sectionId)}` : 'Add the student in Students' }
+      : e.stage === 'admitted'
       ? { variant: 'good', label: 'Admitted', detail: student ? `Admission no. ${student.admissionNo} · ${sectionLabel(student.sectionId)}` : 'Admission confirmed' }
       : e.stage === 'lost'
         ? { variant: 'neutral', label: 'Closed', detail: e.lostReason ?? 'Enquiry closed' }
         : reached('offered')
           ? { variant: 'good', label: 'Offer sent', detail: `${appNo} · waiting for the family to confirm` }
           : reached('test')
-            ? { variant: 'warn', label: 'Assessment', detail: `${appNo} · ${e.testSlot ? formatDateTime(e.testSlot, TODAY_ISO) : 'slot not set yet'}` }
+            ? { variant: 'warn', label: 'Assessment', detail: `${appNo} · ${e.testSlot ? formatDateTime(e.testSlot, today) : 'slot not set yet'}` }
             : reached('applied')
               ? { variant: 'neutral', label: 'Submitted', detail: `${appNo} · ${received} of ${e.documents.length} documents in` }
               : { variant: 'neutral', label: 'Not applied yet', detail: 'The form is shared after the campus visit.' }
 
   function goTo(stage: EnquiryStage) {
-    if (stage === 'admitted') return onAdmit(e.id)
+    if (stage === 'admitted' && !real) return onAdmit(e.id)
     update(e.id, { stage })
-    addNote(e.id, `Moved to ${STAGE_LABEL[stage]}.`)
-    toast.success(`Moved to ${STAGE_LABEL[stage]}`, { description: e.childName })
+      .then(() => addNote(e.id, `Moved to ${STAGE_LABEL[stage]}.`))
+      .then(() => toast.success(`Moved to ${STAGE_LABEL[stage]}`, { description: stage === 'admitted' ? `${e.childName} · add the student in Students` : e.childName }))
+      .catch(failed('Stage not changed'))
   }
 
   function reopen() {
     const stage = e.lostFromStage ?? 'new'
     update(e.id, { stage, lostReason: undefined })
-    addNote(e.id, `Reopened at ${STAGE_LABEL[stage]}.`)
-    toast.success('Enquiry reopened', { description: `${e.childName} · ${STAGE_LABEL[stage]}` })
+      .then(() => addNote(e.id, `Reopened at ${STAGE_LABEL[stage]}.`))
+      .then(() => toast.success('Enquiry reopened', { description: `${e.childName} · ${STAGE_LABEL[stage]}` }))
+      .catch(failed('Not reopened'))
+  }
+
+  function changeOwner(value: string) {
+    const ownerId = value === UNASSIGNED ? null : value
+    const name = ownerId ? (owners.find((o) => o.id === ownerId)?.name ?? ownerId) : 'Unassigned'
+    assign([e.id], ownerId)
+      .then(() => addNote(e.id, `Assigned to ${name}.`))
+      .then(() => toast.success(ownerId ? 'Assigned' : 'Unassigned', { description: `${e.childName} · ${name}` }))
+      .catch(failed('Not assigned'))
   }
 
   function saveFollowUp() {
-    if (!date || date < TODAY_ISO) {
+    if (!date || date < today) {
       setFollowUpError(date ? 'Pick today or a later date.' : 'Pick a date.')
       return
     }
     setFollowUpError('')
     update(e.id, { nextFollowUp: date, followUpTime: time || undefined })
-    addNote(e.id, `Follow-up scheduled for ${when(date, time)}.`)
-    toast.success('Follow-up saved', { description: when(date, time) })
-    setScheduling(false)
+      .then(() => addNote(e.id, `Follow-up scheduled for ${when(date, time)}.`))
+      .then(() => {
+        toast.success('Follow-up saved', { description: when(date, time) })
+        setScheduling(false)
+      })
+      .catch(failed('Follow-up not saved'))
   }
 
   function sendTemplate(label: string) {
@@ -150,9 +178,12 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
   function addTimelineNote() {
     const text = note.trim()
     if (!text) return
-    addNote(e.id, text)
-    setNote('')
-    toast.success('Note added')
+    addEnquiryNote(e.id, text)
+      .then(() => {
+        setNote('')
+        toast.success('Note added')
+      })
+      .catch(failed('Note not added'))
   }
 
   return (
@@ -162,46 +193,93 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
           <div>
             <p className="text-sm font-semibold text-ink">{e.guardianName}</p>
             <p className="text-sm text-ink3 tabular-nums">{e.phone}</p>
-            <div className="mt-2 flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => toast.info(`Calling ${e.guardianName}`, { description: e.phone })}>
-                <Phone />
-                Call
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => toast.success('WhatsApp chat opened', { description: `${e.guardianName} · ${e.phone}` })}>
-                <MessageCircle />
-                WhatsApp
-              </Button>
-            </div>
+            {real ? (
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="outline" asChild>
+                  <a href={`tel:${e.phone.replace(/\s/g, '')}`}>
+                    <Phone />
+                    Call
+                  </a>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <a href={`https://wa.me/${e.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">
+                    <MessageCircle />
+                    WhatsApp
+                  </a>
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => toast.info(`Calling ${e.guardianName}`, { description: e.phone })}>
+                  <Phone />
+                  Call
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => toast.success('WhatsApp chat opened', { description: `${e.guardianName} · ${e.phone}` })}>
+                  <MessageCircle />
+                  WhatsApp
+                </Button>
+              </div>
+            )}
+            {e.lead && (e.lead.area || e.lead.address || e.lead.pinCode || e.lead.currentSchool) && (
+              <dl className="mt-3 flex flex-col gap-0.5 text-xs">
+                {(e.lead.address || e.lead.area || e.lead.pinCode) && (
+                  <div>
+                    <dt className="sr-only">Address</dt>
+                    <dd className="text-ink2">{[e.lead.address, e.lead.area, e.lead.pinCode].filter(Boolean).join(', ')}</dd>
+                  </div>
+                )}
+                {e.lead.currentSchool && (
+                  <div>
+                    <dt className="sr-only">Current school</dt>
+                    <dd className="text-ink3">Now at {e.lead.currentSchool}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
           </div>
           <div className="flex flex-col gap-2">
             <p className="flex items-center gap-1.5 text-sm text-ink2">
               <source.icon className="size-4 text-ink3" aria-hidden />
               Came in by {source.label.toLowerCase()}
+              {e.lead && <span className="text-ink3"> · added by {e.lead.createdByName}</span>}
             </p>
+            {(e.lead?.reopened || e.lead?.visitedByOthers) && (
+              <div className="flex flex-wrap gap-1.5">
+                {e.lead.reopened && <StatusPill variant="neutral" size="sm">Reopened</StatusPill>}
+                {e.lead.visitedByOthers && (
+                  <StatusPill variant="warn" size="sm">
+                    Visited by another person
+                  </StatusPill>
+                )}
+              </div>
+            )}
             <div className="flex flex-col gap-1">
-              <Label htmlFor="enq-counsellor" className="text-xs text-ink3">
-                Counsellor
+              <Label htmlFor="enq-owner" className="text-xs text-ink3">
+                Assigned to
               </Label>
-              <Select
-                value={e.counsellorId}
-                onValueChange={(v) => {
-                  const name = getStaff(v)?.name ?? v
-                  update(e.id, { counsellorId: v })
-                  addNote(e.id, `Counsellor changed to ${name}.`)
-                  toast.success('Counsellor changed', { description: `${e.childName} · ${name}` })
-                }}
-              >
-                <SelectTrigger id="enq-counsellor" size="sm" className="w-full bg-paper">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {COUNSELLOR_IDS.map((id) => (
-                    <SelectItem key={id} value={id}>
-                      {getStaff(id)?.name} · {getStaff(id)?.designation}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {canAssign ? (
+                <Select value={e.counsellorId || UNASSIGNED} onValueChange={changeOwner} disabled={real && e.stage === 'admitted'}>
+                  <SelectTrigger id="enq-owner" size="sm" className="w-full bg-paper">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {real && <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>}
+                    {/* An owner the list doesn't have (someone who has since lost the right) still shows by name. */}
+                    {e.counsellorId && !owners.some((o) => o.id === e.counsellorId) && <SelectItem value={e.counsellorId}>{ownerName(e) ?? 'Someone else'}</SelectItem>}
+                    {owners.map((o) => (
+                      <SelectItem key={o.id} value={o.id}>
+                        {o.name}
+                        {o.detail ? ` · ${o.detail}` : o.field ? ' · field visits' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <p id="enq-owner" className="text-sm text-ink">
+                  {ownerName(e) ?? 'Unassigned'}
+                </p>
+              )}
+              {real && e.stage === 'admitted' && <p className="text-xs text-ink3">Admitted: the credit stays with this person.</p>}
             </div>
           </div>
         </div>
@@ -265,7 +343,7 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
                 <Input
                   id="fu-date"
                   type="date"
-                  min={TODAY_ISO}
+                  min={today}
                   value={date}
                   onChange={(ev) => setDate(ev.target.value)}
                   aria-invalid={Boolean(followUpError) || undefined}
@@ -299,7 +377,7 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
               )}
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
+          {!real && <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => sendTemplate('Visit reminder')}>
               <MessageCircle />
               Send visit reminder
@@ -308,10 +386,30 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
               <MessageCircle />
               Documents pending
             </Button>
-          </div>
+          </div>}
         </Block>
       )}
 
+      {real && canVisits && (
+        <Block title="Visits">
+          <LeadVisits leadId={e.id} />
+        </Block>
+      )}
+
+      {real ? (
+        e.stage === 'admitted' && (
+          <Block title="Application">
+            <div className="flex flex-wrap items-center gap-3">
+              <StatusPill variant={application.variant}>{application.label}</StatusPill>
+              <span className="text-sm text-ink2">{application.detail}</span>
+              <Button size="sm" variant="outline" className="ml-auto" onClick={() => navigate(student ? `/admin/students/${student.id}` : '/admin/students?add=1')}>
+                {student ? 'Open student profile' : 'Add the student in Students'}
+              </Button>
+            </div>
+          </Block>
+        )
+      ) : (
+      <>
       <Block title="Documents" aside={`${received} of ${e.documents.length} received`}>
         <ul className="grid grid-cols-2 gap-x-4 gap-y-2">
           {e.documents.map((d, i) => (
@@ -356,6 +454,8 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
           </Button>
         </div>
       </Block>
+      </>
+      )}
 
       <Block title="Notes" aside={`${e.notes.length}`}>
         <div className="flex gap-2">
@@ -375,7 +475,10 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
             <li key={`${n.at}-${i}`} className="relative">
               <span aria-hidden className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-ink3/50 ring-2 ring-paper" />
               <p className="text-sm text-ink">{n.text}</p>
-              <p className="text-xs text-ink3">{formatDateTime(n.at, TODAY_ISO)}</p>
+              <p className="text-xs text-ink3">
+                {formatDateTime(n.at, today)}
+                {n.by ? ` · ${n.by}` : ''}
+              </p>
             </li>
           ))}
         </ol>
