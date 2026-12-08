@@ -69,6 +69,8 @@ export const MESSAGE_PURPOSES = [
   // Prompt 33: support access asked for or opened (to the school's admins), and a ticket answered (to its raiser).
   'support_access',
   'support_ticket',
+  // Phase 4: leads assigned to a field person ("New families to visit"), pushed to their app.
+  'admissions_assigned',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

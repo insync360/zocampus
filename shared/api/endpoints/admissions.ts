@@ -4,6 +4,7 @@
 // shared/api/upload.ts putUpload, then the visit names the ticket's uploadId.
 import type {
   ApiLead,
+  ApiLeadReadOnly,
   ApiVisit,
   AssignInput,
   AssignResult,
@@ -44,7 +45,8 @@ export function createAdmissionsApi(client: EndpointClient) {
   return {
     /** One page of leads, newest first; pass `nextCursor` back as `cursor`. */
     leads: (query: LeadListQuery = {}) => client.get<LeadPage>(`${BASE}/leads`, { query: leadQuery(query) }),
-    lead: (id: string) => client.get<ApiLead>(`${BASE}/leads/${enc(id)}`),
+    /** The lead; for a field person it may be the read-only view of someone else's lead they visited. */
+    lead: (id: string) => client.get<ApiLead | ApiLeadReadOnly>(`${BASE}/leads/${enc(id)}`),
     createLead: (body: LeadCreateInput, idempotencyKey?: string) =>
       client.post<ApiLead>(`${BASE}/leads`, body, { idempotencyKey }),
     updateLead: (id: string, body: LeadPatchInput, idempotencyKey?: string) =>

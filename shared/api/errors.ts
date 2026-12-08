@@ -68,6 +68,8 @@ export type ApiErrorCode =
   | 'not_app_user'
   | 'field_access_removed'
   | 'consent_required'
+  | 'bad_fix'
+  | 'lead_phone_mismatch'
   | 'internal_error'
   | 'service_unavailable'
   | 'network_error'

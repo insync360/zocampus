@@ -5,6 +5,7 @@ import { createDatabase } from '../../../db/pool'
 import { createPlatformDatabase } from '../../../db/school-scope'
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
+import { loadAdmissionsFixture } from './admissions-fixture'
 import { loadAuthFixture } from './auth-fixture'
 import { loadCircularsFixture } from './circulars-fixture'
 import { loadThreadsFixture } from './threads-fixture'
@@ -69,6 +70,8 @@ beforeAll(async () => {
   await loadPrivacyFixture(db.pool, b.schoolId)
   await loadLifecycleFixture(db.pool, a.schoolId)
   await loadLifecycleFixture(db.pool, b.schoolId)
+  await loadAdmissionsFixture(db.pool, a.schoolId, authA.userId)
+  await loadAdmissionsFixture(db.pool, b.schoolId, authB.userId)
   const supportUser = await supportFixtureUser(db.pool)
   await loadSupportFixture(db.pool, a.schoolId, supportUser, authA.userId)
   await loadSupportFixture(db.pool, b.schoolId, supportUser, authB.userId)

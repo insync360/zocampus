@@ -21,3 +21,21 @@ export const leadListQuery = z.object({
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(LEADS_PAGE_MAX).optional(),
 })
+
+/** GET /v1/admissions/visits: a day (IST, default today) and one person (default everyone, or yourself). */
+export const visitListQuery = z.object({
+  personId: z.uuid().optional(),
+  date: z.iso.date().optional(),
+})
+
+/** The longest scoreboard range, in days. */
+export const SCOREBOARD_MAX_DAYS = 366
+
+/** GET /v1/admissions/scoreboard: an IST date range, inclusive, at most SCOREBOARD_MAX_DAYS long. */
+export const scoreboardQuery = z
+  .object({ from: z.iso.date(), to: z.iso.date() })
+  .refine((q) => q.from <= q.to, { message: 'from must not be after to', path: ['to'] })
+  .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 < SCOREBOARD_MAX_DAYS, {
+    message: `at most ${SCOREBOARD_MAX_DAYS} days`,
+    path: ['to'],
+  })

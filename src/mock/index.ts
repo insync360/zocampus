@@ -744,6 +744,7 @@ export interface NotificationItem {
     | 'notice.supportBreakGlass'
     | 'notice.ticketReply'
     | 'notice.ticketResolved'
+    | 'notice.admissionsAssigned'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */

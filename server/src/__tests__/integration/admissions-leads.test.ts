@@ -7,10 +7,19 @@
 // School A (people harness): N-001 (admin), P-001 (principal), T-001 (teacher), T-002 (the other teacher); counsellor
 // and front office are people without a staff link. Two sales executives get staff records of their own here.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { ApiLead, Assignee, AssignResult, LeadPage, StaffFieldResult } from '@shared/admissions-field'
+import type {
+  ApiLead,
+  ApiVisit,
+  Assignee,
+  AssignResult,
+  LeadPage,
+  StaffFieldResult,
+  VisitResult,
+} from '@shared/admissions-field'
 import type { MeResponse } from '@shared/auth'
 import { seedSchoolUsers } from '../../db/seed/users'
 import { uuidv7 } from '../../lib/uuid'
+import { TEST_NOW } from '../helpers'
 import { Browser } from './auth-harness'
 import { createPeopleHarness, PASSWORD, type PeopleHarness, type Person } from './people-harness'
 
@@ -457,6 +466,42 @@ describe('school isolation', () => {
     expect(inB.body.reopened).toBeFalsy()
   })
 
-  // Lane A2 serves the visits; front office (no admissions.visits.view) must get them without coordinates.
-  it.todo('front office sees no visit coordinates (lane A2)')
+  // Lane A2 serves the visits; front office (no admissions.visits.view) gets them without coordinates or the photo.
+  it('front office sees no visit coordinates (lane A2)', async () => {
+    const capturedAt = new Date(Date.parse(TEST_NOW) - 5 * 60_000).toISOString()
+    const visit = await (
+      await as('se1')
+    ).post<VisitResult & Refusal>(
+      '/api/v1/admissions/visits',
+      {
+        lead: { childName: 'Visit Child', classApplying: 'Class 1', parentName: 'Visit Parent', phone: newPhone() },
+        visit: {
+          clientId: uuidv7(),
+          photoUploadId: null,
+          consent: { given: false, parentName: null, version: 'v1', lang: 'en' },
+          lat: 12.95,
+          lng: 77.61,
+          accuracyM: 10,
+          locationAt: capturedAt,
+          capturedAt,
+          mockLocation: false,
+          outcome: 'interested',
+        },
+      },
+      key(),
+    )
+    expect(visit.status, JSON.stringify(visit.body)).toBe(201)
+    const lead = await (await as('frontOffice')).get<ApiLead>(`${LEADS}/${visit.body.lead.id}`)
+    expect(lead.status).toBe(200)
+    const visits = await (await as('frontOffice')).get<ApiVisit[]>(`${LEADS}/${visit.body.lead.id}/visits`)
+    expect(visits.status).toBe(200)
+    expect(visits.body).toHaveLength(1)
+    expect(visits.body[0]).toMatchObject({ lat: null, lng: null })
+    expect((await (await as('frontOffice')).get(`/api/v1/admissions/visits/${visit.body.visit.id}/photo`)).status).toBe(
+      403,
+    )
+    // The principal (admissions.visits.view) gets the place.
+    const pr = await (await as('principal')).get<ApiVisit[]>(`${LEADS}/${visit.body.lead.id}/visits`)
+    expect(pr.body[0]).toMatchObject({ lat: 12.95, lng: 77.61 })
+  })
 })
