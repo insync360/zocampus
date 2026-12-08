@@ -512,6 +512,50 @@ describe('the proof itself', () => {
   })
 })
 
+describe('a family named by id alone (lane M re-review: no phone asked on someone else’s family)', () => {
+  /** A visit naming the lead by id only: no child, class, parent or phone. */
+  const byIdOnly = (id: string) => {
+    const b = body()
+    return { ...b, lead: { id } }
+  }
+
+  it('someone else’s lead the visitor has visited before: recorded, read-only answer, the lead unchanged', async () => {
+    const owned = await record('se1', body())
+    // se2 visits it first with its phone (the proof of finding the family).
+    await record('se2', body({ id: owned.lead.id, phone: owned.lead.phone }))
+    const again = await record('se2', byIdOnly(owned.lead.id))
+    expect(again.lead).toMatchObject({ readOnly: true, id: owned.lead.id, ownerName: se.one.name })
+    expect(again.duplicateOwnerName).toBe(se.one.name)
+    const { rows } = await p.h.db.pool.query(
+      'SELECT child_name, parent_name, phone_e164, owner_id FROM admission_leads WHERE id = $1',
+      [owned.lead.id],
+    )
+    expect(rows[0]).toEqual({ child_name: 'Ishaan Verma', parent_name: 'Neha Verma', phone_e164: owned.lead.phone, owner_id: se.one.staffId })
+    expect(await count('admission_visits', 'lead_id = $2 AND visited_by = $3', [owned.lead.id, se.two.staffId])).toBe(2)
+  })
+
+  it('the visitor’s own lead by id alone: recorded (and a Lost one reopens with its details kept)', async () => {
+    const own = await record('se1', body())
+    expect((await record('se1', byIdOnly(own.lead.id))).lead.id).toBe(own.lead.id)
+    await (await as('counsellor')).request('PATCH', `${API}/leads/${own.lead.id}`, { stage: 'lost', lostReason: 'No reply' }, key())
+    const back = await record('se1', byIdOnly(own.lead.id))
+    expect(back.reopened).toBe(true)
+    expect(back.lead).toMatchObject({ stage: 'contacted', childName: 'Ishaan Verma', parentName: 'Neha Verma', phone: own.lead.phone })
+  })
+
+  it('a lead they never visited and don’t own, by id alone: refused (an id is no proof of finding the family)', async () => {
+    const owned = await record('se1', body())
+    const refused = await record('se2', byIdOnly(owned.lead.id), 422)
+    expect(refused.error.code).toBe('lead_phone_mismatch')
+    expect(await count('admission_visits', 'lead_id = $2 AND visited_by = $3', [owned.lead.id, se.two.staffId])).toBe(0)
+  })
+
+  it('an id that names no lead, alone: refused, nothing made', async () => {
+    const r = await record('se1', byIdOnly(uuidv7()), 404)
+    expect(r.error.code).toBe('not_found')
+  })
+})
+
 describe('who sees which visits', () => {
   it('front office gets visits without coordinates; the principal with them', async () => {
     const r = await record('se1', body())

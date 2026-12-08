@@ -193,9 +193,8 @@ export interface ApiVisit {
   flags: VisitFlag[]
 }
 
-/** The family a visit is for: an existing lead (id) or a new one. */
-export interface VisitLeadInput {
-  id?: string
+/** A new family's details (all of them, as the parent gave them). */
+export interface VisitFamilyInput {
   childName: string
   classApplying: string
   parentName: string
@@ -205,6 +204,14 @@ export interface VisitLeadInput {
   address?: string
   currentSchool?: string
 }
+
+/**
+ * The family a visit is for: a new one (its details in full, no id), or an existing lead named by id, with any of the
+ * details optional. By id alone is enough for the visitor's own lead or one they visited before (the app no longer asks
+ * a parent's mobile for someone else's family); for a lead they never visited and don't own, the phone is the proof of
+ * finding the family (422 lead_phone_mismatch without it).
+ */
+export type VisitLeadInput = (VisitFamilyInput & { id?: undefined }) | ({ id: string } & Partial<VisitFamilyInput>)
 
 export interface VisitDetailsInput {
   /** The outbox item's id (a UUID): the visit is recorded once however often it is sent. */
@@ -615,7 +622,12 @@ const consentBody = z
 
 /** POST /v1/admissions/visits */
 export const visitBody = z.strictObject({
-  lead: z.strictObject({ id: z.uuid().optional(), ...familyFields }),
+  lead: z.union([
+    // An existing lead by id: the family's details are optional (checked when sent).
+    z.strictObject({ id: z.uuid(), ...z.object(familyFields).partial().shape }),
+    // A new family: every detail it needs.
+    z.strictObject(familyFields),
+  ]),
   visit: z
     .strictObject({
       clientId: z.uuid(),

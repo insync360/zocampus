@@ -98,12 +98,15 @@ function updateRefused(fn: (list: RefusedVisit[]) => RefusedVisit[]): Promise<Re
 
 export const loadRefusedVisits = () => updateRefused((list) => (Array.isArray(list) ? list : []))
 export const addRefusedVisit = (entry: RefusedVisit) => updateRefused((list) => [...list.filter((r) => r.item.id !== entry.item.id), entry])
-/** Takes a refused visit off the list; returns it (null when it wasn't there). */
-export async function takeRefusedVisit(id: string): Promise<RefusedVisit | null> {
+/**
+ * Takes a refused visit off the list; returns it (null when it wasn't there). With `at`, only the entry refused at that
+ * time: a newer refusal of the same visit (its resend refused again meanwhile) stays listed.
+ */
+export async function takeRefusedVisit(id: string, at?: number): Promise<RefusedVisit | null> {
   let taken: RefusedVisit | null = null
   await updateRefused((list) => {
-    taken = list.find((r) => r.item.id === id) ?? null
-    return list.filter((r) => r.item.id !== id)
+    taken = list.find((r) => r.item.id === id && (at === undefined || r.at === at)) ?? null
+    return taken ? list.filter((r) => r !== taken) : list
   })
   return taken
 }
@@ -202,6 +205,16 @@ const isStorageRefusal = (error: unknown) => error instanceof UploadError && err
 /** Storage refused the photo twice. */
 export const UPLOAD_REFUSED = 'upload_refused'
 
+/**
+ * A failure the server or storage answered, worth waiting on: not offline (nothing answered), not a sign-in being
+ * refreshed (401), not the first send still running (409 idempotency_in_progress). Those settle by themselves.
+ */
+function countsTowardBackoff(error: unknown): boolean {
+  const status = answeredStatus(error)
+  if (status === 0 || status === 401) return false
+  return !(error instanceof ApiError && error.code === 'idempotency_in_progress')
+}
+
 /** The HTTP status a failed send got: 0 when nothing answered (offline). */
 function answeredStatus(error: unknown): number {
   if (error instanceof ApiError || error instanceof UploadError) return error.status
@@ -243,7 +256,7 @@ export async function sendVisitItem(item: OutboxItem): Promise<VisitResult> {
       backoff.delete(item.id)
       await forgetUpload(item.id)
       if (!discarded.has(item.id)) await addRefusedVisit({ item, reason: refusedReason(error), at: Date.now() })
-    } else if (answeredStatus(error) !== 0) {
+    } else if (countsTowardBackoff(error)) {
       // The server or storage answered with a failure: wait longer each time (offline costs nothing to retry).
       failedAnswer(item.id)
     }

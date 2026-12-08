@@ -1,7 +1,7 @@
 // The words for a visit that can't be sent (the outbox reporter and the Admissions tab's stuck cards say the same).
 import { ADMISSIONS_ERRORS } from '@shared/admissions-field'
 import type { WaitingVisit } from '../../data/staff/admissions'
-import { PHOTO_NOT_ON_PHONE, refusedReason } from '../../data/staff/visitOutbox'
+import { PHOTO_NOT_ON_PHONE, refusedReason, UPLOAD_REFUSED } from '../../data/staff/visitOutbox'
 
 type N = (key: string, vars?: Record<string, string>) => string
 
@@ -9,6 +9,7 @@ type N = (key: string, vars?: Record<string, string>) => string
 export function refusedText(reason: string | null, n: N): string {
   if (reason === ADMISSIONS_ERRORS.fieldAccessRemoved) return n('admissions.stuckFieldAccess')
   if (reason === PHOTO_NOT_ON_PHONE) return n('admissions.stuckPhotoMissing')
+  if (reason === UPLOAD_REFUSED) return n('admissions.stuckUploadRefused')
   // Permanent refusals from the server's own checks (lane A2): never retried by the outbox, said plainly.
   if (reason === ADMISSIONS_ERRORS.consentRequired) return n('admissions.stuckConsent')
   if (reason === ADMISSIONS_ERRORS.badFix) return n('admissions.stuckBadFix')

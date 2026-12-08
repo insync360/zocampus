@@ -11,9 +11,10 @@ import { ApiError } from '@shared/api/client'
 import { queryClient } from '../src/api/queryClient'
 import { WaitingVisits } from '../src/components/admissions/bits'
 import { describeOutcome } from '../src/components/staff/outboxReports'
-import { discardVisit, retryVisit, saveVisit, sweepVisitPhotos, useWaitingVisits, VisitInvalidError, type VisitDraft } from '../src/data/staff/admissions'
+import { CAMERA_FILES_KEY, discardVisit, rememberCameraFile, retryVisit, saveVisit, sweepVisitPhotos, useWaitingVisits, VisitInvalidError, type VisitDraft } from '../src/data/staff/admissions'
 import { enqueueOutbox, flushOutbox, OUTBOX_STORAGE_KEY, resetOutboxForTests, setOutboxIdentity } from '../src/data/staff/outbox'
-import { useRefusedVisits, VISIT_REFUSED_KEY } from '../src/data/staff/visitOutbox'
+import { addRefusedVisit, takeRefusedVisit, UPLOAD_REFUSED, useRefusedVisits, VISIT_REFUSED_KEY } from '../src/data/staff/visitOutbox'
+import { refusedText } from '../src/components/admissions/visitText'
 import { t, type TFunction } from '../src/i18n'
 import { device, goodDevice, visitResult } from './helpers/admissionsFixtures'
 import { fail, type fakeServer } from './helpers/fakeServer'
@@ -222,6 +223,35 @@ describe('a visit never holds attendance (review I2)', () => {
   })
 })
 
+describe('round 2 (n1, n3, n4)', () => {
+  it('taking a refused visit by the entry read: a newer refusal of it is left (n1)', async () => {
+    online = false
+    await act(() => saveVisit(draft()))
+    const item = (await saved())[0] as never
+    await addRefusedVisit({ item, reason: 'validation_failed', at: 1 })
+    await addRefusedVisit({ item, reason: 'bad_fix', at: 2 })
+    expect(await takeRefusedVisit(draft().clientId, 1)).toBeNull()
+    expect(useRefusedVisits.getState().list).toMatchObject([{ reason: 'bad_fix', at: 2 }])
+    expect(await takeRefusedVisit(draft().clientId, 2)).toMatchObject({ at: 2 })
+    expect(useRefusedVisits.getState().list).toEqual([])
+  })
+
+  it('409 idempotency_in_progress does not count toward backoff: tried on every flush (n3)', async () => {
+    server.on('POST', '/v1/admissions/visits', () => fail(409, 'idempotency_in_progress'))
+    await act(() => saveVisit(draft()))
+    await waitFor(() => expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(1))
+    await act(async () => void (await flushOutbox()))
+    await act(async () => void (await flushOutbox()))
+    await act(async () => void (await flushOutbox()))
+    expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(4)
+  })
+
+  it('a photo storage refused has its own message (n4)', () => {
+    const n = (key: string) => t('native', key)
+    expect(refusedText(UPLOAD_REFUSED, n)).toBe("The photo couldn't be uploaded. Try again; if it keeps failing, ask the office.")
+  })
+})
+
 describe('Try again and Discard keep a visit safe (review I3, m4)', () => {
   it('Try again that cannot re-queue (signed out meanwhile) keeps the visit in the refused list', async () => {
     server.on('POST', '/v1/admissions/visits', () => fail(422, 'validation_failed'))
@@ -268,14 +298,21 @@ describe('before and after (review m6, m3)', () => {
     expect((await saved()).map((i) => i.kind)).toEqual(['visit'])
   })
 
-  it('the sweep deletes photos no visit names and camera files left by a killed app, and keeps the waiting one', async () => {
+  it('the sweep deletes photos no visit names, the camera files the visit flow recorded, and the pending result; nothing else (n2)', async () => {
     online = false
     await act(() => saveVisit(draft()))
     const d = device()
     d.keptPhotos.mockReturnValue(['file:///docs/visit-photos/p1.jpg', 'file:///docs/visit-photos/orphan.jpg'])
-    d.cameraLeftovers.mockResolvedValue(['file:///cache/ImagePicker/raw-1.jpg'])
-    expect(await sweepVisitPhotos()).toBe(2)
-    expect(d.deletePhoto.mock.calls.map(([uri]) => uri).sort()).toEqual(['file:///cache/ImagePicker/raw-1.jpg', 'file:///docs/visit-photos/orphan.jpg'])
+    d.cameraLeftovers.mockResolvedValue(['file:///cache/ImagePicker/pending.jpg'])
+    await rememberCameraFile('file:///cache/ImagePicker/raw-1.jpg')
+    expect(await sweepVisitPhotos()).toBe(3)
+    expect(d.deletePhoto.mock.calls.map(([uri]) => uri).sort()).toEqual([
+      'file:///cache/ImagePicker/pending.jpg',
+      'file:///cache/ImagePicker/raw-1.jpg',
+      'file:///docs/visit-photos/orphan.jpg',
+    ])
+    // The record is cleared once its files are gone.
+    expect(await AsyncStorage.getItem(CAMERA_FILES_KEY)).toBeNull()
   })
 })
 

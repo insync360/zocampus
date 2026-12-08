@@ -1,6 +1,7 @@
 // The Admissions tab's data (spec 2026-12-08 "The app's Admissions tab"): my leads (owner = me), a lead with its
 // visits, my visits today, the field stage moves and notes, and the visits waiting on this phone. Writes to a lead
 // (stage, notes) are online calls; a visit always goes through the outbox (src/data/staff/visitOutbox.ts).
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import {
@@ -128,6 +129,8 @@ export function useAddNote(id: string) {
 export interface VisitDraft {
   clientId: string
   lead: VisitLeadInput
+  /** How the visit is named on this phone ("Aarohi Rao · Class 1") when the lead is sent by id alone. */
+  shownAs?: { childName: string; classApplying: string }
   consent: { given: boolean; parentName: string | null; lang: ConsentLang }
   photo: { uri: string; sizeBytes: number } | null
   fix: { lat: number; lng: number; accuracyM: number; locationAt: number; mocked: boolean }
@@ -165,7 +168,7 @@ export function visitOutboxDraft(d: VisitDraft): Omit<OutboxItem, 'userId' | 'sc
     body,
     target: d.lead.id ?? 'new',
     // Shown on this phone only ("Rahul · Class 1"), never sent.
-    label: `${d.lead.childName} · ${d.lead.classApplying}`,
+    label: `${d.shownAs?.childName ?? d.lead.childName ?? ''} · ${d.shownAs?.classApplying ?? d.lead.classApplying ?? ''}`,
     ttlMs: null,
   }
 }
@@ -243,7 +246,8 @@ export async function retryVisit(id: string): Promise<void> {
   if (refused) {
     const { item } = refused
     await enqueueOutbox({ id: item.id, kind: item.kind, idempotencyKey: item.idempotencyKey, body: item.body, target: item.target, label: item.label, ttlMs: null, createdAt: item.createdAt })
-    await takeRefusedVisit(id)
+    // Only the entry read: if the resend was refused again meanwhile, that newer refusal stays.
+    await takeRefusedVisit(id, refused.at)
   }
   clearBackoff(id)
   await flushOutbox()
@@ -266,6 +270,38 @@ export async function discardVisit(id: string): Promise<void> {
 
 // ── Photo files no visit names ────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * The camera's own files the visit flow took (full-size, in the picker's cache), recorded the moment the camera returns
+ * and forgotten once resized or deleted: if the app is killed in between, the sweep deletes exactly these, and no other
+ * file in the cache (a homework or claim photo may be waiting there).
+ */
+export const CAMERA_FILES_KEY = 'zocampus.visits.cameraFiles'
+
+let cameraChain: Promise<unknown> = Promise.resolve()
+function updateCameraFiles(fn: (list: string[]) => string[]): Promise<void> {
+  const run = cameraChain.then(async () => {
+    let list: string[] = []
+    try {
+      const parsed = JSON.parse((await AsyncStorage.getItem(CAMERA_FILES_KEY)) ?? '[]') as unknown
+      if (Array.isArray(parsed)) list = parsed.filter((u): u is string => typeof u === 'string')
+    } catch {
+      list = []
+    }
+    const next = fn(list)
+    if (next.length) await AsyncStorage.setItem(CAMERA_FILES_KEY, JSON.stringify(next))
+    else await AsyncStorage.removeItem(CAMERA_FILES_KEY)
+  })
+  cameraChain = run.catch(() => undefined)
+  return run
+}
+export const rememberCameraFile = (uri: string) => updateCameraFiles((list) => [...list.filter((u) => u !== uri), uri])
+export const forgetCameraFile = (uri: string) => updateCameraFiles((list) => list.filter((u) => u !== uri))
+async function cameraFiles(): Promise<string[]> {
+  let found: string[] = []
+  await updateCameraFiles((list) => (found = list))
+  return found
+}
+
 /** Photos the visit flow is holding right now (taken, not saved yet): never swept. */
 const inProgress = new Set<string>()
 export const holdPhoto = (uri: string) => inProgress.add(uri)
@@ -283,11 +319,15 @@ export async function sweepVisitPhotos(): Promise<number> {
     if (uri) named.add(uri)
   }
   let removed = 0
-  // Kept photos no visit names, and raw camera files left when the system killed the app behind the camera.
-  for (const uri of [...keptPhotos(), ...(await cameraLeftovers())]) {
+  // Kept photos no visit names; the camera files this flow recorded; the picker's pending result (the system killed
+  // the app behind the camera).
+  const camera = await cameraFiles()
+  for (const uri of new Set([...keptPhotos(), ...camera, ...(await cameraLeftovers())])) {
     if (named.has(uri) || inProgress.has(uri)) continue
     deletePhoto(uri)
     removed += 1
   }
+  const swept = camera.filter((uri) => !inProgress.has(uri))
+  if (swept.length) await updateCameraFiles((list) => list.filter((u) => !swept.includes(u)))
   return removed
 }
