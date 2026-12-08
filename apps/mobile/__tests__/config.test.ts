@@ -172,6 +172,20 @@ describe('app.config', () => {
       expect(evaluate('staging').locales).toBeUndefined()
     })
 
+    it('allows HTTPS only (App Transport Security), with local networking for a development build', () => {
+      for (const variant of ['staging', 'production']) {
+        expect(evaluate(variant).ios?.infoPlist?.NSAppTransportSecurity).toEqual({
+          NSAllowsArbitraryLoads: false,
+          NSAllowsLocalNetworking: true,
+        })
+      }
+    })
+
+    it("signs push for the production APNs gateway in the production app only", () => {
+      expect(options(evaluate('production'), 'expo-notifications')).toEqual({ mode: 'production' })
+      expect(options(evaluate('staging'), 'expo-notifications')).toEqual({ mode: 'development' })
+    })
+
     it('gives an iOS build the Hindi and Kannada permission prompts, for every permission', () => {
       const cfg = evaluate('staging', { EAS_BUILD_PLATFORM: 'ios' })
       expect(cfg.locales).toEqual({ hi: './locales/ios/hi.json', kn: './locales/ios/kn.json' })

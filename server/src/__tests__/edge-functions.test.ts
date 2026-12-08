@@ -30,3 +30,29 @@ describe('forwarded_host.js (/api/*, viewer request)', () => {
     expect(out.headers['x-forwarded-host']).toEqual({ value: 'aarambh.schoolos.in' })
   })
 })
+
+describe('spa_rewrite.js (app, viewer request)', () => {
+  const handler = load('spa_rewrite.js')
+  const served = (uri: string) => handler({ request: { uri, headers: {} } }).uri
+
+  it('serves the shell for client-side routes', () => {
+    expect(served('/parent/fees')).toBe('/index.html')
+    expect(served('/admin/students/123')).toBe('/index.html')
+    expect(served('/')).toBe('/index.html')
+  })
+
+  it('passes real files through', () => {
+    expect(served('/assets/index-abc.js')).toBe('/assets/index-abc.js')
+    expect(served('/manifest.webmanifest')).toBe('/manifest.webmanifest')
+  })
+
+  // The iOS apple-app-site-association file has no extension: iOS must get the JSON itself, not index.html.
+  it('never rewrites the well-known files, with or without an extension', () => {
+    expect(served('/.well-known/apple-app-site-association')).toBe('/.well-known/apple-app-site-association')
+    expect(served('/.well-known/assetlinks.json')).toBe('/.well-known/assetlinks.json')
+  })
+
+  it('still rewrites a route that only mentions well-known further down', () => {
+    expect(served('/parent/.well-known/x')).toBe('/index.html')
+  })
+})

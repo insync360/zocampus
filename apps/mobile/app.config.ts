@@ -230,6 +230,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       associatedDomains: associatedDomains(v),
       // HTTPS only (the system's TLS), which is exempt: no export-compliance question on every TestFlight upload.
       config: { usesNonExemptEncryption: false },
+      // App Transport Security pinned here, not left to the template: HTTPS only (the API, Razorpay, the web links).
+      // Local networking stays allowed, so a development build still reaches Metro on the LAN.
+      infoPlist: { NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true } },
       // The permission strings (IOS_PERMISSIONS) are written by the plugins below.
       ...(plist ? { googleServicesFile: plist } : {}),
     },
@@ -242,7 +245,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // React Native 0.88's Gradle plugin needs this exact NDK; Gradle's default (27.x) crashes clang on reanimated.
       // iOS: React Native Firebase's pods need static frameworks (iOS builds come later; Android ignores this).
       ['expo-build-properties', { android: { ndkVersion: '28.2.13676358' }, ios: { useFrameworks: 'static' } }],
-      'expo-notifications',
+      // aps-environment: the production APNs gateway for the production app, development otherwise (iOS only; the
+      // Android side of the plugin doesn't read `mode`).
+      ['expo-notifications', { mode: variant === 'production' ? 'production' : 'development' }],
       // Optional fingerprint unlock (src/lock): adds USE_BIOMETRIC and USE_FINGERPRINT on Android.
       ['expo-local-authentication', { faceIDPermission: IOS_PERMISSIONS.faceId }],
       // The native date picker for the apply-leave sheet.

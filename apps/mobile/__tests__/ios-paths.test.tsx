@@ -100,7 +100,7 @@ describe('push on iOS', () => {
     expect(notifications.getDevicePushTokenAsync).not.toHaveBeenCalled()
     expect(notifications.setNotificationChannelAsync).not.toHaveBeenCalled()
     expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled()
-    expect(result).toBe('failed')
+    expect(result).toBe('unsupported')
     expect(puts).toEqual([])
   })
 

@@ -15,7 +15,8 @@ const FCM_KEY = 'zocampus.fcm'
 /** The platform the server records the token under (it accepts android and ios). */
 export const devicePlatform = (): 'android' | 'ios' => (Platform.OS === 'ios' ? 'ios' : 'android')
 
-export type PushResult = 'registered' | 'not_allowed' | 'failed'
+/** 'unsupported': this phone can't take push yet (an iPhone, until Firebase Messaging is added). */
+export type PushResult = 'registered' | 'not_allowed' | 'failed' | 'unsupported'
 
 /**
  * The FCM token in a device token, or null. On iOS expo-notifications gives the APNs token (type 'ios'), which the
@@ -36,7 +37,7 @@ export interface PushDeps {
 export async function registerPush({ api, prefs, variant }: PushDeps): Promise<PushResult> {
   // iOS can't register yet (fcmTokenOf), so it isn't asked for a permission that would bring nothing; the prompt stays
   // unused for when it can.
-  if (Platform.OS !== 'android') return 'failed'
+  if (Platform.OS !== 'android') return 'unsupported'
   try {
     // Android 13+ shows the permission prompt only once a channel exists. Channels are Android's alone.
     await Notifications.setNotificationChannelAsync('default', {
