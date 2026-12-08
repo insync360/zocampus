@@ -30,6 +30,7 @@ import {
   leadActorOf,
   leadAuditView,
   listLeads,
+  ownerChanges,
   requireAdmissionsOn,
   setStaffField,
   updateLead,
@@ -165,7 +166,8 @@ export function admissionsRoutes() {
       const leads = await withSchoolFor(c, async (scope) => {
         await requireAdmissionsOn(scope)
         const changes = await assignLeads(scope, clock, leadIds, ownerId)
-        for (const { before, after } of changes) {
+        // A lead already theirs: nothing changed, nothing to audit (review M2).
+        for (const { before, after } of ownerChanges(changes)) {
           await audit(
             scope,
             ctx,
@@ -204,12 +206,24 @@ export function admissionsRoutes() {
       const ctx = auditContextOf(c)
       const result = await withSchoolFor(c, async (scope) => {
         await requireAdmissionsOn(scope)
-        const { before, ...result } = await setStaffField(scope, clock, id, on)
+        const { before, unassignedIds, ...result } = await setStaffField(scope, clock, id, on)
+        const unassigned = unassignedIds.length
         await audit(scope, ctx, 'staff.admissions_field', { type: 'staff', id }, before, {
           on: result.on,
-          unassigned: result.unassigned,
+          unassigned,
         })
-        const body = { staffId: id, ...result }
+        // Each lead sent back to Unassigned gets its own entry, so its history shows who had it (review I3).
+        for (const leadId of unassignedIds) {
+          await audit(
+            scope,
+            ctx,
+            'admission_lead.assign',
+            { type: 'admission_lead', id: leadId },
+            { ownerId: id },
+            { ownerId: null, reason: 'field_switch_off' },
+          )
+        }
+        const body = { staffId: id, ...result, unassigned }
         await completeIdempotentIn(c, scope.tx, 200, body)
         return body
       })

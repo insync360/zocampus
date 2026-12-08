@@ -295,3 +295,29 @@ describe('redaction runs in linear time', () => {
     expect(ms).toBeLessThan(100)
   })
 })
+
+describe('visit coordinates (review M7)', () => {
+  it('masks latitude, longitude and coordinate keys whatever their spelling', () => {
+    expect(
+      redact({
+        lat: 12.97,
+        lng: 77.59,
+        latitude: 12.97,
+        longitude: 77.59,
+        coords: { lat: 12.97, lng: 77.59 },
+        visit: { lat: 12.97, lng: 77.59, accuracyM: 12, outcome: 'interested' },
+        latency: 30,
+        language: 'en',
+      }),
+    ).toEqual({
+      lat: REDACTED,
+      lng: REDACTED,
+      latitude: REDACTED,
+      longitude: REDACTED,
+      coords: REDACTED,
+      visit: { lat: REDACTED, lng: REDACTED, accuracyM: 12, outcome: 'interested' },
+      latency: 30,
+      language: 'en',
+    })
+  })
+})

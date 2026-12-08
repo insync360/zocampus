@@ -14,6 +14,7 @@ import {
   fixProblem,
   isAdmissionYear,
   leadCreateBody,
+  leadPatchBody,
   normaliseIndianMobile,
   stageAfterVisit,
   visitBody,
@@ -182,6 +183,41 @@ describe('visit flags', () => {
     expect(visitBody.safeParse({ lead, visit: { ...visit, photoUploadId: null } }).success).toBe(true)
     const given = { ...visit, consent: { given: true, parentName: null, version: 'v1', lang: 'en' } }
     expect(visitBody.safeParse({ lead, visit: given }).success).toBe(false)
+  })
+})
+
+describe('blank optional text (review I1)', () => {
+  const family = { childName: 'A', classApplying: '1', parentName: 'B', phone: '9876543210' }
+
+  it('a blank or whitespace-only optional field is absent on create and in a visit', () => {
+    const blank = { area: '', address: '   ', currentSchool: ' ', pinCode: '', note: '  ' }
+    const r = leadCreateBody.parse({ ...family, ...blank })
+    for (const k of Object.keys(blank)) expect(r[k as keyof typeof r], k).toBeUndefined()
+    expect(leadCreateBody.parse({ ...family, area: ' Jayanagar ' }).area).toBe('Jayanagar')
+    expect(leadCreateBody.safeParse({ ...family, pinCode: '56001' }).success).toBe(false)
+
+    const visit = {
+      clientId: '01890000-0000-7000-8000-000000000001',
+      photoUploadId: null,
+      consent: { given: false, parentName: null, version: 'v1', lang: 'en' },
+      lat: 12.97,
+      lng: 77.59,
+      accuracyM: 12,
+      locationAt: '2026-12-08T10:00:00+05:30',
+      capturedAt: '2026-12-08T10:00:01+05:30',
+      mockLocation: false,
+      outcome: 'interested',
+      note: ' ',
+    }
+    const v = visitBody.parse({ lead: { ...family, area: '', address: ' ', currentSchool: '', pinCode: '' }, visit })
+    expect(v.lead).toEqual({ ...family, phone: '+919876543210' })
+    expect(v.visit.note).toBeUndefined()
+  })
+
+  it('a blank optional field in a PATCH clears it (null)', () => {
+    const r = leadPatchBody.parse({ area: '', address: '  ', currentSchool: ' ', pinCode: '' })
+    expect(r).toEqual({ area: null, address: null, currentSchool: null, pinCode: null })
+    expect(leadPatchBody.parse({ area: ' HSR ' }).area).toBe('HSR')
   })
 })
 

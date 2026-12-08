@@ -79,6 +79,8 @@ export const ERROR_STATUS = {
   idempotency_key_reused: 422,
   // Admissions (Phase 4): the person can't own leads (no field visits, no office Admissions).
   not_assignable: 422,
+  // Admissions (Phase 4): the "Admissions visits" switch is for people who can use the app (not desk roles only).
+  not_app_user: 422,
   // WhatsApp sign-in codes: WhatsApp refused a known parent's code and no SMS can carry it (auth/parent.ts). Only for a
   // number that is a parent's; any other number keeps the usual 202.
   code_undeliverable: 422,

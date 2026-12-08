@@ -28,6 +28,7 @@ import {
   type LeadPage,
   type LeadSource,
 } from '@shared/admissions-field'
+import { appRolesOf } from '@shared/app-auth'
 import { ROLE_PRIORITY, type SchoolRole } from '@shared/auth'
 import { effectiveModules, parseModuleSwitches } from '@shared/modules'
 import { can, isMatrixRole, moduleLevelsOf, type Principal } from '@shared/permissions'
@@ -622,7 +623,8 @@ export async function addNote(
 
 /**
  * POST /leads/assign: every lead to `ownerId` (null: unassigned). All or nothing: an unknown lead is 404, an Admitted
- * one whose owner would change is 409 admitted_locked. Returns each lead before and after.
+ * one whose owner would change is 409 admitted_locked. Returns each lead before and after (unchanged
+ * ones too: see ownerChanges).
  */
 export async function assignLeads(
   scope: SchoolScope,
@@ -650,16 +652,23 @@ export async function assignLeads(
   return before.map((b, i) => ({ before: b, after: after[i]! }))
 }
 
+/** Of assignLeads' pairs, those whose owner actually changed. */
+export function ownerChanges(pairs: { before: ApiLead; after: ApiLead }[]): { before: ApiLead; after: ApiLead }[] {
+  return pairs.filter(({ before, after }) => before.ownerId !== after.ownerId)
+}
+
 /**
  * PUT /staff/:id/field: the "Admissions visits" switch. Off stamps when; the person's open leads (not Admitted, not
- * Lost) go back to Unassigned unless they can still hold leads another way (a sales executive, or office Admissions).
+ * Lost) go back to Unassigned unless they can still hold leads another way (a sales executive, or office Admissions);
+ * `unassignedIds` names them, for each lead's own audit. On is refused (422 not_app_user) for someone who can't use the
+ * app: no account here, or only desk roles (admin, accountant, front office, counsellor).
  */
 export async function setStaffField(
   scope: SchoolScope,
   clock: Clock,
   staffId: string,
   on: boolean,
-): Promise<{ before: { on: boolean }; on: boolean; offAt: string | null; unassigned: number }> {
+): Promise<{ before: { on: boolean }; on: boolean; offAt: string | null; unassignedIds: string[] }> {
   const { rows } = await scope.tx.execute<{ admissions_field: boolean; admissions_field_off_at: Date | string | null }>(
     sql`SELECT admissions_field, admissions_field_off_at FROM staff WHERE id = ${staffId}::uuid FOR UPDATE`,
   )
@@ -668,12 +677,22 @@ export async function setStaffField(
   const now = clock.now()
   if (on === row.admissions_field) {
     const offAt = row.admissions_field_off_at ? iso(row.admissions_field_off_at) : null
-    return { before: { on }, on, offAt: on ? null : offAt, unassigned: 0 }
+    return { before: { on }, on, offAt: on ? null : offAt, unassignedIds: [] }
+  }
+  if (on) {
+    const [person] = await staffPeople(scope, staffId)
+    if (!person || appRolesOf(person.roles.filter((r) => r !== 'parent')).length === 0) {
+      throw new AppError(
+        'not_app_user',
+        "Admissions visits are done in the ZoCampus app, and this person can't use it: give them a teaching, " +
+          'staff or sales role first.',
+      )
+    }
   }
   await scope.tx.execute(sql`
     UPDATE staff SET admissions_field = ${on}, admissions_field_off_at = ${on ? null : now}
      WHERE id = ${staffId}::uuid`)
-  let unassigned = 0
+  let unassignedIds: string[] = []
   if (!on) {
     const [person] = await staffPeople(scope, staffId)
     const h = person ? (await holdingOf(scope, [person])).get(staffId) : undefined
@@ -682,8 +701,8 @@ export async function setStaffField(
         UPDATE admission_leads SET owner_id = NULL, updated_at = ${now}
          WHERE owner_id = ${staffId}::uuid AND stage NOT IN ('admitted', 'lost') AND anonymised_at IS NULL
         RETURNING id`)
-      unassigned = moved.length
+      unassignedIds = moved.map((m) => m.id).sort()
     }
   }
-  return { before: { on: row.admissions_field }, on, offAt: on ? null : now.toISOString(), unassigned }
+  return { before: { on: row.admissions_field }, on, offAt: on ? null : now.toISOString(), unassignedIds }
 }

@@ -219,6 +219,35 @@ describe('leads', () => {
   })
 })
 
+describe('blank optional text (review I1)', () => {
+  const stored = async (id: string) =>
+    (
+      await p.h.db.pool.query<{ area: string | null; address: string | null; current_school: string | null }>(
+        'SELECT area, address, current_school FROM admission_leads WHERE id = $1',
+        [id],
+      )
+    ).rows[0]
+
+  it('POST and PATCH with "" or spaces store nothing (null), not a 500', async () => {
+    const lead = await create('counsellor', family({ area: '', address: '   ', currentSchool: ' ', note: ' ' }))
+    expect(await stored(lead.id)).toEqual({ area: null, address: null, current_school: null })
+    expect(lead.notes).toEqual([])
+
+    await patch('counsellor', lead.id, { area: 'Jayanagar', address: '12 MG Road', currentSchool: 'DPS' })
+    await patch('counsellor', lead.id, { area: '', address: ' ', currentSchool: '' })
+    expect(await stored(lead.id)).toEqual({ area: null, address: null, current_school: null })
+  })
+
+  it('a Lost lead reopened with blank fields keeps what it had', async () => {
+    const phone = newPhone()
+    const lead = await create('counsellor', family({ phone, area: 'Jayanagar' }))
+    await patch('counsellor', lead.id, { stage: 'lost', lostReason: 'Fees' })
+    const again = await create('counsellor', family({ phone, area: '' }))
+    expect(again).toMatchObject({ id: lead.id, reopened: true })
+    expect((await stored(lead.id))!.area).toBe('Jayanagar')
+  })
+})
+
 describe('the same family this admission year', () => {
   it('a second lead is 409 duplicate_lead with the existing lead and its owner; another year is a new lead', async () => {
     const phone = newPhone()
@@ -268,6 +297,16 @@ describe('assigning', () => {
     ])
     // An unknown lead: nothing changes.
     await assign([lead.id, uuidv7()], null, 404)
+  })
+
+  it('assigning a lead to its current owner changes nothing and audits nothing (review M2)', async () => {
+    const lead = await create('counsellor', family())
+    const other = await create('counsellor', family())
+    await assign([lead.id], se.one.staffId)
+    const again = await assign([lead.id, other.id], se.one.staffId)
+    expect(again.leads.map((l) => l.ownerId)).toEqual([se.one.staffId, se.one.staffId])
+    expect(await auditOf('admission_lead.assign', lead.id)).toHaveLength(1)
+    expect(await auditOf('admission_lead.assign', other.id)).toHaveLength(1)
   })
 
   it('Admitted fixes the credit to the owner; reassigning it is 409 admitted_locked', async () => {
@@ -322,9 +361,46 @@ describe('the "Admissions visits" switch', () => {
       { before: { on: false }, after: { on: true, unassigned: 0 } },
       { before: { on: true }, after: { on: false, unassigned: 1 } },
     ])
+    // Each lead sent back to Unassigned says so in its own history (review I3); the closed ones are untouched.
+    expect(await auditOf('admission_lead.assign', open.id)).toEqual([
+      { before: { ownerId: p.staffIds.otherTeacher }, after: { ownerId: null, reason: 'field_switch_off' } },
+    ])
+    expect(await auditOf('admission_lead.assign', lost.id)).toEqual([])
     // Their field access is gone.
     p.signInAgain()
     expect((await (await as('otherTeacher')).get(LEADS)).status).toBe(403)
+  })
+})
+
+describe('the switch is only for people who use the app (review M4)', () => {
+  const put = async (staffId: string, on: boolean, expected: number) => {
+    const r = await (
+      await as('admin')
+    ).request<StaffFieldResult & Refusal>('PUT', `/api/v1/admissions/staff/${staffId}/field`, { on }, key())
+    expect(r.status, JSON.stringify(r.body)).toBe(expected)
+    return r.body
+  }
+
+  it('turning it on for someone with only desk roles is 422 not_app_user; off is always allowed', async () => {
+    const refused = await put(p.staffIds.admin, true, 422)
+    expect(refused.error.code).toBe('not_app_user')
+    const { rows } = await p.h.db.pool.query<{ admissions_field: boolean }>(
+      'SELECT admissions_field FROM staff WHERE id = $1',
+      [p.staffIds.admin],
+    )
+    expect(rows[0]!.admissions_field).toBe(false)
+    expect(await auditOf('staff.admissions_field', p.staffIds.admin)).toEqual([])
+    expect(await put(p.staffIds.admin, false, 200)).toMatchObject({ on: false, unassigned: 0 })
+  })
+
+  it('a member of staff with no account is 422 not_app_user too', async () => {
+    const id = uuidv7()
+    await p.h.db.pool.query(
+      `INSERT INTO staff (id, school_id, employee_id, name, staff_type, joining_date)
+       VALUES ($1, $2, 'NA-001', 'No account', 'non_teaching', '2026-06-01')`,
+      [id, p.h.a.id],
+    )
+    expect((await put(id, true, 422)).error.code).toBe('not_app_user')
   })
 })
 
@@ -346,6 +422,36 @@ describe('school isolation', () => {
     expect((await b.post(`${LEADS}/assign`, { leadIds: [own.body.id], ownerId: se.one.staffId }, key())).status).toBe(
       422,
     )
+  })
+
+  it("school B can't switch A's staff, sees none of A's people to assign, and A's family is a new lead in B", async () => {
+    await setAdmissions(true, p.h.b.id)
+    const b = await as('adminB')
+    const before = await p.h.db.pool.query<{ admissions_field: boolean; admissions_field_off_at: Date | null }>(
+      'SELECT admissions_field, admissions_field_off_at FROM staff WHERE id = $1',
+      [p.staffIds.teacher],
+    )
+    const put = await b.request('PUT', `/api/v1/admissions/staff/${p.staffIds.teacher}/field`, { on: true }, key())
+    expect(put.status).toBe(404)
+    const after = await p.h.db.pool.query('SELECT admissions_field, admissions_field_off_at FROM staff WHERE id = $1', [
+      p.staffIds.teacher,
+    ])
+    expect(after.rows).toEqual(before.rows)
+    expect(await auditOf('staff.admissions_field', p.staffIds.teacher)).toEqual([])
+
+    const people = await b.get<Assignee[]>('/api/v1/admissions/assignees')
+    expect(people.status).toBe(200)
+    const aStaff = await p.h.db.pool.query<{ id: string }>('SELECT id FROM staff WHERE school_id = $1', [p.h.a.id])
+    const ids = new Set(people.body.map((x) => x.id))
+    expect(aStaff.rows.length).toBeGreaterThan(0)
+    expect(aStaff.rows.filter((r) => ids.has(r.id))).toEqual([])
+
+    const phone = newPhone()
+    const inA = await create('counsellor', family({ phone }))
+    const inB = await b.post<ApiLead & Refusal>(LEADS, family({ phone }), key())
+    expect(inB.status, JSON.stringify(inB.body)).toBe(201)
+    expect(inB.body.id).not.toBe(inA.id)
+    expect(inB.body.reopened).toBeFalsy()
   })
 
   // Lane A2 serves the visits; front office (no admissions.visits.view) must get them without coordinates.

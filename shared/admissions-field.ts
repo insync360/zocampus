@@ -89,6 +89,8 @@ export const ADMISSIONS_ERRORS = {
   admittedLocked: 'admitted_locked',
   /** 422: the person can't own leads (neither field visits nor the office's Admissions). */
   notAssignable: 'not_assignable',
+  /** 422: the "Admissions visits" switch can't go on for someone who can't use the app (no account, desk roles only). */
+  notAppUser: 'not_app_user',
   /** 403: the person's "Admissions visits" switch was turned off before this visit was captured (lane A2). */
   fieldAccessRemoved: 'field_access_removed',
   /** 409: the school has Admissions switched off. */
@@ -454,7 +456,23 @@ export function visitFlags(
 // ── Request schemas (zod): the API validates with these; the app may check an outbox item with them too ─────────────
 
 const text = (max: number) => z.string().trim().min(1).max(max)
-const optionalText = (max: number) => z.string().trim().max(max).optional()
+// An optional text field left blank ("" or spaces, as a form sends it) is absent, never stored as empty text: the
+// tables refuse empty strings, and a visit that failed on one would sit in the app's outbox for good.
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || undefined)
+    .optional()
+/** In a PATCH, blank clears the field, like null. */
+const clearableText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || null)
+    .nullable()
 const isoDate = z.iso.date()
 const instant = z.iso.datetime({ offset: true })
 
@@ -469,7 +487,14 @@ export const indianMobile = z.string().transform((raw, ctx) => {
 })
 
 const admissionYear = z.string().refine(isAdmissionYear, 'must be an academic year like 2027-28')
-const pinCode = z.string().trim().regex(PIN_CODE, 'must be a 6-digit PIN code')
+const pinCodeText = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || PIN_CODE.test(v), 'must be a 6-digit PIN code')
+/** Blank is absent. */
+const pinCode = pinCodeText.transform((v) => v || undefined).optional()
+/** In a PATCH, blank clears it. */
+const clearablePinCode = pinCodeText.transform((v) => v || null).nullable()
 
 const familyFields = {
   childName: text(LEAD_NAME_MAX),
@@ -477,7 +502,7 @@ const familyFields = {
   parentName: text(LEAD_NAME_MAX),
   phone: indianMobile,
   area: optionalText(LEAD_AREA_MAX),
-  pinCode: pinCode.optional(),
+  pinCode,
   address: optionalText(LEAD_ADDRESS_MAX),
   currentSchool: optionalText(LEAD_CURRENT_SCHOOL_MAX),
 }
@@ -505,10 +530,10 @@ export const leadPatchBody = z
     classApplying: text(LEAD_CLASS_MAX),
     parentName: text(LEAD_NAME_MAX),
     phone: indianMobile,
-    area: z.string().trim().max(LEAD_AREA_MAX).nullable(),
-    pinCode: pinCode.nullable(),
-    address: z.string().trim().max(LEAD_ADDRESS_MAX).nullable(),
-    currentSchool: z.string().trim().max(LEAD_CURRENT_SCHOOL_MAX).nullable(),
+    area: clearableText(LEAD_AREA_MAX),
+    pinCode: clearablePinCode,
+    address: clearableText(LEAD_ADDRESS_MAX),
+    currentSchool: clearableText(LEAD_CURRENT_SCHOOL_MAX),
     source: z.enum(LEAD_SOURCES),
     stage: z.enum(ENQUIRY_STAGES),
     /** Required when stage becomes lost. */

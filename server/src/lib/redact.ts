@@ -90,6 +90,14 @@ const SENSITIVE_EXACT = new Set([
   'link',
   'url',
   'signature',
+  // Where a family lives: an admissions visit's location fix (Phase 4).
+  'lat',
+  'lng',
+  'lon',
+  'latitude',
+  'longitude',
+  'coords',
+  'coordinates',
 ])
 const SENSITIVE_PARTS = ['phone', 'mobile', 'email', 'password', 'passwd', 'secret', 'aadhaar']
 const SENSITIVE_SUFFIXES = ['name', 'token', 'address']
