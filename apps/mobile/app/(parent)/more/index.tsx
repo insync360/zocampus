@@ -10,6 +10,7 @@ import { config } from '../../../src/config'
 import { useChildren } from '../../../src/data/children'
 import { useMe } from '../../../src/data/me'
 import { useT } from '../../../src/i18n'
+import { LockSetting } from '../../../src/lock/LockSetting'
 import { schoolWebAddress, signOut } from '../../../src/session'
 import { usePrefs } from '../../../src/store/prefs'
 import { colors } from '../../../src/theme'
@@ -92,6 +93,7 @@ export default function ParentMore() {
       </View>
 
       <Card style={{ paddingVertical: 4 }}>
+        <LockSetting />
         <ListRow
           title={privacy('menu.myData')}
           subtitle={shell('native.more.privacyHint')}

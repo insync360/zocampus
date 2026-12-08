@@ -10,6 +10,7 @@ import { clearQueryCache, persistOptions, queryClient } from '../src/api/queryCl
 import { config } from '../src/config'
 import { fontAssets } from '../src/fonts'
 import { useScript } from '../src/i18n'
+import { AppLockGate } from '../src/lock/AppLockGate'
 import { useNotificationTaps, usePendingLink } from '../src/notificationTaps'
 import { watchPushToken } from '../src/push'
 import { usePrefs } from '../src/store/prefs'
@@ -58,7 +59,10 @@ export default function RootLayout() {
         <ScriptContext.Provider value={script}>
           <ToastProvider>
             <StatusBar style="dark" />
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper2 } }} />
+            {/* The lock sits over the navigator: while locked no screen mounts, so no link can route past it. */}
+            <AppLockGate>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper2 } }} />
+            </AppLockGate>
           </ToastProvider>
         </ScriptContext.Provider>
       </PersistQueryClientProvider>

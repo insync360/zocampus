@@ -11,6 +11,7 @@ import { router, type Href } from 'expo-router'
 import { useEffect } from 'react'
 import { config, type Variant } from './config'
 import { hasScreenFor, type LinkSession } from './links'
+import { useCanTakeLinks } from './lock/lockStore'
 import { usePendingLink } from './pendingLink'
 import { usePrefs } from './store/prefs'
 
@@ -105,9 +106,10 @@ export function divertWebLink(web: { link: string; school: string; url: string }
 /** Root layout: opens an https address that isn't a school link in an in-app browser tab, from any screen. */
 export function useWebLinks(): void {
   const browse = usePendingLink((s) => s.browse)
+  const unlocked = useCanTakeLinks() // held while the app is locked, or may be about to lock (src/lock)
   useEffect(() => {
-    if (!browse) return
+    if (!browse || !unlocked) return
     usePendingLink.setState({ browse: null })
     void WebBrowser.openBrowserAsync(browse).catch(() => undefined)
-  }, [browse])
+  }, [browse, unlocked])
 }

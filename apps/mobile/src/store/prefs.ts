@@ -47,6 +47,8 @@ export interface PrefsState {
   selectedChildId: string | null
   /** The payment Fees is still waiting on the server's word for. Cleared on sign-out. */
   openOrder: OpenOrder | null
+  /** Fingerprint unlock is on for this phone (src/lock). Per device, off by default, cleared on sign-out. */
+  lockEnabled: boolean
   setLanguage: (language: Lang) => void
   setSchool: (school: SavedSchool | null) => void
   setSession: (role: AppRole, roles: AppRole[]) => void
@@ -54,11 +56,12 @@ export interface PrefsState {
   setPushAsked: () => void
   setSelectedChildId: (id: string | null) => void
   setOpenOrder: (order: OpenOrder | null) => void
+  setLockEnabled: (enabled: boolean) => void
 }
 
 const STORAGE_KEY = 'zocampus.prefs'
 
-type Saved = Pick<PrefsState, 'language' | 'school' | 'deviceId' | 'role' | 'roles' | 'pushAsked' | 'selectedChildId' | 'openOrder'>
+type Saved = Pick<PrefsState, 'language' | 'school' | 'deviceId' | 'role' | 'roles' | 'pushAsked' | 'selectedChildId' | 'openOrder' | 'lockEnabled'>
 
 export function createPrefsStore() {
   const store = create<PrefsState>()(
@@ -72,13 +75,15 @@ export function createPrefsStore() {
         pushAsked: false,
         selectedChildId: null,
         openOrder: null,
+        lockEnabled: false,
         setLanguage: (language) => set({ language }),
         setSchool: (school) => set({ school }),
         setSession: (role, roles) => set({ role, roles }),
-        clearSession: () => set({ role: null, roles: [], selectedChildId: null, openOrder: null }),
+        clearSession: () => set({ role: null, roles: [], selectedChildId: null, openOrder: null, lockEnabled: false }),
         setPushAsked: () => set({ pushAsked: true }),
         setSelectedChildId: (selectedChildId) => set({ selectedChildId }),
         setOpenOrder: (openOrder) => set({ openOrder }),
+        setLockEnabled: (lockEnabled) => set({ lockEnabled }),
       }),
       {
         name: STORAGE_KEY,
@@ -93,6 +98,7 @@ export function createPrefsStore() {
           pushAsked: s.pushAsked,
           selectedChildId: s.selectedChildId,
           openOrder: s.openOrder,
+          lockEnabled: s.lockEnabled,
         }),
       },
     ),

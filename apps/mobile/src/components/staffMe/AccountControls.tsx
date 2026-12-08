@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useT } from '../../i18n'
+import { LockSetting } from '../../lock/LockSetting'
 import { signOut } from '../../session'
 import { Button, Text, useToast } from '../../ui'
 import { LanguageSwitch } from '../LanguageSwitch'
@@ -25,6 +26,7 @@ export function AccountControls() {
         <Text variant="label">{t('app.language')}</Text>
         <LanguageSwitch />
       </View>
+      <LockSetting />
       <Button tone="secondary" label={t('app.signOut')} loading={leaving} onPress={() => void leave()} />
     </View>
   )

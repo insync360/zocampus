@@ -102,6 +102,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // React Native 0.88's Gradle plugin needs this exact NDK; Gradle's default (27.x) crashes clang on reanimated.
       ['expo-build-properties', { android: { ndkVersion: '28.2.13676358' } }],
       'expo-notifications',
+      // Optional fingerprint unlock (src/lock): adds USE_BIOMETRIC and USE_FINGERPRINT on Android.
+      'expo-local-authentication',
       // The native date picker for the apply-leave sheet.
       '@react-native-community/datetimepicker',
       // The camera, for a homework photo or a claim's receipt (expo-document-picker needs no plugin on Android).

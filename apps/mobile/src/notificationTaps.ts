@@ -7,6 +7,7 @@ import * as Notifications from 'expo-notifications'
 import { router, type Href } from 'expo-router'
 import { useEffect } from 'react'
 import { routeForLink, type LinkSession } from './links'
+import { useCanTakeLinks } from './lock/lockStore'
 import { usePendingLink } from './pendingLink'
 import { usePrefs } from './store/prefs'
 import { divertWebLink } from './webLinks'
@@ -70,26 +71,29 @@ export function useNotificationTaps(): void {
 // link (app/_layout.tsx), so it can never open under the next person.
 export function useOpenPendingLink(children: readonly { id: string }[], ready: boolean): void {
   const link = usePendingLink((s) => s.link)
+  const unlocked = useCanTakeLinks() // not while the app is locked, or may be about to lock (src/lock)
   useEffect(() => {
-    if (!link || !ready) return
+    // The lock check comes first: taking the link clears it and may open a browser tab or the mismatch screen.
+    if (!link || !ready || !unlocked) return
     const taken = takePendingLink('parent')
     if (!taken) return
     const route = routeForLink(taken, children)
     if (route.childId) usePrefs.getState().setSelectedChildId(route.childId)
     router.push({ pathname: route.pathname, params: route.params } as Href)
-  }, [link, ready, children])
+  }, [link, ready, unlocked, children])
 }
 
 /** Staff shell: opens a waiting link on the tab it names, when the role has that tab (else Today). */
 export function useOpenPendingStaffLink(tabs: readonly string[], ready: boolean): void {
   const link = usePendingLink((s) => s.link)
+  const unlocked = useCanTakeLinks()
   useEffect(() => {
-    if (!link || !ready) return
+    if (!link || !ready || !unlocked) return
     const taken = takePendingLink('staff')
     if (!taken) return
     const route = routeForLink(taken, [], 'staff')
     const tab = route.pathname === '/(staff)' ? 'today' : route.pathname.slice('/(staff)/'.length)
     const target = tabs.includes(tab) ? route : { pathname: '/(staff)', params: {} }
     router.push({ pathname: target.pathname, params: target.params } as Href)
-  }, [link, ready, tabs])
+  }, [link, ready, unlocked, tabs])
 }

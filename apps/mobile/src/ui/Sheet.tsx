@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Modal, Pressable, StyleSheet, View } from 'react-native'
+import { isLocked, useLock } from '../lock/lockStore'
 import { colors, radii } from '../theme'
 import { Text } from './Text'
 
@@ -12,8 +13,14 @@ export interface SheetProps {
 
 /** Bottom sheet: the phone version of the web app's SidePanel. */
 export function Sheet({ visible, onClose, title, children }: SheetProps) {
+  // A sheet is its own Android window. The lock layer is a Modal shown later, so it stacks above a sheet that was
+  // already open; a sheet asked for while locked would stack above the lock, so it waits until unlock.
+  const locked = useLock(isLocked)
+  const presented = useRef(false)
+  const show = visible && (!locked || presented.current)
+  presented.current = show
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={show} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" style={styles.scrim} onPress={onClose} />
       <View style={styles.sheet} accessibilityViewIsModal>
         <View style={styles.handle} />

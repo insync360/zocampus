@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { isLocked, useLock } from '../lock/lockStore'
+import { usePrefs } from '../store/prefs'
 import { colors, radii, status } from '../theme'
 import { Text } from './Text'
 
@@ -27,10 +29,31 @@ const ToastContext = createContext<ToastApi | null>(null)
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null)
   const counter = useRef(0)
+  const held = useRef<{ message: string; kind: ToastKind } | null>(null)
+  const locked = useLock(isLocked)
+  const signedIn = usePrefs((s) => s.role !== null)
   const show = useCallback((message: string, kind: ToastKind = 'success') => {
+    // Screens kept mounted under the lock layer must not speak over it: the latest toast is held until unlock.
+    if (isLocked(useLock.getState())) {
+      held.current = { message, kind }
+      return
+    }
     counter.current += 1
     setToast({ message, kind, id: counter.current })
   }, [])
+
+  // A held toast belongs to the person who raised it: signing out drops it, then unlock shows what is left.
+  useEffect(() => {
+    if (!signedIn) held.current = null
+  }, [signedIn])
+  useEffect(() => {
+    if (locked || !held.current) return
+    const next = held.current
+    held.current = null
+    // A notice shown at the same moment (unlock turned off) wins: the held toast only fills an empty slot.
+    counter.current += 1
+    setToast((current) => current ?? { message: next.message, kind: next.kind, id: counter.current })
+  }, [locked])
 
   useEffect(() => {
     if (!toast) return undefined
