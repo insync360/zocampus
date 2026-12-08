@@ -1,7 +1,7 @@
 // The staff profile's app card (native app Phase 4): the "Admissions visits" switch, and "Invite to sign in" with the
 // roles a person can be given, Sales executive among them.
 //
-// - The switch (PUT /admissions/staff/:id/field, admissions.field.manage: admin and principal) shows an Admissions tab in
+// - The switch (PUT /admissions/staff/:id/field, admissions.field.manage: admin only) shows an Admissions tab in
 //   the person's ZoCampus app. Turning it off sends their open leads back to Unassigned. It needs the Admissions module
 //   on, and an app role (422 not_app_user otherwise).
 // - Its state is `fieldSwitch` from GET /admissions/assignees (staff.admissions_field). A sales executive does field

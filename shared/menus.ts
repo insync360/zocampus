@@ -29,7 +29,7 @@ const OFFICE: readonly SchoolRole[] = ['admin', 'front_office', 'counsellor']
 
 /** The roles whose built-in menus have the module (front office and the counsellor use the admin's menus). */
 export const DEFAULT_MENU_ROLES: Record<ModuleKey, readonly SchoolRole[]> = {
-  adm: OFFICE,
+  adm: [...OFFICE, 'principal'],
   stu: [...OFFICE, 'teacher'],
   att: [...OFFICE, 'teacher', 'parent'],
   aca: [...OFFICE, 'principal', 'teacher', 'parent'],

@@ -348,7 +348,8 @@ describe('the "Admissions visits" switch', () => {
       return r.body
     }
     await put('counsellor', true, 403)
-    expect(await put('principal', true)).toMatchObject({ on: true, offAt: null, unassigned: 0 })
+    await put('principal', true, 403)
+    expect(await put('admin', true)).toMatchObject({ on: true, offAt: null, unassigned: 0 })
     p.signInAgain()
     const me = await (await as('otherTeacher')).get<MeResponse>('/api/v1/me')
     expect(me.body.admissionsField).toBe(true)

@@ -248,7 +248,7 @@ export const FIXED_ACTIONS = {
   'admissions.leads.view_all': ['admin', 'counsellor', 'front_office', 'principal'],
   'admissions.visits.view': ['admin', 'counsellor', 'principal'],
   'admissions.scoreboard.view': ['admin', 'counsellor', 'principal'],
-  'admissions.field.manage': ['admin', 'principal'],
+  'admissions.field.manage': ['admin'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 

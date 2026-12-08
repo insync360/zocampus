@@ -291,7 +291,7 @@ describe('the sales executive role and the admissions permissions', () => {
     expect(roles('admissions.scoreboard.view')).toEqual(['admin', 'counsellor', 'principal'])
     expect(can(principal('front_office'), 'admissions.visits.view')).toBe(false)
     expect(roles('admissions.field.visit')).toEqual(['sales_executive'])
-    expect(roles('admissions.field.manage')).toEqual(['admin', 'principal'])
+    expect(roles('admissions.field.manage')).toEqual(['admin'])
   })
 
   it("the office's admissions actions follow the school's Admissions view in the table", () => {
