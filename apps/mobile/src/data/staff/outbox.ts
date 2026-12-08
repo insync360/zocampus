@@ -2,6 +2,7 @@
 // check-in and check-out made without a connection are saved on the phone (AsyncStorage, key `zocampus.outbox`) and
 // resent with their first Idempotency-Key until the server accepts or refuses them for good. The rules (filter by
 // person and school, 7-day expiry, what counts as sent or refused) are shared with the web: shared/outbox.ts.
+// Admissions visits ride the same outbox with no expiry (src/data/staff/visitOutbox.ts sends them).
 //
 // It flushes when the app starts, when it comes back to the foreground, every 30 s while anything waits, and after
 // any signed-in call the server answered (the connection is back). Only the signed-in person's own items are sent,
@@ -24,6 +25,7 @@ import { queryClient } from '../../api/queryClient'
 import { usePrefs } from '../../store/prefs'
 import { attendanceApi, officeApi } from '../client'
 import { useMe } from '../me'
+import { resetVisitOutboxForTests, sendVisitItem } from './visitOutbox'
 
 export type { OutboxItem } from '@shared/outbox'
 
@@ -33,7 +35,7 @@ export const OUTBOX_RETRY_MS = 30_000
 /** A successful call starts a flush at most this often, so a busy screen doesn't resend on every answer. */
 const OK_TRIGGER_GAP_MS = 5_000
 
-const KINDS = new Set(['register', 'correction', 'checkIn', 'checkOut'])
+const KINDS = new Set(['register', 'correction', 'checkIn', 'checkOut', 'visit'])
 
 function isItem(value: unknown): value is OutboxItem {
   const v = value as Partial<OutboxItem> | null
@@ -81,6 +83,8 @@ export function sendOutboxItem(item: OutboxItem): Promise<unknown> {
       return officeApi.checkIn(item.target, item.idempotencyKey)
     case 'checkOut':
       return officeApi.checkOut(item.target, item.idempotencyKey)
+    case 'visit':
+      return sendVisitItem(item)
   }
 }
 
@@ -103,6 +107,8 @@ declare const __DEV__: boolean | undefined
 const outbox = createOutbox({
   store: asyncStorageOutboxStore,
   send: sendOutboxItem,
+  // Read at each call (not captured at load), so a test's clock reaches the time-to-live checks.
+  now: () => Date.now(),
   // Checked before each send: a sign-out, another person signing in, or a switch to another role mid-flush stops it.
   confirm: async (item) => {
     const who = useOutboxState.getState().identity
@@ -176,6 +182,15 @@ export async function enqueueOutbox(draft: OutboxDraft): Promise<void> {
   await refreshPending()
 }
 
+/** Takes one of the signed-in person's waiting items out unsent (they chose to discard it). False when it isn't waiting. */
+export async function discardOutboxItem(id: string): Promise<boolean> {
+  const who = useOutboxState.getState().identity
+  if (!who) return false
+  const done = await outbox.discard(who, id)
+  await refreshPending()
+  return done
+}
+
 /** Sets who is signed in; a new person's items are listed and sent. */
 export function setOutboxIdentity(identity: OutboxIdentity | null): void {
   if (sameIdentity(useOutboxState.getState().identity, identity)) return
@@ -221,6 +236,7 @@ export function resetOutboxForTests(): void {
   reported = new WeakSet()
   flushListeners.clear()
   useOutboxState.setState({ identity: null, pending: [], lastResult: null })
+  resetVisitOutboxForTests()
 }
 
 /** Keeps the outbox's identity on the signed-in person (GET /v1/me and the saved session). */

@@ -51,4 +51,17 @@ describe('app.config', () => {
   it('gives staging its own icon so the two apps are told apart', () => {
     expect(evaluate('staging').icon).not.toBe(evaluate('production').icon)
   })
+
+  it('location is foreground only: the plugin has no background location and the manifest blocks it', () => {
+    for (const variant of ['staging', 'production']) {
+      const cfg = evaluate(variant)
+      const plugin = (cfg.plugins ?? []).find((p) => Array.isArray(p) && p[0] === 'expo-location') as [string, Record<string, unknown>] | undefined
+      expect(plugin?.[1]).toMatchObject({
+        locationWhenInUsePermission: 'ZoCampus uses your location only when you photograph an admissions visit, as proof of the visit.',
+        isAndroidBackgroundLocationEnabled: false,
+        isAndroidForegroundServiceEnabled: false,
+      })
+      expect(cfg.android?.blockedPermissions).toContain('android.permission.ACCESS_BACKGROUND_LOCATION')
+    }
+  })
 })

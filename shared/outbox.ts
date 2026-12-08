@@ -4,13 +4,21 @@
 // A write that can't reach the API (no connection, the server down) is saved on the device with the Idempotency-Key it
 // was first sent with and resent with that same key until the server accepts it or refuses it for good, so the server
 // makes it once. Only the person who saved an item sends it: the queue is filtered by user and school, so a shared
-// phone never sends one person's register under someone else's session. Items older than 7 days are dropped unsent.
+// phone never sends one person's register under someone else's session. Items older than 7 days are dropped unsent,
+// unless the item names its own time to live (`ttlMs`): an admissions visit (`ttlMs: null`) is the proof of a visit and
+// never expires (spec 2026-12-08 admissions field visits, decision 8).
 //
 // Pure TypeScript: the platform passes its store (the web: IndexedDB; the app: AsyncStorage) and its `send`.
 import { ApiError } from './api/errors'
 
 /** A write still waiting after this long is dropped (and the person told): the device isn't a long-term store. */
 export const OUTBOX_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Whether an item has waited past its time to live: its own `ttlMs` (null: never), else OUTBOX_TTL_MS. */
+export function isOutboxItemExpired(item: Pick<OutboxItem, 'createdAt' | 'ttlMs'>, now: number): boolean {
+  if (item.ttlMs === null) return false
+  return now - item.createdAt > (item.ttlMs ?? OUTBOX_TTL_MS)
+}
 
 /** A refusal from someone else's submission winning: 409 conflict, "already_submitted". Theirs stands. */
 export function isAlreadySubmitted(error: unknown): error is ApiError {
@@ -49,7 +57,7 @@ export type DrainOutcome<I, R = unknown> =
   | { kind: 'resolved'; item: I; error: ApiError }
   /** Refused for good (a 4xx other than the retryable ones): dropped, with the reason. */
   | { kind: 'refused'; item: I; error: unknown }
-  /** Saved longer than OUTBOX_TTL_MS ago: dropped unsent. */
+  /** Saved longer than its time to live ago (OUTBOX_TTL_MS unless the item says otherwise): dropped unsent. */
   | { kind: 'expired'; item: I }
   /** Still offline (or the server is down), or the identity couldn't be confirmed: kept for the next try. */
   | { kind: 'kept'; item: I; error: unknown }
@@ -68,11 +76,25 @@ export interface DrainSteps<I, R> {
 
 /**
  * Sends the items in order (oldest first). Stops at the first one that is kept: the rest would fail the same way
- * while offline, and run on the next trigger.
+ * while offline, and run on the next trigger. Items behind it that have expired still leave the queue: with per-item
+ * times to live, a never-expiring item (an admissions visit) at the head must not keep a 7-day-old register alive.
  */
 export async function drainQueue<I, R>(items: readonly I[], steps: DrainSteps<I, R>): Promise<DrainOutcome<I, R>[]> {
   const outcomes: DrainOutcome<I, R>[] = []
-  for (const item of items) {
+  const sent = await drainUntilKept(items, steps, outcomes)
+  if (sent < items.length && outcomes.at(-1)?.kind === 'kept') {
+    for (const item of items.slice(sent + 1)) {
+      if (!steps.expired(item)) continue
+      await steps.remove(item)
+      outcomes.push({ kind: 'expired', item })
+    }
+  }
+  return outcomes
+}
+
+/** The drain proper; returns the index it stopped at (items.length when it went through them all). */
+async function drainUntilKept<I, R>(items: readonly I[], steps: DrainSteps<I, R>, outcomes: DrainOutcome<I, R>[]): Promise<number> {
+  for (const [index, item] of items.entries()) {
     if (steps.expired(item)) {
       await steps.remove(item)
       outcomes.push({ kind: 'expired', item })
@@ -84,9 +106,9 @@ export async function drainQueue<I, R>(items: readonly I[], steps: DrainSteps<I,
         same = await steps.confirm(item)
       } catch (error) {
         outcomes.push({ kind: 'kept', item, error })
-        break
+        return index
       }
-      if (!same) break
+      if (!same) return index
     }
     let result: R
     try {
@@ -102,7 +124,7 @@ export async function drainQueue<I, R>(items: readonly I[], steps: DrainSteps<I,
       } else if (isRetryable(error)) {
         await steps.retry(item)
         outcomes.push({ kind: 'kept', item, error })
-        break
+        return index
       } else {
         await steps.remove(item)
         outcomes.push({ kind: 'refused', item, error })
@@ -112,10 +134,10 @@ export async function drainQueue<I, R>(items: readonly I[], steps: DrainSteps<I,
     await steps.remove(item)
     outcomes.push({ kind: 'sent', item, result })
   }
-  return outcomes
+  return items.length
 }
 
-export type OutboxKind = 'register' | 'correction' | 'checkIn' | 'checkOut'
+export type OutboxKind = 'register' | 'correction' | 'checkIn' | 'checkOut' | 'visit'
 
 export interface OutboxItem {
   /** Unique per item; the same id enqueued again replaces the waiting one. Usually the idempotency key. */
@@ -146,6 +168,11 @@ export interface OutboxItem {
    * Display only: never sent, and not part of the write (sameBody ignores it).
    */
   label?: string
+  /**
+   * How long it may wait unsent before it is dropped (ms). Absent: OUTBOX_TTL_MS (7 days). null: never expires (an
+   * admissions visit, the proof of a visit: it waits until it is sent or the person discards it).
+   */
+  ttlMs?: number | null
 }
 
 /** An item as enqueued: createdAt (now) and attempts (0) are filled in when left out. */
@@ -212,7 +239,7 @@ export function createOutbox({ store, send, now = Date.now, confirm, strict = tr
 
   const running = new Map<string, Promise<OutboxFlushResult>>()
 
-  const expired = (i: OutboxItem) => now() - i.createdAt > OUTBOX_TTL_MS
+  const expired = (i: OutboxItem) => isOutboxItemExpired(i, now())
 
   async function flushOnce(who: OutboxIdentity): Promise<OutboxFlushResult> {
     // Expired items of anyone else go too (unsent and unreported: their owner isn't here); this person's are reported.
@@ -250,6 +277,19 @@ export function createOutbox({ store, send, now = Date.now, confirm, strict = tr
       }),
     /** This person's waiting items, oldest first. */
     pending: (who: OutboxIdentity): Promise<OutboxItem[]> => mine(who),
+    /**
+     * Takes one of this person's waiting items out unsent (the person chose to discard it). False when it isn't
+     * waiting (already sent, or someone else's). A send already under way for it may still reach the server.
+     */
+    discard: (who: OutboxIdentity, id: string): Promise<boolean> =>
+      locked(async () => {
+        const all = await store.load()
+        const own = isMine(who)
+        const next = all.filter((i) => !(i.id === id && own(i)))
+        if (next.length === all.length) return false
+        await store.save(next)
+        return true
+      }),
     /**
      * Sends this person's waiting items, oldest first. A flush already running for them is joined, not repeated: a
      * caller that joins gets the very same result object, so a caller reporting results can skip one it has seen.

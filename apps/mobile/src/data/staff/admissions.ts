@@ -1,0 +1,279 @@
+// The Admissions tab's data (spec 2026-12-08 "The app's Admissions tab"): my leads (owner = me), a lead with its
+// visits, my visits today, the field stage moves and notes, and the visits waiting on this phone. Writes to a lead
+// (stage, notes) are online calls; a visit always goes through the outbox (src/data/staff/visitOutbox.ts).
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef } from 'react'
+import {
+  CONSENT_VERSION,
+  LEADS_PAGE_MAX,
+  VISIT_STUCK_AFTER_MS,
+  type ApiLead,
+  type ApiVisit,
+  type ConsentLang,
+  type EnquiryStage,
+  type VisitInput,
+  type VisitLeadInput,
+  type VisitOutcome,
+} from '@shared/admissions-field'
+import { newIdempotencyKey } from '@shared/api/client'
+import type { OutboxItem } from '@shared/outbox'
+import { admissionsApi } from '../client'
+import { asyncStorageOutboxStore, discardOutboxItem, enqueueOutbox, flushOutbox, useOutboxState } from './outbox'
+import { deletePhoto, keptPhotos } from './visitDevice'
+import { forgetUpload, loadRefusedVisits, takeRefusedVisit, useRefusedVisits, visitBodyOf, type RefusedReason, type RefusedVisit, type VisitOutboxBody } from './visitOutbox'
+
+export const ADMISSIONS_KEY = ['admissions'] as const
+export const myLeadsKey = [...ADMISSIONS_KEY, 'leads', 'mine'] as const
+export const leadKey = (id: string) => [...ADMISSIONS_KEY, 'lead', id] as const
+export const leadVisitsKey = (id: string) => [...ADMISSIONS_KEY, 'lead', id, 'visits'] as const
+export const myVisitsKey = (staffId: string | null, date: string) => [...ADMISSIONS_KEY, 'visits', staffId, date] as const
+
+/** GET /leads?mine=1: only what the server says is mine (one page: a field person's own leads stay well under it). */
+export function useMyLeads() {
+  return useQuery({ queryKey: myLeadsKey, queryFn: () => admissionsApi.leads({ mine: true, limit: LEADS_PAGE_MAX }) })
+}
+
+/**
+ * Someone else's family, as the server shows it to a field person (lane A2, commit 13aa468: shared `ApiLeadReadOnly`
+ * with `isReadOnlyLead()`, not on main yet; swap these two for the shared ones at merge): the child, the class, who
+ * owns it, and only my own visits on it. No phone, parent, area, stage or notes.
+ */
+export interface ApiLeadReadOnly {
+  id: string
+  childName: string
+  classApplying: string
+  ownerName: string | null
+  readOnly: true
+  visits?: ApiVisit[]
+}
+export const isReadOnlyLead = (lead: ApiLead | ApiLeadReadOnly): lead is ApiLeadReadOnly => (lead as { readOnly?: unknown }).readOnly === true
+
+export function useLead(id: string | null) {
+  return useQuery({
+    queryKey: leadKey(id ?? ''),
+    queryFn: () => admissionsApi.lead(id!) as Promise<ApiLead | ApiLeadReadOnly>,
+    enabled: !!id,
+  })
+}
+
+export function useLeadVisits(id: string | null) {
+  return useQuery({ queryKey: leadVisitsKey(id ?? ''), queryFn: () => admissionsApi.leadVisits(id!), enabled: !!id })
+}
+
+/** The visits I recorded today (IST date from the server). */
+export function useMyVisitsToday(staffId: string | null, today: string) {
+  return useQuery({
+    queryKey: myVisitsKey(staffId, today),
+    queryFn: () => admissionsApi.visits({ personId: staffId!, date: today }),
+    enabled: !!staffId,
+  })
+}
+
+const OPEN = (stage: EnquiryStage) => stage !== 'admitted' && stage !== 'lost'
+
+export interface TodayGroups {
+  /** New families assigned to me, not visited yet (stage New). */
+  fresh: ApiLead[]
+  /** Open leads whose follow-up is today or overdue, earliest first. */
+  due: ApiLead[]
+}
+
+/** Today's lists from my leads: new families, and follow-ups due today (and overdue). */
+export function groupToday(leads: readonly ApiLead[], today: string): TodayGroups {
+  const fresh = leads.filter((l) => l.stage === 'new')
+  const due = leads
+    .filter((l) => OPEN(l.stage) && l.stage !== 'new' && l.nextFollowUp !== null && l.nextFollowUp <= today)
+    .sort((a, b) => (a.nextFollowUp ?? '').localeCompare(b.nextFollowUp ?? ''))
+  return { fresh, due }
+}
+
+/** My leads matching a search on the child's or parent's name, phone, area or class. */
+export function filterLeads(leads: readonly ApiLead[], query: string): ApiLead[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return [...leads]
+  const digits = q.replace(/[^0-9]/g, '')
+  return leads.filter(
+    (l) =>
+      l.childName.toLowerCase().includes(q) ||
+      l.parentName.toLowerCase().includes(q) ||
+      (l.area ?? '').toLowerCase().includes(q) ||
+      l.classApplying.toLowerCase().includes(q) ||
+      (digits.length >= 3 && l.phone.replace(/[^0-9]/g, '').includes(digits)),
+  )
+}
+
+/** Stage moves from the field (fieldMayMove): Contacted, or Lost with a reason. Online only. */
+export function useMoveLead(id: string) {
+  const client = useQueryClient()
+  const key = useRef(newIdempotencyKey())
+  return useMutation({
+    mutationFn: (change: { stage: 'contacted' } | { stage: 'lost'; lostReason: string }) => admissionsApi.updateLead(id, change, key.current),
+    onSuccess: (lead) => {
+      key.current = newIdempotencyKey()
+      client.setQueryData(leadKey(id), lead)
+      void client.invalidateQueries({ queryKey: myLeadsKey })
+    },
+    onError: () => {
+      key.current = newIdempotencyKey()
+    },
+  })
+}
+
+export function useAddNote(id: string) {
+  const client = useQueryClient()
+  const key = useRef(newIdempotencyKey())
+  return useMutation({
+    mutationFn: (text: string) => admissionsApi.addNote(id, { text }, key.current),
+    onSuccess: (lead) => {
+      key.current = newIdempotencyKey()
+      client.setQueryData(leadKey(id), lead)
+    },
+    onError: () => {
+      key.current = newIdempotencyKey()
+    },
+  })
+}
+
+// ── Recording a visit ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What the visit flow collected, all at the shutter except the outcome. */
+export interface VisitDraft {
+  clientId: string
+  lead: VisitLeadInput
+  consent: { given: boolean; parentName: string | null; lang: ConsentLang }
+  photo: { uri: string; sizeBytes: number } | null
+  fix: { lat: number; lng: number; accuracyM: number; locationAt: number; mocked: boolean }
+  /** The shutter (the phone's clock), ms. */
+  capturedAt: number
+  outcome: VisitOutcome
+  note?: string
+  nextFollowUp?: string
+}
+
+/** The outbox item a visit is saved as: kind 'visit', never expiring, keyed by its clientId. */
+export function visitOutboxDraft(d: VisitDraft): Omit<OutboxItem, 'userId' | 'schoolId' | 'role' | 'createdAt' | 'attempts'> {
+  const input: VisitInput = {
+    lead: d.lead,
+    visit: {
+      clientId: d.clientId,
+      photoUploadId: null,
+      consent: { given: d.consent.given, parentName: d.consent.given ? d.consent.parentName : null, version: CONSENT_VERSION, lang: d.consent.lang },
+      lat: d.fix.lat,
+      lng: d.fix.lng,
+      accuracyM: d.fix.accuracyM,
+      locationAt: new Date(d.fix.locationAt).toISOString(),
+      capturedAt: new Date(d.capturedAt).toISOString(),
+      mockLocation: d.fix.mocked,
+      outcome: d.outcome,
+      ...(d.note?.trim() ? { note: d.note.trim() } : {}),
+      ...(d.nextFollowUp ? { nextFollowUp: d.nextFollowUp } : {}),
+    },
+  }
+  const body: VisitOutboxBody = { input, photo: d.consent.given ? d.photo : null }
+  return {
+    id: d.clientId,
+    kind: 'visit',
+    idempotencyKey: d.clientId,
+    body,
+    target: d.lead.id ?? 'new',
+    // Shown on this phone only ("Rahul · Class 1"), never sent.
+    label: `${d.lead.childName} · ${d.lead.classApplying}`,
+    ttlMs: null,
+  }
+}
+
+/** Saves the visit to the outbox (it is safe on the phone from here) and starts sending it. */
+export async function saveVisit(d: VisitDraft): Promise<void> {
+  await enqueueOutbox(visitOutboxDraft(d))
+  void flushOutbox().catch(() => undefined)
+}
+
+// ── Visits waiting on this phone ──────────────────────────────────────────────────────────────────────────────────
+
+export type WaitingState = 'waiting' | 'stuck' | 'refused'
+
+export interface WaitingVisit {
+  id: string
+  item: OutboxItem
+  state: WaitingState
+  /** For a refused visit: why. */
+  reason: RefusedReason | null
+}
+
+/** A visit still waiting this long after it was saved shows as stuck. */
+export const isStuck = (item: Pick<OutboxItem, 'createdAt'>, now: number) => now - item.createdAt > VISIT_STUCK_AFTER_MS
+
+/** The signed-in person's visits not on the server yet: refused ones first, then the oldest. */
+export function waitingVisits(pending: readonly OutboxItem[], refused: readonly RefusedVisit[], who: { userId: string; schoolId: string } | null, now: number): WaitingVisit[] {
+  if (!who) return []
+  const mine = (i: OutboxItem) => i.userId === who.userId && i.schoolId === who.schoolId
+  const stuckOnes: WaitingVisit[] = refused.filter((r) => mine(r.item)).map((r) => ({ id: r.item.id, item: r.item, state: 'refused', reason: r.reason }))
+  const queued: WaitingVisit[] = pending
+    .filter((i) => i.kind === 'visit' && mine(i) && !stuckOnes.some((s) => s.id === i.id))
+    .map((i) => ({ id: i.id, item: i, state: isStuck(i, now) ? 'stuck' : 'waiting', reason: null }))
+  return [...stuckOnes, ...queued]
+}
+
+/** The visits waiting on this phone for the signed-in person (re-read when the outbox or the refused list changes). */
+export function useWaitingVisits(now: number = Date.now()): WaitingVisit[] {
+  const pending = useOutboxState((s) => s.pending)
+  const identity = useOutboxState((s) => s.identity)
+  const refused = useRefusedVisits((s) => s.list)
+  const loaded = useRefusedVisits((s) => s.loaded)
+  useEffect(() => {
+    if (!loaded) void loadRefusedVisits()
+  }, [loaded])
+  // Minutes are plenty for "stuck after 3 days".
+  const minute = Math.floor(now / 60_000)
+  return useMemo(() => waitingVisits(pending, refused, identity, minute * 60_000), [pending, refused, identity, minute])
+}
+
+/** "Try again": a refused visit goes back into the outbox under its own key; then everything waiting is sent. */
+export async function retryVisit(id: string): Promise<void> {
+  const refused = await takeRefusedVisit(id)
+  if (refused) {
+    const { item } = refused
+    await enqueueOutbox({ id: item.id, kind: item.kind, idempotencyKey: item.idempotencyKey, body: item.body, target: item.target, label: item.label, ttlMs: null, createdAt: item.createdAt })
+  }
+  await flushOutbox()
+}
+
+/** "Discard" (after the person confirmed the proof will be lost): the visit and its photo leave the phone. */
+export async function discardVisit(id: string): Promise<void> {
+  const refused = await takeRefusedVisit(id)
+  const pending = useOutboxState.getState().pending.find((i) => i.id === id)
+  const item = refused?.item ?? pending
+  if (pending) await discardOutboxItem(id)
+  if (item) {
+    const { photo } = visitBodyOf(item)
+    if (photo) deletePhoto(photo.uri)
+  }
+  await forgetUpload(id)
+}
+
+// ── Photo files no visit names ────────────────────────────────────────────────────────────────────────────────────
+
+/** Photos the visit flow is holding right now (taken, not saved yet): never swept. */
+const inProgress = new Set<string>()
+export const holdPhoto = (uri: string) => inProgress.add(uri)
+export const releasePhoto = (uri: string) => inProgress.delete(uri)
+
+/**
+ * Deletes visit photos on the phone that no saved visit names (for anyone on this phone): what a visit flow left when
+ * the app was killed between the shutter and Save.
+ */
+export async function sweepVisitPhotos(): Promise<number> {
+  const [items, refused] = await Promise.all([asyncStorageOutboxStore.load(), loadRefusedVisits()])
+  const named = new Set<string>()
+  for (const item of [...items.filter((i) => i.kind === 'visit'), ...refused.map((r) => r.item)]) {
+    const uri = visitBodyOf(item).photo?.uri
+    if (uri) named.add(uri)
+  }
+  let removed = 0
+  for (const uri of keptPhotos()) {
+    if (named.has(uri) || inProgress.has(uri)) continue
+    deletePhoto(uri)
+    removed += 1
+  }
+  return removed
+}

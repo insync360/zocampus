@@ -73,6 +73,9 @@ function staffRoute(link: string): LinkRoute | null {
       }
       return STAFF_TODAY
     }
+    // "N new families to visit" (an assign push): the Admissions tab.
+    case '/staff/admissions':
+      return { pathname: '/(staff)/admissions', params: {} }
     case '/staff/me':
       return query.tab && ME_TABS.has(query.tab) ? { pathname: '/(staff)/me', params: { tab: query.tab } } : STAFF_TODAY
     case '/staff/class': {

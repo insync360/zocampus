@@ -136,6 +136,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       versionCode: ANDROID_VERSION_CODE,
       adaptiveIcon: { foregroundImage: v.adaptiveForeground, backgroundColor: '#261CC1' },
       intentFilters: appLinkFilters(v),
+      // Location is read only in the foreground, at an admissions visit's shutter: never in the background, whatever a
+      // library's manifest asks for (Play's data-safety form says foreground only).
+      blockedPermissions: ['android.permission.ACCESS_BACKGROUND_LOCATION'],
       // FCM: the variant's own Firebase project (staging builds the staging one). The owner provides the file as an
       // EAS file secret; without it the app runs, and push registration just reports that it failed.
       ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
@@ -152,8 +155,20 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       'expo-local-authentication',
       // The native date picker for the apply-leave sheet.
       '@react-native-community/datetimepicker',
-      // The camera, for a homework photo or a claim's receipt (expo-document-picker needs no plugin on Android).
-      ['expo-image-picker', { cameraPermission: 'ZoCampus uses the camera to attach a photo to homework or a reimbursement claim.', microphonePermission: false, photosPermission: false }],
+      // The camera, for a homework photo, a claim's receipt or an admissions visit (expo-document-picker needs no plugin
+      // on Android).
+      ['expo-image-picker', { cameraPermission: 'ZoCampus uses the camera to attach a photo to homework or a reimbursement claim, and to photograph an admissions visit.', microphonePermission: false, photosPermission: false }],
+      // Location for an admissions visit's proof, read once at the shutter (src/data/staff/visitDevice.ts): foreground
+      // only (ACCESS_FINE_LOCATION), no background location and no foreground service.
+      [
+        'expo-location',
+        {
+          locationWhenInUsePermission: 'ZoCampus uses your location only when you photograph an admissions visit, as proof of the visit.',
+          isAndroidBackgroundLocationEnabled: false,
+          isAndroidForegroundServiceEnabled: false,
+          isIosBackgroundLocationEnabled: false,
+        },
+      ],
       ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 160, backgroundColor: '#FFFFFF' }],
       ...firebasePlugins(),
     ],

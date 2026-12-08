@@ -10,13 +10,15 @@ import type { DrainOutcome, OutboxItem } from '@shared/outbox'
 import { formatTime, parseISODate, formatDate } from '@shared/format'
 import { isAnsweredOnScreen } from '../../data/staff/attendance'
 import { onOutboxFlushed, useOutboxState } from '../../data/staff/outbox'
-import { useT, type TFunction } from '../../i18n'
+import { t as translate, useT, type TFunction } from '../../i18n'
+import { visitRefusedText } from '../admissions/visitText'
 import { colors, radii } from '../../theme'
 import { Button, Text, useToast } from '../../ui'
 
 /** The words for one background outcome, or null when there is nothing to tell (sent, still waiting). */
 export function describeOutcome(outcome: DrainOutcome<OutboxItem>, t: TFunction): string | null {
   const { item } = outcome
+  if (item.kind === 'visit') return describeVisitOutcome(outcome)
   if (outcome.kind === 'sent' || outcome.kind === 'resolved' || outcome.kind === 'kept') return null
   const register = item.label ?? t('native.staff.outbox.aRegister')
   const reason = (e: unknown) => (e instanceof ApiError && e.message ? ` ${e.message}` : '')
@@ -47,6 +49,20 @@ export function describeOutcome(outcome: DrainOutcome<OutboxItem>, t: TFunction)
   }
 }
 
+/**
+ * An admissions visit sent in the background: "already with <name>" when the family was someone else's, or why it was
+ * refused (it is kept on the phone as stuck, src/data/staff/visitOutbox.ts). Visits never expire.
+ */
+function describeVisitOutcome(outcome: DrainOutcome<OutboxItem>): string | null {
+  const n = (key: string, vars?: Record<string, string>) => translate('native', key, vars)
+  if (outcome.kind === 'sent') {
+    const owner = (outcome.result as { duplicateOwnerName?: string | null } | undefined)?.duplicateOwnerName
+    return owner ? n('admissions.duplicate', { name: owner }) : null
+  }
+  if (outcome.kind === 'refused') return `${n('admissions.visitNotSent', { family: outcome.item.label ?? '' })} ${visitRefusedText(outcome.error, n)}`
+  return null
+}
+
 interface Report {
   id: string
   text: string
@@ -69,15 +85,16 @@ export function useOutboxReporter(): void {
   useEffect(
     () =>
       onOutboxFlushed((result) => {
-        let first: string | null = null
+        let first: { text: string; kind: 'info' | 'error' } | null = null
         for (const outcome of result.outcomes) {
           if (isAnsweredOnScreen(outcome.item.id)) continue
           const text = describeOutcome(outcome, t)
           if (!text) continue
           useOutboxReports.getState().add({ id: outcome.item.id, text })
-          first ??= text
+          // Only a visit added to someone else's family is told after a send: news, not a failure.
+          first ??= { text, kind: outcome.kind === 'sent' ? 'info' : 'error' }
         }
-        if (first) toast.show(first, 'error')
+        if (first) toast.show(first.text, first.kind)
       }),
     [t, toast],
   )

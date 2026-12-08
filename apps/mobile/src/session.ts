@@ -10,7 +10,10 @@ import { usePrefs, type PrefsStore, type SavedSchool } from './store/prefs'
 
 /** Parents land on the parent home; teachers, principals and non-teaching staff on the staff home. */
 export function homeFor(role: AppRole): Href {
-  return role === 'parent' ? '/(parent)' : '/(staff)'
+  if (role === 'parent') return '/(parent)'
+  // A sales executive has no Today: their app opens on Admissions (src/data/staff/tabs.ts).
+  if (role === 'sales_executive') return '/(staff)/admissions'
+  return '/(staff)'
 }
 
 /**
