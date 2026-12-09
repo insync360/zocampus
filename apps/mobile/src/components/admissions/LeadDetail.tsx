@@ -243,9 +243,10 @@ function Visits({ leadId, given }: { leadId: string; given?: ApiVisit[] }) {
   )
 }
 
-/** "Mon, 7 Dec, 10:00 AM": the IST day and the time, so an older entry never reads as today. */
+/** "Mon, 7 Dec, 10:00 AM": the IST day and IST time (whatever the phone's zone), so an older entry never reads as today. */
 export function dayAndTime(at: Date, lang: Lang): string {
-  return `${formatDate(parseISODate(istParts(at).date), { lang })}, ${formatTime(at)}`
+  const ist = istParts(at)
+  return `${formatDate(parseISODate(ist.date), { lang })}, ${formatTime(ist.time)}`
 }
 
 function Notes({ lead }: { lead: ApiLead }) {
