@@ -5,10 +5,17 @@
 // signs them in. Inviting again replaces an unused invite.
 //
 // Who may invite: the admin and the principal, until Prompt 6 brings can().
-import { and, eq, gt, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
-import { isSchoolRole, rolesAllowedFor, TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInResult } from '@shared/auth'
-import { staffInvites, userRoles } from '../db/auth-schema'
+import {
+  isSchoolRole,
+  OTP_TTL_SECONDS,
+  rolesAllowedFor,
+  TOTP_ELIGIBLE_ROLES,
+  type InviteAcceptResult,
+  type SchoolRole,
+} from '@shared/auth'
+import { otpChallenges, staffInvites, userRoles } from '../db/auth-schema'
 import { schools, staff } from '../db/core-schema'
 import type { Database } from '../db/pool'
 import { withSchool } from '../db/school-scope'
@@ -18,10 +25,11 @@ import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { hashToken, newToken, sameHash, type AuthSecrets } from './crypto'
-import { limitInviteCheck } from './limits'
-import { clearFailures, reserveAttempt } from './lockout'
+import { limitCodeRequest, limitInviteCheck } from './limits'
+import { assertNotLocked, clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, signedIn, startSession } from './middleware'
-import { maskPhone } from './phone'
+import { maskEmail, maskPhone } from './phone'
+import { checkCode, newCode } from './parent'
 import type { AuthConfig } from './config'
 import { requireOpenSchool } from './school-context'
 import type { Device } from './sessions'
@@ -108,9 +116,12 @@ export async function createInvite(
  * inviter, this once, to share by hand (WhatsApp). The token is still stored only as its sha256, and the route keeps
  * no idempotency body, so this response is the only place the link ever exists. Don't log it.
  *
- * The invite still proves one address, as every invite does: the account it creates or finds is the one with the staff
- * record's phone (or, with no phone, its email), and the link stops working if that address changes. The office vouches
- * for handing the link to that person, in place of the SMS or email doing it.
+ * The invite is bound to one address, as every invite is: the account it creates or finds is the one with the staff
+ * record's phone (or, with no phone, its email), and the link stops working if that address changes. But nothing went
+ * to that address, so holding the link proves nothing about it (review, 9 Dec 2026): the invite is marked
+ * delivery 'link', and accepting it on an address that already has an account with no password (every parent's) first
+ * needs a code sent to that address (acceptInvite). A new address, or an account with a password, works as for a sent
+ * invite: there is nobody else's account to take, or the account's own password is the proof.
  */
 export async function createInviteLink(
   c: Context<AppEnv>,
@@ -145,7 +156,8 @@ async function issueInvite(
   const now = clock.now()
   const token = newToken()
   const result = await withSchool(db, session.schoolId, async ({ tx, schoolId }) => {
-    const [person] = await tx.select().from(staff).where(eq(staff.id, input.staffId))
+    // Locked, so two invites issued at once for one person run one after the other: the second revokes the first.
+    const [person] = await tx.select().from(staff).where(eq(staff.id, input.staffId)).for('update')
     if (!person) throw new AppError('not_found', 'No such staff member.')
     const channel: 'phone' | 'email' = input.channel ?? (person.phone ? 'phone' : 'email')
     const to = channel === 'phone' ? person.phone : person.email
@@ -186,6 +198,7 @@ async function issueInvite(
       createdBy: session.userId,
       createdAt: now,
       expiresAt,
+      delivery: input.delivery === 'link' ? 'link' : 'sent',
     })
     const [school] = await tx.select({ name: schools.name, subdomain: schools.subdomain }).from(schools)
     return { id, expiresAt, to, channel, name: person.name, school: school! }
@@ -271,20 +284,26 @@ export async function previewInvite(c: Context<AppEnv>, token: string) {
   const address = row && provenAddress(c, row)
   if (!row || !address) throw badInvite()
   const user = await existingPerson(c, address)
-  const credentials = user ? await credentialsOf(c.var.deps.db, user.id) : undefined
+  // The same queries whether or not an account has the address, so the answer's timing doesn't tell them apart.
+  const credentials = await credentialsOf(c.var.deps.db, user?.id ?? NO_USER)
   return {
     name: row.staff.name,
     schoolName: school.name,
     roles: row.invite.roles,
-    /** True when this person already has a ZoCampus password: the screen asks for it instead of a new one. */
+    /**
+     * True when this person already has a ZoCampus password: the screen asks for it instead of a new one. False for a
+     * new address and for an account with no password alike (a parent's): for a copied link, whose holder may be the
+     * inviter, nothing here says which (a code to the address comes after the new password, acceptInvite). That an
+     * address has a password account stays visible to the link's holder, since the screen must ask for it.
+     */
     hasPassword: Boolean(credentials?.passwordHash),
   }
 }
 
 export async function acceptInvite(
   c: Context<AppEnv>,
-  input: { token: string; password: string; device?: Device; remember: boolean },
-): Promise<SignInResult> {
+  input: { token: string; password: string; code?: string; device?: Device; remember: boolean },
+): Promise<InviteAcceptResult> {
   const { db, clock, auth } = c.var.deps
   const school = await requireOpenSchool(c)
   await limitInviteCheck(c, hashToken(input.token).toString('hex'))
@@ -314,8 +333,20 @@ export async function acceptInvite(
     }
     await clearFailures(db, account)
   } else {
-    // A new password: also not built on the person's or the school's own names (Prompt 36).
+    // A new password: also not built on the person's or the school's own names (Prompt 36). Checked before any code
+    // is sent or used, so a refused password costs no code.
     assertNewPassword(input.password, [row.staff.name, ...Object.values(address), school.name, school.subdomain])
+    // A copied link onto someone's existing account with no password (a parent's, at any school): the link's holder
+    // may be the inviter, not the address's owner, so the owner proves it with a code first. Nothing changes until then.
+    if (user && row.invite.delivery === 'link') {
+      if (!input.code) return sendAddressCode(c, school, address)
+      await checkCode(c, {
+        purpose: 'invite_address',
+        subject: addressSubject(c, address),
+        code: input.code,
+        schoolId: school.id,
+      })
+    }
     if (!user) {
       await db
         .insert(users)
@@ -340,7 +371,14 @@ export async function acceptInvite(
     const claimed = await scope.tx
       .update(staffInvites)
       .set({ acceptedAt: now, acceptedUserId: person.id })
-      .where(and(eq(staffInvites.id, row.invite.id), isNull(staffInvites.acceptedAt), isNull(staffInvites.revokedAt)))
+      .where(
+        and(
+          eq(staffInvites.id, row.invite.id),
+          isNull(staffInvites.acceptedAt),
+          isNull(staffInvites.revokedAt),
+          gt(staffInvites.expiresAt, now),
+        ),
+      )
       .returning({ id: staffInvites.id })
     if (!claimed.length) throw badInvite()
     // The inviter must still be able to hand these roles out (they may have lost the role since sending the link).
@@ -391,4 +429,72 @@ export async function acceptInvite(
   if (needsTotp) return { status: enrolled ? 'totp_required' : 'totp_setup_required' }
   await auditAuth(c, { action: 'auth.sign_in', schoolId: school.id, userId: person.id, detail: { method: 'invite' } })
   return { status: 'signed_in', activeRole }
+}
+
+const NO_USER = '00000000-0000-0000-0000-000000000000'
+
+/** The code subject for an address: the parent sign-in's own for a phone, so the two share its request limits. */
+function addressSubject(c: Context<AppEnv>, address: { phone: string } | { email: string }) {
+  return c.var.deps.auth.secrets.subject('phone' in address ? `phone:${address.phone}` : `email:${address.email}`)
+}
+
+/**
+ * Sends a 6-digit code to a copied invite link's address (WhatsApp first, then SMS, like a parent's sign-in code; or by
+ * email), under the sign-in code limits: 3 per address per 15 minutes, the per-IP limits, and the address's lockout.
+ * The code is stored as an HMAC, works once, for 5 minutes, at this school only; asking again replaces it.
+ */
+async function sendAddressCode(
+  c: Context<AppEnv>,
+  school: { id: string; name: string },
+  address: { phone: string } | { email: string },
+): Promise<InviteAcceptResult> {
+  const { db, clock, auth } = c.var.deps
+  const now = clock.now()
+  const subject = addressSubject(c, address)
+  await limitCodeRequest(c, subject.hash)
+  await assertNotLocked(db, subject, now)
+  const code = newCode()
+  await db.transaction(async (tx) => {
+    await tx
+      .update(otpChallenges)
+      .set({ consumedAt: now })
+      .where(
+        and(
+          inArray(otpChallenges.subjectHash, subject.hashes),
+          eq(otpChallenges.purpose, 'invite_address'),
+          isNull(otpChallenges.consumedAt),
+        ),
+      )
+    await tx.insert(otpChallenges).values({
+      id: uuidv7(now.getTime()),
+      purpose: 'invite_address',
+      subjectHash: subject.hash,
+      schoolId: school.id,
+      codeHash: auth.secrets.codeHash(code),
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + OTP_TTL_SECONDS * 1000),
+    })
+  })
+  const phone = 'phone' in address
+  const to = phone ? address.phone : address.email
+  const outcome = await auth.sender
+    .deliver({
+      channel: phone ? 'sms' : 'email',
+      to,
+      purpose: 'sign_in_code',
+      code,
+      schoolName: school.name,
+      schoolIds: [school.id],
+    })
+    .catch((error: unknown) => {
+      c.var.log.error({ err: error, recipient: phone ? maskPhone(to) : maskEmail(to) }, 'sending a code failed')
+      return 'sent' as const
+    })
+  if (outcome === 'undeliverable') {
+    throw new AppError(
+      'code_undeliverable',
+      "We couldn't send the code on WhatsApp. Ask the school office to send this invite by email instead.",
+    )
+  }
+  return { status: 'code_required', channel: phone ? 'phone' : 'email', sentTo: phone ? maskPhone(to) : maskEmail(to) }
 }

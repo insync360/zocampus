@@ -1,6 +1,6 @@
 // Calls for the sign-in screens (Prompt 5). The contract is shared/auth.ts; the server is server/src/routes/auth.ts
 // and routes/platform-auth.ts. Plain fetch through src/lib/api.ts (TanStack Query arrives in Prompt 9).
-import type { PlatformMeResponse, SchoolContext, SchoolRole, SignInResult } from '@shared/auth'
+import type { InviteAcceptResult, PlatformMeResponse, SchoolContext, SchoolRole, SignInResult } from '@shared/auth'
 import { api, ApiError, readCsrfCookie } from './api'
 import { APP_SOURCE, isSchoolLabel, openedFromApp } from './appHome'
 
@@ -47,8 +47,15 @@ export const authApi = {
     write<{ name: string; schoolName: string; roles: SchoolRole[]; hasPassword: boolean }>('/v1/auth/invites/preview', {
       token,
     }),
-  acceptInvite: (token: string, password: string) =>
-    write<SignInResult>('/v1/auth/invites/accept', { token, password, remember: false, device: currentDevice() }),
+  /** With `code` once the server answered code_required (a copied link onto an account with no password). */
+  acceptInvite: (token: string, password: string, code?: string) =>
+    write<InviteAcceptResult>('/v1/auth/invites/accept', {
+      token,
+      password,
+      ...(code ? { code } : {}),
+      remember: false,
+      device: currentDevice(),
+    }),
   switchRole: (role: SchoolRole) => write<SignInResult>('/v1/auth/switch-role', { role }),
   signOut: () => write<{ status: 'signed_out' }>('/v1/auth/sign-out'),
 

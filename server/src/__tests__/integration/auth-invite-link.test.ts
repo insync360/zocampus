@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { seedSchoolUsers } from '../../db/seed/users'
 import { TEST_NOW } from '../helpers'
-import { Browser, createAuthHarness, DAY_MS, lastLink, staffIdByEmployee, type Harness } from './auth-harness'
+import { Browser, createAuthHarness, DAY_MS, lastCode, lastLink, staffIdByEmployee, type Harness } from './auth-harness'
 
 let h: Harness
 const PASSWORD = 'correct horse battery'
@@ -334,4 +334,171 @@ describe('opening invite links on one school Wi-Fi (onboarding day)', () => {
     expect(status).toBe(429)
     expect(allowed).toBe(200)
   }, 120_000)
+})
+
+describe("a copied link onto someone's existing account (review fix, 9 Dec 2026)", () => {
+  let staffSeq = 0
+  /** A new staff record at A whose phone is `phone` (a wrong or hostile record, say). */
+  async function staffWithPhone(phone: string, name = 'Linked Person') {
+    staffSeq += 1
+    const { rows } = await h.db.pool.query(
+      `INSERT INTO staff (id, school_id, employee_id, name, staff_type, phone, joining_date)
+       VALUES (gen_random_uuid(), $1, $2, $3, 'teaching', $4, '2026-06-01') RETURNING id`,
+      [h.a.id, `T-L${staffSeq}`, name, phone],
+    )
+    return rows[0].id as string
+  }
+
+  /** The parent at school B signs in by code once, so their account exists (no password) with the parent role. */
+  async function parentAtB(): Promise<string> {
+    const parent = new Browser(h.app, 'auth-b')
+    await parent.open()
+    expect((await parent.post('/api/v1/auth/otp/request', { phone: h.phoneB })).status).toBe(202)
+    const code = lastCode(h, h.phoneB)!
+    expect((await parent.post('/api/v1/auth/otp/verify', { phone: h.phoneB, code })).body).toMatchObject({
+      status: 'signed_in',
+    })
+    const { rows } = await h.db.pool.query('SELECT id FROM users WHERE phone = $1', [h.phoneB])
+    return rows[0].id as string
+  }
+
+  const passwordOf = async (userId: string) =>
+    (await h.db.pool.query('SELECT password_hash FROM user_credentials WHERE user_id = $1', [userId])).rows[0]
+      ?.password_hash ?? null
+
+  async function accept(token: string, password: string, code?: string) {
+    const b = new Browser(h.app, 'auth-a')
+    await b.open()
+    return b.post('/api/v1/auth/invites/accept', { token, password, ...(code ? { code } : {}) })
+  }
+
+  async function signInAt(school: string, identifier: string, password: string) {
+    const b = new Browser(h.app, school)
+    await b.open()
+    return b.post('/api/v1/auth/password/sign-in', { identifier, password })
+  }
+
+  it("B's parent: no password and no link without the code; the wrong or an expired code is refused", async () => {
+    const parentId = await parentAtB()
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffWithPhone(h.phoneB)
+    const token = tokenOf((await copyLink(admin, staffId)).body.link)
+    h.runtime.deps.auth.outbox!.clear()
+
+    // The holder sets a password: nothing changes, a code goes to the address instead.
+    const first = await accept(token, 'attacker chosen pw 1')
+    expect(first.status).toBe(200)
+    expect(first.body).toEqual({ status: 'code_required', channel: 'phone', sentTo: expect.stringMatching(/\*/) })
+    expect(lastCode(h, h.phoneB)).toMatch(/^\d{6}$/)
+    expect(await passwordOf(parentId)).toBeNull()
+    const linked = await h.db.pool.query('SELECT user_id FROM staff WHERE id = $1', [staffId])
+    expect(linked.rows[0].user_id).toBeNull()
+    expect((await signInAt('auth-b', h.phoneB, 'attacker chosen pw 1')).status).toBe(401)
+
+    // A wrong code: refused, still nothing set.
+    const wrong = await accept(token, 'attacker chosen pw 1', lastCode(h, h.phoneB) === '000000' ? '111111' : '000000')
+    expect(wrong.status).toBe(401)
+    expect(wrong.body).toMatchObject({ error: { code: 'invalid_code' } })
+    expect(await passwordOf(parentId)).toBeNull()
+
+    // An expired code: refused.
+    const stale = lastCode(h, h.phoneB)!
+    h.runtime.clock.advance(5 * 60_000 + 1_000)
+    expect((await accept(token, 'attacker chosen pw 1', stale)).status).toBe(401)
+    expect(await passwordOf(parentId)).toBeNull()
+    // Neither the code nor the attempt left a password that signs in at B.
+    expect((await signInAt('auth-b', h.phoneB, 'attacker chosen pw 1')).status).toBe(401)
+    // The link itself is still open (nothing was claimed).
+    expect((await preview(token)).status).toBe(200)
+  })
+
+  it('asking for codes is limited like sign-in codes (3 per number per 15 minutes)', async () => {
+    await h.db.pool.query(
+      `INSERT INTO users (id, name, phone) VALUES (gen_random_uuid(), 'A Parent', $1)
+      ON CONFLICT (phone) DO NOTHING`,
+      [h.phoneA],
+    )
+    const admin = await signedIn('auth-a', officeEmail)
+    const token = tokenOf((await copyLink(admin, await staffWithPhone(h.phoneA))).body.link)
+    for (let i = 0; i < 3; i += 1) expect((await accept(token, 'a good long password 7')).status).toBe(200)
+    const limited = await accept(token, 'a good long password 7')
+    expect(limited.status).toBe(429)
+    expect(limited.body).toMatchObject({ error: { code: 'rate_limited' } })
+  })
+
+  it('with the right code from the address, the person sets the password and joins', async () => {
+    const parentId = await parentAtB()
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffWithPhone(h.phoneB, 'Parent Turned Teacher')
+    const token = tokenOf((await copyLink(admin, staffId)).body.link)
+    expect((await accept(token, 'my own new password 9')).body).toMatchObject({ status: 'code_required' })
+    const accepted = await accept(token, 'my own new password 9', lastCode(h, h.phoneB)!)
+    expect(accepted.body).toEqual({ status: 'signed_in', activeRole: 'teacher' })
+    expect(await passwordOf(parentId)).not.toBeNull()
+    const linked = await h.db.pool.query('SELECT user_id FROM staff WHERE id = $1', [staffId])
+    expect(linked.rows[0].user_id).toBe(parentId)
+    expect((await signInAt('auth-a', h.phoneB, 'my own new password 9')).body).toMatchObject({ status: 'signed_in' })
+    // Used once.
+    expect((await accept(token, 'my own new password 9', lastCode(h, h.phoneB)!)).status).toBe(401)
+  })
+
+  it('the preview is the same for a new address and an account with no password', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    await h.db.pool.query(
+      `INSERT INTO users (id, name, phone) VALUES (gen_random_uuid(), 'A Parent', $1)
+      ON CONFLICT (phone) DO NOTHING`,
+      [h.phoneA],
+    )
+    const existing = tokenOf((await copyLink(admin, await staffWithPhone(h.phoneA, 'Same Name'))).body.link)
+    const fresh = tokenOf((await copyLink(admin, await staffWithPhone('+919800011122', 'Same Name'))).body.link)
+    const a = await preview(existing)
+    const b = await preview(fresh)
+    expect(a.status).toBe(200)
+    expect(a.body).toEqual(b.body)
+    expect(a.body).toMatchObject({ hasPassword: false })
+  })
+
+  it('an account with a password proves it by password, as before (no code)', async () => {
+    const { rows } = await h.db.pool.query('SELECT phone FROM users WHERE email = $1', [bOfficeEmail])
+    const admin = await signedIn('auth-a', officeEmail)
+    const token = tokenOf((await copyLink(admin, await staffWithPhone(rows[0].phone))).body.link)
+    h.runtime.deps.auth.outbox!.clear()
+    expect((await preview(token)).body).toMatchObject({ hasPassword: true })
+    expect((await accept(token, 'not their password 1')).status).toBe(401)
+    expect((await accept(token, PASSWORD)).body).toMatchObject({ status: 'signed_in' })
+    expect(h.runtime.deps.auth.outbox!.list()).toEqual([])
+  })
+
+  it('a sent (SMS) invite onto an account with no password works as before, with no code', async () => {
+    await h.db.pool.query(
+      `INSERT INTO users (id, name, phone) VALUES (gen_random_uuid(), 'A Parent', $1)
+      ON CONFLICT (phone) DO NOTHING`,
+      [h.phoneA],
+    )
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffWithPhone(h.phoneA)
+    await admin.post(
+      '/api/v1/auth/invites',
+      { staffId, roles: ['teacher'], channel: 'phone' },
+      { headers: { 'idempotency-key': newKey() } },
+    )
+    const token = tokenOf(lastLink(h, h.phoneA)!)
+    expect((await accept(token, 'sms invite password 3')).body).toMatchObject({ status: 'signed_in' })
+  })
+
+  it('two invites issued at once leave one live link', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffWithPhone('+919800011133')
+    const [x, y] = await Promise.all([copyLink(admin, staffId), copyLink(admin, staffId)])
+    expect([x.status, y.status]).toEqual([201, 201])
+    const { rows } = await h.db.pool.query(
+      'SELECT count(*)::int AS n FROM staff_invites WHERE staff_id = $1 AND revoked_at IS NULL AND accepted_at IS NULL',
+      [staffId],
+    )
+    expect(rows[0].n).toBe(1)
+    const { rows: kinds } = await h.db.pool.query('SELECT DISTINCT delivery FROM staff_invites WHERE staff_id = $1', [
+      staffId,
+    ])
+    expect(kinds).toEqual([{ delivery: 'link' }])
+  })
 })

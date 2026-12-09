@@ -175,7 +175,12 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
  */
 export async function checkCode(
   c: Context<AppEnv>,
-  opts: { purpose: 'parent_sign_in' | 'password_reset'; subject: SubjectKey; code: string; schoolId: string | null },
+  opts: {
+    purpose: 'parent_sign_in' | 'password_reset' | 'invite_address'
+    subject: SubjectKey
+    code: string
+    schoolId: string | null
+  },
 ): Promise<typeof otpChallenges.$inferSelect> {
   const { db, clock, auth } = c.var.deps
   const now = clock.now()
@@ -188,7 +193,8 @@ export async function checkCode(
     isNull(t.consumedAt),
     gt(t.expiresAt, now),
     sql`${t.attempts} < ${MAX_CODE_ATTEMPTS}`,
-    opts.purpose === 'parent_sign_in'
+    // A sign-in code, or a copied invite link's address code (invites.ts), is for the school it was asked at.
+    opts.purpose === 'parent_sign_in' || opts.purpose === 'invite_address'
       ? opts.schoolId
         ? eq(t.schoolId, opts.schoolId)
         : isNull(t.schoolId)
@@ -202,7 +208,7 @@ export async function checkCode(
     .returning()
   const matches = challenge !== undefined && auth.secrets.codeMatches(opts.code, challenge.codeHash)
   if (!matches) {
-    const action = opts.purpose === 'parent_sign_in' ? 'auth.sign_in_failed' : 'auth.password_reset_failed'
+    const action = opts.purpose === 'password_reset' ? 'auth.password_reset_failed' : 'auth.sign_in_failed'
     await auditAuth(c, { action, schoolId: opts.schoolId, detail: { method: 'otp', reason: 'wrong_code' } })
     if (locks) await auditAuth(c, { action: 'auth.lockout', schoolId: opts.schoolId, detail: { method: 'otp' } })
     throw invalidCode()

@@ -27,6 +27,7 @@ describe('InviteLinkDetails', () => {
     )
     expect(html).toContain(`value="${LINK}"`)
     expect(html).toContain('readOnly=""')
+    expect(html).toContain('autoComplete="off"')
     expect(html).toMatch(/<button[^>]*>.*Copy link.*<\/button>/s)
     expect(html).toContain('Priya Sharma')
     // 12:45 UTC is 6:15 PM in India.

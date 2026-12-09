@@ -12,7 +12,7 @@
 //   POST /auth/invites              admin/principal: invite staff   { staffId, roles, channel }
 //   POST /auth/invites/link         admin/principal: the same invite, the link returned once to share by hand
 //   POST /auth/invites/preview      the invite link's details       { token }
-//   POST /auth/invites/accept       set a password from an invite   { token, password, remember?, device? }
+//   POST /auth/invites/accept       set a password from an invite   { token, password, code?, remember?, device? }
 //   POST /auth/switch-role          { role } among the person's real roles here
 //   POST /auth/sign-out             ends the session and removes its devices' push subscriptions
 //   GET  /me                        the signed-in person, their roles, staff record and children
@@ -179,6 +179,8 @@ export function schoolAuthRoutes() {
       z.object({
         token,
         password: z.string().min(1).max(MAX_PASSWORD_LENGTH),
+        // A copied link onto an account with no password: the code sent to its address (answer code_required).
+        code: code.optional(),
         remember: z.boolean().default(false),
         device,
       }),

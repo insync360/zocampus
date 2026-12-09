@@ -23,6 +23,10 @@ export default function AcceptInvite() {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [totp, setTotp] = useState<'verify' | 'setup'>()
+  // A copied invite link onto an account with no password: the server sent a code to the address (sentTo, masked),
+  // and the same password with that code finishes.
+  const [codeStep, setCodeStep] = useState<{ sentTo: string }>()
+  const [code, setCode] = useState('')
   // No token at all (the address lost its #token, e.g. a reload after it was read): the link is incomplete, which is
   // not the same as the server saying it expired or was used.
   const [missing, setMissing] = useState(false)
@@ -54,15 +58,20 @@ export default function AcceptInvite() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function submit() {
+  async function submit(options: { newCode?: boolean } = {}) {
     setError(undefined)
     if (!invite?.hasPassword && password.length < 10) return setError(t('error.passwordShort'))
     if (!invite?.hasPassword && password !== confirm) return setError(t('invite.mismatch'))
     if (!password) return setError(t('error.required'))
+    const withCode = codeStep && !options.newCode
+    if (withCode && !/^\d{6}$/.test(code)) return setError(t('error.code'))
     setBusy(true)
     try {
-      const result = await authApi.acceptInvite(token.current, password)
-      if (result.status === 'totp_required') setTotp('verify')
+      const result = await authApi.acceptInvite(token.current, password, withCode ? code : undefined)
+      if (result.status === 'code_required') {
+        setCode('')
+        setCodeStep({ sentTo: result.sentTo })
+      } else if (result.status === 'totp_required') setTotp('verify')
       else if (result.status === 'totp_setup_required') setTotp('setup')
       else await finish(t, navigate)
     } catch (e) {
@@ -125,8 +134,27 @@ export default function AcceptInvite() {
               autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              error={error}
+              error={codeStep ? undefined : error}
             />
+          )}
+          {codeStep && (
+            <>
+              <p className="text-sm text-ink2">{t('invite.codeSent', { sentTo: codeStep.sentTo })}</p>
+              <Field
+                id="invite-code"
+                label={t('invite.codeLabel')}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                error={error}
+                autoFocus
+              />
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => void submit({ newCode: true })}>
+                {t('invite.resendCode')}
+              </Button>
+            </>
           )}
           <Button type="submit" disabled={busy} className="w-full">
             {invite.hasPassword ? t('signIn') : t('invite.submit')}

@@ -80,7 +80,8 @@ export const appRefreshTokens = pgTable('app_refresh_tokens', {
   createdAt: timestamptz('created_at').notNull(),
 })
 
-export const OTP_PURPOSES = ['parent_sign_in', 'password_reset'] as const
+// invite_address (migration 0048): the code that proves a copied invite link's address (src/auth/invites.ts).
+export const OTP_PURPOSES = ['parent_sign_in', 'password_reset', 'invite_address'] as const
 
 export const otpChallenges = pgTable('otp_challenges', {
   id: uuid('id').primaryKey(),
@@ -130,6 +131,10 @@ export const staffInvites = pgTable('staff_invites', {
   acceptedAt: timestamptz('accepted_at'),
   acceptedUserId: uuid('accepted_user_id'),
   revokedAt: timestamptz('revoked_at'),
+  /** Migration 0048: 'sent' by SMS or email, or 'link' (copied by the inviter to share by hand: the address unproven). */
+  delivery: text('delivery', { enum: ['sent', 'link'] })
+    .notNull()
+    .default('sent'),
 })
 
 export const platformUsers = pgTable('platform_users', {

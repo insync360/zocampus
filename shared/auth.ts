@@ -108,6 +108,12 @@ export type SignInResult =
   | { status: 'totp_setup_required' }
   | { status: 'choose_school'; ticket: string; schools: { name: string; subdomain: string }[] }
 
+/**
+ * POST /auth/invites/accept. `code_required`: a copied invite link (Dec 2026) whose address already has an account
+ * with no password; a 6-digit code went to that address (sentTo, masked), and the same request with `code` finishes.
+ */
+export type InviteAcceptResult = SignInResult | { status: 'code_required'; channel: 'phone' | 'email'; sentTo: string }
+
 export interface PlatformMeResponse {
   user: { id: string; name: string; email: string; role: 'owner' | 'support' }
   session: { expiresAt: string; idleExpiresAt: string }

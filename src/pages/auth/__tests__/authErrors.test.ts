@@ -39,8 +39,8 @@ describe('inviteLinkProblem (the invite page, launch fix Dec 2026)', () => {
     expect(inviteLinkProblem(tv, limited(30))).toEqual({ kind: 'retry', text: 'invite.tooMany:{"count":1}' })
     expect(inviteLinkProblem(tv, limited(null))).toEqual({ kind: 'retry', text: 'invite.tooMany:{"count":15}' })
     expect(en['invite.tooMany']).toEqual({
-      one: 'Too many tries from this network. Wait {count} minute, then try again.',
-      other: 'Too many tries from this network. Wait {count} minutes, then try again.',
+      one: 'Too many tries. Wait {count} minute, then try again.',
+      other: 'Too many tries. Wait {count} minutes, then try again.',
     })
   })
 
@@ -49,5 +49,12 @@ describe('inviteLinkProblem (the invite page, launch fix Dec 2026)', () => {
       expect(inviteLinkProblem(tv, e)).toEqual({ kind: 'retry', text: 'invite.retry' })
     }
     expect(en['invite.retry']).toBe('Could not check this invite link right now. Check your connection and try again.')
+  })
+})
+
+describe('the invite code step wording', () => {
+  it('names where the code went', () => {
+    expect(en['invite.codeSent']).toContain('{sentTo}')
+    expect(en['invite.codeLabel']).toBe('6-digit code')
   })
 })

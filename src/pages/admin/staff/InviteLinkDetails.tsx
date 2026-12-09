@@ -29,6 +29,7 @@ export function InviteLinkDetails({ invite, onCopy, inputRef }: { invite: Invite
         <Input
           ref={inputRef}
           readOnly
+          autoComplete="off"
           value={invite.link}
           aria-label={`Invite link for ${invite.name}`}
           onFocus={(e) => e.currentTarget.select()}
