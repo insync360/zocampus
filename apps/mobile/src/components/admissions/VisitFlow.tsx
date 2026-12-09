@@ -101,7 +101,13 @@ export function VisitFlow({ leadId }: { leadId: string | null }) {
     ? EMPTY
     : isReadOnlyLead(d)
       ? { ...EMPTY, childName: d.childName, classApplying: d.classApplying }
-      : { childName: d.childName, classApplying: d.classApplying, parentName: d.parentName, phone: d.phone, area: d.area ?? '' }
+      : {
+          childName: d.childName,
+          classApplying: d.classApplying,
+          parentName: d.parentName,
+          phone: d.phone,
+          area: d.area ?? '',
+        }
   return <Flow leadId={leadId} kind={kind} initial={initial} onDone={back} />
 }
 
@@ -122,7 +128,17 @@ function readFixInTime(): Promise<device.Fix | null> {
   })
 }
 
-function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: FamilyKind; initial: Family; onDone: () => void }) {
+function Flow({
+  leadId,
+  kind,
+  initial,
+  onDone,
+}: {
+  leadId: string | null
+  kind: FamilyKind
+  initial: Family
+  onDone: () => void
+}) {
   const n = useT('native')
   const lang = usePrefs((s) => s.language)
   const toast = useToast()
@@ -181,7 +197,9 @@ function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: 
     const e: typeof errors = {}
     // My own family's details are the server's: nothing to check here (Save validates the whole visit).
     if (kind !== 'new') return true
-    if (kind === 'new') for (const key of ['childName', 'classApplying', 'parentName'] as const) if (!family[key].trim()) e[key] = n('admissions.required')
+    if (kind === 'new')
+      for (const key of ['childName', 'classApplying', 'parentName'] as const)
+        if (!family[key].trim()) e[key] = n('admissions.required')
     if (!normaliseIndianMobile(family.phone)) e.phone = n('admissions.phoneInvalid')
     setErrors(e)
     return Object.keys(e).length === 0
@@ -212,7 +230,8 @@ function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: 
     setStep({ kind: 'busy' })
     const location = await device.askLocationPermission()
     if (gone()) return
-    if (location !== 'granted') return setStep({ kind: 'permission', what: 'location', blocked: location === 'blocked' })
+    if (location !== 'granted')
+      return setStep({ kind: 'permission', what: 'location', blocked: location === 'blocked' })
     if (agreed) {
       const camera = await device.askCameraPermission()
       if (gone()) return
@@ -335,17 +354,49 @@ function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: 
         <View style={styles.gap}>
           {kind === 'new' ? (
             <>
-              <TextField label={n('admissions.field.childName')} value={family.childName} onChangeText={set('childName')} maxLength={LEAD_NAME_MAX} error={errors.childName} />
-              <TextField label={n('admissions.field.class')} value={family.classApplying} onChangeText={set('classApplying')} maxLength={LEAD_CLASS_MAX} error={errors.classApplying} />
-              <TextField label={n('admissions.field.parentName')} value={family.parentName} onChangeText={set('parentName')} maxLength={LEAD_NAME_MAX} error={errors.parentName} />
-              <TextField label={n('admissions.field.phone')} value={family.phone} onChangeText={set('phone')} keyboardType="phone-pad" autoComplete="tel" error={errors.phone} />
-              <TextField label={n('admissions.field.area')} value={family.area} onChangeText={set('area')} maxLength={LEAD_AREA_MAX} />
+              <TextField
+                label={n('admissions.field.childName')}
+                value={family.childName}
+                onChangeText={set('childName')}
+                maxLength={LEAD_NAME_MAX}
+                error={errors.childName}
+              />
+              <TextField
+                label={n('admissions.field.class')}
+                value={family.classApplying}
+                onChangeText={set('classApplying')}
+                maxLength={LEAD_CLASS_MAX}
+                error={errors.classApplying}
+              />
+              <TextField
+                label={n('admissions.field.parentName')}
+                value={family.parentName}
+                onChangeText={set('parentName')}
+                maxLength={LEAD_NAME_MAX}
+                error={errors.parentName}
+              />
+              <TextField
+                label={n('admissions.field.phone')}
+                value={family.phone}
+                onChangeText={set('phone')}
+                keyboardType="phone-pad"
+                autoComplete="tel"
+                error={errors.phone}
+              />
+              <TextField
+                label={n('admissions.field.area')}
+                value={family.area}
+                onChangeText={set('area')}
+                maxLength={LEAD_AREA_MAX}
+              />
             </>
           ) : (
             <Card style={{ gap: 4 }}>
               <Text variant="heading">{family.childName}</Text>
               <Text variant="body" tone="ink2">
-                {kind === 'mine' ? `${family.classApplying} · ${family.parentName} · ${family.phone}` : family.classApplying}
+                {kind === 'mine'
+                  ? `${family.classApplying} · ${family.parentName} · ${family.phone}`
+                  : family.classApplying}
               </Text>
             </Card>
           )}
@@ -365,14 +416,22 @@ function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: 
             {n('admissions.consentTitle')}
           </Text>
           <Text variant="label">
-            {consentName.trim() || family.parentName.trim() ? n('admissions.consentRead', { name: consentName.trim() || family.parentName.trim() }) : n('admissions.consentReadParent')}
+            {consentName.trim() || family.parentName.trim()
+              ? n('admissions.consentRead', { name: consentName.trim() || family.parentName.trim() })
+              : n('admissions.consentReadParent')}
           </Text>
           <Card>
             <Text variant="body" testID="consent-text">
               {n('admissions.consent')}
             </Text>
           </Card>
-          <TextField label={n('admissions.consentParent')} value={consentName} onChangeText={setConsentName} maxLength={LEAD_NAME_MAX} error={errors.consentName} />
+          <TextField
+            label={n('admissions.consentParent')}
+            value={consentName}
+            onChangeText={setConsentName}
+            maxLength={LEAD_NAME_MAX}
+            error={errors.consentName}
+          />
           <Button label={n('admissions.agreed')} onPress={() => void start(true)} />
           <Button label={n('admissions.refusedPhoto')} tone="secondary" onPress={() => void start(false)} />
         </View>
@@ -385,15 +444,27 @@ function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: 
       ) : step.kind === 'permission' ? (
         <Problem
           title={n(step.what === 'location' ? 'admissions.permissionTitle' : 'admissions.cameraTitle')}
-          body={step.blocked && step.what === 'location' ? n('admissions.permissionBlocked') : n(step.what === 'location' ? 'admissions.permissionBody' : 'admissions.cameraBody')}
+          body={
+            step.blocked && step.what === 'location'
+              ? n('admissions.permissionBlocked')
+              : n(step.what === 'location' ? 'admissions.permissionBody' : 'admissions.cameraBody')
+          }
         >
           {step.blocked ? <Button label={n('admissions.openSettings')} onPress={device.openAppSettings} /> : null}
-          <Button label={n('admissions.tryAgain')} tone={step.blocked ? 'secondary' : 'primary'} onPress={() => void start(held.current.agreed)} />
+          <Button
+            label={n('admissions.tryAgain')}
+            tone={step.blocked ? 'secondary' : 'primary'}
+            onPress={() => void start(held.current.agreed)}
+          />
         </Problem>
       ) : step.kind === 'fix' ? (
         <Problem
           title={n('admissions.locationOffTitle')}
-          body={step.problem === 'stale' && held.current.agreed ? n('admissions.staleBody') : n('admissions.locationOffBody')}
+          body={
+            step.problem === 'stale' && held.current.agreed
+              ? n('admissions.staleBody')
+              : n('admissions.locationOffBody')
+          }
         >
           {step.problem === 'stale' && held.current.agreed ? (
             <Button label={n('admissions.retake')} onPress={retake} />
@@ -408,7 +479,9 @@ function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: 
       ) : (
         <View style={styles.gap}>
           <Card>
-            <Text variant="body">{held.current.agreed ? n('admissions.photoTaken') : n('admissions.noPhotoTaken')}</Text>
+            <Text variant="body">
+              {held.current.agreed ? n('admissions.photoTaken') : n('admissions.noPhotoTaken')}
+            </Text>
             <Text variant="caption" tone="good">
               {n('admissions.locationOk', { m: String(Math.max(1, Math.round(held.current.fix?.accuracyM ?? 0))) })}
             </Text>
@@ -430,14 +503,29 @@ function Flow({ leadId, kind, initial, onDone }: { leadId: string | null; kind: 
               {errors.outcome}
             </Text>
           ) : null}
-          <TextField label={n('admissions.noteOptional')} value={note} onChangeText={setNote} maxLength={VISIT_NOTE_MAX} />
+          <TextField
+            label={n('admissions.noteOptional')}
+            value={note}
+            onChangeText={setNote}
+            maxLength={VISIT_NOTE_MAX}
+          />
           {followUp ? (
             <>
-              <DateField label={n('admissions.followUpOptional')} value={followUp} onChange={setFollowUp} min={today} max={addDays(today, 365)} />
+              <DateField
+                label={n('admissions.followUpOptional')}
+                value={followUp}
+                onChange={setFollowUp}
+                min={today}
+                max={addDays(today, 365)}
+              />
               <Button label={n('admissions.noFollowUp')} tone="secondary" onPress={() => setFollowUp(null)} />
             </>
           ) : (
-            <Button label={`${n('admissions.followUpOptional')}: ${n('admissions.setFollowUp')}`} tone="secondary" onPress={() => setFollowUp(addDays(today, 1))} />
+            <Button
+              label={`${n('admissions.followUpOptional')}: ${n('admissions.setFollowUp')}`}
+              tone="secondary"
+              onPress={() => setFollowUp(addDays(today, 1))}
+            />
           )}
           {saveError ? (
             <Text variant="body" tone="bad" accessibilityRole="alert">
@@ -463,5 +551,12 @@ function Problem({ title, body, children }: { title: string; body: string; child
 
 const styles = StyleSheet.create({
   gap: { gap: 12 },
-  problem: { gap: 12, padding: 16, borderRadius: radii.card, borderWidth: 1, borderColor: colors.warn, backgroundColor: colors.paper },
+  problem: {
+    gap: 12,
+    padding: 16,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.warn,
+    backgroundColor: colors.paper,
+  },
 })

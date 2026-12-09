@@ -94,7 +94,10 @@ export interface StartPaymentDeps {
   fees: Pick<FeesApi, 'createOrder' | 'orderReturn'>
   prefs: PrefsStore
   razorpay: (checkout: Extract<ApiOnlineOrderCreated['checkout'], { provider: 'razorpay' }>) => Promise<RazorpayOutcome>
-  simulated: (checkout: Extract<ApiOnlineOrderCreated['checkout'], { provider: 'simulated' }>, subdomain: string) => Promise<void>
+  simulated: (
+    checkout: Extract<ApiOnlineOrderCreated['checkout'], { provider: 'simulated' }>,
+    subdomain: string,
+  ) => Promise<void>
 }
 
 const defaultDeps = (): StartPaymentDeps => ({
@@ -299,10 +302,16 @@ export function useOrderStatus(target: StartedPayment | null, prefs: PrefsStore 
   // answer arrives then (polling may already have stopped on it).
   const [, setGraceOver] = useState(0)
   const heldByGrace =
-    phase === 'checking' && !unsent && returnedAt !== undefined && (query.data?.status === 'failed' || query.data?.status === 'expired')
+    phase === 'checking' &&
+    !unsent &&
+    returnedAt !== undefined &&
+    (query.data?.status === 'failed' || query.data?.status === 'expired')
   useEffect(() => {
     if (!heldByGrace || returnedAt === undefined) return undefined
-    const timer = setTimeout(() => setGraceOver((n) => n + 1), Math.max(0, returnedAt + payTiming.failedGraceMs - Date.now()) + 1)
+    const timer = setTimeout(
+      () => setGraceOver((n) => n + 1),
+      Math.max(0, returnedAt + payTiming.failedGraceMs - Date.now()) + 1,
+    )
     return () => clearTimeout(timer)
   }, [heldByGrace, returnedAt])
 

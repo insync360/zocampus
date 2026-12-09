@@ -7,7 +7,13 @@ import { ApiError } from '@shared/api/client'
 import { formatDate, formatTime, parseISODate, relativeDay } from '@shared/format'
 import type { ApiHomework, LearningRefs } from '@shared/learning'
 import type { Child } from '../../data/children'
-import { homeworkAttachmentUrl, markHomeworkSeen, useChildHomework, useSetHomeworkDone, useToday } from '../../data/learning'
+import {
+  homeworkAttachmentUrl,
+  markHomeworkSeen,
+  useChildHomework,
+  useSetHomeworkDone,
+  useToday,
+} from '../../data/learning'
 import { useT, type TFunction } from '../../i18n'
 import { dueState, groupByPostedDay, type DueState } from '../../learning/rules'
 import { usePrefs } from '../../store/prefs'
@@ -24,7 +30,8 @@ const subjectOf = (refs: LearningRefs, h: ApiHomework) => {
   return s ? (s.shortName ?? s.name) : ''
 }
 const subjectName = (refs: LearningRefs, h: ApiHomework) => refs.subjects.find((x) => x.id === h.subjectId)?.name ?? ''
-const teacherOf = (refs: LearningRefs, h: ApiHomework, fallback: string) => refs.teachers.find((x) => x.id === h.teacherId)?.name ?? fallback
+const teacherOf = (refs: LearningRefs, h: ApiHomework, fallback: string) =>
+  refs.teachers.find((x) => x.id === h.teacherId)?.name ?? fallback
 
 interface HomeworkTabProps {
   child: Child
@@ -106,7 +113,11 @@ export function HomeworkTab({ child, openId, onLinkHandled }: HomeworkTabProps) 
   )
 
   const rows = useMemo<Row[]>(
-    () => groupByPostedDay(items).flatMap((g) => [{ kind: 'day', day: g.day } as Row, ...g.items.map((h): Row => ({ kind: 'work', h }))]),
+    () =>
+      groupByPostedDay(items).flatMap((g) => [
+        { kind: 'day', day: g.day } as Row,
+        ...g.items.map((h): Row => ({ kind: 'work', h })),
+      ]),
     [items],
   )
 
@@ -114,9 +125,16 @@ export function HomeworkTab({ child, openId, onLinkHandled }: HomeworkTabProps) 
   const dueText = useCallback(
     (h: ApiHomework) => {
       const date = formatDate(parseISODate(h.dueDate), { lang })
-      if (h.dueDate < today) return relativeDay(h.dueDate, today) === 'yesterday' ? t('homework.wasDue.yesterday') : t('homework.wasDue.on', { date })
+      if (h.dueDate < today)
+        return relativeDay(h.dueDate, today) === 'yesterday'
+          ? t('homework.wasDue.yesterday')
+          : t('homework.wasDue.on', { date })
       const rel = relativeDay(h.dueDate, today)
-      return rel === 'today' ? t('homework.due.today') : rel === 'tomorrow' ? t('homework.due.tomorrow') : t('homework.due.on', { date })
+      return rel === 'today'
+        ? t('homework.due.today')
+        : rel === 'tomorrow'
+          ? t('homework.due.tomorrow')
+          : t('homework.due.on', { date })
     },
     [lang, today, t],
   )
@@ -138,7 +156,10 @@ export function HomeworkTab({ child, openId, onLinkHandled }: HomeworkTabProps) 
           lang={lang}
         />
       ) : items.length === 0 ? (
-        <EmptyState title={t('homework.empty.title')} description={t('homework.empty.description', { name: child.name.split(' ')[0] ?? child.name })} />
+        <EmptyState
+          title={t('homework.empty.title')}
+          description={t('homework.empty.description', { name: child.name.split(' ')[0] ?? child.name })}
+        />
       ) : (
         <FlatList
           data={rows}
@@ -215,7 +236,12 @@ const HomeworkRow = memo(function HomeworkRow({ h, refs, state, busy, dueText, o
           </Text>
         ) : null}
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${h.title}, ${meta}`} onPress={() => onOpen(h.id)} style={styles.rowBody}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${h.title}, ${meta}`}
+        onPress={() => onOpen(h.id)}
+        style={styles.rowBody}
+      >
         <Text variant="body" weight="semibold" tone={done ? 'ink3' : 'ink'} style={done ? styles.struck : undefined}>
           {h.title}
         </Text>
@@ -256,17 +282,35 @@ function HomeworkDetail({ h, refs, today, busy, lang, dueText, onBack, onToggle,
         <Text variant="caption" tone="ink3" weight="bold">
           {subjectName(refs, h)}
         </Text>
-        <Text variant="heading" accessibilityRole="header" tone={done ? 'ink3' : 'ink'} style={done ? styles.struck : undefined}>
+        <Text
+          variant="heading"
+          accessibilityRole="header"
+          tone={done ? 'ink3' : 'ink'}
+          style={done ? styles.struck : undefined}
+        >
           {h.title}
         </Text>
         <Text variant="body" tone="ink2">
           {dueText(h)}
         </Text>
-        <Pill variant={done ? 'good' : state === 'overdue' ? 'bad' : 'neutral'} label={done ? t('homework.status.done') : state === 'overdue' ? t('homework.status.pastDue') : t('homework.status.toDo')} />
+        <Pill
+          variant={done ? 'good' : state === 'overdue' ? 'bad' : 'neutral'}
+          label={
+            done
+              ? t('homework.status.done')
+              : state === 'overdue'
+                ? t('homework.status.pastDue')
+                : t('homework.status.toDo')
+          }
+        />
         {h.description ? <Text variant="body">{h.description}</Text> : null}
         {h.attachment ? (
           h.attachment.hasFile ? (
-            <Button tone="secondary" label={t('native.learning.hw.openFile', { name: h.attachment.fileName })} onPress={onOpenFile} />
+            <Button
+              tone="secondary"
+              label={t('native.learning.hw.openFile', { name: h.attachment.fileName })}
+              onPress={onOpenFile}
+            />
           ) : (
             <Text variant="caption" tone="ink3">
               {h.attachment.fileName} · {t('native.learning.hw.noFile')}
@@ -281,7 +325,12 @@ function HomeworkDetail({ h, refs, today, busy, lang, dueText, onBack, onToggle,
           })}
         </Text>
       </Card>
-      <Button label={done ? t('homework.markNotDone') : t('homework.markDone')} tone={done ? 'secondary' : 'primary'} disabled={busy} onPress={onToggle} />
+      <Button
+        label={done ? t('homework.markNotDone') : t('homework.markDone')}
+        tone={done ? 'secondary' : 'primary'}
+        disabled={busy}
+        onPress={onToggle}
+      />
     </ScrollView>
   )
 }

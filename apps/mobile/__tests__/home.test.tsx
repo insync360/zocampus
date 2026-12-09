@@ -56,7 +56,19 @@ describe('home tab', () => {
 
   it('a school holiday with no register reads as a holiday, not "not marked yet"', async () => {
     serveParent(server, {
-      calendar: [{ id: 'h1', title: 'Founders day', date: TODAY, endDate: null, type: 'holiday', audience: 'all', source: 'holiday', addedHere: true, holidayKind: 'school' }],
+      calendar: [
+        {
+          id: 'h1',
+          title: 'Founders day',
+          date: TODAY,
+          endDate: null,
+          type: 'holiday',
+          audience: 'all',
+          source: 'holiday',
+          addedHere: true,
+          holidayKind: 'school',
+        },
+      ],
     })
     await renderHome()
     expect(await screen.findByText('School holiday')).toBeTruthy()
@@ -127,17 +139,74 @@ describe('home tab', () => {
         ],
       },
       inbox: [
-        { id: 'ci1', title: 'Annual day', body: 'b', sentAt: '2026-12-03T09:00:00Z', sentBy: 'Principal', unread: true, studentIds: ['c1'], attachment: null },
-        { id: 'ci2', title: 'For the other child', body: 'b', sentAt: '2026-12-04T09:00:00Z', sentBy: 'Principal', unread: true, studentIds: ['c2'], attachment: null },
-        { id: 'ci3', title: 'Already read', body: 'b', sentAt: '2026-12-05T09:00:00Z', sentBy: 'Principal', unread: false, studentIds: ['c1'], attachment: null },
+        {
+          id: 'ci1',
+          title: 'Annual day',
+          body: 'b',
+          sentAt: '2026-12-03T09:00:00Z',
+          sentBy: 'Principal',
+          unread: true,
+          studentIds: ['c1'],
+          attachment: null,
+        },
+        {
+          id: 'ci2',
+          title: 'For the other child',
+          body: 'b',
+          sentAt: '2026-12-04T09:00:00Z',
+          sentBy: 'Principal',
+          unread: true,
+          studentIds: ['c2'],
+          attachment: null,
+        },
+        {
+          id: 'ci3',
+          title: 'Already read',
+          body: 'b',
+          sentAt: '2026-12-05T09:00:00Z',
+          sentBy: 'Principal',
+          unread: false,
+          studentIds: ['c1'],
+          attachment: null,
+        },
       ],
-      calendar: [{ id: 'e1', title: 'Science fair', date: '2026-12-08', endDate: null, type: 'event', audience: 'all', source: 'event', addedHere: true, holidayKind: null }],
+      calendar: [
+        {
+          id: 'e1',
+          title: 'Science fair',
+          date: '2026-12-08',
+          endDate: null,
+          type: 'event',
+          audience: 'all',
+          source: 'event',
+          addedHere: true,
+          holidayKind: null,
+        },
+      ],
       results: {
         c1: [
           {
-            exam: { id: 'ex1', name: 'Mid-term', term: 'T1', from: '2026-09-01', to: '2026-09-10', publishedOn: '2026-09-20', papers: [] },
+            exam: {
+              id: 'ex1',
+              name: 'Mid-term',
+              term: 'T1',
+              from: '2026-09-01',
+              to: '2026-09-10',
+              publishedOn: '2026-09-20',
+              papers: [],
+            },
             card: {
-              subjects: [{ subjectId: 'sub-m', name: 'Mathematics', code: 'MAT', maxMarks: 100, marks: 88, absent: false, grade: 'A2' }],
+              subjects: [
+                {
+                  subjectId: 'sub-m',
+                  name: 'Mathematics',
+                  code: 'MAT',
+                  maxMarks: 100,
+                  marks: 88,
+                  absent: false,
+                  grade: 'A2',
+                },
+              ],
               total: 88,
               totalMax: 100,
               fullMax: 100,
@@ -188,7 +257,12 @@ describe('home tab', () => {
     expect(keys.some((k) => k[1] === 'c2')).toBe(true)
     // Every child query is under exactly one child, and the home reads exist for both.
     for (const section of ['fees', 'homework', 'circular', 'marks']) {
-      expect(keys.filter((k) => k[2] === 'home' && k[3] === section).map((k) => k[1]).sort()).toEqual(['c1', 'c2'])
+      expect(
+        keys
+          .filter((k) => k[2] === 'home' && k[3] === section)
+          .map((k) => k[1])
+          .sort(),
+      ).toEqual(['c1', 'c2'])
     }
   })
 
@@ -196,7 +270,18 @@ describe('home tab', () => {
     usePrefs.setState({ language: 'kn' })
     const title = 'ವಾರ್ಷಿಕ ಕ್ರೀಡಾ ದಿನಾಚರಣೆಯ ಸಿದ್ಧತೆಗಳ ಕುರಿತು ಪೋಷಕರಿಗೆ ಮುಖ್ಯ ಸೂಚನೆ '.repeat(6).trim()
     serveParent(server, {
-      inbox: [{ id: 'ci1', title, body: 'b', sentAt: '2026-12-03T09:00:00Z', sentBy: 'Principal', unread: true, studentIds: ['c1'], attachment: null }],
+      inbox: [
+        {
+          id: 'ci1',
+          title,
+          body: 'b',
+          sentAt: '2026-12-03T09:00:00Z',
+          sentBy: 'Principal',
+          unread: true,
+          studentIds: ['c1'],
+          attachment: null,
+        },
+      ],
     })
     await renderHome()
     const text = await screen.findByText(title)
@@ -209,7 +294,22 @@ describe('home tab', () => {
 
 describe("the school's today", () => {
   // A phone whose clock is a year ahead. Only Date is faked: timers and promises run for real.
-  const REAL_TIMERS = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'performance', 'hrtime'] as const
+  const REAL_TIMERS = [
+    'setTimeout',
+    'clearTimeout',
+    'setInterval',
+    'clearInterval',
+    'setImmediate',
+    'clearImmediate',
+    'nextTick',
+    'queueMicrotask',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'requestIdleCallback',
+    'cancelIdleCallback',
+    'performance',
+    'hrtime',
+  ] as const
   beforeEach(() => jest.useFakeTimers({ now: new Date('2027-12-05T10:00:00Z'), doNotFake: [...REAL_TIMERS] }))
   afterEach(() => jest.useRealTimers())
 
@@ -237,7 +337,9 @@ describe("the school's today", () => {
 
   it('falls back to the phone clock only when /me fails', async () => {
     server.on('GET', '/v1/me', () => fail(500, 'internal_error'))
-    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
     const { result } = await renderHook(() => useSchoolToday(), { wrapper })
     expect(result.current).toBeUndefined()
     await waitFor(() => expect(result.current).toBe('2027-12-05'))

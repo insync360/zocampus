@@ -17,17 +17,26 @@ export interface StaffMe {
   school: MeResponse['school']
 }
 
-const isStaffRole = (role: unknown): role is StaffRole => role === 'teacher' || role === 'principal' || role === 'staff' || role === 'sales_executive'
+const isStaffRole = (role: unknown): role is StaffRole =>
+  role === 'teacher' || role === 'principal' || role === 'staff' || role === 'sales_executive'
 
 export function useStaffMe() {
   const me = useMe()
   const saved = usePrefs((s) => s.role)
   const data = me.data
   // The server's active role, when it is a staff role; else the role this session landed in.
-  const role: StaffRole | null = data && isStaffRole(data.activeRole) ? data.activeRole : isStaffRole(saved) ? saved : null
+  const role: StaffRole | null =
+    data && isStaffRole(data.activeRole) ? data.activeRole : isStaffRole(saved) ? saved : null
   const value: StaffMe | null =
     data && role
-      ? { user: data.user, staffId: data.staff?.id ?? null, staff: data.staff, role, permissions: data.permissions, school: data.school }
+      ? {
+          user: data.user,
+          staffId: data.staff?.id ?? null,
+          staff: data.staff,
+          role,
+          permissions: data.permissions,
+          school: data.school,
+        }
       : null
   return { status: me.status, error: me.error, refetch: me.refetch, data: value }
 }

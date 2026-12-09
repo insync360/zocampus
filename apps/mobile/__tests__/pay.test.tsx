@@ -8,7 +8,15 @@ import type { ApiOnlineOrder } from '@shared/fee-online'
 import ParentFees from '../app/(parent)/fees/index'
 import { clearTokens, saveTokens } from '../src/api/tokens'
 import { feeAccountKey } from '../src/data/fees'
-import { amountError, OpenOrderPendingError, parseAmountPaise, payTiming, sendReturn, startPayment, type StartPaymentDeps } from '../src/data/pay'
+import {
+  amountError,
+  OpenOrderPendingError,
+  parseAmountPaise,
+  payTiming,
+  sendReturn,
+  startPayment,
+  type StartPaymentDeps,
+} from '../src/data/pay'
 import { simulatedPayUrl } from '../src/payments/simulated'
 import { schoolWebAddress } from '../src/session'
 import { prefsReady, usePrefs } from '../src/store/prefs'
@@ -67,7 +75,14 @@ beforeAll(() => prefsReady())
 beforeEach(async () => {
   await AsyncStorage.clear()
   await clearTokens()
-  usePrefs.setState({ language: 'en', school: AARAMBH, role: 'parent', roles: ['parent'], selectedChildId: null, openOrder: null })
+  usePrefs.setState({
+    language: 'en',
+    school: AARAMBH,
+    role: 'parent',
+    roles: ['parent'],
+    selectedChildId: null,
+    openOrder: null,
+  })
   await saveTokens(appTokens(1, 'parent'))
   server = fakeServer()
   globalThis.fetch = server.fetch as unknown as typeof fetch
@@ -106,9 +121,15 @@ describe('amount rules', () => {
 
   it('the simulated gateway page is on the school web host for the build', () => {
     const checkout = { provider: 'simulated' as const, url: '/sim-gateway/pay?order=sim_o1' }
-    expect(simulatedPayUrl(checkout, 'aarambh', 'staging')).toBe('https://aarambh.staging.zocampus.in/sim-gateway/pay?order=sim_o1')
-    expect(simulatedPayUrl(checkout, 'aarambh', 'production')).toBe('https://aarambh.zocampus.in/sim-gateway/pay?order=sim_o1')
-    expect(() => simulatedPayUrl({ provider: 'simulated', url: 'https://evil.example/pay' }, 'aarambh', 'staging')).toThrow()
+    expect(simulatedPayUrl(checkout, 'aarambh', 'staging')).toBe(
+      'https://aarambh.staging.zocampus.in/sim-gateway/pay?order=sim_o1',
+    )
+    expect(simulatedPayUrl(checkout, 'aarambh', 'production')).toBe(
+      'https://aarambh.zocampus.in/sim-gateway/pay?order=sim_o1',
+    )
+    expect(() =>
+      simulatedPayUrl({ provider: 'simulated', url: 'https://evil.example/pay' }, 'aarambh', 'staging'),
+    ).toThrow()
   })
 })
 
@@ -119,7 +140,9 @@ describe('sendReturn', () => {
     const api = fees(async () => {
       throw new ApiError({ code: 'network_error', status: 0, message: 'offline' })
     })
-    await expect(sendReturn(api, 'o1', { providerPaymentId: 'pay_1', signature: 'sig' })).rejects.toBeInstanceOf(ApiError)
+    await expect(sendReturn(api, 'o1', { providerPaymentId: 'pay_1', signature: 'sig' })).rejects.toBeInstanceOf(
+      ApiError,
+    )
     expect(api.orderReturn).toHaveBeenCalledTimes(3)
   })
 
@@ -127,19 +150,29 @@ describe('sendReturn', () => {
     const api = fees(async () => {
       throw new ApiError({ code: 'bad_request', status: 400, message: 'no' })
     })
-    await expect(sendReturn(api, 'o1', { providerPaymentId: 'pay_1', signature: 'sig' })).rejects.toBeInstanceOf(ApiError)
+    await expect(sendReturn(api, 'o1', { providerPaymentId: 'pay_1', signature: 'sig' })).rejects.toBeInstanceOf(
+      ApiError,
+    )
     expect(api.orderReturn).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('startPayment', () => {
   it('refuses while another payment is open, and leaves it as it was', async () => {
-    const open = { orderId: 'o1', studentId: 'c2', unsentReturn: { providerPaymentId: 'pay_1', signature: 'sig_1' }, returnedAt: 1 }
+    const open = {
+      orderId: 'o1',
+      studentId: 'c2',
+      unsentReturn: { providerPaymentId: 'pay_1', signature: 'sig_1' },
+      returnedAt: 1,
+    }
     usePrefs.setState({ openOrder: open })
     const fees = { createOrder: jest.fn(), orderReturn: jest.fn() }
     const razorpay = jest.fn()
     await expect(
-      startPayment({ studentId: 'c1', amountPaise: 100, idempotencyKey: 'k' }, { fees, prefs: usePrefs, razorpay, simulated: jest.fn() }),
+      startPayment(
+        { studentId: 'c1', amountPaise: 100, idempotencyKey: 'k' },
+        { fees, prefs: usePrefs, razorpay, simulated: jest.fn() },
+      ),
     ).rejects.toBeInstanceOf(OpenOrderPendingError)
     expect(fees.createOrder).not.toHaveBeenCalled()
     expect(razorpay).not.toHaveBeenCalled()
@@ -169,7 +202,9 @@ describe('startPayment', () => {
       { orderId: 'o9', studentId: 'c2', lastStatus: 'processing' },
     ]) {
       usePrefs.setState({ openOrder: open })
-      await expect(startPayment({ studentId: 'c1', amountPaise: 100, idempotencyKey: 'k' }, deps)).rejects.toBeInstanceOf(OpenOrderPendingError)
+      await expect(
+        startPayment({ studentId: 'c1', amountPaise: 100, idempotencyKey: 'k' }, deps),
+      ).rejects.toBeInstanceOf(OpenOrderPendingError)
       expect(usePrefs.getState().openOrder).toEqual(open)
     }
     expect(fees.createOrder).not.toHaveBeenCalled()
@@ -204,7 +239,11 @@ describe('pay online', () => {
     serveCreate()
     serveStatuses('processing', 'processing', 'paid')
     server.on('POST', '/v1/fees/online/orders/o1/return', () => ({ status: 200, body: order('processing') }))
-    openRazorpay.mockResolvedValue({ razorpay_payment_id: 'pay_1', razorpay_order_id: 'order_P1', razorpay_signature: 'sig_1' })
+    openRazorpay.mockResolvedValue({
+      razorpay_payment_id: 'pay_1',
+      razorpay_order_id: 'order_P1',
+      razorpay_signature: 'sig_1',
+    })
     await renderScreen(<ParentFees />)
     await openSheetAndPay()
     expect(await screen.findByText('AY26-0336')).toBeTruthy()
@@ -221,7 +260,11 @@ describe('pay online', () => {
     serveCreate()
     serveStatuses('processing')
     server.on('POST', '/v1/fees/online/orders/o1/return', () => ({ status: 200, body: order('processing') }))
-    openRazorpay.mockResolvedValue({ razorpay_payment_id: 'pay_1', razorpay_order_id: 'order_P1', razorpay_signature: 'sig_1' })
+    openRazorpay.mockResolvedValue({
+      razorpay_payment_id: 'pay_1',
+      razorpay_order_id: 'order_P1',
+      razorpay_signature: 'sig_1',
+    })
     await renderScreen(<ParentFees />)
     await openSheetAndPay()
     expect(await screen.findByText('Checking your payment…')).toBeTruthy()
@@ -238,29 +281,47 @@ describe('pay online', () => {
     serveCreate()
     serveStatuses('failed')
     server.on('POST', '/v1/fees/online/orders/o1/return', () => ({ status: 503 }))
-    openRazorpay.mockResolvedValue({ razorpay_payment_id: 'pay_1', razorpay_order_id: 'order_P1', razorpay_signature: 'sig_1' })
+    openRazorpay.mockResolvedValue({
+      razorpay_payment_id: 'pay_1',
+      razorpay_order_id: 'order_P1',
+      razorpay_signature: 'sig_1',
+    })
     await renderScreen(<ParentFees />)
     await openSheetAndPay()
     expect(await screen.findByText('Checking your payment…')).toBeTruthy()
     // Three tries at the checkout, then one more on every poll.
-    await waitFor(() => expect(server.callsTo('POST', '/v1/fees/online/orders/o1/return').length).toBeGreaterThanOrEqual(5))
+    await waitFor(() =>
+      expect(server.callsTo('POST', '/v1/fees/online/orders/o1/return').length).toBeGreaterThanOrEqual(5),
+    )
     await waitFor(() => expect(server.callsTo('GET', '/v1/fees/online/orders/o1').length).toBeGreaterThanOrEqual(2))
     expect(screen.queryByText('Payment failed')).toBeNull()
     expect(usePrefs.getState().openOrder).toMatchObject({
       orderId: 'o1',
       unsentReturn: { providerPaymentId: 'pay_1', signature: 'sig_1' },
     })
-    expect(server.callsTo('POST', '/v1/fees/online/orders/o1/return').every((c) => (c.body as { providerPaymentId: string }).providerPaymentId === 'pay_1')).toBe(true)
+    expect(
+      server
+        .callsTo('POST', '/v1/fees/online/orders/o1/return')
+        .every((c) => (c.body as { providerPaymentId: string }).providerPaymentId === 'pay_1'),
+    ).toBe(true)
   })
 
   it('after a restart an unsent return is sent on the first poll, and failed is not shown', async () => {
     usePrefs.setState({
-      openOrder: { orderId: 'o1', studentId: 'c1', unsentReturn: { providerPaymentId: 'pay_1', signature: 'sig_1' }, returnedAt: Date.now() - 100_000 },
+      openOrder: {
+        orderId: 'o1',
+        studentId: 'c1',
+        unsentReturn: { providerPaymentId: 'pay_1', signature: 'sig_1' },
+        returnedAt: Date.now() - 100_000,
+      },
     })
     serveParent(server)
     let returns = 0
     // Without the signed hand-back the server calls the order failed (an earlier attempt failed); with it, it doesn't.
-    server.on('GET', '/v1/fees/online/orders/o1', () => ({ status: 200, body: order(returns >= 2 ? 'processing' : 'failed') }))
+    server.on('GET', '/v1/fees/online/orders/o1', () => ({
+      status: 200,
+      body: order(returns >= 2 ? 'processing' : 'failed'),
+    }))
     server.on('POST', '/v1/fees/online/orders/o1/return', () => {
       returns += 1
       // The first try is lost; the server then takes it.
@@ -273,7 +334,11 @@ describe('pay online', () => {
     const taken = server.callsTo('GET', '/v1/fees/online/orders/o1').length
     await waitFor(() => expect(server.callsTo('GET', '/v1/fees/online/orders/o1').length).toBeGreaterThan(taken + 1))
     const orderCalls = server.calls.filter((c) => c.path.startsWith('/v1/fees/online/orders/o1'))
-    expect(orderCalls[0]).toMatchObject({ method: 'POST', path: '/v1/fees/online/orders/o1/return', body: { providerPaymentId: 'pay_1', signature: 'sig_1' } })
+    expect(orderCalls[0]).toMatchObject({
+      method: 'POST',
+      path: '/v1/fees/online/orders/o1/return',
+      body: { providerPaymentId: 'pay_1', signature: 'sig_1' },
+    })
     // While the return was unsent, the server's `failed` was not believed.
     expect(server.callsTo('GET', '/v1/fees/online/orders/o1').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('Payment failed')).toBeNull()
@@ -285,7 +350,11 @@ describe('pay online', () => {
     serveCreate()
     serveStatuses('failed')
     server.on('POST', '/v1/fees/online/orders/o1/return', () => ({ status: 200, body: order('processing') }))
-    openRazorpay.mockResolvedValue({ razorpay_payment_id: 'pay_1', razorpay_order_id: 'order_P1', razorpay_signature: 'sig_1' })
+    openRazorpay.mockResolvedValue({
+      razorpay_payment_id: 'pay_1',
+      razorpay_order_id: 'order_P1',
+      razorpay_signature: 'sig_1',
+    })
     await renderScreen(<ParentFees />)
     await openSheetAndPay()
     // The return was taken (nothing unsent) and the server says failed, but inside the grace period it isn't believed.
@@ -345,7 +414,10 @@ describe('pay online', () => {
   it('a refused order is not headed as a failed payment', async () => {
     usePrefs.setState({ openOrder: { orderId: 'o1', studentId: 'c1' } })
     serveParent(server)
-    server.on('GET', '/v1/fees/online/orders/o1', () => ({ status: 404, body: { error: { code: 'not_found', message: 'no' } } }))
+    server.on('GET', '/v1/fees/online/orders/o1', () => ({
+      status: 404,
+      body: { error: { code: 'not_found', message: 'no' } },
+    }))
     await renderScreen(<ParentFees />)
     expect(await screen.findByText('We couldn’t check this payment')).toBeTruthy()
     expect(screen.queryByText('Payment failed')).toBeNull()
@@ -353,7 +425,12 @@ describe('pay online', () => {
 
   it("an unsent return on one child's payment holds Pay for every child, and says whose", async () => {
     usePrefs.setState({
-      openOrder: { orderId: 'o1', studentId: 'c2', unsentReturn: { providerPaymentId: 'pay_1', signature: 'sig_1' }, returnedAt: Date.now() },
+      openOrder: {
+        orderId: 'o1',
+        studentId: 'c2',
+        unsentReturn: { providerPaymentId: 'pay_1', signature: 'sig_1' },
+        returnedAt: Date.now(),
+      },
       selectedChildId: 'c1',
     })
     serveParent(server)
@@ -369,7 +446,9 @@ describe('pay online', () => {
     await renderScreen(<ParentFees />)
     // The card names its child; Rahul's Pay waits, and the line says for whom.
     expect(await screen.findByText('For Ananya Sharma')).toBeTruthy()
-    expect(await screen.findByText('Checking a payment for Ananya Sharma. Paying again waits until it is done.')).toBeTruthy()
+    expect(
+      await screen.findByText('Checking a payment for Ananya Sharma. Paying again waits until it is done.'),
+    ).toBeTruthy()
     expect(await payButton()).toBeDisabled()
     // Put away, the card can be brought back from the line; the hand-back is still kept and sent.
     await fireEvent.press(await screen.findByRole('button', { name: 'Done' }))
@@ -377,7 +456,9 @@ describe('pay online', () => {
     expect(await payButton()).toBeDisabled()
     await fireEvent.press(screen.getByRole('button', { name: 'See this payment' }))
     expect(await screen.findByText('For Ananya Sharma')).toBeTruthy()
-    await waitFor(() => expect(server.callsTo('POST', '/v1/fees/online/orders/o1/return').length).toBeGreaterThanOrEqual(2))
+    await waitFor(() =>
+      expect(server.callsTo('POST', '/v1/fees/online/orders/o1/return').length).toBeGreaterThanOrEqual(2),
+    )
     expect(usePrefs.getState().openOrder?.unsentReturn).toEqual({ providerPaymentId: 'pay_1', signature: 'sig_1' })
   })
 
@@ -392,7 +473,10 @@ describe('pay online', () => {
       ]),
     }))
     let final = false
-    server.on('GET', '/v1/fees/online/orders/o1', () => ({ status: 200, body: order(final ? 'failed' : 'processing', { studentId: 'c2' }) }))
+    server.on('GET', '/v1/fees/online/orders/o1', () => ({
+      status: 200,
+      body: order(final ? 'failed' : 'processing', { studentId: 'c2' }),
+    }))
     await renderScreen(<ParentFees />)
     await waitFor(async () => expect(await payButton()).toBeDisabled())
     final = true
@@ -404,33 +488,45 @@ describe('pay online', () => {
     openRazorpay.mockReturnValue(new Promise(() => undefined))
     await openSheetAndPay()
     await waitFor(() => expect(openRazorpay).toHaveBeenCalledTimes(1))
-    expect((server.callsTo('POST', '/v1/fees/online/orders')[0] as Call).body).toEqual({ studentId: 'c1', amountPaise: 2_000_000 })
+    expect((server.callsTo('POST', '/v1/fees/online/orders')[0] as Call).body).toEqual({
+      studentId: 'c1',
+      amountPaise: 2_000_000,
+    })
   })
 
-  it.each(['c1', 'c2'])('a closed checkout on Ananya’s order does not hold Pay (selected %s), and a new order replaces it', async (selected) => {
-    usePrefs.setState({ openOrder: { orderId: 'o9', studentId: 'c2' }, selectedChildId: selected })
-    serveParent(server)
-    server.on('GET', '/v1/me', () => ({
-      status: 200,
-      body: me([
-        { id: 'c1', admissionNo: 'APS-1', name: 'Rahul Sharma' },
-        { id: 'c2', admissionNo: 'APS-2', name: 'Ananya Sharma' },
-      ]),
-    }))
-    server.on('GET', '/v1/fees/accounts/c2', () => ({ status: 200, body: account({ studentId: 'c2' }) }))
-    server.on('GET', '/v1/fees/online/orders/o9', () => ({ status: 200, body: order('created', { id: 'o9', studentId: 'c2' }) }))
-    serveCreate()
-    serveStatuses('created')
-    openRazorpay.mockReturnValue(new Promise(() => undefined))
-    await renderScreen(<ParentFees />)
-    await waitFor(() => expect(usePrefs.getState().openOrder?.lastStatus).toBe('created'))
-    expect(await payButton()).toBeEnabled()
-    expect(screen.queryByTestId('pay-waits')).toBeNull()
-    await openSheetAndPay()
-    await waitFor(() => expect(openRazorpay).toHaveBeenCalledTimes(1))
-    expect((server.callsTo('POST', '/v1/fees/online/orders')[0] as Call).body).toEqual({ studentId: selected, amountPaise: 2_000_000 })
-    expect(usePrefs.getState().openOrder).toMatchObject({ orderId: 'o1', studentId: selected })
-  })
+  it.each(['c1', 'c2'])(
+    'a closed checkout on Ananya’s order does not hold Pay (selected %s), and a new order replaces it',
+    async (selected) => {
+      usePrefs.setState({ openOrder: { orderId: 'o9', studentId: 'c2' }, selectedChildId: selected })
+      serveParent(server)
+      server.on('GET', '/v1/me', () => ({
+        status: 200,
+        body: me([
+          { id: 'c1', admissionNo: 'APS-1', name: 'Rahul Sharma' },
+          { id: 'c2', admissionNo: 'APS-2', name: 'Ananya Sharma' },
+        ]),
+      }))
+      server.on('GET', '/v1/fees/accounts/c2', () => ({ status: 200, body: account({ studentId: 'c2' }) }))
+      server.on('GET', '/v1/fees/online/orders/o9', () => ({
+        status: 200,
+        body: order('created', { id: 'o9', studentId: 'c2' }),
+      }))
+      serveCreate()
+      serveStatuses('created')
+      openRazorpay.mockReturnValue(new Promise(() => undefined))
+      await renderScreen(<ParentFees />)
+      await waitFor(() => expect(usePrefs.getState().openOrder?.lastStatus).toBe('created'))
+      expect(await payButton()).toBeEnabled()
+      expect(screen.queryByTestId('pay-waits')).toBeNull()
+      await openSheetAndPay()
+      await waitFor(() => expect(openRazorpay).toHaveBeenCalledTimes(1))
+      expect((server.callsTo('POST', '/v1/fees/online/orders')[0] as Call).body).toEqual({
+        studentId: selected,
+        amountPaise: 2_000_000,
+      })
+      expect(usePrefs.getState().openOrder).toMatchObject({ orderId: 'o1', studentId: selected })
+    },
+  )
 
   it.each(['c1', 'c2'])('a processing order holds Pay for every child (selected %s)', async (selected) => {
     usePrefs.setState({ openOrder: { orderId: 'o9', studentId: 'c2' }, selectedChildId: selected })
@@ -443,7 +539,10 @@ describe('pay online', () => {
       ]),
     }))
     server.on('GET', '/v1/fees/accounts/c2', () => ({ status: 200, body: account({ studentId: 'c2' }) }))
-    server.on('GET', '/v1/fees/online/orders/o9', () => ({ status: 200, body: order('processing', { id: 'o9', studentId: 'c2' }) }))
+    server.on('GET', '/v1/fees/online/orders/o9', () => ({
+      status: 200,
+      body: order('processing', { id: 'o9', studentId: 'c2' }),
+    }))
     await renderScreen(<ParentFees />)
     await waitFor(async () => expect(await payButton()).toBeDisabled())
     expect(screen.getByText('Checking a payment for Ananya Sharma. Paying again waits until it is done.')).toBeTruthy()
@@ -465,7 +564,11 @@ describe('pay online', () => {
     serveCreate()
     serveStatuses('failed')
     server.on('POST', '/v1/fees/online/orders/o1/return', () => ({ status: 200, body: order('failed') }))
-    openRazorpay.mockResolvedValue({ razorpay_payment_id: 'pay_2', razorpay_order_id: 'order_P1', razorpay_signature: 'sig_2' })
+    openRazorpay.mockResolvedValue({
+      razorpay_payment_id: 'pay_2',
+      razorpay_order_id: 'order_P1',
+      razorpay_signature: 'sig_2',
+    })
     await renderScreen(<ParentFees />)
     await openSheetAndPay()
     expect(await screen.findByText('Checking your payment…')).toBeTruthy()
@@ -545,7 +648,9 @@ describe('pay online', () => {
     let calls = 0
     server.on('POST', '/v1/fees/online/orders', () => {
       calls += 1
-      return calls === 1 ? { status: 503 } : { status: 201, body: { order: order('created'), checkout: RAZORPAY_CHECKOUT } }
+      return calls === 1
+        ? { status: 503 }
+        : { status: 201, body: { order: order('created'), checkout: RAZORPAY_CHECKOUT } }
     })
     serveStatuses('created')
     openRazorpay.mockReturnValue(new Promise(() => undefined))
@@ -565,7 +670,9 @@ describe('pay online', () => {
     let calls = 0
     server.on('POST', '/v1/fees/online/orders', () => {
       calls += 1
-      return calls === 1 ? { status: 503 } : { status: 201, body: { order: order('created'), checkout: RAZORPAY_CHECKOUT } }
+      return calls === 1
+        ? { status: 503 }
+        : { status: 201, body: { order: order('created'), checkout: RAZORPAY_CHECKOUT } }
     })
     serveStatuses('created')
     openRazorpay.mockReturnValue(new Promise(() => undefined))
@@ -606,7 +713,9 @@ describe('pay online', () => {
     await renderScreen(<ParentFees />)
     await openSheetAndPay()
     await waitFor(() => expect(openBrowser).toHaveBeenCalledTimes(1))
-    expect(openBrowser.mock.calls[0][0]).toBe('https://aarambh.staging.zocampus.in/sim-gateway/pay?order=sim_o1&a=acc1&t=tok')
+    expect(openBrowser.mock.calls[0][0]).toBe(
+      'https://aarambh.staging.zocampus.in/sim-gateway/pay?order=sim_o1&a=acc1&t=tok',
+    )
     expect(openRazorpay).not.toHaveBeenCalled()
     // Back from the browser: the server's word on the order decides.
     expect(await screen.findByText('AY26-0336')).toBeTruthy()
@@ -617,7 +726,9 @@ describe('pay online', () => {
     serveCreate({ provider: 'simulated', url: 'https://evil.example/pay' })
     await renderScreen(<ParentFees />)
     await openSheetAndPay()
-    expect(await screen.findByText('The payment page could not be opened. Check your connection and try again.')).toBeTruthy()
+    expect(
+      await screen.findByText('The payment page could not be opened. Check your connection and try again.'),
+    ).toBeTruthy()
     expect(openBrowser).not.toHaveBeenCalled()
     expect(usePrefs.getState().openOrder).toBeNull()
   })
@@ -630,7 +741,10 @@ describe('the screen around an open sheet', () => {
     await fireEvent.press(await payButton())
     await fireEvent.changeText(await screen.findByLabelText('Amount'), '5000')
     // The account is read again and the read fails: the screen keeps the account it had, and says the read failed.
-    server.on('GET', '/v1/fees/accounts/c1', () => ({ status: 500, body: { error: { code: 'server_error', message: 'x' } } }))
+    server.on('GET', '/v1/fees/accounts/c1', () => ({
+      status: 500,
+      body: { error: { code: 'server_error', message: 'x' } },
+    }))
     await act(async () => {
       await client.refetchQueries({ queryKey: feeAccountKey('c1') }).catch(() => undefined)
     })

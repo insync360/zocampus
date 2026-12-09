@@ -80,7 +80,11 @@ function ConsentRow({
         {text.body}
       </Text>
       <Text variant="caption" tone={agreed ? 'good' : answered ? 'ink3' : 'warn'}>
-        {[status, state?.decidedAt ? t('consent.since', { date: day(state.decidedAt, language) }) : '', state?.method === 'paper' ? t('consent.onPaper') : '']
+        {[
+          status,
+          state?.decidedAt ? t('consent.since', { date: day(state.decidedAt, language) }) : '',
+          state?.method === 'paper' ? t('consent.onPaper') : '',
+        ]
           .filter(Boolean)
           .join(' · ')}
       </Text>
@@ -138,10 +142,16 @@ function RequestCard({ request, onChanged }: { request: PrivacyRequest; onChange
       <Text variant="caption" tone="ink3">
         {`${request.student ? t('requests.about', { name: request.student.name }) : t('requests.family')} · ${day(request.raisedAt, language)}`}
       </Text>
-      {request.details ? <Text variant="body" tone="ink2">{request.details}</Text> : null}
+      {request.details ? (
+        <Text variant="body" tone="ink2">
+          {request.details}
+        </Text>
+      ) : null}
       {!requestClosed(request.status) ? (
         <Text variant="caption" tone="ink3">
-          {request.overdue ? t('requests.overdue') : t('requests.due', { date: day(`${request.dueOn}T00:00:00`, language) })}
+          {request.overdue
+            ? t('requests.overdue')
+            : t('requests.due', { date: day(`${request.dueOn}T00:00:00`, language) })}
         </Text>
       ) : null}
       {request.response ? (
@@ -157,8 +167,16 @@ function RequestCard({ request, onChanged }: { request: PrivacyRequest; onChange
           {t('export.preparing')}
         </Text>
       ) : null}
-      {file?.status === 'failed' ? <Text variant="body" tone="ink2">{t('export.failed')}</Text> : null}
-      {file?.status === 'expired' ? <Text variant="body" tone="ink2">{t('export.expired')}</Text> : null}
+      {file?.status === 'failed' ? (
+        <Text variant="body" tone="ink2">
+          {t('export.failed')}
+        </Text>
+      ) : null}
+      {file?.status === 'expired' ? (
+        <Text variant="body" tone="ink2">
+          {t('export.expired')}
+        </Text>
+      ) : null}
       {file?.status === 'ready' ? (
         <View style={{ gap: 8 }}>
           <Text variant="label">{t('export.ready')}</Text>
@@ -285,9 +303,16 @@ function NewRequestSheet({
           <View style={{ gap: 8 }}>
             <Text variant="label">{t('form.child')}</Text>
             <View accessibilityRole="radiogroup" style={styles.chips}>
-              {kind !== 'erasure' ? <Chip label={t('form.allChildren')} selected={studentId === ''} onPress={() => setStudentId('')} /> : null}
+              {kind !== 'erasure' ? (
+                <Chip label={t('form.allChildren')} selected={studentId === ''} onPress={() => setStudentId('')} />
+              ) : null}
               {me.children.map((c) => (
-                <Chip key={c.studentId} label={c.name} selected={studentId === c.studentId} onPress={() => setStudentId(c.studentId)} />
+                <Chip
+                  key={c.studentId}
+                  label={c.name}
+                  selected={studentId === c.studentId}
+                  onPress={() => setStudentId(c.studentId)}
+                />
               ))}
             </View>
             {tried && needChild ? (
@@ -342,12 +367,24 @@ function GrievanceCard() {
         <>
           <Text variant="label">{officer.name}</Text>
           {officer.email ? (
-            <Text variant="body" accessibilityRole="link" accessibilityLabel={`${t('help.email')} ${officer.email}`} onPress={() => void Linking.openURL(`mailto:${officer.email}`)} style={styles.link}>
+            <Text
+              variant="body"
+              accessibilityRole="link"
+              accessibilityLabel={`${t('help.email')} ${officer.email}`}
+              onPress={() => void Linking.openURL(`mailto:${officer.email}`)}
+              style={styles.link}
+            >
               {officer.email}
             </Text>
           ) : null}
           {officer.phone ? (
-            <Text variant="body" accessibilityRole="link" accessibilityLabel={`${t('help.phone')} ${officer.phone}`} onPress={() => void Linking.openURL(`tel:${officer.phone}`)} style={styles.link}>
+            <Text
+              variant="body"
+              accessibilityRole="link"
+              accessibilityLabel={`${t('help.phone')} ${officer.phone}`}
+              onPress={() => void Linking.openURL(`tel:${officer.phone}`)}
+              style={styles.link}
+            >
               {officer.phone}
             </Text>
           ) : null}
@@ -494,17 +531,29 @@ export default function ParentPrivacy() {
                 <Text variant="caption" tone="ink3">
                   {t('notice.version', { version: me.notice.version })}
                 </Text>
-                {me.notice.status === 'draft' ? <Text variant="caption" weight="bold">{text.draftLabel}</Text> : null}
-                <Text variant="body" tone="ink2">{text.intro}</Text>
-                <Text variant="body" tone="ink2">{text.always}</Text>
+                {me.notice.status === 'draft' ? (
+                  <Text variant="caption" weight="bold">
+                    {text.draftLabel}
+                  </Text>
+                ) : null}
+                <Text variant="body" tone="ink2">
+                  {text.intro}
+                </Text>
+                <Text variant="body" tone="ink2">
+                  {text.always}
+                </Text>
                 <Text variant="label">{text.optionalHeading}</Text>
                 {me.purposes.map((purpose) => (
                   <Text key={purpose} variant="body" tone="ink2">
                     {`${text.purposes[purpose].label}: ${text.purposes[purpose].body}`}
                   </Text>
                 ))}
-                <Text variant="body" tone="ink2">{text.rights}</Text>
-                <Text variant="body" tone="ink2">{text.withdraw}</Text>
+                <Text variant="body" tone="ink2">
+                  {text.rights}
+                </Text>
+                <Text variant="body" tone="ink2">
+                  {text.withdraw}
+                </Text>
                 <Button label={t('help.close')} onPress={() => setNotice(false)} />
               </View>
             </Sheet>
@@ -527,7 +576,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  kind: { minHeight: sizes.control, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, padding: 12, gap: 2 },
+  kind: {
+    minHeight: sizes.control,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.card,
+    padding: 12,
+    gap: 2,
+  },
   input: {
     minHeight: 120,
     borderWidth: 1,

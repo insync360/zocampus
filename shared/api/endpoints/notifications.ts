@@ -11,7 +11,8 @@ export function createNotificationsApi(client: EndpointClient) {
     markRead: (id: string) => client.post<{ id: string; readAt: string }>(`/v1/notifications/${id}/read`, {}),
     markAllRead: () => client.post<{ updated: number }>('/v1/notifications/read-all', {}),
     pushConfig: () => client.get<PushConfig>('/v1/push/config'),
-    subscribe: (subscription: PushSubscriptionInput) => client.post<{ id: string }>('/v1/push/subscriptions', subscription),
+    subscribe: (subscription: PushSubscriptionInput) =>
+      client.post<{ id: string }>('/v1/push/subscriptions', subscription),
     unsubscribe: (endpoint: string) => client.post<{ removed: number }>('/v1/push/subscriptions/remove', { endpoint }),
   }
 }

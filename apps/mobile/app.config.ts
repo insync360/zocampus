@@ -199,7 +199,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // Fails closed: a production iOS build without its Firebase file would ship with no push and no crash reports.
   if (!plist && variant === 'production' && buildPlatform() === 'ios') {
     throw new Error(
-      'GOOGLE_SERVICE_INFO_PLIST is not set: a production iOS build needs the production Firebase project\'s ' +
+      "GOOGLE_SERVICE_INFO_PLIST is not set: a production iOS build needs the production Firebase project's " +
         'GoogleService-Info.plist (an EAS file environment variable; apps/mobile/scripts/ios-checklist.md).',
     )
   }
@@ -254,7 +254,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       '@react-native-community/datetimepicker',
       // The camera, for a homework photo, a claim's receipt or an admissions visit (expo-document-picker needs no plugin
       // on Android).
-      ['expo-image-picker', { cameraPermission: IOS_PERMISSIONS.camera, microphonePermission: false, photosPermission: IOS_PERMISSIONS.photoLibrary }],
+      [
+        'expo-image-picker',
+        {
+          cameraPermission: IOS_PERMISSIONS.camera,
+          microphonePermission: false,
+          photosPermission: IOS_PERMISSIONS.photoLibrary,
+        },
+      ],
       // Location for an admissions visit's proof, read once at the shutter (src/data/staff/visitDevice.ts): foreground
       // only (ACCESS_FINE_LOCATION), no background location and no foreground service.
       [

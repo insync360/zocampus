@@ -70,12 +70,12 @@ Each step says who does it:
 - [ ] **You** (Claude can draft the answers with you): say what the app collects. All of it is linked to the user,
       none of it is used for tracking:
   - **Location (precise):** admissions field staff only, when they photograph a visit, as proof of the visit. App
-        functionality.
+    functionality.
   - **Photos:** homework photos, claim receipts and admissions visit photos. App functionality.
   - **Contact info (name, phone number):** signing in, and families' details entered as admissions enquiries. App
-        functionality.
+    functionality.
   - **Crash and performance data:** Firebase Crashlytics and Performance, off until turned on. App functionality /
-        analytics.
+    analytics.
   - **Device ID:** the notification token. App functionality.
   - Keep these the same as the Google Play data-safety form.
 - [ ] **You:** privacy policy URL: `https://zocampus.in/privacy.html` (the same as Play).

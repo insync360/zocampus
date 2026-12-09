@@ -168,7 +168,8 @@ export default {
   'native.staff.me.title': 'Me',
   'native.staff.me.tab.timetable': 'Timetable',
   'native.staff.me.noRecord': 'No staff record yet',
-  'native.staff.me.noRecordBody': 'Your leave, payslips and claims appear here once the office adds you to the staff list.',
+  'native.staff.me.noRecordBody':
+    'Your leave, payslips and claims appear here once the office adds you to the staff list.',
   'native.staff.me.needsNetwork': 'You need to be online for this. Try again when the phone has a connection.',
   'native.staff.me.failed': 'That did not go through. Try again.',
   'native.staff.me.problem.bad_dates': 'Choose the first and last day of the leave, in that order.',
@@ -176,7 +177,7 @@ export default {
   'native.staff.me.problem.too_long': 'Apply for at most 92 days at a time.',
   'native.staff.me.problem.too_early': 'Leave can be applied for up to 7 days after it was taken.',
   'native.staff.me.problem.spans_years': 'Leave across 31 March is two requests: one for each academic year.',
-  'native.staff.me.problem.outside_year': 'Those dates are outside the school\'s academic year.',
+  'native.staff.me.problem.outside_year': "Those dates are outside the school's academic year.",
   'native.staff.me.problem.no_working_days': 'Those dates have no working days: the school is closed.',
   'native.staff.me.problem.balance': 'Only {left} {type} days left.',
   'native.staff.me.days': { one: '{count} day', other: '{count} days' },

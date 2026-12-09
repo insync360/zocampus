@@ -14,7 +14,11 @@ export interface PickedFile {
 
 /** The phone's file picker, limited to the types homework takes. Null when the person cancels. */
 export async function chooseFile(types: readonly string[] = HOMEWORK_ATTACHMENT_TYPES): Promise<PickedFile | null> {
-  const result = await DocumentPicker.getDocumentAsync({ type: [...types], copyToCacheDirectory: true, multiple: false })
+  const result = await DocumentPicker.getDocumentAsync({
+    type: [...types],
+    copyToCacheDirectory: true,
+    multiple: false,
+  })
   const asset = result.canceled ? undefined : result.assets[0]
   if (!asset) return null
   return { uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? null, size: asset.size ?? null }

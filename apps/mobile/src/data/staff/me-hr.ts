@@ -74,7 +74,8 @@ export function useMyTimetable(today: string | undefined, enabled: boolean) {
 
 // ── Failures ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const isOffline = (error: unknown) => error instanceof ApiError && (error.code === 'network_error' || error.code === 'timeout')
+export const isOffline = (error: unknown) =>
+  error instanceof ApiError && (error.code === 'network_error' || error.code === 'timeout')
 
 /** The server's refusal reasons the `me` locale says in the reader's language (its `refusal.*` keys). */
 const REFUSALS = [
@@ -94,7 +95,8 @@ const REFUSALS = [
 ] as const
 
 /** What went wrong with a write: no network, a refusal the server names by its reason, or something else. */
-export type WriteFailure = { kind: 'offline' } | { kind: 'refused'; reason: (typeof REFUSALS)[number] } | { kind: 'upload' } | { kind: 'other' }
+export type WriteFailure =
+  { kind: 'offline' } | { kind: 'refused'; reason: (typeof REFUSALS)[number] } | { kind: 'upload' } | { kind: 'other' }
 
 export function writeFailure(error: unknown): WriteFailure {
   if (isOffline(error)) return { kind: 'offline' }
@@ -168,7 +170,13 @@ export function leaveApplyProblem(my: ApiMyLeave, draft: LeaveDraft): LeaveApply
 
 /** Whether the person may cancel this request now (their own: pending any time, approved until the day before). */
 export function canCancelLeave(my: ApiMyLeave, request: ApiStaffLeaveRequest): boolean {
-  return cancelLeaveProblem({ status: request.status, from: request.from, staffId: request.staff.id }, { staffId: my.staff.id, mayDecide: false }, my.today) === null
+  return (
+    cancelLeaveProblem(
+      { status: request.status, from: request.from, staffId: request.staff.id },
+      { staffId: my.staff.id, mayDecide: false },
+      my.today,
+    ) === null
+  )
 }
 
 /**
@@ -182,7 +190,13 @@ export function useApplyStaffLeave() {
   const mutation = useMutation({
     mutationFn: (form: LeaveDraft & { reason: string }) =>
       hrApi.applyLeave(
-        { typeCode: form.typeCode, from: form.from, to: form.halfDay ? form.from : form.to, ...(form.halfDay ? { halfDay: true } : {}), reason: form.reason },
+        {
+          typeCode: form.typeCode,
+          from: form.from,
+          to: form.halfDay ? form.from : form.to,
+          ...(form.halfDay ? { halfDay: true } : {}),
+          reason: form.reason,
+        },
         key.current,
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: myLeaveKey }),
@@ -197,7 +211,9 @@ export function useApplyStaffLeave() {
     isPending: mutation.isPending,
     renew,
     /** The recorded request, or the failure; null when a send was already under way. */
-    async submit(form: LeaveDraft & { reason: string }): Promise<{ ok: true; request: ApiStaffLeaveRequest } | { ok: false; failure: WriteFailure } | null> {
+    async submit(
+      form: LeaveDraft & { reason: string },
+    ): Promise<{ ok: true; request: ApiStaffLeaveRequest } | { ok: false; failure: WriteFailure } | null> {
       if (inFlight.current) return null
       inFlight.current = true
       try {
@@ -252,9 +268,16 @@ export interface ClaimFile {
 
 /** The upload's content type, from the file's type or its extension; null when it isn't a PDF, JPEG or PNG. */
 export function claimFileType(file: Pick<ClaimFile, 'mimeType' | 'name'>): ClaimReceiptType | null {
-  if (file.mimeType && (CLAIM_RECEIPT_TYPES as readonly string[]).includes(file.mimeType)) return file.mimeType as ClaimReceiptType
+  if (file.mimeType && (CLAIM_RECEIPT_TYPES as readonly string[]).includes(file.mimeType))
+    return file.mimeType as ClaimReceiptType
   const ext = /\.(\w+)$/.exec(file.name)?.[1]?.toLowerCase()
-  return ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : null
+  return ext === 'pdf'
+    ? 'application/pdf'
+    : ext === 'png'
+      ? 'image/png'
+      : ext === 'jpg' || ext === 'jpeg'
+        ? 'image/jpeg'
+        : null
 }
 
 /** What is wrong with a file as a claim's bill ('type': not a PDF, JPEG or PNG; 'size': empty or over 10 MB), or null. */
@@ -364,7 +387,9 @@ export function useSubmitClaim() {
   return {
     isPending: mutation.isPending,
     renew,
-    async submit(form: ClaimForm): Promise<{ ok: true; claim: ApiClaim } | { ok: false; failure: WriteFailure } | null> {
+    async submit(
+      form: ClaimForm,
+    ): Promise<{ ok: true; claim: ApiClaim } | { ok: false; failure: WriteFailure } | null> {
       if (inFlight.current) return null
       inFlight.current = true
       try {

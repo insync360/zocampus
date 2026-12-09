@@ -82,7 +82,14 @@ describe('routeForLink', () => {
   })
 
   it('rejects absolute and protocol links', () => {
-    for (const link of ['https://evil', '//x', 'javascript:alert(1)', '/javascript:alert(1)', '\\\\evil', 'parent/fees']) {
+    for (const link of [
+      'https://evil',
+      '//x',
+      'javascript:alert(1)',
+      '/javascript:alert(1)',
+      '\\\\evil',
+      'parent/fees',
+    ]) {
       expect(routeForLink(link, KIDS)).toEqual(HOME)
     }
   })
@@ -144,7 +151,11 @@ describe('notification taps', () => {
   it('a cold-start tap is taken once, even when the root layout mounts again', async () => {
     jest.clearAllMocks()
     usePendingLink.setState({ link: null })
-    const cold = { notification: { request: { identifier: 'cold-1', content: { data: { link: '/parent/fees?child=S' } }, trigger: null } } }
+    const cold = {
+      notification: {
+        request: { identifier: 'cold-1', content: { data: { link: '/parent/fees?child=S' } }, trigger: null },
+      },
+    }
     // Android: Back destroys the activity, the launcher reopens it, and the old response is still "last".
     notifications.getLastNotificationResponseAsync.mockResolvedValue(cold as never)
 

@@ -15,7 +15,14 @@ import { useScript, useT } from '../src/i18n'
 import { AppLockGate } from '../src/lock/AppLockGate'
 import { useNotificationTaps, usePendingLink } from '../src/notificationTaps'
 import { watchPushToken } from '../src/push'
-import { initReporting, noteRoute, reportError, reportingAllowed, reportOutboxFailures, watchReportingContext } from '../src/reporting'
+import {
+  initReporting,
+  noteRoute,
+  reportError,
+  reportingAllowed,
+  reportOutboxFailures,
+  watchReportingContext,
+} from '../src/reporting'
 import { usePrefs } from '../src/store/prefs'
 import { colors } from '../src/theme'
 import { Button, FontsReadyContext, ScriptContext, Text, ToastProvider } from '../src/ui'

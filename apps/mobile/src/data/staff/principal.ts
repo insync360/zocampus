@@ -57,7 +57,12 @@ export function waitingPapers(list: ExamList | undefined): WaitingPaper[] {
     .flatMap((exam) =>
       exam.papers
         .filter((p) => p.status === 'submitted')
-        .map((paper) => ({ paper, exam: { id: exam.id, name: exam.name }, what: `${section(paper.sectionId)} ${subject(paper.subjectId)}`.trim(), who: teacher(paper.submittedBy) })),
+        .map((paper) => ({
+          paper,
+          exam: { id: exam.id, name: exam.name },
+          what: `${section(paper.sectionId)} ${subject(paper.subjectId)}`.trim(),
+          who: teacher(paper.submittedBy),
+        })),
     )
     .sort((a, b) => (a.paper.submittedAt ?? '').localeCompare(b.paper.submittedAt ?? ''))
 }
@@ -72,11 +77,21 @@ export function useWaiting() {
   const mayLeave = useMay('hr.leave.decide')
   const mayClaims = useMay('hr.claims.decide')
   const mayMarks = useMay('academics.marks.approve')
-  const leave = useQuery({ queryKey: PRINCIPAL_KEYS.leaveRequests, queryFn: () => hrApi.leaveRequests(), enabled: mayLeave })
-  const claims = useQuery({ queryKey: TODAY_KEYS.claims, queryFn: () => hrApi.claims({ status: 'submitted' }), enabled: mayClaims })
+  const leave = useQuery({
+    queryKey: PRINCIPAL_KEYS.leaveRequests,
+    queryFn: () => hrApi.leaveRequests(),
+    enabled: mayLeave,
+  })
+  const claims = useQuery({
+    queryKey: TODAY_KEYS.claims,
+    queryFn: () => hrApi.claims({ status: 'submitted' }),
+    enabled: mayClaims,
+  })
   const exams = usePrincipalExams()
   const papers = mayMarks && exams.allowed === true ? waitingPapers(exams.data) : []
-  const parts = [mayLeave && leave, mayClaims && claims, mayMarks && exams.allowed === true && exams].filter(Boolean) as { status: string }[]
+  const parts = [mayLeave && leave, mayClaims && claims, mayMarks && exams.allowed === true && exams].filter(
+    Boolean,
+  ) as { status: string }[]
   return {
     leave: (leave.data ?? [])
       .filter((r) => r.status === 'pending' && mayDecideLeave({ staffId: myStaffId }, { staffId: r.staff.id }))
@@ -101,7 +116,10 @@ export const isStaleDecision = (error: unknown): boolean =>
   error instanceof ApiError &&
   // An overlapping retry of this same write (idempotency_in_progress, also a 409) is not someone else's decision.
   !String(error.code).startsWith('idempotency_') &&
-  (error.status === 409 || error.code === 'transition_not_allowed' || error.code === 'transition_blocked' || error.code === 'paper_locked')
+  (error.status === 409 ||
+    error.code === 'transition_not_allowed' ||
+    error.code === 'transition_blocked' ||
+    error.code === 'paper_locked')
 
 /**
  * The server definitely refused the write and wrote nothing: a 4xx other than 408 (timeout), 409 (still in progress, or
@@ -109,7 +127,12 @@ export const isStaleDecision = (error: unknown): boolean =>
  * idempotency_in_progress) the first attempt may still land, so its key must be kept.
  */
 export const isDefiniteRefusal = (error: unknown): boolean =>
-  error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 409 && error.status !== 429
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 408 &&
+  error.status !== 409 &&
+  error.status !== 429
 
 /** One decision at a time from the Today screen: a second tap while one is on its way does nothing (null). */
 function useOneAtATime() {
@@ -134,7 +157,10 @@ export function useDecideClaim() {
       runWrite(`claim-decision ${claim.id} ${decision}`, (key) => hrApi.decideClaim(claim.id, { decision }, key)),
     onSettled: () => client.invalidateQueries({ queryKey: PRINCIPAL_KEYS.all }),
   })
-  const decide = useCallback((claim: ApiClaim, decision: 'approved' | 'rejected') => once(() => mutation.mutateAsync({ claim, decision })), [once, mutation])
+  const decide = useCallback(
+    (claim: ApiClaim, decision: 'approved' | 'rejected') => once(() => mutation.mutateAsync({ claim, decision })),
+    [once, mutation],
+  )
   return { decide, deciding: mutation.isPending ? (mutation.variables?.claim.id ?? null) : null }
 }
 
@@ -150,7 +176,10 @@ export function useModeratePaper() {
     onSettled: () => client.invalidateQueries({ queryKey: PRINCIPAL_KEYS.all }),
   })
   const approve = useCallback((paperId: string) => once(() => mutation.mutateAsync({ paperId })), [once, mutation])
-  const sendBack = useCallback((paperId: string, reason: string) => once(() => mutation.mutateAsync({ paperId, sendBack: reason.trim() })), [once, mutation])
+  const sendBack = useCallback(
+    (paperId: string, reason: string) => once(() => mutation.mutateAsync({ paperId, sendBack: reason.trim() })),
+    [once, mutation],
+  )
   return { approve, sendBack, moderating: mutation.isPending ? (mutation.variables?.paperId ?? null) : null }
 }
 
@@ -164,7 +193,10 @@ export type AudienceChoice = 'all_parents' | 'all_staff' | `section:${string}`
 export type ChannelChoice = 'app' | 'whatsapp' | 'sms'
 
 /** The audience as the API takes it; a section the list no longer has is null. */
-export function audienceSpec(choice: AudienceChoice, sections: readonly Pick<ApiSection, 'id' | 'className' | 'sectionName'>[]): CircularAudience | null {
+export function audienceSpec(
+  choice: AudienceChoice,
+  sections: readonly Pick<ApiSection, 'id' | 'className' | 'sectionName'>[],
+): CircularAudience | null {
   if (choice === 'all_parents') return { kind: 'all_parents' }
   if (choice === 'all_staff') return { kind: 'all_staff' }
   const s = sections.find((x) => `section:${x.id}` === choice)
@@ -190,7 +222,10 @@ export function useCircularSections(enabled: boolean) {
 }
 
 /** POST /v1/circulars/estimate: who it reaches now and what its paid messages bill. Writes nothing. */
-export function useCircularEstimate(input: { audience: CircularAudience | null; channels: CircularChannel[]; title: string }, enabled: boolean) {
+export function useCircularEstimate(
+  input: { audience: CircularAudience | null; channels: CircularChannel[]; title: string },
+  enabled: boolean,
+) {
   const { audience, channels, title } = input
   return useQuery({
     queryKey: [...PRINCIPAL_KEYS.all, 'circular-estimate', audience, channels, title],
@@ -227,8 +262,13 @@ export function composeKey(make: () => string = newIdempotencyKey) {
 export function useSendCircular() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ body, key }: { body: { title: string; body: string; audience: CircularAudience; channels: CircularChannel[] }; key: string }) =>
-      commsApi.create(body, key) as Promise<ApiCircular>,
+    mutationFn: ({
+      body,
+      key,
+    }: {
+      body: { title: string; body: string; audience: CircularAudience; channels: CircularChannel[] }
+      key: string
+    }) => commsApi.create(body, key) as Promise<ApiCircular>,
     onSuccess: () => client.invalidateQueries({ queryKey: INBOX_KEYS.circulars }),
   })
 }

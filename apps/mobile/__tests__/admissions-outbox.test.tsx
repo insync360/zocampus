@@ -11,9 +11,32 @@ import { ApiError } from '@shared/api/client'
 import { queryClient } from '../src/api/queryClient'
 import { WaitingVisits } from '../src/components/admissions/bits'
 import { describeOutcome } from '../src/components/staff/outboxReports'
-import { CAMERA_FILES_KEY, discardVisit, rememberCameraFile, retryVisit, saveVisit, sweepVisitPhotos, useWaitingVisits, VisitInvalidError, type VisitDraft } from '../src/data/staff/admissions'
-import { enqueueOutbox, flushOutbox, OUTBOX_STORAGE_KEY, resetOutboxForTests, setOutboxIdentity } from '../src/data/staff/outbox'
-import { addRefusedVisit, loadRefusedVisits, takeRefusedVisit, UPLOAD_REFUSED, useRefusedVisits, VISIT_REFUSED_KEY } from '../src/data/staff/visitOutbox'
+import {
+  CAMERA_FILES_KEY,
+  discardVisit,
+  rememberCameraFile,
+  retryVisit,
+  saveVisit,
+  sweepVisitPhotos,
+  useWaitingVisits,
+  VisitInvalidError,
+  type VisitDraft,
+} from '../src/data/staff/admissions'
+import {
+  enqueueOutbox,
+  flushOutbox,
+  OUTBOX_STORAGE_KEY,
+  resetOutboxForTests,
+  setOutboxIdentity,
+} from '../src/data/staff/outbox'
+import {
+  addRefusedVisit,
+  loadRefusedVisits,
+  takeRefusedVisit,
+  UPLOAD_REFUSED,
+  useRefusedVisits,
+  VISIT_REFUSED_KEY,
+} from '../src/data/staff/visitOutbox'
 import { refusedText } from '../src/components/admissions/visitText'
 import { t, type TFunction } from '../src/i18n'
 import { device, goodDevice, visitResult } from './helpers/admissionsFixtures'
@@ -58,19 +81,25 @@ function draft(over: Partial<VisitDraft> = {}): VisitDraft {
   }
 }
 
-const saved = async () => JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]') as { id: string; kind: string }[]
+const saved = async () =>
+  JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]') as { id: string; kind: string }[]
 
 beforeEach(async () => {
   clock = Date.parse('2026-12-07T04:41:00.000Z')
   jest.spyOn(Date, 'now').mockImplementation(() => clock)
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
   jest.clearAllMocks()
   server = await signedInStaff()
   online = true
   puts = []
   const api = server.fetch
   // The signed PUT goes to storage, not the API.
-  globalThis.fetch = (async (url: string, init: { method: string; headers: Record<string, string>; body?: unknown }) => {
+  globalThis.fetch = (async (
+    url: string,
+    init: { method: string; headers: Record<string, string>; body?: unknown },
+  ) => {
     if (!online) throw new TypeError('Network request failed')
     if (url === UPLOAD_URL) {
       puts.push({ url, headers: init.headers, body: init.body })
@@ -80,7 +109,14 @@ beforeEach(async () => {
   }) as unknown as typeof fetch
   server.on('POST', '/v1/admissions/visits/upload', () => ({
     status: 201,
-    body: { uploadId: 'up-1', method: 'PUT', url: UPLOAD_URL, headers: { 'content-type': 'image/jpeg' }, key: 'k', expiresAt: '2026-12-07T05:00:00Z' },
+    body: {
+      uploadId: 'up-1',
+      method: 'PUT',
+      url: UPLOAD_URL,
+      headers: { 'content-type': 'image/jpeg' },
+      key: 'k',
+      expiresAt: '2026-12-07T05:00:00Z',
+    },
   }))
   server.on('POST', '/v1/admissions/visits', () => ({ status: 201, body: visitResult() }))
   goodDevice()
@@ -106,7 +142,9 @@ describe('sending a visit', () => {
     expect(ticket!.headers['idempotency-key']).not.toBe(draft().clientId)
     expect(puts).toEqual([{ url: UPLOAD_URL, headers: { 'content-type': 'image/jpeg' }, body: 'JPEG-BYTES' }])
     expect(visit!.headers['idempotency-key']).toBe(draft().clientId)
-    expect(visit!.body).toMatchObject({ visit: { clientId: draft().clientId, photoUploadId: 'up-1', consent: { given: true, version: 'v1' } } })
+    expect(visit!.body).toMatchObject({
+      visit: { clientId: draft().clientId, photoUploadId: 'up-1', consent: { given: true, version: 'v1' } },
+    })
     expect(device().deletePhoto).toHaveBeenCalledWith('file:///docs/visit-photos/p1.jpg')
   })
 
@@ -114,7 +152,9 @@ describe('sending a visit', () => {
     await act(() => saveVisit(draft({ consent: { given: false, parentName: null, lang: 'en' }, photo: null })))
     await waitFor(async () => expect(await saved()).toEqual([]))
     expect(server.callsTo('POST', '/v1/admissions/visits/upload')).toHaveLength(0)
-    expect(server.callsTo('POST', '/v1/admissions/visits')[0]!.body).toMatchObject({ visit: { photoUploadId: null, consent: { given: false } } })
+    expect(server.callsTo('POST', '/v1/admissions/visits')[0]!.body).toMatchObject({
+      visit: { photoUploadId: null, consent: { given: false } },
+    })
   })
 
   it('a photo uploaded before the connection dropped is not uploaded again', async () => {
@@ -129,12 +169,24 @@ describe('sending a visit', () => {
   })
 
   it('409 photo_missing (the server dropped an upload older than 7 days): a new ticket, the photo again from the phone, the same key', async () => {
-    let answers = [() => fail(503, 'service_unavailable'), () => ({ status: 409, body: { error: { code: 'photo_missing', message: 'gone' } } })]
-    server.on('POST', '/v1/admissions/visits', () => (answers.shift() ?? (() => ({ status: 201, body: visitResult() })))())
+    let answers = [
+      () => fail(503, 'service_unavailable'),
+      () => ({ status: 409, body: { error: { code: 'photo_missing', message: 'gone' } } }),
+    ]
+    server.on('POST', '/v1/admissions/visits', () =>
+      (answers.shift() ?? (() => ({ status: 201, body: visitResult() })))(),
+    )
     let tickets = 0
     server.on('POST', '/v1/admissions/visits/upload', () => ({
       status: 201,
-      body: { uploadId: `up-${++tickets}`, method: 'PUT', url: UPLOAD_URL, headers: { 'content-type': 'image/jpeg' }, key: 'k', expiresAt: '2026-12-07T05:00:00Z' },
+      body: {
+        uploadId: `up-${++tickets}`,
+        method: 'PUT',
+        url: UPLOAD_URL,
+        headers: { 'content-type': 'image/jpeg' },
+        key: 'k',
+        expiresAt: '2026-12-07T05:00:00Z',
+      },
     }))
     await act(() => saveVisit(draft()))
     await waitFor(() => expect(server.callsTo('POST', '/v1/admissions/visits')).toHaveLength(1))
@@ -144,7 +196,11 @@ describe('sending a visit', () => {
     clock += 8 * DAY
     await act(async () => void (await flushOutbox()))
     const posts = server.callsTo('POST', '/v1/admissions/visits')
-    expect(posts.map((c) => (c.body as { visit: { photoUploadId: string } }).visit.photoUploadId)).toEqual(['up-1', 'up-1', 'up-2'])
+    expect(posts.map((c) => (c.body as { visit: { photoUploadId: string } }).visit.photoUploadId)).toEqual([
+      'up-1',
+      'up-1',
+      'up-2',
+    ])
     expect(new Set(posts.map((c) => c.headers['idempotency-key']))).toEqual(new Set([draft().clientId]))
     expect(puts).toHaveLength(2)
     expect(await saved()).toEqual([])
@@ -186,11 +242,12 @@ describe('a visit never holds attendance (review I2)', () => {
     expect((await saved()).map((i) => i.kind)).toEqual(['visit'])
   })
 
-  it("the storage refusing the photo (403) twice: the register behind it is sent and the visit is kept as stuck", async () => {
+  it('the storage refusing the photo (403) twice: the register behind it is sent and the visit is kept as stuck', async () => {
     server.on('POST', '/v1/attendance/registers', () => ({ status: 201, body: { id: 'reg-1' } }))
     const api = globalThis.fetch
     globalThis.fetch = (async (url: string, init: never) => {
-      if (url === UPLOAD_URL) return { status: 403, ok: false, headers: { get: () => null }, json: async () => ({}), text: async () => '' }
+      if (url === UPLOAD_URL)
+        return { status: 403, ok: false, headers: { get: () => null }, json: async () => ({}), text: async () => '' }
       return api(url, init)
     }) as unknown as typeof fetch
     online = false
@@ -248,7 +305,9 @@ describe('round 2 (n1, n3, n4)', () => {
 
   it('a photo storage refused has its own message (n4)', () => {
     const n = (key: string) => t('native', key)
-    expect(refusedText(UPLOAD_REFUSED, n)).toBe("The photo couldn't be uploaded. Try again; if it keeps failing, ask the office.")
+    expect(refusedText(UPLOAD_REFUSED, n)).toBe(
+      "The photo couldn't be uploaded. Try again; if it keeps failing, ask the office.",
+    )
   })
 })
 
@@ -314,8 +373,14 @@ describe('Try again and Discard keep a visit safe (review I3, m4)', () => {
 describe('before and after (review m6, m3)', () => {
   it("a visit the API's schema would refuse is not saved: Save says so, nothing is stranded", async () => {
     online = false
-    await expect(saveVisit(draft({ lead: { childName: 'Aarohi Rao', classApplying: 'Class 1', parentName: 'Kiran Rao', phone: '12345' } }))).rejects.toBeInstanceOf(VisitInvalidError)
-    await expect(saveVisit(draft({ fix: { lat: 120, lng: 77.58, accuracyM: 12, locationAt: clock, mocked: false } }))).rejects.toBeInstanceOf(VisitInvalidError)
+    await expect(
+      saveVisit(
+        draft({ lead: { childName: 'Aarohi Rao', classApplying: 'Class 1', parentName: 'Kiran Rao', phone: '12345' } }),
+      ),
+    ).rejects.toBeInstanceOf(VisitInvalidError)
+    await expect(
+      saveVisit(draft({ fix: { lat: 120, lng: 77.58, accuracyM: 12, locationAt: clock, mocked: false } })),
+    ).rejects.toBeInstanceOf(VisitInvalidError)
     expect(await saved()).toEqual([])
     await saveVisit(draft())
     expect((await saved()).map((i) => i.kind)).toEqual(['visit'])
@@ -343,7 +408,12 @@ describe('time to live', () => {
   it('a visit (ttlMs null) survives 30 days offline, while attendance beside it expires at 7 days', async () => {
     online = false
     await act(() => saveVisit(draft()))
-    await enqueueOutbox({ kind: 'register', idempotencyKey: 'k-reg', body: { sectionId: 'sec-10a', date: '2026-12-07', period: null, marks: [] }, target: 't' })
+    await enqueueOutbox({
+      kind: 'register',
+      idempotencyKey: 'k-reg',
+      body: { sectionId: 'sec-10a', date: '2026-12-07', period: null, marks: [] },
+      target: 't',
+    })
     expect((await saved()).map((i) => i.kind).sort()).toEqual(['register', 'visit'])
 
     clock += OUTBOX_TTL_MS + DAY
@@ -385,7 +455,10 @@ describe('visits waiting on the phone', () => {
   })
 
   it('403 field_access_removed: kept as stuck with its message, never dropped; Discard asks first', async () => {
-    server.on('POST', '/v1/admissions/visits', () => ({ status: 403, body: { error: { code: 'forbidden', message: 'no', details: { reason: 'field_access_removed' } } } }))
+    server.on('POST', '/v1/admissions/visits', () => ({
+      status: 403,
+      body: { error: { code: 'forbidden', message: 'no', details: { reason: 'field_access_removed' } } },
+    }))
     await act(() => saveVisit(draft()))
     await waitFor(() => expect(useRefusedVisits.getState().list).toHaveLength(1))
     // Out of the outbox, but kept on the phone.
@@ -397,7 +470,11 @@ describe('visits waiting on the phone', () => {
     expect(await screen.findByText('You can no longer record visits. Ask the office.')).toBeTruthy()
 
     await fireEvent.press(screen.getByRole('button', { name: 'Discard' }))
-    expect(await screen.findByText('The visit and its photo are deleted from this phone and never reach the school. The proof of this visit will be lost.')).toBeTruthy()
+    expect(
+      await screen.findByText(
+        'The visit and its photo are deleted from this phone and never reach the school. The proof of this visit will be lost.',
+      ),
+    ).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', { name: 'Keep it' }))
     expect(useRefusedVisits.getState().list).toHaveLength(1)
     expect(device().deletePhoto).not.toHaveBeenCalled()
@@ -430,14 +507,21 @@ describe('messages after sending', () => {
   const item = { id: 'v1', kind: 'visit', label: 'Aarohi Rao · Class 1' } as never
 
   it('a visit added to a family already with someone else says so', () => {
-    expect(describeOutcome({ kind: 'sent', item, result: visitResult({ duplicateOwnerName: 'Ravi Kumar' }) } as never, n)).toBe(
-      'This family is already with Ravi Kumar; your visit was added.',
-    )
+    expect(
+      describeOutcome({ kind: 'sent', item, result: visitResult({ duplicateOwnerName: 'Ravi Kumar' }) } as never, n),
+    ).toBe('This family is already with Ravi Kumar; your visit was added.')
     expect(describeOutcome({ kind: 'sent', item, result: visitResult() } as never, n)).toBeNull()
   })
 
   it('403 field_access_removed is a stuck message', () => {
-    const error = new ApiError({ code: 'forbidden', status: 403, message: 'no', details: { reason: 'field_access_removed' } })
-    expect(describeOutcome({ kind: 'refused', item, error } as never, n)).toBe('Visit not sent: Aarohi Rao · Class 1. You can no longer record visits. Ask the office.')
+    const error = new ApiError({
+      code: 'forbidden',
+      status: 403,
+      message: 'no',
+      details: { reason: 'field_access_removed' },
+    })
+    expect(describeOutcome({ kind: 'refused', item, error } as never, n)).toBe(
+      'Visit not sent: Aarohi Rao · Class 1. You can no longer record visits. Ask the office.',
+    )
   })
 })

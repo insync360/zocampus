@@ -30,7 +30,8 @@ export function subjectNameProblem(raw: string): string | null {
 export function maxMarksProblem(text: string): string | null {
   const t = text.trim()
   const n = Number(t)
-  if (!/^\d{1,4}$/.test(t) || n < 1 || n > MAX_PAPER_MARKS) return `Max marks: a whole number from 1 to ${MAX_PAPER_MARKS}.`
+  if (!/^\d{1,4}$/.test(t) || n < 1 || n > MAX_PAPER_MARKS)
+    return `Max marks: a whole number from 1 to ${MAX_PAPER_MARKS}.`
   return null
 }
 
@@ -49,7 +50,12 @@ export function subjectCodeFor(name: string, taken: Iterable<string>): string {
     .split(' ')
     .filter(Boolean)
   const base =
-    (words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 4) : (words[0] ?? '').slice(0, 3)) || 'SUB'
+    (words.length > 1
+      ? words
+          .map((w) => w[0])
+          .join('')
+          .slice(0, 4)
+      : (words[0] ?? '').slice(0, 3)) || 'SUB'
   if (!used.has(base)) return base
   for (let n = 2; ; n++) {
     const code = `${base.slice(0, 12 - String(n).length)}${n}`

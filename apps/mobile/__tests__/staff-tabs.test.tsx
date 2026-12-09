@@ -14,7 +14,18 @@ import { appTokens, fakeServer } from './helpers/fakeServer'
 jest.setTimeout(30_000)
 
 const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
-const ALL_ON = { adm: true, stu: true, att: true, aca: true, fin: true, hr: true, com: true, ops: true, rep: true, ai: true }
+const ALL_ON = {
+  adm: true,
+  stu: true,
+  att: true,
+  aca: true,
+  fin: true,
+  hr: true,
+  com: true,
+  ops: true,
+  rep: true,
+  ai: true,
+}
 
 describe('staffTabsFor', () => {
   it('teacher gets six tabs', () => {
@@ -31,14 +42,40 @@ describe('staffTabsFor', () => {
   })
 
   it('module switched off hides its tab', () => {
-    expect(staffTabsFor('teacher', { modules: { ...ALL_ON, aca: false } })).toEqual(['today', 'attendance', 'students', 'me'])
-    expect(staffTabsFor('teacher', { modules: { ...ALL_ON, att: false, stu: false } })).toEqual(['today', 'class', 'marks', 'me'])
-    expect(staffTabsFor('principal', { modules: { ...ALL_ON, fin: false } })).toEqual(['today', 'academics', 'people', 'me'])
+    expect(staffTabsFor('teacher', { modules: { ...ALL_ON, aca: false } })).toEqual([
+      'today',
+      'attendance',
+      'students',
+      'me',
+    ])
+    expect(staffTabsFor('teacher', { modules: { ...ALL_ON, att: false, stu: false } })).toEqual([
+      'today',
+      'class',
+      'marks',
+      'me',
+    ])
+    expect(staffTabsFor('principal', { modules: { ...ALL_ON, fin: false } })).toEqual([
+      'today',
+      'academics',
+      'people',
+      'me',
+    ])
   })
 
   it('a menu the school took away hides its tab, like the web menu', () => {
-    expect(staffTabsFor('teacher', { menus: { stu: { teacher: false } } })).toEqual(['today', 'attendance', 'class', 'marks', 'me'])
-    expect(staffTabsFor('principal', { menus: { fin: { principal: false } } })).toEqual(['today', 'academics', 'people', 'me'])
+    expect(staffTabsFor('teacher', { menus: { stu: { teacher: false } } })).toEqual([
+      'today',
+      'attendance',
+      'class',
+      'marks',
+      'me',
+    ])
+    expect(staffTabsFor('principal', { menus: { fin: { principal: false } } })).toEqual([
+      'today',
+      'academics',
+      'people',
+      'me',
+    ])
   })
 
   it('a sales executive gets Admissions and Me only', () => {
@@ -46,7 +83,15 @@ describe('staffTabsFor', () => {
   })
 
   it('anyone with the admissions switch on gets their tabs plus Admissions, before Me; without it, none', () => {
-    expect(staffTabsFor('teacher', { modules: ALL_ON, admissionsField: true })).toEqual(['today', 'attendance', 'class', 'marks', 'students', 'admissions', 'me'])
+    expect(staffTabsFor('teacher', { modules: ALL_ON, admissionsField: true })).toEqual([
+      'today',
+      'attendance',
+      'class',
+      'marks',
+      'students',
+      'admissions',
+      'me',
+    ])
     expect(staffTabsFor('staff', { admissionsField: true })).toEqual(['today', 'admissions', 'me'])
     expect(staffTabsFor('teacher', { modules: ALL_ON, admissionsField: false })).not.toContain('admissions')
     expect(staffTabsFor('teacher', { modules: ALL_ON })).not.toContain('admissions')
@@ -55,7 +100,11 @@ describe('staffTabsFor', () => {
 
 let server: ReturnType<typeof fakeServer>
 
-function serveStaff(role: 'teacher' | 'principal' | 'staff' | 'sales_executive', modules: Record<string, boolean> = ALL_ON, admissionsField?: boolean) {
+function serveStaff(
+  role: 'teacher' | 'principal' | 'staff' | 'sales_executive',
+  modules: Record<string, boolean> = ALL_ON,
+  admissionsField?: boolean,
+) {
   server.on('GET', '/v1/app/config', () => ({ status: 200, body: { minVersionCode: 1 } }))
   server.on('GET', '/v1/me', () => ({
     status: 200,
@@ -75,7 +124,18 @@ function serveStaff(role: 'teacher' | 'principal' | 'staff' | 'sales_executive',
   server.on('GET', '/v1/admissions/visits', () => ({ status: 200, body: [] }))
   server.on('GET', '/v1/school', () => ({
     status: 200,
-    body: { name: AARAMBH.name, subdomain: 'aarambh', lifecycleState: 'live', readOnly: false, isDemo: false, testMode: null, paymentMode: 'live', modules, available: ALL_ON, menus: {} },
+    body: {
+      name: AARAMBH.name,
+      subdomain: 'aarambh',
+      lifecycleState: 'live',
+      readOnly: false,
+      isDemo: false,
+      testMode: null,
+      paymentMode: 'live',
+      modules,
+      available: ALL_ON,
+      menus: {},
+    },
   }))
 }
 
@@ -96,7 +156,9 @@ beforeEach(async () => {
   queryClient.clear()
   server = fakeServer()
   globalThis.fetch = server.fetch as unknown as typeof fetch
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
 })
 
 afterEach(() => {

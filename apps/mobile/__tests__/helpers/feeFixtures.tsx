@@ -12,7 +12,11 @@ import type { fakeServer } from './fakeServer'
 export const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
 export const TODAY = '2026-12-05'
 
-export function me(children: { id: string; admissionNo: string; name: string }[] = [{ id: 'c1', admissionNo: 'APS-1', name: 'Rahul Sharma' }]) {
+export function me(
+  children: { id: string; admissionNo: string; name: string }[] = [
+    { id: 'c1', admissionNo: 'APS-1', name: 'Rahul Sharma' },
+  ],
+) {
   return {
     user: { id: 'u1', name: 'Suresh Sharma', phone: null, email: null },
     school: AARAMBH,
@@ -26,7 +30,9 @@ export function me(children: { id: string; admissionNo: string; name: string }[]
   }
 }
 
-export function instalment(over: Partial<ApiFeeAccountInstalment> & { name: string; dueDate: string }): ApiFeeAccountInstalment {
+export function instalment(
+  over: Partial<ApiFeeAccountInstalment> & { name: string; dueDate: string },
+): ApiFeeAccountInstalment {
   return {
     kind: 'instalment',
     seq: 1,
@@ -48,7 +54,9 @@ export function account(over: Partial<ApiFeeAccount> = {}): ApiFeeAccount {
     year: { id: 'y1', label: '2026-27' },
     className: '10',
     structureVersion: 1,
-    heads: [{ name: 'Tuition', category: 'tuition', amountPaise: 4_000_000, frequency: 'annual' }] as ApiFeeAccount['heads'],
+    heads: [
+      { name: 'Tuition', category: 'tuition', amountPaise: 4_000_000, frequency: 'annual' },
+    ] as ApiFeeAccount['heads'],
     concessions: [],
     annualFeePaise: 6_000_000,
     openingBalancePaise: 0,
@@ -58,8 +66,26 @@ export function account(over: Partial<ApiFeeAccount> = {}): ApiFeeAccount {
     refundedPaise: 0,
     balancePaise: 2_000_000,
     instalments: [
-      instalment({ seq: 1, name: 'Term 1', dueDate: '2026-06-10', paidPaise: 2_000_000, remainingPaise: 0, status: 'paid', paidOn: '2026-06-10', receiptNo: 'AY26-0001' }),
-      instalment({ seq: 2, name: 'Term 2', dueDate: '2026-07-10', paidPaise: 2_000_000, remainingPaise: 0, status: 'paid', paidOn: '2026-07-10', receiptNo: 'AY26-0002' }),
+      instalment({
+        seq: 1,
+        name: 'Term 1',
+        dueDate: '2026-06-10',
+        paidPaise: 2_000_000,
+        remainingPaise: 0,
+        status: 'paid',
+        paidOn: '2026-06-10',
+        receiptNo: 'AY26-0001',
+      }),
+      instalment({
+        seq: 2,
+        name: 'Term 2',
+        dueDate: '2026-07-10',
+        paidPaise: 2_000_000,
+        remainingPaise: 0,
+        status: 'paid',
+        paidOn: '2026-07-10',
+        receiptNo: 'AY26-0002',
+      }),
       instalment({ seq: 3, name: 'Term 3', dueDate: '2026-12-08' }),
     ],
     ledger: [],
@@ -112,7 +138,14 @@ export function receipt(over: Partial<ApiReceipt> = {}): ApiReceipt {
     financialYear: '2026-27',
     issuedOn: '2026-07-10',
     issuedAt: '2026-07-10T05:35:00Z',
-    student: { id: 'c1', name: 'Rahul Sharma', admissionNo: 'APS-1', sectionLabel: '10-A', rollNo: 12, guardianName: 'Suresh Sharma' },
+    student: {
+      id: 'c1',
+      name: 'Rahul Sharma',
+      admissionNo: 'APS-1',
+      sectionLabel: '10-A',
+      rollNo: 12,
+      guardianName: 'Suresh Sharma',
+    },
     amountPaise: 2_000_000,
     mode: 'cash',
     channel: 'counter',
@@ -134,7 +167,11 @@ export function receipt(over: Partial<ApiReceipt> = {}): ApiReceipt {
 }
 
 /** /v1/me, /v1/students and the fee account for one child. */
-export function serveParent(server: ReturnType<typeof fakeServer>, acc: ApiFeeAccount = account(), config: OnlinePayConfig = RAZORPAY_CONFIG) {
+export function serveParent(
+  server: ReturnType<typeof fakeServer>,
+  acc: ApiFeeAccount = account(),
+  config: OnlinePayConfig = RAZORPAY_CONFIG,
+) {
   server.on('GET', '/v1/me', () => ({ status: 200, body: me() }))
   server.on('GET', '/v1/students', () => ({ status: 200, body: { items: [], total: 0, page: 1, limit: 100 } }))
   server.on('GET', `/v1/fees/accounts/${acc.studentId}`, () => ({ status: 200, body: acc }))
@@ -145,7 +182,12 @@ export async function renderScreen(ui: ReactElement) {
   // gcTime Infinity: no garbage-collection timer is left running after the test.
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
   const result = await render(
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
       <QueryClientProvider client={client}>
         <RoleProvider role="parent">{ui}</RoleProvider>
       </QueryClientProvider>

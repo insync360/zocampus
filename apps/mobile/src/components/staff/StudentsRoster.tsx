@@ -40,7 +40,18 @@ export interface Roster {
 const idOf = (s: ApiStudent) => s.id
 const NONE: ApiStudent[] = []
 
-export function useStudentsRoster({ active, students, sections, figures, leave, waiting, staffId, sectionId, onSection, onOpen }: RosterProps): Roster {
+export function useStudentsRoster({
+  active,
+  students,
+  sections,
+  figures,
+  leave,
+  waiting,
+  staffId,
+  sectionId,
+  onSection,
+  onOpen,
+}: RosterProps): Roster {
   const t = useT('students')
   const c = useT('common')
   const accent = useRoleAccent()
@@ -48,9 +59,20 @@ export function useStudentsRoster({ active, students, sections, figures, leave, 
   useEffect(() => {
     if (!active) setQuery('')
   }, [active])
-  const pendingLeave = useMemo(() => new Set(leave.filter((l) => l.status === 'pending').map((l) => l.student.id)), [leave])
+  const pendingLeave = useMemo(
+    () => new Set(leave.filter((l) => l.status === 'pending').map((l) => l.student.id)),
+    [leave],
+  )
   const renderItem = useCallback<ListRenderItem<ApiStudent>>(
-    ({ item }) => <RosterRow student={item} figure={figureOf(figures, item.id)} waiting={waiting.has(item.id)} leave={pendingLeave.has(item.id)} onOpen={onOpen} />,
+    ({ item }) => (
+      <RosterRow
+        student={item}
+        figure={figureOf(figures, item.id)}
+        waiting={waiting.has(item.id)}
+        leave={pendingLeave.has(item.id)}
+        onOpen={onOpen}
+      />
+    ),
     [figures, waiting, pendingLeave, onOpen],
   )
   if (sections.length === 0 || !sectionId) {
@@ -78,7 +100,12 @@ export function useStudentsRoster({ active, students, sections, figures, leave, 
     ),
     head: (
       <View style={styles.wrap}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={c('class')} contentContainerStyle={styles.chips}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          accessibilityLabel={c('class')}
+          contentContainerStyle={styles.chips}
+        >
           {sections.map((s) => {
             const selected = s.id === sectionId
             return (
@@ -147,7 +174,10 @@ const RosterRow = memo(function RosterRow({ student: s, figure: f, waiting, leav
           <CalendarClock size={16} color={colors.ink2} />
         </View>
       ) : null}
-      <Pill tone={known ? attendanceTone(f!.attendancePct as number) : 'neutral'} label={known ? `${f!.attendancePct}%` : '—'} />
+      <Pill
+        tone={known ? attendanceTone(f!.attendancePct as number) : 'neutral'}
+        label={known ? `${f!.attendancePct}%` : '—'}
+      />
     </Pressable>
   )
 })
@@ -156,7 +186,23 @@ const styles = StyleSheet.create({
   wrap: { gap: 12 },
   flex: { flex: 1 },
   chips: { gap: 8 },
-  chip: { minHeight: sizes.control, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: sizes.control + 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  chip: {
+    minHeight: sizes.control,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.paper,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: sizes.control + 8,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
   pressed: { backgroundColor: colors.paper2 },
 })

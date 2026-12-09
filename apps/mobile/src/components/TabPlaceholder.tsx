@@ -7,7 +7,11 @@ import { ChildSwitcher } from './ChildSwitcher'
  * A parent tab before its lane fills it: the tab's title, the child switcher, and "Coming soon". Each tab's lane
  * replaces its own route file; nothing else imports this.
  */
-export function TabPlaceholder({ titleKey }: { titleKey: 'nav.attendance' | 'nav.fees' | 'nav.inbox' | 'nav.learning' }) {
+export function TabPlaceholder({
+  titleKey,
+}: {
+  titleKey: 'nav.attendance' | 'nav.fees' | 'nav.inbox' | 'nav.learning'
+}) {
   const shell = useT('shell')
   const t = useT('auth')
   return (

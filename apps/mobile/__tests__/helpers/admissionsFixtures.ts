@@ -67,7 +67,9 @@ export function visitResult(over: Partial<VisitResult> = {}): VisitResult {
 }
 
 /** A field person (a teacher with the switch on, by default) signed in, with the outbox's identity set. */
-export async function signedInField(opts: { leads?: ApiLead[]; visits?: ApiVisit[]; role?: 'teacher' | 'staff'; admissionsField?: boolean } = {}) {
+export async function signedInField(
+  opts: { leads?: ApiLead[]; visits?: ApiVisit[]; role?: 'teacher' | 'staff'; admissionsField?: boolean } = {},
+) {
   const server = await signedInStaff({ role: opts.role ?? 'teacher' })
   const me = { ...staffMe(opts.role ?? 'teacher'), admissionsField: opts.admissionsField ?? true }
   server.on('GET', '/v1/me', () => ({ status: 200, body: me }))
@@ -93,7 +95,13 @@ export function goodDevice(over: { accuracyM?: number; ageMs?: number; mocked?: 
   d.askLocationPermission.mockResolvedValue('granted')
   d.askCameraPermission.mockResolvedValue('granted')
   d.openCamera.mockResolvedValue({ uri: 'file:///cache/camera-1.jpg', width: 4000, height: 3000 })
-  d.readFix.mockImplementation(async () => ({ lat: 12.9301, lng: 77.5802, accuracyM: over.accuracyM ?? 12, locationAt: Date.now() - (over.ageMs ?? 0), mocked: over.mocked ?? false }))
+  d.readFix.mockImplementation(async () => ({
+    lat: 12.9301,
+    lng: 77.5802,
+    accuracyM: over.accuracyM ?? 12,
+    locationAt: Date.now() - (over.ageMs ?? 0),
+    mocked: over.mocked ?? false,
+  }))
   d.preparePhoto.mockResolvedValue({ uri: 'file:///docs/visit-photos/p1.jpg', sizeBytes: 420_000 })
   d.photoExists.mockReturnValue(true)
   d.keptPhotos.mockReturnValue([])

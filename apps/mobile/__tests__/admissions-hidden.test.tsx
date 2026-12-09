@@ -28,7 +28,9 @@ jest.mock('../src/data/staff/visitDevice', () => ({
 jest.setTimeout(60_000)
 
 beforeEach(() => {
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
 })
 
 afterEach(async () => {

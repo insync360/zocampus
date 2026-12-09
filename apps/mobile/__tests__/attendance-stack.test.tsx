@@ -9,11 +9,24 @@ import { openRegister, signedInStaff } from './helpers/staffFixtures'
 
 jest.setTimeout(60_000)
 
-const ALL_ON = { adm: true, stu: true, att: true, aca: true, fin: true, hr: true, com: true, ops: true, rep: true, ai: true }
+const ALL_ON = {
+  adm: true,
+  stu: true,
+  att: true,
+  aca: true,
+  fin: true,
+  hr: true,
+  com: true,
+  ops: true,
+  rep: true,
+  ai: true,
+}
 
 beforeEach(() => {
   queryClient.clear()
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
 })
 
 afterEach(() => {
@@ -29,11 +42,23 @@ describe('attendance stack', () => {
     server.on('GET', '/v1/app/config', () => ({ status: 200, body: { minVersionCode: 1 } }))
     server.on('GET', '/v1/school', () => ({
       status: 200,
-      body: { name: 'Aarambh Public School', subdomain: 'aarambh', lifecycleState: 'live', readOnly: false, isDemo: false, testMode: null, paymentMode: 'live', modules: ALL_ON, available: ALL_ON, menus: {} },
+      body: {
+        name: 'Aarambh Public School',
+        subdomain: 'aarambh',
+        lifecycleState: 'live',
+        readOnly: false,
+        isDemo: false,
+        testMode: null,
+        paymentMode: 'live',
+        modules: ALL_ON,
+        available: ALL_ON,
+        menus: {},
+      },
     }))
-    server.on('GET', '/v1/attendance/registers/open', (call) =>
-      ({ status: 200, body: /period=2/.test(call.query) ? openRegister() : openRegister({ period: null }) }),
-    )
+    server.on('GET', '/v1/attendance/registers/open', (call) => ({
+      status: 200,
+      body: /period=2/.test(call.query) ? openRegister() : openRegister({ period: null }),
+    }))
     await renderRouter('./app', { initialUrl: '/(staff)' })
     await fireEvent.press(await screen.findByRole('button', { name: /^Attendance/ }))
 

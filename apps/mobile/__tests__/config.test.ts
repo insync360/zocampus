@@ -61,9 +61,11 @@ describe('app.config', () => {
   it('location is foreground only: the plugin has no background location and the manifest blocks it', () => {
     for (const variant of ['staging', 'production']) {
       const cfg = evaluate(variant)
-      const plugin = (cfg.plugins ?? []).find((p) => Array.isArray(p) && p[0] === 'expo-location') as [string, Record<string, unknown>] | undefined
+      const plugin = (cfg.plugins ?? []).find((p) => Array.isArray(p) && p[0] === 'expo-location') as
+        [string, Record<string, unknown>] | undefined
       expect(plugin?.[1]).toMatchObject({
-        locationWhenInUsePermission: 'ZoCampus uses your location only when you photograph an admissions visit, as proof of the visit.',
+        locationWhenInUsePermission:
+          'ZoCampus uses your location only when you photograph an admissions visit, as proof of the visit.',
         isAndroidBackgroundLocationEnabled: false,
         isAndroidForegroundServiceEnabled: false,
       })
@@ -75,7 +77,10 @@ describe('app.config', () => {
     const PLIST = '__tests__/fixtures/firebase-ios.staging.plist'
     const names = (cfg: ExpoConfig) => (cfg.plugins ?? []).map((p) => (Array.isArray(p) ? p[0] : p))
     const options = (cfg: ExpoConfig, name: string) =>
-      ((cfg.plugins ?? []).find((p) => Array.isArray(p) && p[0] === name) as [string, Record<string, unknown>] | undefined)?.[1]
+      (
+        (cfg.plugins ?? []).find((p) => Array.isArray(p) && p[0] === name) as
+          [string, Record<string, unknown>] | undefined
+      )?.[1]
 
     it('every permission the app can ask for has a specific description, in the plugins that write it', () => {
       for (const variant of ['staging', 'production']) {
@@ -124,7 +129,9 @@ describe('app.config', () => {
     it('universal links claim the same hosts as the Android app links', () => {
       for (const variant of ['staging', 'production']) {
         const cfg = evaluate(variant)
-        const hosts = new Set(cfg.android?.intentFilters?.flatMap((f) => (f.data as { host: string }[]).map((d) => d.host)))
+        const hosts = new Set(
+          cfg.android?.intentFilters?.flatMap((f) => (f.data as { host: string }[]).map((d) => d.host)),
+        )
         expect(cfg.ios?.associatedDomains).toEqual([...hosts].map((h) => `applinks:${h}`))
       }
       expect(evaluate('production').ios?.associatedDomains).toEqual(['applinks:*.zocampus.in'])
@@ -140,21 +147,27 @@ describe('app.config', () => {
     it("takes the variant's GoogleService-Info.plist and turns Firebase on for an iOS build", () => {
       const cfg = evaluate('staging', { EAS_BUILD_PLATFORM: 'ios', GOOGLE_SERVICE_INFO_PLIST: PLIST })
       expect(cfg.ios?.googleServicesFile).toBe(PLIST)
-      expect(names(cfg)).toEqual(expect.arrayContaining(['@react-native-firebase/app', '@react-native-firebase/crashlytics']))
+      expect(names(cfg)).toEqual(
+        expect.arrayContaining(['@react-native-firebase/app', '@react-native-firebase/crashlytics']),
+      )
     })
 
     it("refuses a GoogleService-Info.plist from the other variant's Firebase project", () => {
       expect(() => evaluate('production', { GOOGLE_SERVICE_INFO_PLIST: PLIST })).toThrow(
         /is for iOS app in\.zocampus\.app\.staging, not in\.zocampus\.app\. A production build needs the production Firebase project/,
       )
-      expect(() => evaluate('staging', { GOOGLE_SERVICE_INFO_PLIST: '__tests__/fixtures/firebase-android.staging.json' })).toThrow(
-        /is for no iOS app/,
+      expect(() =>
+        evaluate('staging', { GOOGLE_SERVICE_INFO_PLIST: '__tests__/fixtures/firebase-android.staging.json' }),
+      ).toThrow(/is for no iOS app/)
+      expect(() => evaluate('staging', { GOOGLE_SERVICE_INFO_PLIST: '__tests__/fixtures/missing.plist' })).toThrow(
+        /could not be read/,
       )
-      expect(() => evaluate('staging', { GOOGLE_SERVICE_INFO_PLIST: '__tests__/fixtures/missing.plist' })).toThrow(/could not be read/)
     })
 
     it('fails a production iOS build without the plist, and nothing else', () => {
-      expect(() => evaluate('production', { EAS_BUILD_PLATFORM: 'ios' })).toThrow(/GOOGLE_SERVICE_INFO_PLIST is not set/)
+      expect(() => evaluate('production', { EAS_BUILD_PLATFORM: 'ios' })).toThrow(
+        /GOOGLE_SERVICE_INFO_PLIST is not set/,
+      )
       // Android production builds and iOS staging builds go on without it (Firebase off).
       expect(() => evaluate('production', { EAS_BUILD_PLATFORM: 'android' })).not.toThrow()
       expect(() => evaluate('production')).not.toThrow()
@@ -163,8 +176,12 @@ describe('app.config', () => {
 
     it("an iOS build without its plist leaves Firebase out even with Android's file set (its plugin would fail)", () => {
       const json = '__tests__/fixtures/firebase-android.staging.json'
-      expect(names(evaluate('staging', { EAS_BUILD_PLATFORM: 'ios', GOOGLE_SERVICES_JSON: json }))).not.toContain('@react-native-firebase/app')
-      expect(names(evaluate('staging', { EAS_BUILD_PLATFORM: 'android', GOOGLE_SERVICES_JSON: json }))).toContain('@react-native-firebase/app')
+      expect(names(evaluate('staging', { EAS_BUILD_PLATFORM: 'ios', GOOGLE_SERVICES_JSON: json }))).not.toContain(
+        '@react-native-firebase/app',
+      )
+      expect(names(evaluate('staging', { EAS_BUILD_PLATFORM: 'android', GOOGLE_SERVICES_JSON: json }))).toContain(
+        '@react-native-firebase/app',
+      )
       // An Android build ignores the plist, and gets no translated iOS prompts (they would add Android resources).
       const android = evaluate('staging', { EAS_BUILD_PLATFORM: 'android', GOOGLE_SERVICE_INFO_PLIST: PLIST })
       expect(names(android)).not.toContain('@react-native-firebase/app')
@@ -181,7 +198,7 @@ describe('app.config', () => {
       }
     })
 
-    it("signs push for the production APNs gateway in the production app only", () => {
+    it('signs push for the production APNs gateway in the production app only', () => {
       expect(options(evaluate('production'), 'expo-notifications')).toEqual({ mode: 'production' })
       expect(options(evaluate('staging'), 'expo-notifications')).toEqual({ mode: 'development' })
     })
@@ -189,7 +206,12 @@ describe('app.config', () => {
     it('gives an iOS build the Hindi and Kannada permission prompts, for every permission', () => {
       const cfg = evaluate('staging', { EAS_BUILD_PLATFORM: 'ios' })
       expect(cfg.locales).toEqual({ hi: './locales/ios/hi.json', kn: './locales/ios/kn.json' })
-      const keys = ['NSCameraUsageDescription', 'NSLocationWhenInUseUsageDescription', 'NSFaceIDUsageDescription', 'NSPhotoLibraryUsageDescription']
+      const keys = [
+        'NSCameraUsageDescription',
+        'NSLocationWhenInUseUsageDescription',
+        'NSFaceIDUsageDescription',
+        'NSPhotoLibraryUsageDescription',
+      ]
       for (const lang of ['hi', 'kn'] as const) {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const strings = (require(`../locales/ios/${lang}.json`) as { ios: Record<string, string> }).ios

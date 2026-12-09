@@ -104,27 +104,43 @@ async function goTo(state: 'background' | 'active') {
 describe('the setting', () => {
   it('is hidden when the phone has no fingerprint hardware', async () => {
     auth.hasHardwareAsync.mockResolvedValue(false)
-    await render(<ToastProvider><LockSetting /></ToastProvider>)
+    await render(
+      <ToastProvider>
+        <LockSetting />
+      </ToastProvider>,
+    )
     await waitFor(() => expect(auth.hasHardwareAsync).toHaveBeenCalled())
     expect(screen.queryByText('Unlock with fingerprint or face')).toBeNull()
   })
 
   it('is hidden when no fingerprint is enrolled', async () => {
     auth.isEnrolledAsync.mockResolvedValue(false)
-    await render(<ToastProvider><LockSetting /></ToastProvider>)
+    await render(
+      <ToastProvider>
+        <LockSetting />
+      </ToastProvider>,
+    )
     await waitFor(() => expect(auth.isEnrolledAsync).toHaveBeenCalled())
     expect(screen.queryByText('Unlock with fingerprint or face')).toBeNull()
   })
 
   it('is shown, off by default, when the phone has an enrolled fingerprint', async () => {
-    await render(<ToastProvider><LockSetting /></ToastProvider>)
+    await render(
+      <ToastProvider>
+        <LockSetting />
+      </ToastProvider>,
+    )
     expect(await screen.findByText('Unlock with fingerprint or face')).toBeTruthy()
     expect(screen.getByRole('switch').props.accessibilityState).toMatchObject({ checked: false })
   })
 
   it('stays off when the confirming prompt is cancelled', async () => {
     auth.authenticateAsync.mockResolvedValue(CANCELLED)
-    await render(<ToastProvider><LockSetting /></ToastProvider>)
+    await render(
+      <ToastProvider>
+        <LockSetting />
+      </ToastProvider>,
+    )
     await fireEvent.press(await screen.findByRole('switch'))
     await waitFor(() => expect(auth.authenticateAsync).toHaveBeenCalled())
     expect(useLock.getState().enabled).toBe(false)
@@ -133,19 +149,30 @@ describe('the setting', () => {
   })
 
   it('turns on after one successful prompt, without locking the person out of this session', async () => {
-    await render(<ToastProvider><LockSetting /></ToastProvider>)
+    await render(
+      <ToastProvider>
+        <LockSetting />
+      </ToastProvider>,
+    )
     await fireEvent.press(await screen.findByRole('switch'))
     await waitFor(() => expect(useLock.getState().enabled).toBe(true))
     expect(usePrefs.getState().lockEnabled).toBe(true)
     expect(useLock.getState().locked).toBe(false)
     expect(auth.authenticateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ promptMessage: 'Confirm to turn on fingerprint or face unlock', disableDeviceFallback: false }),
+      expect.objectContaining({
+        promptMessage: 'Confirm to turn on fingerprint or face unlock',
+        disableDeviceFallback: false,
+      }),
     )
   })
 
   it('turns off again with a press', async () => {
     usePrefs.setState({ lockEnabled: true })
-    await render(<ToastProvider><LockSetting /></ToastProvider>)
+    await render(
+      <ToastProvider>
+        <LockSetting />
+      </ToastProvider>,
+    )
     await fireEvent.press(await screen.findByRole('switch'))
     await waitFor(() => expect(useLock.getState().enabled).toBe(false))
     expect(usePrefs.getState().lockEnabled).toBe(false)
@@ -248,7 +275,9 @@ describe('the lock', () => {
     auth.isEnrolledAsync.mockResolvedValue(false)
     await render(app())
     expect(await screen.findByText('tabs are open')).toBeTruthy()
-    expect(screen.getByText('Fingerprint or face unlock was turned off. This phone has no fingerprint or face set up.')).toBeTruthy()
+    expect(
+      screen.getByText('Fingerprint or face unlock was turned off. This phone has no fingerprint or face set up.'),
+    ).toBeTruthy()
     expect(usePrefs.getState().lockEnabled).toBe(false)
     expect(useLock.getState().enabled).toBe(false)
     expect(auth.authenticateAsync).not.toHaveBeenCalled()
@@ -384,7 +413,12 @@ describe('the lock', () => {
     await goTo('active')
     await screen.findByRole('button', { name: 'Try again' })
     const modal = screen.getByTestId('app-lock-modal', { includeHiddenElements: true })
-    expect(modal.props).toMatchObject({ visible: true, transparent: false, statusBarTranslucent: true, animationType: 'none' })
+    expect(modal.props).toMatchObject({
+      visible: true,
+      transparent: false,
+      statusBarTranslucent: true,
+      animationType: 'none',
+    })
     expect(typeof modal.props.onRequestClose).toBe('function')
   })
 
@@ -566,7 +600,11 @@ describe('the lock', () => {
     await goTo('active')
     await act(async () => sayFromUnder('held while locked'))
     await act(async () => enrolled(false))
-    expect(await screen.findByText('Fingerprint or face unlock was turned off. This phone has no fingerprint or face set up.')).toBeTruthy()
+    expect(
+      await screen.findByText(
+        'Fingerprint or face unlock was turned off. This phone has no fingerprint or face set up.',
+      ),
+    ).toBeTruthy()
     expect(screen.queryByText('held while locked')).toBeNull()
   })
 

@@ -67,11 +67,25 @@ export function MarksTab({ child, examId }: { child: Child; examId?: string | nu
   )
 }
 
-function ExamPicker({ results, value, onPick }: { results: ResultExam[]; value: string | null; onPick: (id: string) => void }) {
+function ExamPicker({
+  results,
+  value,
+  onPick,
+}: {
+  results: ResultExam[]
+  value: string | null
+  onPick: (id: string) => void
+}) {
   const t = useT('parentLearn')
   const accent = useRoleAccent()
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel={t('native.learning.marks.chooseExam')} contentContainerStyle={styles.chips}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t('native.learning.marks.chooseExam')}
+      contentContainerStyle={styles.chips}
+    >
       {results.map((e) => {
         const selected = e.id === value
         return (
@@ -111,13 +125,20 @@ function ExamResult({ exam, card, scheme }: { exam: ResultExam; card: ApiReportC
   return (
     <View style={styles.block}>
       <Text variant="caption" tone="ink3">
-        {t('marks.dateRange', { from: formatDate(parseISODate(exam.from), { lang }), to: formatDate(parseISODate(exam.to), { lang }) })}
+        {t('marks.dateRange', {
+          from: formatDate(parseISODate(exam.from), { lang }),
+          to: formatDate(parseISODate(exam.to), { lang }),
+        })}
       </Text>
       <Card style={styles.card}>
         {card.subjects.map((s) => (
           <SubjectRow key={s.subjectId} s={s} scheme={scheme} />
         ))}
-        <View style={styles.total} accessible accessibilityLabel={`${c('total')}, ${card.total}/${card.totalMax}${card.pct != null ? `, ${round1(card.pct)}%` : ''}${totalGrade ? `, ${c('grade')} ${totalGrade}` : ''}. ${rank}`}>
+        <View
+          style={styles.total}
+          accessible
+          accessibilityLabel={`${c('total')}, ${card.total}/${card.totalMax}${card.pct != null ? `, ${round1(card.pct)}%` : ''}${totalGrade ? `, ${c('grade')} ${totalGrade}` : ''}. ${rank}`}
+        >
           <View style={styles.line}>
             <Text variant="label" weight="bold" style={styles.grow}>
               {c('total')}
@@ -181,7 +202,10 @@ function Progress({ results }: { results: StudentResults['results'] }) {
   const t = useT('parentLearn')
   const accent = useRoleAccent()
   const points = useMemo(
-    () => results.flatMap((r) => (r.card.pct == null ? [] : [{ id: r.exam.id, name: r.exam.name, pct: round1(r.card.pct) }])),
+    () =>
+      results.flatMap((r) =>
+        r.card.pct == null ? [] : [{ id: r.exam.id, name: r.exam.name, pct: round1(r.card.pct) }],
+      ),
     [results],
   )
   return (
@@ -195,7 +219,12 @@ function Progress({ results }: { results: StudentResults['results'] }) {
         </Text>
       ) : (
         points.map((p) => (
-          <View key={p.id} style={styles.trend} accessible accessibilityLabel={t('native.learning.marks.trendRow', { exam: p.name, pct: p.pct })}>
+          <View
+            key={p.id}
+            style={styles.trend}
+            accessible
+            accessibilityLabel={t('native.learning.marks.trendRow', { exam: p.name, pct: p.pct })}
+          >
             <View style={styles.line}>
               <Text variant="label" style={styles.grow}>
                 {p.name}
@@ -205,7 +234,9 @@ function Progress({ results }: { results: StudentResults['results'] }) {
               </Text>
             </View>
             <View style={styles.track}>
-              <View style={[styles.fill, { width: `${Math.max(0, Math.min(100, p.pct))}%`, backgroundColor: accent }]} />
+              <View
+                style={[styles.fill, { width: `${Math.max(0, Math.min(100, p.pct))}%`, backgroundColor: accent }]}
+              />
             </View>
           </View>
         ))

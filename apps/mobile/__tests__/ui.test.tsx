@@ -31,7 +31,13 @@ describe('theme', () => {
       reports: { color: '#475569', tint: '#F8FAFC' },
       ai: { color: '#4338CA', tint: '#EEF2FF' },
     })
-    expect(theme.roleAccent).toEqual({ principal: '#4338CA', teacher: '#0F766E', staff: '#0F766E', sales_executive: '#0F766E', parent: '#BE123C' })
+    expect(theme.roleAccent).toEqual({
+      principal: '#4338CA',
+      teacher: '#0F766E',
+      staff: '#0F766E',
+      sales_executive: '#0F766E',
+      parent: '#BE123C',
+    })
   })
 
   it('maps each app role to its accent', async () => {

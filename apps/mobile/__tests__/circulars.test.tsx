@@ -13,7 +13,10 @@ let server: Server
 
 beforeEach(async () => {
   server = await setUpFamily()
-  server.on('POST', '/v1/circulars/cir-1/read', () => ({ status: 200, body: { id: 'cir-1', readAt: '2026-09-10T07:40:00Z' } }))
+  server.on('POST', '/v1/circulars/cir-1/read', () => ({
+    status: 200,
+    body: { id: 'cir-1', readAt: '2026-09-10T07:40:00Z' },
+  }))
 })
 afterEach(tearDown)
 
@@ -36,7 +39,10 @@ describe('circulars', () => {
   })
 
   it('a refused read leaves the circular unread and says why', async () => {
-    server.on('POST', '/v1/circulars/cir-1/read', () => ({ status: 403, body: { error: { code: 'forbidden', message: 'Not yours.' } } }))
+    server.on('POST', '/v1/circulars/cir-1/read', () => ({
+      status: 403,
+      body: { error: { code: 'forbidden', message: 'Not yours.' } },
+    }))
     await renderRouter('./app', { initialUrl: '/inbox' })
     await fireEvent.press(await screen.findByTestId('circular-cir-1'))
     expect(await screen.findByText('Not yours.')).toBeTruthy()
@@ -61,10 +67,13 @@ describe('circulars', () => {
   })
 
   it('a link to a sibling’s circular selects that child and fills the translation for them', async () => {
-    Object.assign(server.state.inbox.entries.find((c) => c.id === 'cir-2')!, {
-      templateId: 'tpl-picnic',
-      translations: { hi: '{student_name} ({class}) की पिकनिक है।', kn: '{student_name} ({class}) ಅವರ ಪಿಕ್ನಿಕ್.' },
-    })
+    Object.assign(
+      server.state.inbox.entries.find((c) => c.id === 'cir-2')!,
+      {
+        templateId: 'tpl-picnic',
+        translations: { hi: '{student_name} ({class}) की पिकनिक है।', kn: '{student_name} ({class}) ಅವರ ಪಿಕ್ನಿಕ್.' },
+      },
+    )
     expect(usePrefs.getState().selectedChildId).toBe('c1')
     await renderRouter('./app', { initialUrl: '/inbox?tab=circulars&id=cir-2' })
     expect(await screen.findByText('Class 6 picnic')).toBeTruthy()
@@ -100,7 +109,10 @@ describe('circulars', () => {
 
   it('a file link that is not https is not opened', async () => {
     jest.mocked(WebBrowser.openBrowserAsync).mockClear()
-    server.on('GET', '/v1/circulars/cir-1/attachment', () => ({ status: 200, body: { url: 'http://files.example/PTM.pdf', expiresAt: '2026-09-10T08:00:00Z' } }))
+    server.on('GET', '/v1/circulars/cir-1/attachment', () => ({
+      status: 200,
+      body: { url: 'http://files.example/PTM.pdf', expiresAt: '2026-09-10T08:00:00Z' },
+    }))
     await renderRouter('./app', { initialUrl: '/inbox?tab=circulars&id=cir-1' })
     await fireEvent.press(await screen.findByRole('button', { name: 'Open the file: PTM-schedule.pdf' }))
     await waitFor(() => expect(server.callsTo('GET', '/v1/circulars/cir-1/attachment')).toHaveLength(1))
@@ -110,7 +122,10 @@ describe('circulars', () => {
 
   it('attachment opens browser with fetched url', async () => {
     const url = 'https://files.zocampus.in/signed/PTM-schedule.pdf?sig=abc'
-    server.on('GET', '/v1/circulars/cir-1/attachment', () => ({ status: 200, body: { url, expiresAt: '2026-09-10T08:00:00Z' } }))
+    server.on('GET', '/v1/circulars/cir-1/attachment', () => ({
+      status: 200,
+      body: { url, expiresAt: '2026-09-10T08:00:00Z' },
+    }))
     await renderRouter('./app', { initialUrl: '/inbox?tab=circulars&id=cir-1' })
     await fireEvent.press(await screen.findByRole('button', { name: 'Open the file: PTM-schedule.pdf' }))
     await waitFor(() => expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(url))
@@ -146,13 +161,21 @@ describe('circulars', () => {
             id: 'cir-long',
             title: LONG_KN_TITLE,
             unread: true,
-            attachment: { fileName: 'ವೇಳಾಪಟ್ಟಿ-ಪೋಷಕ-ಶಿಕ್ಷಕರ-ಸಭೆ-ಸೆಪ್ಟೆಂಬರ್-2026.pdf', contentType: 'application/pdf', sizeBytes: 1, hasFile: true },
+            attachment: {
+              fileName: 'ವೇಳಾಪಟ್ಟಿ-ಪೋಷಕ-ಶಿಕ್ಷಕರ-ಸಭೆ-ಸೆಪ್ಟೆಂಬರ್-2026.pdf',
+              contentType: 'application/pdf',
+              sizeBytes: 1,
+              hasFile: true,
+            },
           }),
         ],
         unread: 1,
       },
     }))
-    server.on('POST', '/v1/circulars/cir-long/read', () => ({ status: 200, body: { id: 'cir-long', readAt: '2026-09-10T07:40:00Z' } }))
+    server.on('POST', '/v1/circulars/cir-long/read', () => ({
+      status: 200,
+      body: { id: 'cir-long', readAt: '2026-09-10T07:40:00Z' },
+    }))
     await renderRouter('./app', { initialUrl: '/inbox?tab=circulars&id=cir-long' })
     const titles = await screen.findAllByText(LONG_KN_TITLE)
     for (const node of titles) {

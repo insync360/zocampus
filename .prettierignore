@@ -22,3 +22,8 @@ package-lock.json
 /apps/android-twa/twa-manifest.json
 /apps/android-twa/staging/twa-manifest.json
 /apps/android-twa/staging/assetlinks.json
+
+# Work notes (subagent briefs, reports, ledgers) and local-only folders.
+/.superpowers/
+/.claude/
+/release/

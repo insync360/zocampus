@@ -23,11 +23,19 @@ export default function StaffClass() {
   const shell = useT('shell')
   const t = useT('teacher')
   const c = useT('common')
-  const params = useLocalSearchParams<{ section?: string | string[]; subject?: string | string[]; tab?: string | string[]; compose?: string | string[] }>()
+  const params = useLocalSearchParams<{
+    section?: string | string[]
+    subject?: string | string[]
+    tab?: string | string[]
+    compose?: string | string[]
+  }>()
   const classes = useMyClasses()
   const plans = useSyllabusPlans()
   const [tab, setTab] = useState<ClassTab>(tabOf(params.tab))
-  const [picked, setPicked] = useState<{ sectionId?: string; subjectId?: string }>({ sectionId: one(params.section), subjectId: one(params.subject) })
+  const [picked, setPicked] = useState<{ sectionId?: string; subjectId?: string }>({
+    sectionId: one(params.section),
+    subjectId: one(params.subject),
+  })
   const [composing, setComposing] = useState(one(params.compose) === '1')
 
   // A link that arrives while the tab is open moves it.
@@ -46,7 +54,12 @@ export default function StaffClass() {
   const homework = useSectionHomework(current?.sectionId)
   const label = current ? `${current.sectionLabel} ${current.subjectShort}` : ''
 
-  const status = classes.status === 'error' || plans.status === 'error' ? 'error' : classes.isPending || plans.isPending ? 'pending' : 'success'
+  const status =
+    classes.status === 'error' || plans.status === 'error'
+      ? 'error'
+      : classes.isPending || plans.isPending
+        ? 'pending'
+        : 'success'
   const retry = () => {
     void classes.refetch()
     void plans.refetch()
@@ -63,7 +76,11 @@ export default function StaffClass() {
           <EmptyState title={t('class.emptyTitle')} description={t('class.emptyDesc')} />
         ) : (
           <View style={styles.body}>
-            <ClassPicker options={options} current={current} onPick={(c) => setPicked({ sectionId: c.sectionId, subjectId: c.subjectId })} />
+            <ClassPicker
+              options={options}
+              current={current}
+              onPick={(c) => setPicked({ sectionId: c.sectionId, subjectId: c.subjectId })}
+            />
             <Text variant="caption" tone="ink3">
               {current.subjectName}
               {current.isClassTeacher ? ` · ${t('class.youAreClassTeacher')}` : ''}
@@ -73,14 +90,20 @@ export default function StaffClass() {
               onChange={setTab}
               tabs={[
                 { key: 'syllabus', label: c('syllabus') },
-                { key: 'homework', label: c('homework'), count: homework.data?.filter((h) => h.subjectId === current.subjectId).length },
+                {
+                  key: 'homework',
+                  label: c('homework'),
+                  count: homework.data?.filter((h) => h.subjectId === current.subjectId).length,
+                },
               ]}
             />
             <ScrollView contentContainerStyle={styles.pane} keyboardShouldPersistTaps="handled">
               {tab === 'syllabus' ? (
                 <ClassSyllabus
                   key={`${current.sectionId}|${current.subjectId}`}
-                  plan={plans.data?.plans.find((p) => p.sectionId === current.sectionId && p.subjectId === current.subjectId)}
+                  plan={plans.data?.plans.find(
+                    (p) => p.sectionId === current.sectionId && p.subjectId === current.subjectId,
+                  )}
                   label={label}
                   days={{ today: plans.data?.today ?? '' }}
                 />
@@ -116,11 +139,24 @@ export default function StaffClass() {
   )
 }
 
-function ClassPicker({ options, current, onPick }: { options: ClassSubject[]; current: ClassSubject; onPick: (c: ClassSubject) => void }) {
+function ClassPicker({
+  options,
+  current,
+  onPick,
+}: {
+  options: ClassSubject[]
+  current: ClassSubject
+  onPick: (c: ClassSubject) => void
+}) {
   const t = useT('teacher')
   const accent = useRoleAccent()
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={t('native.staff.class.pick')} contentContainerStyle={styles.chips}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityLabel={t('native.staff.class.pick')}
+      contentContainerStyle={styles.chips}
+    >
       {options.map((o) => {
         const selected = o.sectionId === current.sectionId && o.subjectId === current.subjectId
         const name = `${o.sectionLabel} ${o.subjectShort}`
@@ -147,5 +183,12 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 10 },
   pane: { gap: 12, paddingBottom: 24 },
   chips: { gap: 8 },
-  chip: { minHeight: sizes.control, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radii.control, borderWidth: 1, borderColor: colors.line },
+  chip: {
+    minHeight: sizes.control,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
 })

@@ -20,7 +20,12 @@ import { Button, Card, EmptyState, Sheet, Text, TextField, useRoleAccent, useToa
 import { DateField } from '../DateField'
 import { StatusPill, useFailureText, useTypeName } from './shared'
 
-const TONE: Record<ApiStaffLeaveRequest['status'], StatusKey> = { pending: 'warn', approved: 'good', rejected: 'bad', cancelled: 'neutral' }
+const TONE: Record<ApiStaffLeaveRequest['status'], StatusKey> = {
+  pending: 'warn',
+  approved: 'good',
+  rejected: 'bad',
+  cancelled: 'neutral',
+}
 
 function useDays() {
   const me = useT('me')
@@ -81,7 +86,9 @@ export function LeaveTab({ my }: { my: ApiMyLeave }) {
               <Text variant="caption" tone="ink3">
                 {me('leave.tile', { name: typeName(type.code, type.name), type: type.code })}
               </Text>
-              <Text variant="heading">{b ? `${halfDaysToDays(b.availableHalfDays)}/${halfDaysToDays(b.entitledHalfDays)}` : '—'}</Text>
+              <Text variant="heading">
+                {b ? `${halfDaysToDays(b.availableHalfDays)}/${halfDaysToDays(b.entitledHalfDays)}` : '—'}
+              </Text>
               <Text variant="caption" tone="ink2">
                 {pending ? me('leave.waiting', { days: daysText(pending) }) : me('leave.daysLeft')}
               </Text>
@@ -147,7 +154,12 @@ export function LeaveTab({ my }: { my: ApiMyLeave }) {
               {failure}
             </Text>
           ) : null}
-          <Button tone="destructive" label={me('leave.cancel.confirm')} loading={cancel.isPending} onPress={() => void confirmCancel()} />
+          <Button
+            tone="destructive"
+            label={me('leave.cancel.confirm')}
+            loading={cancel.isPending}
+            onPress={() => void confirmCancel()}
+          />
           <Button tone="secondary" label={me('leave.cancel.keep')} onPress={() => setCancelling(null)} />
         </View>
       </Sheet>
@@ -206,7 +218,12 @@ function ApplyLeaveSheet({ visible, onClose, my }: { visible: boolean; onClose: 
 
   const draft = { typeCode, from, to: halfDay ? from : to, halfDay }
   const problem = leaveApplyProblem(my, draft)
-  const problemText = problem === null ? null : typeof problem === 'string' ? me(`native.staff.me.problem.${problem}`) : me('native.staff.me.problem.balance', { left: problem.balance, type: typeCode })
+  const problemText =
+    problem === null
+      ? null
+      : typeof problem === 'string'
+        ? me(`native.staff.me.problem.${problem}`)
+        : me('native.staff.me.problem.balance', { left: problem.balance, type: typeCode })
   const days = draftDays(my, draft)
   const reasonError = tried && !reason.trim() ? me('leave.err.reason') : null
 
@@ -217,7 +234,9 @@ function ApplyLeaveSheet({ visible, onClose, my }: { visible: boolean; onClose: 
     if (!result) return
     if (result.ok) {
       onClose()
-      toast.show(`${me('leave.toast')}. ${me('leave.toastDesc', { type: typeCode, range: range(draft.from, draft.to), days: daysText(days) })}`)
+      toast.show(
+        `${me('leave.toast')}. ${me('leave.toastDesc', { type: typeCode, range: range(draft.from, draft.to), days: daysText(days) })}`,
+      )
     } else setFailure(failureText(result.failure))
   }
 
@@ -230,7 +249,10 @@ function ApplyLeaveSheet({ visible, onClose, my }: { visible: boolean; onClose: 
             {options.map((o) => {
               const type = my.types.find((t) => t.code === o.code)
               const name = typeName(o.code, type?.name ?? o.name)
-              const label = o.left === null ? me('leave.optionUnpaid', { name, type: o.code }) : me('leave.option', { name, type: o.code, left: o.left })
+              const label =
+                o.left === null
+                  ? me('leave.optionUnpaid', { name, type: o.code })
+                  : me('leave.option', { name, type: o.code, left: o.left })
               const on = o.code === typeCode
               return (
                 <Pressable
@@ -260,8 +282,25 @@ function ApplyLeaveSheet({ visible, onClose, my }: { visible: boolean; onClose: 
           <Switch accessibilityLabel={common('att.halfDay')} value={halfDay} onValueChange={edit(setHalfDay)} />
         </View>
 
-        <DateField label={me('leave.from')} value={from} onChange={edit((v: string) => { setFrom(v); if (to < v) setTo(v) })} min={today} max={maxDate} />
-        {halfDay ? null : <DateField label={me('leave.to')} value={to < from ? from : to} onChange={edit(setTo)} min={from} max={maxDate} />}
+        <DateField
+          label={me('leave.from')}
+          value={from}
+          onChange={edit((v: string) => {
+            setFrom(v)
+            if (to < v) setTo(v)
+          })}
+          min={today}
+          max={maxDate}
+        />
+        {halfDay ? null : (
+          <DateField
+            label={me('leave.to')}
+            value={to < from ? from : to}
+            onChange={edit(setTo)}
+            min={from}
+            max={maxDate}
+          />
+        )}
 
         {problemText ? (
           <Text variant="caption" tone="bad" accessibilityRole="alert">
@@ -273,7 +312,14 @@ function ApplyLeaveSheet({ visible, onClose, my }: { visible: boolean; onClose: 
           </Text>
         )}
 
-        <TextField label={common('reason')} value={reason} onChangeText={edit(setReason)} maxLength={500} hint={me('leave.placeholder')} error={reasonError} />
+        <TextField
+          label={common('reason')}
+          value={reason}
+          onChangeText={edit(setReason)}
+          maxLength={500}
+          hint={me('leave.placeholder')}
+          error={reasonError}
+        />
 
         {failure ? (
           <Text variant="body" tone="bad" accessibilityRole="alert" accessibilityLiveRegion="polite">

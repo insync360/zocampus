@@ -49,7 +49,9 @@ export function Button({
       ]}
     >
       <View style={styles.row}>
-        {loading ? <ActivityIndicator testID="button-spinner" color={palette.fg} accessibilityLabel={ui('loading')} /> : null}
+        {loading ? (
+          <ActivityIndicator testID="button-spinner" color={palette.fg} accessibilityLabel={ui('loading')} />
+        ) : null}
         <Text variant="label" weight="semibold" style={{ color: palette.fg }}>
           {label}
         </Text>

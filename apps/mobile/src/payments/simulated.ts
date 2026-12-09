@@ -17,7 +17,11 @@ export function simulatedPayUrl(checkout: SimulatedCheckoutInfo, subdomain: stri
 }
 
 /** Opens the pay page in the in-app browser. Resolves once it is open (Android) or closed (iOS). */
-export async function openSimulated(checkout: SimulatedCheckoutInfo, subdomain: string, variant: Variant): Promise<void> {
+export async function openSimulated(
+  checkout: SimulatedCheckoutInfo,
+  subdomain: string,
+  variant: Variant,
+): Promise<void> {
   const url = simulatedPayUrl(checkout, subdomain, variant)
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const WebBrowser = require('expo-web-browser') as typeof import('expo-web-browser')

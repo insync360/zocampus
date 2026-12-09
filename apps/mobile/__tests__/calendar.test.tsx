@@ -35,7 +35,9 @@ describe('calendar and PTM booking', () => {
 
   it('agenda shows events by day', async () => {
     // A multi-day event shows once, on its first day in the month.
-    expect(agendaByDay(CALENDAR, '2026-10').map((d) => [d.day, d.events.map((e) => e.id)])).toEqual([['2026-10-19', ['hol-2']]])
+    expect(agendaByDay(CALENDAR, '2026-10').map((d) => [d.day, d.events.map((e) => e.id)])).toEqual([
+      ['2026-10-19', ['hol-2']],
+    ])
     expect(agendaByDay(CALENDAR, '2026-09').map((d) => d.day)).toEqual(['2026-09-12', '2026-09-14', '2026-09-15'])
 
     await renderRouter('./app', { initialUrl: '/inbox?tab=calendar' })
@@ -58,7 +60,9 @@ describe('calendar and PTM booking', () => {
     })
     await openBooking()
     // 9:15 was taken by another family.
-    expect(screen.getByRole('radio', { name: '9:15 AM, Taken' }).props.accessibilityState).toMatchObject({ disabled: true })
+    expect(screen.getByRole('radio', { name: '9:15 AM, Taken' }).props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
     await fireEvent.press(screen.getByRole('radio', { name: '9:30 AM, Free' }))
     await fireEvent.press(screen.getByRole('button', { name: 'Book 9:30 AM' }))
     expect(await screen.findByText('Booked: 9:30 AM with Priya Sharma')).toBeTruthy()

@@ -73,7 +73,11 @@ export const leaveRequest = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-export const NO_REFS = { sections: [], subjects: [{ id: 'sub-m', code: 'MAT', name: 'Mathematics', shortName: 'Maths' }], teachers: [] }
+export const NO_REFS = {
+  sections: [],
+  subjects: [{ id: 'sub-m', code: 'MAT', name: 'Mathematics', shortName: 'Maths' }],
+  teachers: [],
+}
 
 export function instalment(over: Record<string, unknown> = {}) {
   return {
@@ -118,7 +122,9 @@ export function serveParent(server: ReturnType<typeof fakeServer>, s: Serve = {}
     }))
     server.on('GET', `/v1/fees/accounts/${kid.id}`, () => {
       const account = s.account?.[kid.id]
-      return account ? { status: 200, body: account } : { status: 404, body: { error: { code: 'not_found', message: 'x' } } }
+      return account
+        ? { status: 200, body: account }
+        : { status: 404, body: { error: { code: 'not_found', message: 'x' } } }
     })
     server.on('GET', `/v1/homework/child/${kid.id}`, () => ({
       status: 200,
@@ -126,14 +132,24 @@ export function serveParent(server: ReturnType<typeof fakeServer>, s: Serve = {}
     }))
     server.on('GET', `/v1/students/${kid.id}/results`, () => ({
       status: 200,
-      body: { studentId: kid.id, sectionId: kid.section.id, results: s.results?.[kid.id] ?? [], pending: [], gradingScheme: 'cbse', refs: NO_REFS },
+      body: {
+        studentId: kid.id,
+        sectionId: kid.section.id,
+        results: s.results?.[kid.id] ?? [],
+        pending: [],
+        gradingScheme: 'cbse',
+        refs: NO_REFS,
+      },
     }))
   }
   server.on('GET', '/v1/attendance/leave', () => {
     const items = s.leave ?? []
     return { status: 200, body: { items, total: items.length, page: 1, limit: 100 } }
   })
-  server.on('GET', '/v1/circulars/inbox', () => ({ status: 200, body: { entries: s.inbox ?? [], unread: (s.inbox ?? []).length } }))
+  server.on('GET', '/v1/circulars/inbox', () => ({
+    status: 200,
+    body: { entries: s.inbox ?? [], unread: (s.inbox ?? []).length },
+  }))
   server.on('GET', '/v1/calendar', () => ({ status: 200, body: s.calendar ?? [] }))
 }
 

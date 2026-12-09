@@ -36,7 +36,12 @@ export const useMarksDrafts = create<DraftsState>()(
         }),
       clearAll: () => set({ drafts: {} }),
     }),
-    { name: MARKS_DRAFTS_KEY, version: 1, storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ drafts: s.drafts }) as DraftsState },
+    {
+      name: MARKS_DRAFTS_KEY,
+      version: 1,
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: (s) => ({ drafts: s.drafts }) as DraftsState,
+    },
   ),
 )
 

@@ -85,7 +85,13 @@ export function useApplyLeave(childId: string) {
   const mutation = useMutation({
     mutationFn: (form: LeaveForm) =>
       officeApi.applyLeave(
-        { studentId: childId, from: form.from, to: form.to, reason: form.reason, ...(form.note.trim() ? { note: form.note.trim() } : {}) },
+        {
+          studentId: childId,
+          from: form.from,
+          to: form.to,
+          reason: form.reason,
+          ...(form.note.trim() ? { note: form.note.trim() } : {}),
+        },
         key.current,
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: leaveKey(childId) }),
@@ -168,7 +174,11 @@ export interface MonthSummary {
   pct: number | null
 }
 
-export function summariseMonth(days: readonly ApiStudentDay[], leaves: readonly ApiLeaveRequest[], month: string): MonthSummary {
+export function summariseMonth(
+  days: readonly ApiStudentDay[],
+  leaves: readonly ApiLeaveRequest[],
+  month: string,
+): MonthSummary {
   const records = days.filter((d) => d.date.startsWith(month))
   const kinds = records.map((d) => dayKindOf(d.status, leaveCoveringDay(leaves, d.date)))
   const count = (k: DayKind) => kinds.filter((x) => x === k).length

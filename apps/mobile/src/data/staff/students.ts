@@ -28,7 +28,8 @@ export const STUDENTS_KEYS = {
 
 // ── Lists ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const fullName = (s: Pick<ApiStudent, 'firstName' | 'lastName'>) => [s.firstName, s.lastName].filter(Boolean).join(' ')
+export const fullName = (s: Pick<ApiStudent, 'firstName' | 'lastName'>) =>
+  [s.firstName, s.lastName].filter(Boolean).join(' ')
 
 /** What the roster screen needs: the students (her sections), their sections, the year's figures and the leave requests. */
 export function useTeacherRoster() {
@@ -37,7 +38,8 @@ export function useTeacherRoster() {
   // Figures and leave requests refine the list; they never block it (the pill shows "—" until they arrive).
   const figures = useQuery({ queryKey: STUDENTS_KEYS.figures, queryFn: () => dashboardsApi.students() })
   const leave = useQuery({ queryKey: STUDENTS_KEYS.leave, queryFn: () => officeApi.leave() })
-  const status: 'error' | 'success' | 'pending' = students.isError || sections.isError ? 'error' : students.isSuccess && sections.isSuccess ? 'success' : 'pending'
+  const status: 'error' | 'success' | 'pending' =
+    students.isError || sections.isError ? 'error' : students.isSuccess && sections.isSuccess ? 'success' : 'pending'
   return {
     status,
     error: students.error ?? sections.error,
@@ -56,7 +58,11 @@ export function useTeacherRoster() {
 }
 
 /** The sections that have students in the list, her own class first, then highest class first. */
-export function teacherSections(students: readonly ApiStudent[], sections: readonly ApiSection[], staffId: string | null): ApiSection[] {
+export function teacherSections(
+  students: readonly ApiStudent[],
+  sections: readonly ApiSection[],
+  staffId: string | null,
+): ApiSection[] {
   const ids = new Set(students.map((s) => s.enrolment?.sectionId).filter((id): id is string => Boolean(id)))
   const own = (s: ApiSection) => Number(Boolean(staffId) && s.classTeacherId === staffId)
   return sections
@@ -73,12 +79,16 @@ export function studentsOf(students: readonly ApiStudent[], sectionId: string, q
     .sort((a, b) => (a.enrolment?.rollNo ?? 0) - (b.enrolment?.rollNo ?? 0))
 }
 
-export function figureOf(figures: { students: ApiStudentFigure[] } | undefined, id: string): ApiStudentFigure | undefined {
+export function figureOf(
+  figures: { students: ApiStudentFigure[] } | undefined,
+  id: string,
+): ApiStudentFigure | undefined {
   return figures?.students.find((f) => f.studentId === id)
 }
 
 /** The web's attendance bands: 90 and over good, 75 to 90 attention, below 75 action. */
-export const attendanceTone = (pct: number): 'good' | 'warn' | 'bad' => (pct >= 90 ? 'good' : pct >= 75 ? 'warn' : 'bad')
+export const attendanceTone = (pct: number): 'good' | 'warn' | 'bad' =>
+  pct >= 90 ? 'good' : pct >= 75 ? 'warn' : 'bad'
 
 /** Students with a leave request waiting for a decision. */
 export const pendingLeaveStudents = (leave: readonly ApiLeaveRequest[]): Set<string> =>
@@ -111,19 +121,46 @@ export interface MonthAttendance {
 export function useStudentMonth(studentId: string, today: string) {
   const month = today.slice(0, 7)
   const from = `${month}-01`
-  const days = useQuery({ queryKey: STUDENTS_KEYS.days(studentId, from, today), queryFn: () => officeApi.studentDays(studentId, from, today) })
-  const leaves = useQuery({ queryKey: [...STUDENTS_KEYS.leave, studentId], queryFn: () => officeApi.leave({ studentId }) })
+  const days = useQuery({
+    queryKey: STUDENTS_KEYS.days(studentId, from, today),
+    queryFn: () => officeApi.studentDays(studentId, from, today),
+  })
+  const leaves = useQuery({
+    queryKey: [...STUDENTS_KEYS.leave, studentId],
+    queryFn: () => officeApi.leave({ studentId }),
+  })
   const data = useMemo<MonthAttendance | undefined>(
-    () => (days.data ? { summary: summariseMonth(days.data.days, leaves.data ?? [], month), days: days.data.days, leaves: leaves.data ?? [] } : undefined),
+    () =>
+      days.data
+        ? {
+            summary: summariseMonth(days.data.days, leaves.data ?? [], month),
+            days: days.data.days,
+            leaves: leaves.data ?? [],
+          }
+        : undefined,
     [days.data, leaves.data, month],
   )
-  return { status: days.status, error: days.error, refetch: days.refetch, data, month, leaves: leaves.data ?? [], leavesStatus: leaves.status, refetchLeaves: leaves.refetch }
+  return {
+    status: days.status,
+    error: days.error,
+    refetch: days.refetch,
+    data,
+    month,
+    leaves: leaves.data ?? [],
+    leavesStatus: leaves.status,
+    refetchLeaves: leaves.refetch,
+  }
 }
 
 /** The student's latest published exam: the exam and the card's subject rows. Null when nothing is published. */
 export function latestResult(results: { exam: ResultExam; card: ApiReportCard }[] | undefined) {
   if (!results?.length) return null
-  return [...results].sort((a, b) => (b.exam.publishedOn ?? '').localeCompare(a.exam.publishedOn ?? '') || b.exam.to.localeCompare(a.exam.to))[0] ?? null
+  return (
+    [...results].sort(
+      (a, b) =>
+        (b.exam.publishedOn ?? '').localeCompare(a.exam.publishedOn ?? '') || b.exam.to.localeCompare(a.exam.to),
+    )[0] ?? null
+  )
 }
 
 export function useStudentMarks(studentId: string) {
@@ -164,7 +201,8 @@ export const whatsappUrl = (phone: string): string | null => {
 export type LeaveDecision = 'approved' | 'declined'
 
 /** The server refused because the request is not pending any more (someone decided it first). */
-export const isStaleDecision = (error: unknown) => error instanceof ApiError && error.status === 409 && error.code === 'conflict'
+export const isStaleDecision = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && error.code === 'conflict'
 
 /**
  * POST /v1/attendance/leave/:id/decision. One Idempotency-Key per request and decision until the server answers for
@@ -207,5 +245,7 @@ export const leaveStatusKey = (status: LeaveStatus) => `status.${status}` as con
 export function teacherThreads(page: ThreadsPage | undefined): ApiThread[] {
   return (page?.threads ?? [])
     .filter((t) => t.id)
-    .sort((a, b) => Number(b.waiting) - Number(a.waiting) || (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''))
+    .sort(
+      (a, b) => Number(b.waiting) - Number(a.waiting) || (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''),
+    )
 }

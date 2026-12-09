@@ -238,12 +238,14 @@ export default {
   'pay.towards': 'Towards',
   'pay.balanceDue': 'Balance due',
   // Online payment through the school's gateway (Prompt 19)
-  'pay.gatewayNote': 'Payment is taken securely by the school’s payment gateway. You choose UPI, card or net banking on the next screen.',
+  'pay.gatewayNote':
+    'Payment is taken securely by the school’s payment gateway. You choose UPI, card or net banking on the next screen.',
   'pay.testMode': 'Test mode: no real money moves.',
   'pay.starting': 'Opening the payment page…',
   'pay.confirming': 'Confirming your payment with the bank…',
   'pay.failedNotCharged': 'The payment didn’t go through and nothing was added to the fees. You can try again.',
-  'pay.pending': 'An earlier payment is still being confirmed by the bank. Please wait for it before paying again: nothing is lost, and the receipt will appear here.',
+  'pay.pending':
+    'An earlier payment is still being confirmed by the bank. Please wait for it before paying again: nothing is lost, and the receipt will appear here.',
   'pay.expired': 'This payment wasn’t completed in time. Start it again.',
   'pay.title.held': 'Payment being checked',
   'pay.held': 'The school office is checking this payment. You will be notified as soon as it is done.',
@@ -272,12 +274,14 @@ export default {
   'leave.choose': 'Choose a reason',
   'leave.noteLabel': 'Note for the class teacher (optional)',
   'leave.notePlaceholder': 'Anything the teacher should know',
-  'leave.infoNamed': "{name}, the class teacher, sees this request straight away. You'll get a message when it's approved.",
+  'leave.infoNamed':
+    "{name}, the class teacher, sees this request straight away. You'll get a message when it's approved.",
   'leave.info': "The class teacher sees this request straight away. You'll get a message when it's approved.",
 
   // Native app, Fees tab (apps/mobile: app/(parent)/fees, src/components/PayFeesSheet.tsx)
   'native.fees.checking': 'Checking your payment…',
-  'native.fees.checkingNote': 'You can leave this screen. The receipt appears here as soon as the bank confirms the payment.',
+  'native.fees.checkingNote':
+    'You can leave this screen. The receipt appears here as soon as the bank confirms the payment.',
   'native.fees.minAmount': 'The least you can pay online is {amount}.',
   'native.fees.amountHint': 'Any amount up to {amount}.',
   'native.fees.offline': 'You’re offline. Paying needs an internet connection.',
@@ -291,5 +295,6 @@ export default {
   'native.fees.payWaitsFor': 'Checking a payment for {name}. Paying again waits until it is done.',
   'native.fees.payWaitsAny': 'A payment is still being checked. Paying again waits until it is done.',
   'native.fees.showPayment': 'See this payment',
-  'native.fees.refusedOrder': 'This payment can’t be checked from this phone. If money left your account, contact the school office with the time of payment.',
+  'native.fees.refusedOrder':
+    'This payment can’t be checked from this phone. If money left your account, contact the school office with the time of payment.',
 } satisfies Dict

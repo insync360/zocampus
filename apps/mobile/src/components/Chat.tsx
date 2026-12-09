@@ -135,7 +135,10 @@ export function Composer({ onSend, placeholder, sendLabel, disabled, disabledRea
         placeholderTextColor={colors.ink3}
         multiline
         textAlignVertical="top"
-        style={[styles.input, { fontFamily: fontFamily[script].regular, borderColor: tooLong ? colors.bad : colors.line }]}
+        style={[
+          styles.input,
+          { fontFamily: fontFamily[script].regular, borderColor: tooLong ? colors.bad : colors.line },
+        ]}
       />
       <View style={styles.footer}>
         <Text variant="caption" tone={tooLong ? 'bad' : 'ink3'} style={styles.count}>

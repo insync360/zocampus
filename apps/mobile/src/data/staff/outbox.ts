@@ -112,7 +112,9 @@ const outbox = createOutbox({
   // Checked before each send: a sign-out, another person signing in, or a switch to another role mid-flush stops it.
   confirm: async (item) => {
     const who = useOutboxState.getState().identity
-    return !!who && who.userId === item.userId && who.schoolId === item.schoolId && (!item.role || item.role === who.role)
+    return (
+      !!who && who.userId === item.userId && who.schoolId === item.schoolId && (!item.role || item.role === who.role)
+    )
   },
   // Reusing an id for a changed write is a bug: refuse it in development and tests (shared/outbox.ts `strict`).
   strict: typeof __DEV__ === 'undefined' ? true : __DEV__,
@@ -257,7 +259,11 @@ function useOutboxIdentity(): void {
   }, [role, school?.subdomain, userId, schoolId])
 }
 
-export function useOutbox(): { pending: OutboxItem[]; enqueue: (draft: OutboxDraft) => Promise<void>; flushNow: () => Promise<OutboxFlushResult | null> } {
+export function useOutbox(): {
+  pending: OutboxItem[]
+  enqueue: (draft: OutboxDraft) => Promise<void>
+  flushNow: () => Promise<OutboxFlushResult | null>
+} {
   useOutboxIdentity()
   useEffect(() => {
     users += 1

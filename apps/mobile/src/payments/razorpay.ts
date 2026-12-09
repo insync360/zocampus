@@ -21,7 +21,12 @@ export class CheckoutUnavailableError extends Error {
 
 /** The SDK's rejection: an object with a numeric code (cancelled, failed, network). Anything else is our failure. */
 function isCheckoutClosure(reason: unknown): boolean {
-  return typeof reason === 'object' && reason !== null && !(reason instanceof Error) && typeof (reason as { code?: unknown }).code === 'number'
+  return (
+    typeof reason === 'object' &&
+    reason !== null &&
+    !(reason instanceof Error) &&
+    typeof (reason as { code?: unknown }).code === 'number'
+  )
 }
 
 export async function openRazorpay(checkout: RazorpayCheckoutInfo): Promise<RazorpayOutcome> {

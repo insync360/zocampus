@@ -37,16 +37,31 @@ const kn: Translation<typeof en> = {
   'today.ask.try': 'ಪ್ರಯತ್ನಿಸಿ',
 
   // Alerts
-  'alert.syllabusBehind.title': { one: '{count} ತರಗತಿ ಪಠ್ಯಕ್ರಮದಲ್ಲಿ 10% ಕ್ಕಿಂತ ಹೆಚ್ಚು ಹಿಂದಿದೆ', other: '{count} ತರಗತಿಗಳು ಪಠ್ಯಕ್ರಮದಲ್ಲಿ 10% ಕ್ಕಿಂತ ಹೆಚ್ಚು ಹಿಂದಿವೆ' },
+  'alert.syllabusBehind.title': {
+    one: '{count} ತರಗತಿ ಪಠ್ಯಕ್ರಮದಲ್ಲಿ 10% ಕ್ಕಿಂತ ಹೆಚ್ಚು ಹಿಂದಿದೆ',
+    other: '{count} ತರಗತಿಗಳು ಪಠ್ಯಕ್ರಮದಲ್ಲಿ 10% ಕ್ಕಿಂತ ಹೆಚ್ಚು ಹಿಂದಿವೆ',
+  },
   'alert.syllabusBehind.item': '{class} ({gap}% ಹಿಂದೆ)',
-  'alert.lowAttendance.title': { one: '{count} ವಿದ್ಯಾರ್ಥಿಯ ಹಾಜರಾತಿ {threshold}% ಕ್ಕಿಂತ ಕಡಿಮೆ', other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳ ಹಾಜರಾತಿ {threshold}% ಕ್ಕಿಂತ ಕಡಿಮೆ' },
+  'alert.lowAttendance.title': {
+    one: '{count} ವಿದ್ಯಾರ್ಥಿಯ ಹಾಜರಾತಿ {threshold}% ಕ್ಕಿಂತ ಕಡಿಮೆ',
+    other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳ ಹಾಜರಾತಿ {threshold}% ಕ್ಕಿಂತ ಕಡಿಮೆ',
+  },
   'alert.lowAttendance.meta': 'ಈ ಟರ್ಮ್‌ನಲ್ಲಿ, ಇಡೀ ಶಾಲೆಯಲ್ಲಿ · ಅವರಲ್ಲಿ {here} ಮಂದಿ ಮಾದರಿ ವಿಭಾಗಗಳಲ್ಲಿ',
   'alert.lowAttendance.metaYear': 'ಈ ವರ್ಷ, ಇಡೀ ಶಾಲೆಯಲ್ಲಿ',
-  'alert.stale.title': { one: '{count} ಶಿಕ್ಷಕರು ಈ ವಾರ ಪ್ರಗತಿ ನವೀಕರಿಸಿಲ್ಲ', other: '{count} ಶಿಕ್ಷಕರು ಈ ವಾರ ಪ್ರಗತಿ ನವೀಕರಿಸಿಲ್ಲ' },
-  'alert.fees.title': { one: '{count} ವಿದ್ಯಾರ್ಥಿಯ ಶುಲ್ಕ ಬಾಕಿ · {amount}', other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳ ಶುಲ್ಕ ಬಾಕಿ · {amount}' },
+  'alert.stale.title': {
+    one: '{count} ಶಿಕ್ಷಕರು ಈ ವಾರ ಪ್ರಗತಿ ನವೀಕರಿಸಿಲ್ಲ',
+    other: '{count} ಶಿಕ್ಷಕರು ಈ ವಾರ ಪ್ರಗತಿ ನವೀಕರಿಸಿಲ್ಲ',
+  },
+  'alert.fees.title': {
+    one: '{count} ವಿದ್ಯಾರ್ಥಿಯ ಶುಲ್ಕ ಬಾಕಿ · {amount}',
+    other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳ ಶುಲ್ಕ ಬಾಕಿ · {amount}',
+  },
   'alert.fees.metaNone': 'ಈ ವರ್ಷದ ಬಾಕಿ',
   'alert.fees.metaOverdue': 'ಕೊನೆಯ ದಿನಾಂಕ ಮೀರಿದೆ',
-  'alert.unmarked.title': { one: '10:30 ರೊಳಗೆ {count} ತರಗತಿಯ ಹಾಜರಾತಿ ದಾಖಲಾಗಿಲ್ಲ', other: '10:30 ರೊಳಗೆ {count} ತರಗತಿಗಳ ಹಾಜರಾತಿ ದಾಖಲಾಗಿಲ್ಲ' },
+  'alert.unmarked.title': {
+    one: '10:30 ರೊಳಗೆ {count} ತರಗತಿಯ ಹಾಜರಾತಿ ದಾಖಲಾಗಿಲ್ಲ',
+    other: '10:30 ರೊಳಗೆ {count} ತರಗತಿಗಳ ಹಾಜರಾತಿ ದಾಖಲಾಗಿಲ್ಲ',
+  },
   'alert.unmarked.late': 'ತಡವಾಗಿ ದಾಖಲು: {list}',
   'alert.unmarked.lateItem': '{section} {time} ಕ್ಕೆ',
 
@@ -84,7 +99,8 @@ const kn: Translation<typeof en> = {
   // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
   'waiting.failed': 'ಇದು ಆಗಲಿಲ್ಲ',
   'waiting.publishConfirm.title': '{exam} ಫಲಿತಾಂಶಗಳನ್ನು ಪ್ರಕಟಿಸಬೇಕೆ?',
-  'waiting.publishConfirm.desc': 'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಲ್ಲಿ ಅಂಕಗಳನ್ನು ನೋಡುತ್ತಾರೆ, ರಿಪೋರ್ಟ್ ಕಾರ್ಡ್‌ಗಳು ಈಗಿರುವಂತೆಯೇ ಅಂತಿಮವಾಗುತ್ತವೆ, ನಂತರ ಯಾವ ಶಿಕ್ಷಕರೂ ಅಂಕ ಬದಲಿಸಲು ಆಗುವುದಿಲ್ಲ. ಇದನ್ನು ಹಿಂಪಡೆಯಲು ಆಗುವುದಿಲ್ಲ.',
+  'waiting.publishConfirm.desc':
+    'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಲ್ಲಿ ಅಂಕಗಳನ್ನು ನೋಡುತ್ತಾರೆ, ರಿಪೋರ್ಟ್ ಕಾರ್ಡ್‌ಗಳು ಈಗಿರುವಂತೆಯೇ ಅಂತಿಮವಾಗುತ್ತವೆ, ನಂತರ ಯಾವ ಶಿಕ್ಷಕರೂ ಅಂಕ ಬದಲಿಸಲು ಆಗುವುದಿಲ್ಲ. ಇದನ್ನು ಹಿಂಪಡೆಯಲು ಆಗುವುದಿಲ್ಲ.',
 
   // Send circular panel
   'circular.title': 'ಸುತ್ತೋಲೆ ಕಳುಹಿಸಿ',
@@ -176,10 +192,12 @@ const kn: Translation<typeof en> = {
   // People
   'people.title': 'ಜನರು',
   'people.rollover': 'ವರ್ಷ ಬದಲಾವಣೆ (ರೋಲ್‌ಓವರ್)',
-  'people.subtitle': 'ಇಡೀ ಶಾಲೆಯಲ್ಲಿ {students} ವಿದ್ಯಾರ್ಥಿಗಳು ಮತ್ತು {teachers} ಶಿಕ್ಷಕರು · ಪಟ್ಟಿಗಳಲ್ಲಿ ZoCampus ನಲ್ಲಿರುವ ತರಗತಿಗಳು ಮಾತ್ರ',
+  'people.subtitle':
+    'ಇಡೀ ಶಾಲೆಯಲ್ಲಿ {students} ವಿದ್ಯಾರ್ಥಿಗಳು ಮತ್ತು {teachers} ಶಿಕ್ಷಕರು · ಪಟ್ಟಿಗಳಲ್ಲಿ ZoCampus ನಲ್ಲಿರುವ ತರಗತಿಗಳು ಮಾತ್ರ',
   'people.subtitleSchool': 'ಇಡೀ ಶಾಲೆಯಲ್ಲಿ {students} ವಿದ್ಯಾರ್ಥಿಗಳು ಮತ್ತು {teachers} ಶಿಕ್ಷಕರು',
   'people.subtitlePlain': 'ಇಡೀ ಶಾಲೆಯ ವಿದ್ಯಾರ್ಥಿಗಳು ಮತ್ತು ಸಿಬ್ಬಂದಿ',
-  'people.below75NoteYear': 'ಈ ವರ್ಷ ರಿಜಿಸ್ಟರ್ ಇರುವ {counted} ವಿದ್ಯಾರ್ಥಿಗಳಲ್ಲಿ {count} ಮಂದಿಯ ಹಾಜರಾತಿ {threshold}% ಕ್ಕಿಂತ ಕಡಿಮೆ ಇದೆ. ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ಎಚ್ಚರಿಕೆ ಇದೇ ವಿದ್ಯಾರ್ಥಿಗಳನ್ನು ಎಣಿಸುತ್ತದೆ.',
+  'people.below75NoteYear':
+    'ಈ ವರ್ಷ ರಿಜಿಸ್ಟರ್ ಇರುವ {counted} ವಿದ್ಯಾರ್ಥಿಗಳಲ್ಲಿ {count} ಮಂದಿಯ ಹಾಜರಾತಿ {threshold}% ಕ್ಕಿಂತ ಕಡಿಮೆ ಇದೆ. ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ಎಚ್ಚರಿಕೆ ಇದೇ ವಿದ್ಯಾರ್ಥಿಗಳನ್ನು ಎಣಿಸುತ್ತದೆ.',
   'people.tab.students': 'ವಿದ್ಯಾರ್ಥಿಗಳು',
   'people.tab.staff': 'ಸಿಬ್ಬಂದಿ',
   'people.onLeave': 'ರಜೆಯಲ್ಲಿ',
@@ -198,7 +216,10 @@ const kn: Translation<typeof en> = {
   'people.allClasses': 'ಎಲ್ಲಾ ತರಗತಿಗಳು',
   'people.department': 'ವಿಭಾಗ',
   'people.allDepartments': 'ಎಲ್ಲಾ ವಿಭಾಗಗಳು',
-  'people.below75InClass': { one: 'ಇವರಲ್ಲಿ {count} ವಿದ್ಯಾರ್ಥಿ {section} ತರಗತಿಯಲ್ಲಿದ್ದಾರೆ.', other: 'ಇವರಲ್ಲಿ {count} ವಿದ್ಯಾರ್ಥಿಗಳು {section} ತರಗತಿಯಲ್ಲಿದ್ದಾರೆ.' },
+  'people.below75InClass': {
+    one: 'ಇವರಲ್ಲಿ {count} ವಿದ್ಯಾರ್ಥಿ {section} ತರಗತಿಯಲ್ಲಿದ್ದಾರೆ.',
+    other: 'ಇವರಲ್ಲಿ {count} ವಿದ್ಯಾರ್ಥಿಗಳು {section} ತರಗತಿಯಲ್ಲಿದ್ದಾರೆ.',
+  },
   'people.noStudentsQuery': '"{query}" ಗೆ ಹೊಂದುವ ವಿದ್ಯಾರ್ಥಿಗಳಿಲ್ಲ',
   'people.noStudents': 'ಹೊಂದುವ ವಿದ್ಯಾರ್ಥಿಗಳಿಲ್ಲ',
   'people.noStudentsDesc': 'ಹುಡುಕಾಟ ತೆಗೆಯಿರಿ ಅಥವಾ ಬೇರೆ ಫಿಲ್ಟರ್ ಆಯ್ಕೆಮಾಡಿ.',
@@ -247,12 +268,14 @@ const kn: Translation<typeof en> = {
   'money.studentsOverdue': 'ಬಾಕಿ ಉಳಿಸಿದ ವಿದ್ಯಾರ್ಥಿಗಳು',
   'money.dueOn': 'ಗಡುವು {date}',
   'money.notYetDue': 'ಇನ್ನೂ ಗಡುವು ಬಂದಿಲ್ಲ',
-  'money.byClass.note': 'ZoCampus ತರಗತಿಗಳಲ್ಲಿ {here} ಅವಧಿ ಮೀರಿದ ಬಾಕಿ ಇದೆ; ಇದು ಇಡೀ ಶಾಲೆಯ {total} ಬಾಕಿಯ ಭಾಗ. ಉಳಿದದ್ದು ಇನ್ನೂ ZoCampus ಗೆ ಬಾರದ ತರಗತಿಗಳಲ್ಲಿದೆ.',
+  'money.byClass.note':
+    'ZoCampus ತರಗತಿಗಳಲ್ಲಿ {here} ಅವಧಿ ಮೀರಿದ ಬಾಕಿ ಇದೆ; ಇದು ಇಡೀ ಶಾಲೆಯ {total} ಬಾಕಿಯ ಭಾಗ. ಉಳಿದದ್ದು ಇನ್ನೂ ZoCampus ಗೆ ಬಾರದ ತರಗತಿಗಳಲ್ಲಿದೆ.',
   'money.nothingOverdue': 'ಯಾವುದೂ ಅವಧಿ ಮೀರಿಲ್ಲ',
   'money.nothingOverdueDesc': 'ಗಡುವು ಮೀರಿದ ಶುಲ್ಕವಿರುವ ತರಗತಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'money.expenses.title': 'ಈ ತಿಂಗಳ ಖರ್ಚುಗಳು',
   'money.expenses.note': 'ಸಂಬಳವನ್ನು ತಿಂಗಳ ಕೊನೆಯಲ್ಲಿ ವೇತನಪಟ್ಟಿ ಮೂಲಕ ನೀಡಲಾಗುತ್ತದೆ, ಅದು ಇಲ್ಲಿ ಸೇರಿಲ್ಲ.',
-  'money.payroll.locked': 'ಸಂಬಳ: {month} ವೇತನಪಟ್ಟಿ {count} ಸಿಬ್ಬಂದಿಗೆ {amount} (ನಿವ್ವಳ) ಮೊತ್ತಕ್ಕೆ ಲಾಕ್ ಆಗಿದೆ · ಸಂಬಳದ ದಿನ {date}',
+  'money.payroll.locked':
+    'ಸಂಬಳ: {month} ವೇತನಪಟ್ಟಿ {count} ಸಿಬ್ಬಂದಿಗೆ {amount} (ನಿವ್ವಳ) ಮೊತ್ತಕ್ಕೆ ಲಾಕ್ ಆಗಿದೆ · ಸಂಬಳದ ದಿನ {date}',
   'money.defaulters.title': 'ಹೆಚ್ಚು ಬಾಕಿದಾರರು',
   'money.defaulters.aside': '{count} ಅವಧಿ ಮೀರಿದೆ',
   'money.sendReminders': 'ಬಾಕಿ ಇರುವ ಎಲ್ಲರಿಗೂ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಿ',
@@ -265,16 +288,21 @@ const kn: Translation<typeof en> = {
   'money.dialog.desc': '{count} ಪೋಷಕರು · WhatsApp ನಲ್ಲಿ ≈ {cost}',
   'money.dialog.body':
     'ಶುಲ್ಕ ಬಾಕಿ ಇರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ {event} ({date}) ಕುರಿತು ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ. WhatsApp ಬಳಸದ ಪೋಷಕರಿಗೆ SMS ಹೋಗುತ್ತದೆ. ಅಂದಾಜು ಶುಲ್ಕ ಕನ್ಸೋಲ್‌ನ ಸಂದೇಶ ದರಗಳನ್ನೇ ಬಳಸುತ್ತದೆ.',
-  'money.dialog.bodyNoEvent': 'ಶುಲ್ಕ ಬಾಕಿ ಇರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ. WhatsApp ಬಳಸದ ಪೋಷಕರಿಗೆ SMS ಹೋಗುತ್ತದೆ. ಅಂದಾಜು ಶುಲ್ಕ ಕನ್ಸೋಲ್‌ನ ಸಂದೇಶ ದರಗಳನ್ನೇ ಬಳಸುತ್ತದೆ.',
+  'money.dialog.bodyNoEvent':
+    'ಶುಲ್ಕ ಬಾಕಿ ಇರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ. WhatsApp ಬಳಸದ ಪೋಷಕರಿಗೆ SMS ಹೋಗುತ್ತದೆ. ಅಂದಾಜು ಶುಲ್ಕ ಕನ್ಸೋಲ್‌ನ ಸಂದೇಶ ದರಗಳನ್ನೇ ಬಳಸುತ್ತದೆ.',
   'money.queue': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಸರದಿಗೆ ಸೇರಿಸಿ',
   'money.queued': 'ಜ್ಞಾಪನೆಗಳು ಸರದಿಯಲ್ಲಿವೆ',
   'money.queuedDesc': '{count} ಪೋಷಕರು · WhatsApp ನಲ್ಲಿ, ಅದನ್ನು ಬಳಸದವರಿಗೆ SMS',
   'fees.notShown': 'ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ತೋರಿಸುವುದಿಲ್ಲ',
-  'fees.notShownDesc': 'ಶಾಲೆಯು ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ಶುಲ್ಕ ಬಾಕಿ ನೋಡುವುದನ್ನು ಆಫ್ ಮಾಡಿದೆ. ಬದಲಾಯಿಸಲು ಕಚೇರಿಯನ್ನು ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಕೇಳಿ.',
+  'fees.notShownDesc':
+    'ಶಾಲೆಯು ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ಶುಲ್ಕ ಬಾಕಿ ನೋಡುವುದನ್ನು ಆಫ್ ಮಾಡಿದೆ. ಬದಲಾಯಿಸಲು ಕಚೇರಿಯನ್ನು ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಕೇಳಿ.',
   'money.expenses.notYet': 'ಖರ್ಚುಗಳು ಇನ್ನೂ ZoCampus ನಲ್ಲಿ ಇಲ್ಲ',
   'money.expenses.notYetDesc': 'ಈ ತಿಂಗಳ ಖರ್ಚುಗಳು ZoCampus ನಲ್ಲಿ ದಾಖಲಾದ ನಂತರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'money.dialog.working': 'ಯಾರಿಗೆ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ ಮತ್ತು ವೆಚ್ಚ ಎಷ್ಟು ಎಂದು ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತಿದೆ…',
-  'money.remindedDesc': { one: '{count} ವಿದ್ಯಾರ್ಥಿಯ ಕುಟುಂಬಕ್ಕೆ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ', other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳ ಕುಟುಂಬಗಳಿಗೆ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ' },
+  'money.remindedDesc': {
+    one: '{count} ವಿದ್ಯಾರ್ಥಿಯ ಕುಟುಂಬಕ್ಕೆ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ',
+    other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳ ಕುಟುಂಬಗಳಿಗೆ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ',
+  },
   'money.remindNone': 'ಯಾವುದೇ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಿಲ್ಲ',
   'money.remindNoneDesc': 'ಈ ಕುಟುಂಬಗಳಿಗೆ ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಹೋಗಿದೆ, ಅಥವಾ ಈಗ ಯಾವುದೂ ಬಾಕಿ ಇಲ್ಲ.',
   'money.remindFailed': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ',
@@ -284,16 +312,29 @@ const kn: Translation<typeof en> = {
   'money.whatsappOff': 'ಈ ಶಾಲೆಗೆ WhatsApp ಆಫ್ ಆಗಿದೆ',
   'money.dialog.titleApp': 'ಶುಲ್ಕ ಜ್ಞಾಪನೆಗಳನ್ನು ಆ್ಯಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಬೇಕೆ?',
   'money.dialog.titleWhatsApp': 'ಶುಲ್ಕ ಜ್ಞಾಪನೆಗಳನ್ನು WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಬೇಕೆ?',
-  'money.dialog.descApp': { one: '{count} ಪೋಷಕರಿಗೆ ಇದು ಆ್ಯಪ್‌ನಲ್ಲಿ ಪುಶ್ ಜೊತೆಗೆ ಸಿಗುತ್ತದೆ', other: '{count} ಪೋಷಕರಿಗೆ ಇದು ಆ್ಯಪ್‌ನಲ್ಲಿ ಪುಶ್ ಜೊತೆಗೆ ಸಿಗುತ್ತದೆ' },
-  'money.dialog.descWhatsApp': { one: 'WhatsApp ನಲ್ಲಿ {count} ಪೋಷಕರು · ಆ್ಯಪ್‌ನಲ್ಲಿ {inApp} · ≈ {cost}', other: 'WhatsApp ನಲ್ಲಿ {count} ಪೋಷಕರು · ಆ್ಯಪ್‌ನಲ್ಲಿ {inApp} · ≈ {cost}' },
-  'money.dialog.bodyApp': 'ಗಡುವು ಮೀರಿದ ಶುಲ್ಕವಿರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ ಆ್ಯಪ್‌ನಲ್ಲಿ ಜ್ಞಾಪನೆ, ಫೋನ್‌ಗೆ ಪುಶ್ ಜೊತೆಗೆ ಹೋಗುತ್ತದೆ. ಇದು ಉಚಿತ. ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಪಡೆದ ಕುಟುಂಬಗಳನ್ನು ಬಿಡಲಾಗುತ್ತದೆ.',
-  'money.dialog.bodyWhatsApp': 'ಗಡುವು ಮೀರಿದ ಶುಲ್ಕವಿರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ ಒಂದು WhatsApp ಸಂದೇಶ (ಶಾಲೆಯ ಮಾಸಿಕ ಸಂದೇಶ ಮಿತಿಯೊಳಗೆ ಶುಲ್ಕ) ಮತ್ತು ಆ್ಯಪ್‌ನಲ್ಲೂ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ. WhatsApp ಬಳಸದ ಪೋಷಕರಿಗೆ ಆ್ಯಪ್‌ನಲ್ಲಿ ಮಾತ್ರ ಸಿಗುತ್ತದೆ. ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಪಡೆದ ಕುಟುಂಬಗಳನ್ನು ಬಿಡಲಾಗುತ್ತದೆ.',
+  'money.dialog.descApp': {
+    one: '{count} ಪೋಷಕರಿಗೆ ಇದು ಆ್ಯಪ್‌ನಲ್ಲಿ ಪುಶ್ ಜೊತೆಗೆ ಸಿಗುತ್ತದೆ',
+    other: '{count} ಪೋಷಕರಿಗೆ ಇದು ಆ್ಯಪ್‌ನಲ್ಲಿ ಪುಶ್ ಜೊತೆಗೆ ಸಿಗುತ್ತದೆ',
+  },
+  'money.dialog.descWhatsApp': {
+    one: 'WhatsApp ನಲ್ಲಿ {count} ಪೋಷಕರು · ಆ್ಯಪ್‌ನಲ್ಲಿ {inApp} · ≈ {cost}',
+    other: 'WhatsApp ನಲ್ಲಿ {count} ಪೋಷಕರು · ಆ್ಯಪ್‌ನಲ್ಲಿ {inApp} · ≈ {cost}',
+  },
+  'money.dialog.bodyApp':
+    'ಗಡುವು ಮೀರಿದ ಶುಲ್ಕವಿರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ ಆ್ಯಪ್‌ನಲ್ಲಿ ಜ್ಞಾಪನೆ, ಫೋನ್‌ಗೆ ಪುಶ್ ಜೊತೆಗೆ ಹೋಗುತ್ತದೆ. ಇದು ಉಚಿತ. ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಪಡೆದ ಕುಟುಂಬಗಳನ್ನು ಬಿಡಲಾಗುತ್ತದೆ.',
+  'money.dialog.bodyWhatsApp':
+    'ಗಡುವು ಮೀರಿದ ಶುಲ್ಕವಿರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ ಒಂದು WhatsApp ಸಂದೇಶ (ಶಾಲೆಯ ಮಾಸಿಕ ಸಂದೇಶ ಮಿತಿಯೊಳಗೆ ಶುಲ್ಕ) ಮತ್ತು ಆ್ಯಪ್‌ನಲ್ಲೂ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ. WhatsApp ಬಳಸದ ಪೋಷಕರಿಗೆ ಆ್ಯಪ್‌ನಲ್ಲಿ ಮಾತ್ರ ಸಿಗುತ್ತದೆ. ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಪಡೆದ ಕುಟುಂಬಗಳನ್ನು ಬಿಡಲಾಗುತ್ತದೆ.',
   'money.sentInApp': 'ಆ್ಯಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಲಾಗಿದೆ',
   'money.sentWhatsApp': 'WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಲಾಗಿದೆ',
   'money.noWhatsAppWent': 'ಯಾವುದೇ WhatsApp ಸಂದೇಶ ಹೋಗಿಲ್ಲ, ಆ್ಯಪ್‌ನಲ್ಲಿ ಮಾತ್ರ',
-  'money.dialog.whatsappHeldBack': 'ಈಗ ಯಾವುದೇ WhatsApp ಸಂದೇಶ ಹೋಗಲಾರದು: ಶಾಲೆ ಪರೀಕ್ಷಾ ಮೋಡ್‌ನಲ್ಲಿದೆ ಅಥವಾ ಈ ತಿಂಗಳ ಸಂದೇಶ ಮಿತಿ ತಲುಪಿದೆ. ಬದಲಿಗೆ ಆ್ಯಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಿ.',
+  'money.dialog.whatsappHeldBack':
+    'ಈಗ ಯಾವುದೇ WhatsApp ಸಂದೇಶ ಹೋಗಲಾರದು: ಶಾಲೆ ಪರೀಕ್ಷಾ ಮೋಡ್‌ನಲ್ಲಿದೆ ಅಥವಾ ಈ ತಿಂಗಳ ಸಂದೇಶ ಮಿತಿ ತಲುಪಿದೆ. ಬದಲಿಗೆ ಆ್ಯಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಿ.',
   'money.dialog.whatsappNoGuardian': 'ಈ ಕುಟುಂಬಗಳಲ್ಲಿ ಯಾವ ಪೋಷಕರೂ WhatsApp ನಲ್ಲಿ ಇಲ್ಲ. ಬದಲಿಗೆ ಆ್ಯಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಿ.',
-  'money.unreachable': { one: '{count} ಕುಟುಂಬವನ್ನು ತಲುಪಲು ಆಗುವುದಿಲ್ಲ: ಯಾವ ಪೋಷಕರ ಬಳಿಯೂ ಆ್ಯಪ್ ಇಲ್ಲ, WhatsApp ಮತ್ತು SMS ಆಫ್ ಇವೆ. ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿಲ್ಲ.', other: '{count} ಕುಟುಂಬಗಳನ್ನು ತಲುಪಲು ಆಗುವುದಿಲ್ಲ: ಯಾವ ಪೋಷಕರ ಬಳಿಯೂ ಆ್ಯಪ್ ಇಲ್ಲ, WhatsApp ಮತ್ತು SMS ಆಫ್ ಇವೆ. ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿಲ್ಲ.' },
+  'money.unreachable': {
+    one: '{count} ಕುಟುಂಬವನ್ನು ತಲುಪಲು ಆಗುವುದಿಲ್ಲ: ಯಾವ ಪೋಷಕರ ಬಳಿಯೂ ಆ್ಯಪ್ ಇಲ್ಲ, WhatsApp ಮತ್ತು SMS ಆಫ್ ಇವೆ. ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿಲ್ಲ.',
+    other:
+      '{count} ಕುಟುಂಬಗಳನ್ನು ತಲುಪಲು ಆಗುವುದಿಲ್ಲ: ಯಾವ ಪೋಷಕರ ಬಳಿಯೂ ಆ್ಯಪ್ ಇಲ್ಲ, WhatsApp ಮತ್ತು SMS ಆಫ್ ಇವೆ. ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿಲ್ಲ.',
+  },
 
   // Ask AI
   'ask.chatLabel': 'AI ಕೇಳಿ ಚಾಟ್',
@@ -331,7 +372,8 @@ const kn: Translation<typeof en> = {
   'native.staff.principal.leaveLeft': 'ಉಳಿದ ರಜೆ: {summary}',
   'native.staff.principal.approve': 'ಅನುಮೋದಿಸಿ: {name}',
   'native.staff.principal.reject': 'ತಿರಸ್ಕರಿಸಿ: {name}',
-  'native.staff.principal.alreadyDecided': 'ಈ ಮನವಿಯ ಬಗ್ಗೆ ಬೇರೊಬ್ಬರು ಈಗಾಗಲೇ ನಿರ್ಧರಿಸಿದ್ದಾರೆ. ಪಟ್ಟಿಯನ್ನು ಹೊಸದಾಗಿ ತರಲಾಗಿದೆ.',
+  'native.staff.principal.alreadyDecided':
+    'ಈ ಮನವಿಯ ಬಗ್ಗೆ ಬೇರೊಬ್ಬರು ಈಗಾಗಲೇ ನಿರ್ಧರಿಸಿದ್ದಾರೆ. ಪಟ್ಟಿಯನ್ನು ಹೊಸದಾಗಿ ತರಲಾಗಿದೆ.',
   'native.staff.principal.leaveLine': '{type} · {range}',
   'native.staff.principal.ownRequest': 'ನಿಮ್ಮ ಸ್ವಂತ ಮನವಿಯನ್ನು ಶಾಲಾ ಕಚೇರಿ ನಿರ್ಧರಿಸುತ್ತದೆ.',
   'native.staff.principal.studentFilters': 'ವಿದ್ಯಾರ್ಥಿಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ',
@@ -343,7 +385,10 @@ const kn: Translation<typeof en> = {
   'native.staff.principal.byClass': 'ತರಗತಿವಾರು',
   'native.staff.principal.collectedTotal': '{count} ರಸೀದಿಗಳಲ್ಲಿ {amount}',
   'native.staff.principal.remindTitle': 'ಶುಲ್ಕ ಜ್ಞಾಪನೆಗಳು',
-  'native.staff.principal.remindFamilies': { one: '{count} ಕುಟುಂಬದ ಶುಲ್ಕ ಬಾಕಿ ಇದೆ', other: '{count} ಕುಟುಂಬಗಳ ಶುಲ್ಕ ಬಾಕಿ ಇದೆ' },
+  'native.staff.principal.remindFamilies': {
+    one: '{count} ಕುಟುಂಬದ ಶುಲ್ಕ ಬಾಕಿ ಇದೆ',
+    other: '{count} ಕುಟುಂಬಗಳ ಶುಲ್ಕ ಬಾಕಿ ಇದೆ',
+  },
   'native.staff.principal.lastReminder': '{date} ರಂದು ನೆನಪಿಸಲಾಗಿದೆ',
   'native.staff.principal.notReachable': 'ತಲುಪಲು ಸಾಧ್ಯವಿಲ್ಲ',
   'native.staff.principal.showing': '{total} ರಲ್ಲಿ {shown} ತೋರಿಸಲಾಗಿದೆ',
@@ -366,12 +411,15 @@ const kn: Translation<typeof en> = {
   'native.staff.principal.today.sendBackMarks': 'ಹಿಂದಕ್ಕೆ ಕಳುಹಿಸಿ: {what}',
   'native.staff.principal.today.marksLine': '{exam} · {what}',
   'native.staff.principal.today.marksFrom': 'ಕಳುಹಿಸಿದವರು: {name}',
-  'native.staff.principal.today.marksMoved': 'ಈ ಅಂಕಗಳನ್ನು ಈಗಾಗಲೇ ಅನುಮೋದಿಸಲಾಗಿದೆ ಅಥವಾ ಹಿಂದಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ. ಪಟ್ಟಿಯನ್ನು ನವೀಕರಿಸಲಾಗಿದೆ.',
+  'native.staff.principal.today.marksMoved':
+    'ಈ ಅಂಕಗಳನ್ನು ಈಗಾಗಲೇ ಅನುಮೋದಿಸಲಾಗಿದೆ ಅಥವಾ ಹಿಂದಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ. ಪಟ್ಟಿಯನ್ನು ನವೀಕರಿಸಲಾಗಿದೆ.',
   'native.staff.principal.today.sendBackTitle': 'ಅಂಕಗಳನ್ನು ಹಿಂದಕ್ಕೆ ಕಳುಹಿಸಿ',
-  'native.staff.principal.today.sendBackDesc': '{what} ಬದಲಾವಣೆಗಾಗಿ ಶಿಕ್ಷಕರಿಗೆ ಹಿಂದಿರುಗುತ್ತದೆ. ಯಾವುದನ್ನು ಮತ್ತೆ ನೋಡಬೇಕು ಎಂದು ತಿಳಿಸಿ.',
+  'native.staff.principal.today.sendBackDesc':
+    '{what} ಬದಲಾವಣೆಗಾಗಿ ಶಿಕ್ಷಕರಿಗೆ ಹಿಂದಿರುಗುತ್ತದೆ. ಯಾವುದನ್ನು ಮತ್ತೆ ನೋಡಬೇಕು ಎಂದು ತಿಳಿಸಿ.',
   'native.staff.principal.today.reason': 'ಕಾರಣ',
   'native.staff.principal.today.reasonError': 'ಅಂಕಗಳನ್ನು ಏಕೆ ಹಿಂದಕ್ಕೆ ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ ಎಂದು ತಿಳಿಸಿ.',
-  'native.staff.principal.today.circularDesc': 'ಇದು ಈಗಲೇ ಹೋಗುತ್ತದೆ, ಆ್ಯಪ್‌ನಲ್ಲಿ ಮತ್ತು ನೀವು ಆರಿಸಿದರೆ WhatsApp ಅಥವಾ SMS ನಲ್ಲಿ. ಸಮಯ ನಿಗದಿಪಡಿಸಲು ವೆಬ್‌ಸೈಟ್ ಬಳಸಿ.',
+  'native.staff.principal.today.circularDesc':
+    'ಇದು ಈಗಲೇ ಹೋಗುತ್ತದೆ, ಆ್ಯಪ್‌ನಲ್ಲಿ ಮತ್ತು ನೀವು ಆರಿಸಿದರೆ WhatsApp ಅಥವಾ SMS ನಲ್ಲಿ. ಸಮಯ ನಿಗದಿಪಡಿಸಲು ವೆಬ್‌ಸೈಟ್ ಬಳಸಿ.',
   'native.staff.principal.today.channel': 'ಹೇಗೆ ಕಳುಹಿಸಬೇಕು',
   'native.staff.principal.today.channel.app': 'ಆ್ಯಪ್ ಮಾತ್ರ',
   'native.staff.principal.today.channel.whatsapp': 'ಆ್ಯಪ್ + WhatsApp',
@@ -383,14 +431,18 @@ const kn: Translation<typeof en> = {
   'native.staff.principal.today.reach': '{reach} ತಲುಪುತ್ತದೆ, ಅವರಲ್ಲಿ {inApp} ಆ್ಯಪ್‌ನಲ್ಲಿ.',
   'native.staff.principal.today.paid': 'ಪಾವತಿಸಿದ ಸಂದೇಶಗಳು: WhatsApp ನಲ್ಲಿ {whatsapp}, SMS ಮೂಲಕ {sms}.',
   'native.staff.principal.today.cost': 'ಇವುಗಳ ವೆಚ್ಚ ಸುಮಾರು {cost}. ಆ್ಯಪ್ ಉಚಿತ.',
-  'native.staff.principal.today.notReached': { one: '{count} ವ್ಯಕ್ತಿಗೆ WhatsApp ಅಥವಾ SMS ಬರುವುದಿಲ್ಲ.', other: '{count} ಜನರಿಗೆ WhatsApp ಅಥವಾ SMS ಬರುವುದಿಲ್ಲ.' },
+  'native.staff.principal.today.notReached': {
+    one: '{count} ವ್ಯಕ್ತಿಗೆ WhatsApp ಅಥವಾ SMS ಬರುವುದಿಲ್ಲ.',
+    other: '{count} ಜನರಿಗೆ WhatsApp ಅಥವಾ SMS ಬರುವುದಿಲ್ಲ.',
+  },
   'native.staff.principal.today.nobody': 'ಈ ಗುಂಪಿನಲ್ಲಿ ಇನ್ನೂ ಯಾರನ್ನೂ ತಲುಪಲು ಸಾಧ್ಯವಿಲ್ಲ.',
   'native.staff.principal.today.sentDesc': '{audience} · {reach}',
   'native.staff.principal.today.notSent': 'ಸುತ್ತೋಲೆ ಕಳುಹಿಸಲಾಗಿಲ್ಲ',
   'native.staff.principal.today.ai.title': 'AI ಮೂಲಕ ಬರೆಯಿರಿ',
   'native.staff.principal.today.ai.prompt': 'ಸಂದೇಶದಲ್ಲಿ ಏನು ಹೇಳಬೇಕು?',
   'native.staff.principal.today.ai.write': 'ಸಂದೇಶ ಬರೆಯಿರಿ',
-  'native.staff.principal.today.ai.note': 'ಹೆಸರುಗಳು ಮತ್ತು ಫೋನ್ ಸಂಖ್ಯೆಗಳನ್ನು ಬರೆಯಬೇಡಿ. ಕಳುಹಿಸುವ ಮೊದಲು ಮಾಹಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.',
+  'native.staff.principal.today.ai.note':
+    'ಹೆಸರುಗಳು ಮತ್ತು ಫೋನ್ ಸಂಖ್ಯೆಗಳನ್ನು ಬರೆಯಬೇಡಿ. ಕಳುಹಿಸುವ ಮೊದಲು ಮಾಹಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.',
   'native.staff.principal.today.ai.sample': 'ಡೆಮೊ: ಮಾದರಿ ಪದಗಳು, ಯಾವುದೇ AI ಸಂಪರ್ಕವಿಲ್ಲ.',
   'native.staff.principal.today.ai.tooShort': 'ಸಂದೇಶ ಯಾವುದರ ಬಗ್ಗೆ ಎಂದು ತಿಳಿಸಿ, ಉದಾ. "ಮಳೆಯಿಂದಾಗಿ ಇಂದು ರಜೆ".',
   'native.staff.principal.today.ai.written': 'ಕೆಳಗೆ ಬರೆಯಲಾಗಿದೆ. ಕಳುಹಿಸುವ ಮೊದಲು ಓದಿ ಮತ್ತು ಬದಲಿಸಿ.',

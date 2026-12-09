@@ -18,7 +18,8 @@ export function PayslipsTab({ payslips }: { payslips: ApiMyPayslips }) {
   const [openId, setOpenId] = useState<string | null>(null)
   const selected = payslips.items.find((p) => p.id === openId) ?? null
 
-  if (payslips.items.length === 0) return <EmptyState title={me('pay.empty.title')} description={me('pay.empty.desc')} />
+  if (payslips.items.length === 0)
+    return <EmptyState title={me('pay.empty.title')} description={me('pay.empty.desc')} />
   return (
     <View style={{ gap: 12 }}>
       <Text variant="caption" tone="ink3">
@@ -34,14 +35,30 @@ export function PayslipsTab({ payslips }: { payslips: ApiMyPayslips }) {
           />
         </Card>
       ))}
-      <Sheet visible={selected !== null} onClose={() => setOpenId(null)} title={selected ? me('pay.title', { month: formatMonthYear(selected.month, lang) }) : ''}>
+      <Sheet
+        visible={selected !== null}
+        onClose={() => setOpenId(null)}
+        title={selected ? me('pay.title', { month: formatMonthYear(selected.month, lang) }) : ''}
+      >
         {selected ? <Breakdown slip={selected} /> : null}
       </Sheet>
     </View>
   )
 }
 
-function Lines({ title, lines, totalLabel, total, testID }: { title: string; lines: PayLine[]; totalLabel: string; total: number; testID: string }) {
+function Lines({
+  title,
+  lines,
+  totalLabel,
+  total,
+  testID,
+}: {
+  title: string
+  lines: PayLine[]
+  totalLabel: string
+  total: number
+  testID: string
+}) {
   return (
     <View style={{ gap: 6 }}>
       <Text variant="label" tone="ink3">
@@ -73,8 +90,20 @@ function Breakdown({ slip }: { slip: ApiPayslip }) {
           {`${me('pay.daysPaid', { paid: slip.paidHalfDays / 2, total: slip.monthDays })} · ${me('pay.lop', { days: slip.lopHalfDays / 2 })}`}
         </Text>
       ) : null}
-      <Lines title={me('pay.earnings')} lines={slip.earnings} totalLabel={me('pay.col.gross')} total={slip.grossPaise} testID="payslip-gross" />
-      <Lines title={me('pay.col.deductions')} lines={slip.deductions} totalLabel={me('pay.totalDeductions')} total={slip.deductionsPaise} testID="payslip-deductions" />
+      <Lines
+        title={me('pay.earnings')}
+        lines={slip.earnings}
+        totalLabel={me('pay.col.gross')}
+        total={slip.grossPaise}
+        testID="payslip-gross"
+      />
+      <Lines
+        title={me('pay.col.deductions')}
+        lines={slip.deductions}
+        totalLabel={me('pay.totalDeductions')}
+        total={slip.deductionsPaise}
+        testID="payslip-deductions"
+      />
       <View style={styles.net}>
         <Text variant="label" tone="ink2">
           {me('pay.col.net')}
@@ -88,7 +117,11 @@ function Breakdown({ slip }: { slip: ApiPayslip }) {
         </Text>
       </View>
       <Text variant="caption" tone="ink3">
-        {me('pay.equation', { gross: payFromPaise(slip.grossPaise), deductions: payFromPaise(slip.deductionsPaise), net: payFromPaise(slip.netPaise) })}
+        {me('pay.equation', {
+          gross: payFromPaise(slip.grossPaise),
+          deductions: payFromPaise(slip.deductionsPaise),
+          net: payFromPaise(slip.netPaise),
+        })}
       </Text>
     </ScrollView>
   )
@@ -96,6 +129,12 @@ function Breakdown({ slip }: { slip: ApiPayslip }) {
 
 const styles = StyleSheet.create({
   box: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, gap: 8 },
-  total: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
+  total: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    paddingTop: 8,
+  },
   net: { backgroundColor: colors.paper2, borderRadius: 12, padding: 16, gap: 4 },
 })

@@ -16,7 +16,12 @@ jest.setTimeout(90_000)
 let server: ReturnType<typeof fakeServer>
 
 const NOTICE = { version: 'draft-1', status: 'draft' as const }
-const answered = { decision: 'granted' as const, decidedAt: '2026-12-01T00:00:00Z', method: 'app' as const, noticeVersion: 'draft-1' }
+const answered = {
+  decision: 'granted' as const,
+  decidedAt: '2026-12-01T00:00:00Z',
+  method: 'app' as const,
+  noticeVersion: 'draft-1',
+}
 
 function privacy(over: Partial<MyPrivacy> = {}): MyPrivacy {
   return {
@@ -83,7 +88,10 @@ beforeEach(async () => {
   }))
   server.on('GET', '/v1/students', () => ({ status: 200, body: { items: [], total: 0, page: 1, limit: 100 } }))
   server.on('GET', '/v1/notifications/unread-count', () => ({ status: 200, body: { unread: 0 } }))
-  server.on('GET', '/v1/privacy/contact', () => ({ status: 200, body: { officer: { name: 'Ms Rao', email: 'rao@school.in', phone: null } } }))
+  server.on('GET', '/v1/privacy/contact', () => ({
+    status: 200,
+    body: { officer: { name: 'Ms Rao', email: 'rao@school.in', phone: null } },
+  }))
   globalThis.fetch = server.fetch as unknown as typeof fetch
 })
 
@@ -180,7 +188,10 @@ describe('privacy screen', () => {
       list = [request()]
       return { status: 201, body: request() }
     })
-    server.on('POST', '/v1/privacy/me/requests/r1/withdraw', () => ({ status: 200, body: request({ status: 'withdrawn' }) }))
+    server.on('POST', '/v1/privacy/me/requests/r1/withdraw', () => ({
+      status: 200,
+      body: request({ status: 'withdrawn' }),
+    }))
     await openPrivacy()
     await fireEvent.press(await screen.findByRole('button', { name: 'New request' }))
 
@@ -208,11 +219,18 @@ describe('privacy screen', () => {
     const ready = request({
       kind: 'access',
       status: 'completed',
-      export: { status: 'ready', parts: [{ name: 'data.zip', sizeBytes: 2_000_000 }], expiresAt: '2026-12-12T00:00:00Z' } as PrivacyRequest['export'],
+      export: {
+        status: 'ready',
+        parts: [{ name: 'data.zip', sizeBytes: 2_000_000 }],
+        expiresAt: '2026-12-12T00:00:00Z',
+      } as PrivacyRequest['export'],
     })
     server.on('GET', '/v1/privacy/me', () => ({ status: 200, body: ANSWERED }))
     server.on('GET', '/v1/privacy/me/requests', () => ({ status: 200, body: { requests: [ready] } }))
-    server.on('POST', '/v1/privacy/me/requests/r1/export-link', () => ({ status: 200, body: { url: 'https://files.example/x', expiresAt: '2026-12-05T10:05:00Z' } }))
+    server.on('POST', '/v1/privacy/me/requests/r1/export-link', () => ({
+      status: 200,
+      body: { url: 'https://files.example/x', expiresAt: '2026-12-05T10:05:00Z' },
+    }))
     await openPrivacy()
     expect(await screen.findByText('Ms Rao')).toBeTruthy()
     await fireEvent.press(await screen.findByRole('button', { name: /^Download data\.zip/ }))
@@ -225,13 +243,20 @@ describe('privacy screen safety and wording', () => {
   const readyExport = request({
     kind: 'access',
     status: 'completed',
-    export: { status: 'ready', parts: [{ name: 'data.zip', sizeBytes: 2_000_000 }], expiresAt: '2026-12-12T00:00:00Z' } as PrivacyRequest['export'],
+    export: {
+      status: 'ready',
+      parts: [{ name: 'data.zip', sizeBytes: 2_000_000 }],
+      expiresAt: '2026-12-12T00:00:00Z',
+    } as PrivacyRequest['export'],
   })
 
   it('does not open a download link that is not https', async () => {
     server.on('GET', '/v1/privacy/me', () => ({ status: 200, body: ANSWERED }))
     server.on('GET', '/v1/privacy/me/requests', () => ({ status: 200, body: { requests: [readyExport] } }))
-    server.on('POST', '/v1/privacy/me/requests/r1/export-link', () => ({ status: 200, body: { url: 'http://files.example/x', expiresAt: '2026-12-05T10:05:00Z' } }))
+    server.on('POST', '/v1/privacy/me/requests/r1/export-link', () => ({
+      status: 200,
+      body: { url: 'http://files.example/x', expiresAt: '2026-12-05T10:05:00Z' },
+    }))
     ;(WebBrowser.openBrowserAsync as jest.Mock).mockClear()
     await openPrivacy()
     await fireEvent.press(await screen.findByRole('button', { name: /^Download data.zip/ }))
@@ -249,7 +274,9 @@ describe('privacy screen safety and wording', () => {
     await openPrivacy()
     offline = true
     void queryClient.invalidateQueries({ queryKey: MY_PRIVACY_KEY })
-    expect(await screen.findByText('Could not reach ZoCampus. Check your connection.', {}, { timeout: 15_000 })).toBeTruthy()
+    expect(
+      await screen.findByText('Could not reach ZoCampus. Check your connection.', {}, { timeout: 15_000 }),
+    ).toBeTruthy()
   })
 
   it('renders the gate and the privacy screen in Kannada without losing any action', async () => {
@@ -270,7 +297,9 @@ describe('privacy screen safety and wording', () => {
     server.on('GET', '/v1/privacy/me/requests', () => ({ status: 200, body: { requests: [] } }))
     await openPrivacy('Rahul ಅವರ ದಿನ', /^ಇನ್ನಷ್ಟು/, /^ನನ್ನ ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ/)
     expect(await screen.findByText('ನನ್ನ ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ')).toBeTruthy()
-    expect(screen.getByText('ನಿಮ್ಮ ಆಯ್ಕೆಗಳು, ನಿಮ್ಮ ವಿನಂತಿಗಳು ಮತ್ತು ನಿಮ್ಮ ಕುಟುಂಬದ ಮಾಹಿತಿಯ ಬಗ್ಗೆ ಶಾಲೆಯನ್ನು ಸಂಪರ್ಕಿಸುವ ವಿಧಾನ.')).toBeTruthy()
+    expect(
+      screen.getByText('ನಿಮ್ಮ ಆಯ್ಕೆಗಳು, ನಿಮ್ಮ ವಿನಂತಿಗಳು ಮತ್ತು ನಿಮ್ಮ ಕುಟುಂಬದ ಮಾಹಿತಿಯ ಬಗ್ಗೆ ಶಾಲೆಯನ್ನು ಸಂಪರ್ಕಿಸುವ ವಿಧಾನ.'),
+    ).toBeTruthy()
     expect(await screen.findByRole('button', { name: 'ಹೊಸ ವಿನಂತಿ' })).toBeTruthy()
   })
 
@@ -280,7 +309,9 @@ describe('privacy screen safety and wording', () => {
     server.on('GET', '/v1/privacy/me/requests', () => ({ status: 200, body: { requests: [] } }))
     server.on('PUT', '/v1/privacy/me/consents', () => {
       calls += 1
-      return calls === 1 ? { status: 500, body: { error: { code: 'internal', message: 'x' } } } : { status: 200, body: ANSWERED }
+      return calls === 1
+        ? { status: 500, body: { error: { code: 'internal', message: 'x' } } }
+        : { status: 200, body: ANSWERED }
     })
     await openPrivacy()
     const toggle = await screen.findAllByRole('button', { name: /^(Withdraw|Agree)/ })

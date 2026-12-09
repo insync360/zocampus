@@ -23,5 +23,11 @@ export function Pill({ variant, label }: { variant: StatusKey; label: string }) 
 }
 
 const styles = StyleSheet.create({
-  pill: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: radii.control, paddingHorizontal: 8, paddingVertical: 2 },
+  pill: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderRadius: radii.control,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
 })

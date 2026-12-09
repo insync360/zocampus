@@ -247,6 +247,14 @@ describe('periodAt', () => {
   it('is null before the day, after it and in a break', () => {
     expect(periodAt(bells, '08:00')).toBeNull()
     expect(periodAt(bells, '15:45')).toBeNull()
-    expect(periodAt([{ period: 1, startTime: '08:00', endTime: '08:45' }, { period: 2, startTime: '09:00', endTime: '09:45' }], '08:50')).toBeNull()
+    expect(
+      periodAt(
+        [
+          { period: 1, startTime: '08:00', endTime: '08:45' },
+          { period: 2, startTime: '09:00', endTime: '09:45' },
+        ],
+        '08:50',
+      ),
+    ).toBeNull()
   })
 })

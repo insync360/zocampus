@@ -67,7 +67,10 @@ export default {
   'invite.submit': 'Set password and sign in',
   'invite.incomplete': 'This invite link is incomplete. Open it again from the invite email or message.',
   'invite.invalid': 'This invite link has expired or was already used. Ask the school office for a new one.',
-  'invite.tooMany': { one: 'Too many tries. Wait {count} minute, then try again.', other: 'Too many tries. Wait {count} minutes, then try again.' },
+  'invite.tooMany': {
+    one: 'Too many tries. Wait {count} minute, then try again.',
+    other: 'Too many tries. Wait {count} minutes, then try again.',
+  },
   'invite.retry': 'Could not check this invite link right now. Check your connection and try again.',
   'invite.tryAgain': 'Try again',
   'invite.codeSent': 'To confirm it is you, we sent a 6-digit code to {sentTo}. Enter it to finish.',
@@ -102,7 +105,8 @@ export default {
   'error.network': 'Could not reach ZoCampus. Check your connection.',
   'error.generic': 'Something went wrong. Please try again.',
   'error.contextPassword': 'Don’t build your password on your own name or your school’s name. Add words of your own.',
-  'error.weakPassword': 'That password is too easy to guess. Choose a longer one that isn’t a common word or a run of keys.',
+  'error.weakPassword':
+    'That password is too easy to guess. Choose a longer one that isn’t a common word or a run of keys.',
   'error.phone': 'Enter a 10-digit mobile number.',
   'error.code': 'Enter the 6-digit code.',
   'error.passwordShort': 'Use at least 10 characters.',
@@ -140,5 +144,6 @@ export default {
   'app.updatedAt': 'Updated {time}',
   // Admissions field visits (Phase 4): a sales executive signing in on the website.
   'useApp.title': 'Use the ZoCampus app',
-  'useApp.body': 'Your role at the school works in the ZoCampus app on your phone. Install it from the Play Store and sign in there.',
+  'useApp.body':
+    'Your role at the school works in the ZoCampus app on your phone. Install it from the Play Store and sign in there.',
 } satisfies Dict

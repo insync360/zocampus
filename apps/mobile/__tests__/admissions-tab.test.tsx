@@ -25,7 +25,9 @@ jest.mock('../src/data/staff/visitDevice', () => ({
 jest.setTimeout(60_000)
 
 beforeEach(() => {
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
 })
 
 afterEach(async () => {
@@ -45,7 +47,10 @@ const LEADS = [
 
 describe('Admissions tab', () => {
   it('Today groups new families, follow-ups due and my visits today', async () => {
-    const server = await signedInField({ leads: LEADS, visits: [visit({ leadId: 'l-due', capturedAt: '2026-12-07T04:30:00.000Z' })] })
+    const server = await signedInField({
+      leads: LEADS,
+      visits: [visit({ leadId: 'l-due', capturedAt: '2026-12-07T04:30:00.000Z' })],
+    })
     await renderRouter('./app', { initialUrl: '/admissions' })
     await screen.findByText('New families to visit')
     await settle(server)
@@ -87,7 +92,9 @@ describe('Admissions tab', () => {
   })
 
   it('a note shows its day as well as its time (m8)', async () => {
-    const server = await signedInField({ leads: [lead({ notes: [{ at: '2026-12-03T05:00:00.000Z', by: 'Divya Shetty', text: 'Call after 6' }] })] })
+    const server = await signedInField({
+      leads: [lead({ notes: [{ at: '2026-12-03T05:00:00.000Z', by: 'Divya Shetty', text: 'Call after 6' }] })],
+    })
     await renderRouter('./app', { initialUrl: `/admissions/${LEAD_ID}` })
     await settle(server)
     expect(await screen.findByText('Divya Shetty · Thu, 3 Dec, 10:30 AM')).toBeTruthy()
@@ -97,12 +104,20 @@ describe('Admissions tab', () => {
     const server = await signedInField({ leads: [lead()] })
     server.on('GET', `/v1/admissions/leads/${LEAD_ID}`, () => ({
       status: 200,
-      body: { id: LEAD_ID, childName: 'Aarohi Rao', classApplying: 'Class 1', ownerName: 'Ravi Kumar', readOnly: true, visits: [visit()] },
+      body: {
+        id: LEAD_ID,
+        childName: 'Aarohi Rao',
+        classApplying: 'Class 1',
+        ownerName: 'Ravi Kumar',
+        readOnly: true,
+        visits: [visit()],
+      },
     }))
     await renderRouter('./app', { initialUrl: `/admissions/${LEAD_ID}` })
     expect(await screen.findByText('This family is with Ravi Kumar. Only your own visits show here.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Record visit' })).toBeTruthy()
-    for (const name of ['Call', 'WhatsApp', 'Mark contacted', 'Mark lost', 'Add note']) expect(screen.queryByRole('button', { name })).toBeNull()
+    for (const name of ['Call', 'WhatsApp', 'Mark contacted', 'Mark lost', 'Add note'])
+      expect(screen.queryByRole('button', { name })).toBeNull()
     expect(screen.queryByText(/\+91/)).toBeNull()
     expect(await screen.findByText('With photo')).toBeTruthy()
   })

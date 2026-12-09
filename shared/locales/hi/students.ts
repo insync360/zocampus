@@ -14,7 +14,10 @@ const hi: Translation<typeof en> = {
   'legend.message': 'अभिभावक का संदेश प्रतीक्षा में',
   'legend.leave': 'देखने के लिए छुट्टी अनुरोध',
   'list.title': { one: '{count} छात्र · रोल के क्रम में', other: '{count} छात्र · रोल के क्रम में' },
-  'list.titleFiltered': { one: '{count} में से {shown} छात्र · रोल के क्रम में', other: '{count} में से {shown} छात्र · रोल के क्रम में' },
+  'list.titleFiltered': {
+    one: '{count} में से {shown} छात्र · रोल के क्रम में',
+    other: '{count} में से {shown} छात्र · रोल के क्रम में',
+  },
   'empty.noMatch.title': '"{query}" से कोई छात्र मेल नहीं खाता',
   'empty.noMatchAny': 'कोई छात्र मेल नहीं खाता',
   'empty.noMatch.desc': 'पहले नाम, उपनाम या रोल नंबर से खोजें।',
@@ -59,7 +62,8 @@ const hi: Translation<typeof en> = {
   'overview.noResults.desc': 'परीक्षा का परिणाम प्रकाशित होने पर अंक यहाँ दिखेंगे।',
   'overview.homeworkDone': '{total} में से {done} पूरे चिह्नित',
   'overview.homeworkAria': 'पूरा चिह्नित गृहकार्य',
-  'overview.homeworkNote': 'अभिभावक अपने ऐप में गृहकार्य को पूरा चिह्नित करते हैं। इसमें {section} के सभी विषयों का गृहकार्य गिना जाता है।',
+  'overview.homeworkNote':
+    'अभिभावक अपने ऐप में गृहकार्य को पूरा चिह्नित करते हैं। इसमें {section} के सभी विषयों का गृहकार्य गिना जाता है।',
   'fee.allPaid': 'पूरी फ़ीस जमा',
   'overview.dueOf': '{annual} में से {due} देय',
   'overview.nothingDue': 'इस वर्ष कुछ देय नहीं',
@@ -94,7 +98,8 @@ const hi: Translation<typeof en> = {
   'panel.shareOff': 'यह टिप्पणी केवल स्टाफ़ देखेगा।',
 
   'requests.empty.title': '{name} के अभिभावकों से कोई छुट्टी अनुरोध नहीं',
-  'requests.empty.readOnlyDesc': 'अभिभावक अपने ऐप से जो अनुरोध भेजते हैं, वे यहाँ दिखते हैं। कक्षा शिक्षक उन्हें स्वीकृत करते हैं।',
+  'requests.empty.readOnlyDesc':
+    'अभिभावक अपने ऐप से जो अनुरोध भेजते हैं, वे यहाँ दिखते हैं। कक्षा शिक्षक उन्हें स्वीकृत करते हैं।',
   'requests.empty.desc': 'अभिभावक अपने ऐप से जो अनुरोध भेजते हैं, वे आपकी स्वीकृति के लिए यहाँ दिखते हैं।',
   'requests.openRegister': 'आज का रजिस्टर खोलें',
   'requests.aria': 'छुट्टी अनुरोध',
@@ -123,7 +128,8 @@ const hi: Translation<typeof en> = {
   'native.staff.students.youLast': 'आप: {text}',
   'native.staff.students.threadLabel': '{name}, {child}, {class}',
   'native.staff.students.openProfile': '{name} खोलें',
-  'native.staff.students.readOnlyNote': 'आप यह प्रोफ़ाइल देख सकते हैं। छुट्टी के अनुरोधों पर कक्षा शिक्षक फ़ैसला करते हैं।',
+  'native.staff.students.readOnlyNote':
+    'आप यह प्रोफ़ाइल देख सकते हैं। छुट्टी के अनुरोधों पर कक्षा शिक्षक फ़ैसला करते हैं।',
   'native.staff.students.month': 'इस महीने',
   'native.staff.students.tabRequests': 'छुट्टी के अनुरोध',
 }

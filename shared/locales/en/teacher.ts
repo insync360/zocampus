@@ -56,7 +56,8 @@ export default {
   'today.rem.messages': { one: '{count} parent message waiting', other: '{count} parent messages waiting' },
   // Prompt 23: the waiting messages panel (Today), where the teacher answers parents.
   'today.messages.title': 'Parent messages',
-  'today.messages.description': 'Reply between 9 AM and 5 PM on school days. The parent gets a notification in the app.',
+  'today.messages.description':
+    'Reply between 9 AM and 5 PM on school days. The parent gets a notification in the app.',
   'today.messages.empty': 'No messages waiting. Parents’ messages appear here.',
   'today.messages.emptyTitle': 'All caught up',
   'today.messages.about': '{child} · {class}',
@@ -109,7 +110,10 @@ export default {
   'mark.allPresentToastDesc': 'Students on approved leave stay on leave.',
   'mark.done': 'Attendance marked',
   // Prompt 15: the absent alert goes out as a background job after the register is saved.
-  'mark.doneNotified': { one: 'Parents of {count} absent student will be notified', other: 'Parents of {count} absent students will be notified' },
+  'mark.doneNotified': {
+    one: 'Parents of {count} absent student will be notified',
+    other: 'Parents of {count} absent students will be notified',
+  },
   'mark.doneAll': 'All {count} students accounted for',
   'mark.noChanges': 'No changes to save',
   'mark.changesSaved': 'Changes saved',
@@ -327,8 +331,12 @@ export default {
   'native.staff.outbox.taken': "{register} was already marked by {name} at {time}. Your marks weren't saved.",
   'native.staff.outbox.correctionRefused': "Changes to {register} weren't saved.",
   'native.staff.outbox.expired': 'It waited on this phone for more than a week without a connection.',
-  'native.staff.outbox.checkInNotToday': "Your check-in for {date} wasn't sent: you can only check in on the day. Ask the office to record it.",
-  'native.staff.today.leaveWaiting': { one: '{count} leave request waiting for approval', other: '{count} leave requests waiting for approval' },
+  'native.staff.outbox.checkInNotToday':
+    "Your check-in for {date} wasn't sent: you can only check in on the day. Ask the office to record it.",
+  'native.staff.today.leaveWaiting': {
+    one: '{count} leave request waiting for approval',
+    other: '{count} leave requests waiting for approval',
+  },
   'native.staff.attendance.correctionQueued': 'Changes saved on this phone, will send when online',
   'native.staff.attendance.historyEmptyTitle': 'No registers yet',
   'native.staff.attendance.historyEmptyDesc': 'Registers marked in the last 30 days appear here.',

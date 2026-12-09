@@ -20,7 +20,17 @@ export interface DayDetailProps {
 }
 
 /** What a tapped day says: its status, when it was marked, the holiday or the leave request, and "Add a reason". */
-export function DayDetail({ iso, lang, today, day, leave, holiday, reasonLabel, statusLabel, onAddReason }: DayDetailProps) {
+export function DayDetail({
+  iso,
+  lang,
+  today,
+  day,
+  leave,
+  holiday,
+  reasonLabel,
+  statusLabel,
+  onAddReason,
+}: DayDetailProps) {
   const t = useT('parentCore')
   const dayLabel = useDayLabel()
   const kind: DayKind | null = iso > today ? null : day ? dayKindOf(day.status, leave) : holiday ? 'holiday' : null
@@ -32,7 +42,9 @@ export function DayDetail({ iso, lang, today, day, leave, holiday, reasonLabel, 
       </Text>
       <View style={styles.row}>
         <Dot kind={kind} />
-        <Text variant="label">{kind === 'leave' && leave ? `${dayLabel(kind)}: ${reasonLabel(leave.reason)}` : dayLabel(kind)}</Text>
+        <Text variant="label">
+          {kind === 'leave' && leave ? `${dayLabel(kind)}: ${reasonLabel(leave.reason)}` : dayLabel(kind)}
+        </Text>
       </View>
       {day?.markedAt ? (
         <Text variant="caption" tone="ink3">

@@ -31,7 +31,9 @@ jest.setTimeout(60_000)
 let server: ReturnType<typeof fakeServer>
 
 beforeEach(() => {
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
   jest.clearAllMocks()
 })
 
@@ -47,8 +49,14 @@ afterEach(async () => {
 /** The server can't be reached for visits: whatever is saved stays in the outbox to look at. */
 async function setUp(leads = [lead()]) {
   server = await signedInField({ leads })
-  server.on('POST', '/v1/admissions/visits/upload', () => ({ status: 503, body: { error: { code: 'service_unavailable', message: 'down' } } }))
-  server.on('POST', '/v1/admissions/visits', () => ({ status: 503, body: { error: { code: 'service_unavailable', message: 'down' } } }))
+  server.on('POST', '/v1/admissions/visits/upload', () => ({
+    status: 503,
+    body: { error: { code: 'service_unavailable', message: 'down' } },
+  }))
+  server.on('POST', '/v1/admissions/visits', () => ({
+    status: 503,
+    body: { error: { code: 'service_unavailable', message: 'down' } },
+  }))
 }
 
 async function outboxItems(): Promise<OutboxItem[]> {
@@ -113,7 +121,13 @@ describe('visit flow', () => {
     // The camera's own file is recorded until it is resized (so a killed app's leftover is swept: n2).
     expect(JSON.parse((await AsyncStorage.getItem(CAMERA_FILES_KEY)) ?? '[]')).toEqual(['file:///cache/camera-1.jpg'])
     // Try again with a good fix moves on (the photo is kept: same shutter, still within 2 minutes).
-    d.readFix.mockImplementation(async () => ({ lat: 12.93, lng: 77.58, accuracyM: 20, locationAt: Date.now(), mocked: false }))
+    d.readFix.mockImplementation(async () => ({
+      lat: 12.93,
+      lng: 77.58,
+      accuracyM: 20,
+      locationAt: Date.now(),
+      mocked: false,
+    }))
     await fireEvent.press(button('Try again'))
     expect(await screen.findByText('How did the visit go?')).toBeTruthy()
     expect(d.openCamera).toHaveBeenCalledTimes(1)
@@ -136,7 +150,13 @@ describe('visit flow', () => {
     await newFamilyToConsent()
     await fireEvent.press(button('Parent agreed'))
     expect(await screen.findByText('The location came too long after the photo. Take the photo again.')).toBeTruthy()
-    d.readFix.mockImplementation(async () => ({ lat: 12.93, lng: 77.58, accuracyM: 20, locationAt: Date.now(), mocked: false }))
+    d.readFix.mockImplementation(async () => ({
+      lat: 12.93,
+      lng: 77.58,
+      accuracyM: 20,
+      locationAt: Date.now(),
+      mocked: false,
+    }))
     await fireEvent.press(button('Take the photo again'))
     expect(await screen.findByText('How did the visit go?')).toBeTruthy()
     // The first photo was let go before the second was taken.
@@ -151,7 +171,9 @@ describe('visit flow', () => {
     await newFamilyToConsent()
     await fireEvent.press(button('Parent agreed'))
     expect(await screen.findByText('ZoCampus needs your location')).toBeTruthy()
-    expect(screen.getByText('Location is turned off for ZoCampus. Turn it on in Settings, then try again.')).toBeTruthy()
+    expect(
+      screen.getByText('Location is turned off for ZoCampus. Turn it on in Settings, then try again.'),
+    ).toBeTruthy()
     await fireEvent.press(button('Open Settings'))
     expect(d.openAppSettings).toHaveBeenCalled()
     expect(d.openCamera).not.toHaveBeenCalled()

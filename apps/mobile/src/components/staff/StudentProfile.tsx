@@ -9,7 +9,19 @@ import { formatDate, formatMonthYear, parseISODate } from '@shared/format'
 import { gradeVariant } from '@shared/grades'
 import type { ApiGuardian, ApiStudent } from '@shared/people'
 import { useT } from '../../i18n'
-import { fullName, latestResult, telUrl, useCanSeeFees, useDecideLeave, useStudentHomework, useStudentMarks, useStudentMonth, whatsappUrl, attendanceTone, isStaleDecision } from '../../data/staff/students'
+import {
+  fullName,
+  latestResult,
+  telUrl,
+  useCanSeeFees,
+  useDecideLeave,
+  useStudentHomework,
+  useStudentMarks,
+  useStudentMonth,
+  whatsappUrl,
+  attendanceTone,
+  isStaleDecision,
+} from '../../data/staff/students'
 import { usePrefs } from '../../store/prefs'
 import { colors, radii } from '../../theme'
 import { Button, Card, EmptyState, Tabs, Text, useToast } from '../../ui'
@@ -45,12 +57,18 @@ export function StudentProfile({ student, today, figure, readOnly = false }: Stu
           {name}
         </Text>
         <Text variant="body" tone="ink2">
-          {t('profile.meta', { section: student.enrolment?.section.label ?? '', roll: student.enrolment?.rollNo ?? '', house: student.house ?? '' })}
+          {t('profile.meta', {
+            section: student.enrolment?.section.label ?? '',
+            roll: student.enrolment?.rollNo ?? '',
+            house: student.house ?? '',
+          })}
         </Text>
         <Text variant="caption" tone="ink3">
           {t('profile.admissionNo', { no: student.admissionNo })}
         </Text>
-        {typeof pct === 'number' && figure?.attendanceDays ? <Pill tone={attendanceTone(pct)} label={t('profile.attendance', { pct })} /> : null}
+        {typeof pct === 'number' && figure?.attendanceDays ? (
+          <Pill tone={attendanceTone(pct)} label={t('profile.attendance', { pct })} />
+        ) : null}
         <Guardians guardians={student.guardians} />
       </Card>
       <Tabs
@@ -64,7 +82,13 @@ export function StudentProfile({ student, today, figure, readOnly = false }: Stu
       {tab === 'overview' ? (
         <Overview student={student} today={today} figure={figure} month={month} />
       ) : (
-        <Requests student={student} leaves={month.leaves} status={month.leavesStatus} retry={() => void month.refetchLeaves()} readOnly={readOnly} />
+        <Requests
+          student={student}
+          leaves={month.leaves}
+          status={month.leavesStatus}
+          retry={() => void month.refetchLeaves()}
+          readOnly={readOnly}
+        />
       )}
       {readOnly ? (
         <Text variant="caption" tone="ink3">
@@ -86,34 +110,42 @@ function Guardians({ guardians }: { guardians: ApiGuardian[] }) {
         const tel = g.phone ? telUrl(g.phone) : null
         const wa = g.phone ? whatsappUrl(g.phone) : null
         return (
-        <View key={g.id} style={styles.guardian} accessible={false}>
-          <Text variant="body" weight="semibold">
-            {g.name}
-          </Text>
-          <Text variant="caption" tone="ink3">
-            {g.phone ? `${t(RELATION[g.relation])} · ${g.phone}` : t(RELATION[g.relation])}
-          </Text>
-          {tel ? (
-            <View style={styles.actions}>
-              <View style={styles.action}>
-                <Button tone="secondary" label={`${t('guardian.call')}: ${g.name}`} onPress={() => void Linking.openURL(tel)} />
-              </View>
-              {g.hasWhatsapp && wa ? (
-                <View style={styles.action}>
-                  <Button tone="secondary" label={`${t('native.staff.students.whatsapp')}: ${g.name}`} onPress={() => void Linking.openURL(wa!)} />
-                </View>
-              ) : (
-                <Text variant="caption" tone="ink3">
-                  {t('guardian.noWhatsapp')}
-                </Text>
-              )}
-            </View>
-          ) : !g.phone ? (
-            <Text variant="caption" tone="ink3">
-              {t('native.staff.students.noPhone')}
+          <View key={g.id} style={styles.guardian} accessible={false}>
+            <Text variant="body" weight="semibold">
+              {g.name}
             </Text>
-          ) : null}
-        </View>
+            <Text variant="caption" tone="ink3">
+              {g.phone ? `${t(RELATION[g.relation])} · ${g.phone}` : t(RELATION[g.relation])}
+            </Text>
+            {tel ? (
+              <View style={styles.actions}>
+                <View style={styles.action}>
+                  <Button
+                    tone="secondary"
+                    label={`${t('guardian.call')}: ${g.name}`}
+                    onPress={() => void Linking.openURL(tel)}
+                  />
+                </View>
+                {g.hasWhatsapp && wa ? (
+                  <View style={styles.action}>
+                    <Button
+                      tone="secondary"
+                      label={`${t('native.staff.students.whatsapp')}: ${g.name}`}
+                      onPress={() => void Linking.openURL(wa!)}
+                    />
+                  </View>
+                ) : (
+                  <Text variant="caption" tone="ink3">
+                    {t('guardian.noWhatsapp')}
+                  </Text>
+                )}
+              </View>
+            ) : !g.phone ? (
+              <Text variant="caption" tone="ink3">
+                {t('native.staff.students.noPhone')}
+              </Text>
+            ) : null}
+          </View>
         )
       })}
     </View>
@@ -143,9 +175,21 @@ function Overview({
   const summary = month.data?.summary
   const tone = summary?.pct == null ? null : attendanceTone(summary.pct)
   const counts = summary
-    ? t('overview.monthCounts', { days: summary.working, present: summary.present, absent: summary.absent, late: summary.late })
+    ? t('overview.monthCounts', {
+        days: summary.working,
+        present: summary.present,
+        absent: summary.absent,
+        late: summary.late,
+      })
     : ''
-  const fee = figure?.feeStatus === 'paid' ? { tone: 'good' as const, label: t('fee.allPaid') } : figure?.feeStatus === 'due' ? { tone: 'warn' as const, label: c('fee.due') } : figure?.feeStatus === 'overdue' ? { tone: 'bad' as const, label: c('fee.overdue') } : null
+  const fee =
+    figure?.feeStatus === 'paid'
+      ? { tone: 'good' as const, label: t('fee.allPaid') }
+      : figure?.feeStatus === 'due'
+        ? { tone: 'warn' as const, label: c('fee.due') }
+        : figure?.feeStatus === 'overdue'
+          ? { tone: 'bad' as const, label: c('fee.overdue') }
+          : null
   return (
     <View style={styles.wrap}>
       <Card style={styles.card}>
@@ -162,7 +206,18 @@ function Overview({
               <Text variant="title" accessibilityLabel={summary.pct == null ? '—' : `${summary.pct}%`}>
                 {summary.pct == null ? '—' : `${summary.pct}%`}
               </Text>
-              {tone ? <Pill tone={tone} label={tone === 'good' ? t('overview.onTrack') : tone === 'warn' ? t('overview.needsAttention') : t('overview.below75')} /> : null}
+              {tone ? (
+                <Pill
+                  tone={tone}
+                  label={
+                    tone === 'good'
+                      ? t('overview.onTrack')
+                      : tone === 'warn'
+                        ? t('overview.needsAttention')
+                        : t('overview.below75')
+                  }
+                />
+              ) : null}
               <Text variant="caption" tone="ink3">
                 {summary.onLeave ? `${counts} · ${t('overview.onLeave', { count: summary.onLeave })}` : counts}
               </Text>
@@ -229,7 +284,9 @@ function Overview({
             accessibilityValue={{ min: 0, max: homework.total, now: homework.done }}
             style={styles.bar}
           >
-            <View style={[styles.barFill, { width: `${homework.total ? (homework.done / homework.total) * 100 : 0}%` }]} />
+            <View
+              style={[styles.barFill, { width: `${homework.total ? (homework.done / homework.total) * 100 : 0}%` }]}
+            />
           </View>
           <Text variant="caption" tone="ink3">
             {t('overview.homeworkNote', { section: student.enrolment?.section.label ?? '' })}
@@ -260,7 +317,9 @@ function Overview({
 // ── Requests ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const rangeText = (l: ApiLeaveRequest, lang: 'en' | 'hi' | 'kn') =>
-  l.from === l.to ? formatDate(parseISODate(l.from), { lang }) : `${formatDate(parseISODate(l.from), { lang })} – ${formatDate(parseISODate(l.to), { lang })}`
+  l.from === l.to
+    ? formatDate(parseISODate(l.from), { lang })
+    : `${formatDate(parseISODate(l.from), { lang })} – ${formatDate(parseISODate(l.to), { lang })}`
 
 function Requests({
   student,
@@ -281,17 +340,25 @@ function Requests({
   const toast = useToast()
   const errorText = useWriteError()
   const { decide, deciding } = useDecideLeave()
-  const sorted = [...leaves].sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.appliedOn.localeCompare(a.appliedOn))
+  const sorted = [...leaves].sort(
+    (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.appliedOn.localeCompare(a.appliedOn),
+  )
 
   async function run(l: ApiLeaveRequest, decision: 'approved' | 'declined') {
     if (deciding) return
     const range = rangeText(l, lang)
     try {
       if ((await decide(l, decision)) === null) return
-      toast.show(decision === 'approved' ? `${t('requests.approved')}\n${t('requests.approvedDesc', { range })}` : `${t('native.staff.students.declined')}\n${t('requests.rejectedDesc', { range, name: student.firstName })}`)
+      toast.show(
+        decision === 'approved'
+          ? `${t('requests.approved')}\n${t('requests.approvedDesc', { range })}`
+          : `${t('native.staff.students.declined')}\n${t('requests.rejectedDesc', { range, name: student.firstName })}`,
+      )
     } catch (error) {
       toast.show(
-        isStaleDecision(error) ? `${t('requests.decideFailed')}\n${t('native.staff.students.alreadyDecided')}` : `${t('requests.decideFailed')}\n${errorText(error)}`,
+        isStaleDecision(error)
+          ? `${t('requests.decideFailed')}\n${t('native.staff.students.alreadyDecided')}`
+          : `${t('requests.decideFailed')}\n${errorText(error)}`,
         'error',
       )
     }
@@ -300,7 +367,10 @@ function Requests({
   return (
     <Loadable status={status} retry={retry}>
       {sorted.length === 0 ? (
-        <EmptyState title={t('requests.empty.title', { name: student.firstName })} description={readOnly ? t('requests.empty.readOnlyDesc') : t('requests.empty.desc')} />
+        <EmptyState
+          title={t('requests.empty.title', { name: student.firstName })}
+          description={readOnly ? t('requests.empty.readOnlyDesc') : t('requests.empty.desc')}
+        />
       ) : (
         <View style={styles.wrap} accessibilityLabel={t('requests.aria')}>
           {sorted.map((l) => (
@@ -319,10 +389,20 @@ function Requests({
               ) : l.status === 'pending' ? (
                 <View style={styles.actions}>
                   <View style={styles.action}>
-                    <Button tone="secondary" label={`${c('decline')}: ${rangeText(l, lang)}`} disabled={deciding !== null} onPress={() => void run(l, 'declined')} />
+                    <Button
+                      tone="secondary"
+                      label={`${c('decline')}: ${rangeText(l, lang)}`}
+                      disabled={deciding !== null}
+                      onPress={() => void run(l, 'declined')}
+                    />
                   </View>
                   <View style={styles.action}>
-                    <Button label={`${c('approve')}: ${rangeText(l, lang)}`} loading={deciding === l.id} disabled={deciding !== null} onPress={() => void run(l, 'approved')} />
+                    <Button
+                      label={`${c('approve')}: ${rangeText(l, lang)}`}
+                      loading={deciding === l.id}
+                      disabled={deciding !== null}
+                      onPress={() => void run(l, 'approved')}
+                    />
                   </View>
                 </View>
               ) : (
@@ -346,7 +426,14 @@ const styles = StyleSheet.create({
   guardian: { gap: 2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 4 },
   action: { flexGrow: 1, flexBasis: 140 },
-  markRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  markRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
   bar: { height: 6, borderRadius: radii.control, backgroundColor: colors.paper2, overflow: 'hidden' },
   barFill: { height: 6, backgroundColor: colors.ink3 },
 })

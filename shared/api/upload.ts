@@ -17,7 +17,11 @@ export class UploadError extends Error {
 }
 
 /** PUTs `body` to the ticket's URL with the ticket's headers (a signed URL takes exactly those). */
-export async function putUpload<B>(fetch: UploadFetch<B>, ticket: { url: string; headers: Record<string, string> }, body: B): Promise<void> {
+export async function putUpload<B>(
+  fetch: UploadFetch<B>,
+  ticket: { url: string; headers: Record<string, string> },
+  body: B,
+): Promise<void> {
   const response = await fetch(ticket.url, { method: 'PUT', headers: ticket.headers, body })
   if (response.status < 200 || response.status >= 300) throw new UploadError(response.status)
 }

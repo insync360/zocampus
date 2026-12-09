@@ -32,17 +32,33 @@ export function StagePill({ stage }: { stage: EnquiryStage }) {
 export function useFollowUpText(): (lead: Pick<ApiLead, 'nextFollowUp'>, today: string) => string | null {
   const n = useT('native')
   const lang = usePrefs((s) => s.language)
-  return (lead, today) => (lead.nextFollowUp ? n('admissions.followUp', { date: formatRelativeDay(lead.nextFollowUp, today, lang) }) : null)
+  return (lead, today) =>
+    lead.nextFollowUp ? n('admissions.followUp', { date: formatRelativeDay(lead.nextFollowUp, today, lang) }) : null
 }
 
-export const LeadRow = memo(function LeadRow({ lead, today, onOpen }: { lead: ApiLead; today: string; onOpen: (id: string) => void }) {
+export const LeadRow = memo(function LeadRow({
+  lead,
+  today,
+  onOpen,
+}: {
+  lead: ApiLead
+  today: string
+  onOpen: (id: string) => void
+}) {
   const n = useT('native')
   const followUp = useFollowUpText()(lead, today)
   const overdue = !!lead.nextFollowUp && lead.nextFollowUp < today && lead.stage !== 'admitted' && lead.stage !== 'lost'
-  const subtitle = [`${lead.classApplying} · ${lead.parentName}`, followUp, overdue ? n('admissions.overdue') : null].filter(Boolean).join(' · ')
+  const subtitle = [`${lead.classApplying} · ${lead.parentName}`, followUp, overdue ? n('admissions.overdue') : null]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <Card>
-      <ListRow title={lead.childName} subtitle={subtitle} trailing={<StagePill stage={lead.stage} />} onPress={() => onOpen(lead.id)} />
+      <ListRow
+        title={lead.childName}
+        subtitle={subtitle}
+        trailing={<StagePill stage={lead.stage} />}
+        onPress={() => onOpen(lead.id)}
+      />
     </Card>
   )
 })
@@ -99,7 +115,11 @@ export function WaitingVisits({ visits }: { visits: readonly WaitingVisit[] }) {
       <Sheet visible={confirm !== null} onClose={() => setConfirm(null)} title={n('admissions.discardTitle')}>
         <View style={styles.sheet}>
           <Text variant="body">{n('admissions.discardBody')}</Text>
-          <Button label={n('admissions.discardConfirm')} tone="destructive" onPress={() => confirm && void discard(confirm)} />
+          <Button
+            label={n('admissions.discardConfirm')}
+            tone="destructive"
+            onPress={() => confirm && void discard(confirm)}
+          />
           <Button label={n('admissions.keep')} tone="secondary" onPress={() => setConfirm(null)} />
         </View>
       </Sheet>
@@ -109,7 +129,14 @@ export function WaitingVisits({ visits }: { visits: readonly WaitingVisit[] }) {
 
 const styles = StyleSheet.create({
   list: { gap: 8 },
-  card: { gap: 6, padding: 12, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  card: {
+    gap: 6,
+    padding: 12,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.paper,
+  },
   stuck: { borderColor: colors.bad },
   actions: { gap: 8 },
   sheet: { gap: 12 },

@@ -33,12 +33,17 @@ export function reminderKeys(newKey: () => string) {
  */
 export type WhatsAppBlock = 'held_back' | 'no_whatsapp'
 
-export function whatsappBlock(estimate: Pick<ApiReminderEstimate, 'accounts' | 'whatsapp' | 'notReached'>): WhatsAppBlock | null {
+export function whatsappBlock(
+  estimate: Pick<ApiReminderEstimate, 'accounts' | 'whatsapp' | 'notReached'>,
+): WhatsAppBlock | null {
   if (estimate.accounts === 0 || estimate.whatsapp > 0) return null
   return estimate.notReached > 0 ? 'held_back' : 'no_whatsapp'
 }
 
 /** What the toast says went: WhatsApp only when the run really planned WhatsApp messages; the app otherwise. */
-export function reminderSentVia(channel: ReminderSendChannel, run: Pick<ApiReminderRun, 'paidFamilies'>): 'whatsapp' | 'app' {
+export function reminderSentVia(
+  channel: ReminderSendChannel,
+  run: Pick<ApiReminderRun, 'paidFamilies'>,
+): 'whatsapp' | 'app' {
   return channel === 'whatsapp' && run.paidFamilies > 0 ? 'whatsapp' : 'app'
 }

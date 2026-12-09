@@ -6,7 +6,14 @@ import { teacherPeriodsOn, todayRegisters, type TeacherPeriod, type TodayRegiste
 import type { TeacherTimetable } from '@shared/timetable'
 import { weekdayOf } from '@shared/timetable'
 import { holidayDates } from '../calendar'
-import { registerTarget, useMySections, useMyTimetable, usePendingWrites, useRegisters, useUpcomingEvents } from './attendance'
+import {
+  registerTarget,
+  useMySections,
+  useMyTimetable,
+  usePendingWrites,
+  useRegisters,
+  useUpcomingEvents,
+} from './attendance'
 
 export interface Labels {
   /** "10-A" */
@@ -17,7 +24,10 @@ export interface Labels {
   teacher: (id: string) => string
 }
 
-export function labelsFrom(timetable: TeacherTimetable | undefined, sections: readonly { id: string; label: string }[] | undefined): Labels {
+export function labelsFrom(
+  timetable: TeacherTimetable | undefined,
+  sections: readonly { id: string; label: string }[] | undefined,
+): Labels {
   const sectionLabel = new Map<string, string>()
   for (const s of timetable?.sections ?? []) sectionLabel.set(s.id, `${s.className}-${s.sectionName}`)
   for (const s of sections ?? []) sectionLabel.set(s.id, s.label)
@@ -31,7 +41,12 @@ export function labelsFrom(timetable: TeacherTimetable | undefined, sections: re
 }
 
 /** A register summary for a section and period (null: the morning register) on a date. */
-export function findRegister(list: readonly ApiRegisterSummary[] | undefined, sectionId: string, date: string, period: number | null | undefined) {
+export function findRegister(
+  list: readonly ApiRegisterSummary[] | undefined,
+  sectionId: string,
+  date: string,
+  period: number | null | undefined,
+) {
   return list?.find((r) => r.section.id === sectionId && r.date === date && r.period === (period ?? null))
 }
 
@@ -68,12 +83,23 @@ export function useTodayRegisters(today: string | undefined, enabled = true): To
         schoolDay,
         ownSectionIds: own,
         fallbackSectionIds: fallback,
-        periods: periods.map((p) => ({ sectionId: p.sectionId, period: p.period, startTime: p.startTime, subjectId: p.subjectId })),
-        isMarked: (sectionId, period) => Boolean(findRegister(summaries, sectionId, today, period)) || waiting.has(registerTarget(sectionId, today, period)),
+        periods: periods.map((p) => ({
+          sectionId: p.sectionId,
+          period: p.period,
+          startTime: p.startTime,
+          subjectId: p.subjectId,
+        })),
+        isMarked: (sectionId, period) =>
+          Boolean(findRegister(summaries, sectionId, today, period)) ||
+          waiting.has(registerTarget(sectionId, today, period)),
       })
     : []
   const queries = [timetable, sections, registers]
-  const status = queries.some((q) => q.status === 'error') ? 'error' : queries.every((q) => q.status === 'success') ? 'success' : 'pending'
+  const status = queries.some((q) => q.status === 'error')
+    ? 'error'
+    : queries.every((q) => q.status === 'success')
+      ? 'success'
+      : 'pending'
   return {
     status,
     error: queries.find((q) => q.error)?.error ?? null,

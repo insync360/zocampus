@@ -30,7 +30,10 @@ describe('registerState', () => {
 
 describe('takeAttendanceTarget', () => {
   it('opens the one register that is due', () => {
-    expect(takeAttendanceTarget([{ ...morning, marked: true }, p2, p5], '10:00')).toEqual({ kind: 'open', register: p2 })
+    expect(takeAttendanceTarget([{ ...morning, marked: true }, p2, p5], '10:00')).toEqual({
+      kind: 'open',
+      register: p2,
+    })
   })
   it('lets her choose when several are due, morning register first', () => {
     const target = takeAttendanceTarget([p5, p2, morning], '13:10')
@@ -56,12 +59,24 @@ describe('todayRegisters', () => {
   const nothingMarked = () => false
 
   it('on a school day: her own morning register, then each period she teaches', () => {
-    const registers = todayRegisters({ schoolDay: true, ownSectionIds: ['sec-7a'], fallbackSectionIds: ['sec-7a', 'sec-8b'], periods, isMarked: nothingMarked })
+    const registers = todayRegisters({
+      schoolDay: true,
+      ownSectionIds: ['sec-7a'],
+      fallbackSectionIds: ['sec-7a', 'sec-8b'],
+      periods,
+      isMarked: nothingMarked,
+    })
     expect(registers).toEqual([morning, p2, p5])
   })
 
   it('on a weekday holiday: the periods are dropped and nothing counts as due', () => {
-    const registers = todayRegisters({ schoolDay: false, ownSectionIds: ['sec-7a'], fallbackSectionIds: ['sec-7a', 'sec-8b'], periods, isMarked: nothingMarked })
+    const registers = todayRegisters({
+      schoolDay: false,
+      ownSectionIds: ['sec-7a'],
+      fallbackSectionIds: ['sec-7a', 'sec-8b'],
+      periods,
+      isMarked: nothingMarked,
+    })
     expect(registers).toEqual([{ sectionId: 'sec-7a', marked: false, offDay: true }])
     const target = takeAttendanceTarget(registers, '13:10')
     // Never auto-opens, and "0 to mark now": the register is only there to pick.
@@ -69,7 +84,13 @@ describe('todayRegisters', () => {
   })
 
   it('on a Sunday with no own class: her classes, to choose from, never due', () => {
-    const registers = todayRegisters({ schoolDay: false, ownSectionIds: [], fallbackSectionIds: ['sec-8b', 'sec-7a'], periods: [], isMarked: (s) => s === 'sec-8b' })
+    const registers = todayRegisters({
+      schoolDay: false,
+      ownSectionIds: [],
+      fallbackSectionIds: ['sec-8b', 'sec-7a'],
+      periods: [],
+      isMarked: (s) => s === 'sec-8b',
+    })
     expect(registers.every((r) => registerState(r, '08:00') !== 'due')).toBe(true)
     const target = takeAttendanceTarget(registers, '08:00')
     expect(target.kind).toBe('choose')
@@ -81,7 +102,13 @@ describe('todayRegisters', () => {
   })
 
   it('on a school day with nothing on the timetable and no own class: her classes’ morning registers', () => {
-    const registers = todayRegisters({ schoolDay: true, ownSectionIds: [], fallbackSectionIds: ['sec-8b'], periods: [], isMarked: nothingMarked })
+    const registers = todayRegisters({
+      schoolDay: true,
+      ownSectionIds: [],
+      fallbackSectionIds: ['sec-8b'],
+      periods: [],
+      isMarked: nothingMarked,
+    })
     expect(registers).toEqual([{ sectionId: 'sec-8b', marked: false }])
   })
 })
@@ -120,7 +147,17 @@ describe('teacherPeriodsOn', () => {
       slot({ id: 'tue', day: 2, period: 1 }),
       slot({ id: 'away', period: 6, sectionId: 'sec-6a', startTime: '13:00', endTime: '13:50' }),
     ],
-    coverSlots: [slot({ id: 'cover', sectionId: 'sec-9c', period: 3, subjectId: 'eng', teacherId: 'st-ravi', startTime: '10:00', endTime: '10:45' })],
+    coverSlots: [
+      slot({
+        id: 'cover',
+        sectionId: 'sec-9c',
+        period: 3,
+        subjectId: 'eng',
+        teacherId: 'st-ravi',
+        startTime: '10:00',
+        endTime: '10:45',
+      }),
+    ],
     substitutions: [
       sub({}),
       // Someone covers her period 6 today.
@@ -130,7 +167,7 @@ describe('teacherPeriodsOn', () => {
     ],
   }
 
-  it("her periods on that weekday, the cover she gives, without the ones someone covers for her, by period", () => {
+  it('her periods on that weekday, the cover she gives, without the ones someone covers for her, by period', () => {
     const periods = teacherPeriodsOn(week, '2026-12-07')
     expect(periods.map((p) => [p.period, p.sectionId, p.subFor ?? null])).toEqual([
       [2, 'sec-8b', null],
@@ -160,7 +197,13 @@ describe('staffMonthSummary', () => {
   })
 
   it('is empty for a month with no records', () => {
-    expect(staffMonthSummary([{ date: '2026-09-01', status: 'present' }], '2026-10')).toEqual({ days: 0, present: 0, late: 0, leave: 0, absent: 0 })
+    expect(staffMonthSummary([{ date: '2026-09-01', status: 'present' }], '2026-10')).toEqual({
+      days: 0,
+      present: 0,
+      late: 0,
+      leave: 0,
+      absent: 0,
+    })
   })
 
   it('does not match a month by prefix alone', () => {

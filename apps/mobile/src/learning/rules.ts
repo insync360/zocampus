@@ -26,7 +26,9 @@ export function dueState(h: Pick<ApiHomework, 'dueDate'>, today: string, done: b
 export const postedDay = (h: Pick<ApiHomework, 'postedAt'>): string => h.postedAt.slice(0, 10)
 
 /** Homework (newest first) grouped by the day it was posted, keeping order. */
-export function groupByPostedDay<T extends Pick<ApiHomework, 'postedAt'>>(list: readonly T[]): { day: string; items: T[] }[] {
+export function groupByPostedDay<T extends Pick<ApiHomework, 'postedAt'>>(
+  list: readonly T[],
+): { day: string; items: T[] }[] {
   const groups: { day: string; items: T[] }[] = []
   for (const h of list) {
     const day = postedDay(h)

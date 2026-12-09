@@ -135,7 +135,8 @@ const hi: Translation<typeof en> = {
   'native.learning.tt.cover': 'स्थानापन्न: {name}',
   'native.learning.tt.period': 'पीरियड {n}',
   'native.learning.tt.nowA11y': '{subject}, पीरियड {n}, अभी चल रहा है',
-  'native.learning.tt.noSection': 'विद्यालय ने {name} को अभी किसी कक्षा में नहीं रखा है। रखते ही समय-सारणी यहाँ दिखेगी।',
+  'native.learning.tt.noSection':
+    'विद्यालय ने {name} को अभी किसी कक्षा में नहीं रखा है। रखते ही समय-सारणी यहाँ दिखेगी।',
   'native.learning.tt.dayLabel': '{weekday} {date}',
 }
 

@@ -15,7 +15,13 @@ import { UpdatedAt } from '../../../src/components/UpdatedAt'
 import { useToday } from '../../../src/data/inbox'
 import { threadKey, useThreads } from '../../../src/data/inboxThreads'
 import { useStaffMe } from '../../../src/data/staff/me'
-import { figureOf, teacherSections, teacherThreads, useTeacherRoster, waitingStudents } from '../../../src/data/staff/students'
+import {
+  figureOf,
+  teacherSections,
+  teacherThreads,
+  useTeacherRoster,
+  waitingStudents,
+} from '../../../src/data/staff/students'
 import { useT } from '../../../src/i18n'
 import { ListScreen, Tabs, Text } from '../../../src/ui'
 
@@ -106,7 +112,12 @@ export default function StaffStudents() {
           ) : (
             <Loadable status={threads.status} error={threads.error} retry={() => void threads.refetch()}>
               {thread ? (
-                <StaffThreadView thread={thread} canMessageNow={threads.data?.canMessageNow ?? false} today={today} onBack={() => setThreadOpen(null)} />
+                <StaffThreadView
+                  thread={thread}
+                  canMessageNow={threads.data?.canMessageNow ?? false}
+                  today={today}
+                  onBack={() => setThreadOpen(null)}
+                />
               ) : (
                 <StaffThreadList threads={threads.data?.threads ?? []} onOpen={setThreadOpen} />
               )}

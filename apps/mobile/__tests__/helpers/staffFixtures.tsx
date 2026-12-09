@@ -28,7 +28,12 @@ export function staffMe(role: StaffRole = 'teacher') {
     activeRole: role,
     staff: { id: 'st-priya', employeeId: 'T1', name: 'Priya Sharma', designation: 'TGT' },
     children: [],
-    permissions: { scope: 'own_sections', modules: role === 'teacher' ? { att: ['view', 'edit'] } : {}, fields: {}, actions: [] },
+    permissions: {
+      scope: 'own_sections',
+      modules: role === 'teacher' ? { att: ['view', 'edit'] } : {},
+      fields: {},
+      actions: [],
+    },
     session: { method: 'password', expiresAt: '2027-12-05T00:00:00Z', idleExpiresAt: '2027-06-05T00:00:00Z' },
     today: TODAY,
     now: NOW,
@@ -46,14 +51,30 @@ export const TIMETABLE = {
   subjects: [{ id: 'sub-math', name: 'Mathematics', code: 'M', shortName: 'Maths' }],
   teachers: [],
   slots: [
-    { id: 'sl-1', sectionId: 'sec-10a', day: 1, period: 2, subjectId: 'sub-math', teacherId: 'st-priya', room: 'R-12', startTime: '09:15', endTime: '10:00' },
+    {
+      id: 'sl-1',
+      sectionId: 'sec-10a',
+      day: 1,
+      period: 2,
+      subjectId: 'sub-math',
+      teacherId: 'st-priya',
+      room: 'R-12',
+      startTime: '09:15',
+      endTime: '10:00',
+    },
   ],
   coverSlots: [],
   substitutions: [],
 }
 
 const SECTION = { id: 'sec-10a', className: '10', sectionName: 'A', label: '10-A' }
-const student = (n: number, firstName: string) => ({ id: `stu-${n}`, admissionNo: `A${n}`, firstName, lastName: 'K', rollNo: n })
+const student = (n: number, firstName: string) => ({
+  id: `stu-${n}`,
+  admissionNo: `A${n}`,
+  firstName,
+  lastName: 'K',
+  rollNo: n,
+})
 export const ROSTER = [student(1, 'Aarav'), student(2, 'Bhavya'), student(3, 'Kiara')]
 
 export function openRegister(over: Partial<ApiOpenRegister> = {}): ApiOpenRegister {
@@ -136,28 +157,58 @@ export async function signedInStaff(options: StaffServerOptions = {}) {
   globalThis.fetch = server.fetch as unknown as typeof fetch
   server.on('GET', '/v1/me', () => ({ status: 200, body: staffMe(role) }))
   server.on('GET', '/v1/timetable/me', () => ({ status: 200, body: TIMETABLE }))
-  server.on('GET', '/v1/sections', () => ({ status: 200, body: [{ ...SECTION, academicYearId: 'y1', room: null, classTeacherId: 'st-priya', classSortOrder: 10 }] }))
+  server.on('GET', '/v1/sections', () => ({
+    status: 200,
+    body: [{ ...SECTION, academicYearId: 'y1', room: null, classTeacherId: 'st-priya', classSortOrder: 10 }],
+  }))
   server.on('GET', '/v1/attendance/registers', () => ({ status: 200, body: page(options.registers ?? []) }))
   server.on('GET', '/v1/attendance/registers/open', () => ({ status: 200, body: (options.open ?? openRegister)() }))
   server.on('GET', '/v1/attendance/staff-days/me', () => ({ status: 200, body: { items: options.staffDays ?? [] } }))
   server.on('GET', '/v1/calendar', () => ({
     status: 200,
-    body: [{ id: 'ev-1', title: 'Unit Test 2', date: '2026-12-09', endDate: null, type: 'exam', audience: 'Whole school', source: 'event', addedHere: false, holidayKind: null }],
+    body: [
+      {
+        id: 'ev-1',
+        title: 'Unit Test 2',
+        date: '2026-12-09',
+        endDate: null,
+        type: 'exam',
+        audience: 'Whole school',
+        source: 'event',
+        addedHere: false,
+        holidayKind: null,
+      },
+    ],
   }))
   server.on('GET', '/v1/hr/leave/me', () => ({
     status: 200,
     body: {
       year: null,
       today: TODAY,
-      types: [{ code: 'CL', name: 'Casual leave', paid: true, quotaHalfDays: 24, carryForwardMaxHalfDays: 0, sortOrder: 1 }],
+      types: [
+        { code: 'CL', name: 'Casual leave', paid: true, quotaHalfDays: 24, carryForwardMaxHalfDays: 0, sortOrder: 1 },
+      ],
       calendar: { workingDays: [1, 2, 3, 4, 5, 6], holidays: [] },
       staff: { id: 'st-priya', employeeId: 'T1', name: 'Priya Sharma' },
-      balances: [{ staffId: 'st-priya', typeCode: 'CL', entitledHalfDays: 24, adjustedHalfDays: 0, usedHalfDays: 8, availableHalfDays: 16, pendingHalfDays: 2 }],
+      balances: [
+        {
+          staffId: 'st-priya',
+          typeCode: 'CL',
+          entitledHalfDays: 24,
+          adjustedHalfDays: 0,
+          usedHalfDays: 8,
+          availableHalfDays: 16,
+          pendingHalfDays: 2,
+        },
+      ],
       requests: [],
     },
   }))
   server.on('GET', '/v1/threads', () => ({ status: 200, body: { threads: [], canMessageNow: true } }))
-  server.on('GET', '/v1/circulars/inbox', () => ({ status: 200, body: { entries: options.notices ?? [], unread: (options.notices ?? []).filter((n) => n.unread).length } }))
+  server.on('GET', '/v1/circulars/inbox', () => ({
+    status: 200,
+    body: { entries: options.notices ?? [], unread: (options.notices ?? []).filter((n) => n.unread).length },
+  }))
   return server
 }
 

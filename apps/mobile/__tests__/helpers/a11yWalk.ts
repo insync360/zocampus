@@ -35,7 +35,12 @@ export function textOf(node: TestInstance | string): string {
 
 function isHidden(node: TestInstance): boolean {
   for (let n: TestInstance | null = node; n; n = n.parent) {
-    if (n.props.accessibilityElementsHidden || n.props.importantForAccessibility === 'no-hide-descendants' || n.props['aria-hidden']) return true
+    if (
+      n.props.accessibilityElementsHidden ||
+      n.props.importantForAccessibility === 'no-hide-descendants' ||
+      n.props['aria-hidden']
+    )
+      return true
   }
   return false
 }
@@ -54,7 +59,8 @@ export function a11yFailures(root: TestInstance | null): string[] {
   for (const node of root.queryAll(isPressable)) {
     if (isHidden(node)) continue
     const role = (node.props.accessibilityRole ?? node.props.role) as string | undefined
-    const label = ((node.props.accessibilityLabel ?? node.props['aria-label']) as string | undefined)?.trim() || textOf(node)
+    const label =
+      ((node.props.accessibilityLabel ?? node.props['aria-label']) as string | undefined)?.trim() || textOf(node)
     const name = `${role ?? 'no-role'} "${label || '?'}"`
     if (!role || role === 'none') failures.push(`${name}: no accessibilityRole`)
     if (!label) failures.push(`${name}: no label`)
@@ -65,12 +71,14 @@ export function a11yFailures(root: TestInstance | null): string[] {
     let height = declaredHeight(style)
     if (!height) {
       // A Pressable that wraps one View (ListRow) takes that View's height.
-      const only = node.children.length === 1 && typeof node.children[0] !== 'string' ? (node.children[0] as TestInstance) : null
+      const only =
+        node.children.length === 1 && typeof node.children[0] !== 'string' ? (node.children[0] as TestInstance) : null
       if (only && only.type === 'View') height = declaredHeight(styleOf(only))
     }
     if (height + slop.v < MIN_TARGET) failures.push(`${name}: target ${height + slop.v} dp high, needs ${MIN_TARGET}`)
     const width = declaredWidth(style)
-    if (width !== null && width + slop.h < MIN_TARGET) failures.push(`${name}: target ${width + slop.h} dp wide, needs ${MIN_TARGET}`)
+    if (width !== null && width + slop.h < MIN_TARGET)
+      failures.push(`${name}: target ${width + slop.h} dp wide, needs ${MIN_TARGET}`)
   }
   return failures
 }

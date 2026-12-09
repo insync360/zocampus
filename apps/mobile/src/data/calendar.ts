@@ -14,7 +14,9 @@ export function useCalendarEntries(childId: string | undefined, from: string, to
 }
 
 /** Every holiday date in the entries, with its name (a holiday may span days; the span is capped at two months). */
-export function holidayDates(entries: readonly { title: string; date: string; endDate: string | null; type: string }[]): Map<string, string> {
+export function holidayDates(
+  entries: readonly { title: string; date: string; endDate: string | null; type: string }[],
+): Map<string, string> {
   const out = new Map<string, string>()
   for (const e of entries) {
     if (e.type !== 'holiday') continue

@@ -4,12 +4,26 @@
 import { router, type Href } from 'expo-router'
 import { useState } from 'react'
 import { Linking, StyleSheet, View } from 'react-native'
-import { fieldMayMove, LEAD_LOST_REASON_MAX, LEAD_NOTE_MAX, type ApiLead, type ApiVisit } from '@shared/admissions-field'
+import {
+  fieldMayMove,
+  LEAD_LOST_REASON_MAX,
+  LEAD_NOTE_MAX,
+  type ApiLead,
+  type ApiVisit,
+} from '@shared/admissions-field'
 import { formatDate, formatTime, parseISODate } from '@shared/format'
 import type { Lang } from '@shared/locales'
 import { istParts } from '@shared/threads'
 import { useToday } from '../../data/inbox'
-import { isReadOnlyLead, useAddNote, useLead, useLeadVisits, useMoveLead, useWaitingVisits, type ApiLeadReadOnly } from '../../data/staff/admissions'
+import {
+  isReadOnlyLead,
+  useAddNote,
+  useLead,
+  useLeadVisits,
+  useMoveLead,
+  useWaitingVisits,
+  type ApiLeadReadOnly,
+} from '../../data/staff/admissions'
 import { useStaffMe } from '../../data/staff/me'
 import { useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
@@ -25,13 +39,20 @@ export function LeadDetail({ leadId }: { leadId: string }) {
     <Screen>
       <BackRow onBack={back} />
       <Loadable status={lead.status} error={lead.error} retry={() => void lead.refetch()}>
-        {lead.data ? isReadOnlyLead(lead.data) ? <ReadOnlyBody lead={lead.data} /> : <LeadBody lead={lead.data} /> : null}
+        {lead.data ? (
+          isReadOnlyLead(lead.data) ? (
+            <ReadOnlyBody lead={lead.data} />
+          ) : (
+            <LeadBody lead={lead.data} />
+          )
+        ) : null}
       </Loadable>
     </Screen>
   )
 }
 
-const recordVisit = (leadId: string) => router.push({ pathname: '/(staff)/admissions/visit', params: { leadId } } as unknown as Href)
+const recordVisit = (leadId: string) =>
+  router.push({ pathname: '/(staff)/admissions/visit', params: { leadId } } as unknown as Href)
 
 /** Someone else's family: the child, the class and its owner, Record visit, and my own visits on it. Nothing else. */
 function ReadOnlyBody({ lead }: { lead: ApiLeadReadOnly }) {
@@ -88,14 +109,28 @@ function LeadBody({ lead }: { lead: ApiLead }) {
       </View>
       <View style={styles.row}>
         <View style={styles.flex}>
-          <Button tone="secondary" label={n('admissions.call')} onPress={() => void Linking.openURL(`tel:${lead.phone}`).catch(() => undefined)} />
+          <Button
+            tone="secondary"
+            label={n('admissions.call')}
+            onPress={() => void Linking.openURL(`tel:${lead.phone}`).catch(() => undefined)}
+          />
         </View>
         <View style={styles.flex}>
-          <Button tone="secondary" label={n('admissions.whatsapp')} onPress={() => void Linking.openURL(`https://wa.me/${digits}`).catch(() => undefined)} />
+          <Button
+            tone="secondary"
+            label={n('admissions.whatsapp')}
+            onPress={() => void Linking.openURL(`https://wa.me/${digits}`).catch(() => undefined)}
+          />
         </View>
       </View>
       <Button label={n('admissions.recordVisit')} onPress={() => recordVisit(lead.id)} />
-      {mine ? <StageMoves lead={lead} /> : <Text variant="body" tone="ink2">{n('admissions.otherOwner', { name: lead.ownerName ?? '—' })}</Text>}
+      {mine ? (
+        <StageMoves lead={lead} />
+      ) : (
+        <Text variant="body" tone="ink2">
+          {n('admissions.otherOwner', { name: lead.ownerName ?? '—' })}
+        </Text>
+      )}
       <WaitingVisits visits={waiting} />
       <Visits leadId={lead.id} />
       {mine ? <Notes lead={lead} /> : null}
@@ -128,7 +163,14 @@ function StageMoves({ lead }: { lead: ApiLead }) {
 
   return (
     <View style={styles.actions}>
-      {canContact ? <Button tone="secondary" label={n('admissions.markContacted')} loading={move.isPending && !lostOpen} onPress={() => void run({ stage: 'contacted' })} /> : null}
+      {canContact ? (
+        <Button
+          tone="secondary"
+          label={n('admissions.markContacted')}
+          loading={move.isPending && !lostOpen}
+          onPress={() => void run({ stage: 'contacted' })}
+        />
+      ) : null}
       {canLose ? <Button tone="secondary" label={n('admissions.markLost')} onPress={() => setLostOpen(true)} /> : null}
       {error && !lostOpen ? (
         <Text variant="caption" tone="bad" accessibilityRole="alert">
@@ -137,7 +179,13 @@ function StageMoves({ lead }: { lead: ApiLead }) {
       ) : null}
       <Sheet visible={lostOpen} onClose={() => setLostOpen(false)} title={n('admissions.markLost')}>
         <View style={styles.actions}>
-          <TextField label={n('admissions.lostReason')} value={reason} onChangeText={setReason} maxLength={LEAD_LOST_REASON_MAX} error={error} />
+          <TextField
+            label={n('admissions.lostReason')}
+            value={reason}
+            onChangeText={setReason}
+            maxLength={LEAD_LOST_REASON_MAX}
+            error={error}
+          />
           <Button
             tone="destructive"
             label={n('admissions.markLost')}
@@ -227,7 +275,13 @@ function Notes({ lead }: { lead: ApiLead }) {
           {n('admissions.noNotes')}
         </Text>
       )}
-      <TextField label={n('admissions.noteLabel')} value={text} onChangeText={setText} maxLength={LEAD_NOTE_MAX} error={error} />
+      <TextField
+        label={n('admissions.noteLabel')}
+        value={text}
+        onChangeText={setText}
+        maxLength={LEAD_NOTE_MAX}
+        error={error}
+      />
       <Button
         tone="secondary"
         label={n('admissions.addNote')}

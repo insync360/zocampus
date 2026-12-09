@@ -31,15 +31,25 @@ export const PROGRESS_STEP = 5
 
 /** One step of 5 up or down from `value` (a value between steps goes to the next multiple of 5), kept within 0 to 100. */
 export function stepProgress(value: number, direction: 1 | -1): number {
-  const next = direction === 1 ? Math.floor(value / PROGRESS_STEP) * PROGRESS_STEP + PROGRESS_STEP : Math.ceil(value / PROGRESS_STEP) * PROGRESS_STEP - PROGRESS_STEP
+  const next =
+    direction === 1
+      ? Math.floor(value / PROGRESS_STEP) * PROGRESS_STEP + PROGRESS_STEP
+      : Math.ceil(value / PROGRESS_STEP) * PROGRESS_STEP - PROGRESS_STEP
   return Math.min(100, Math.max(0, next))
 }
 
 /** The content type of a picked file, from its type or its extension; null when it is not a PDF, JPG or PNG. */
 export function attachmentType(file: Pick<PickedFile, 'mimeType' | 'name'>): HomeworkAttachmentType | null {
-  if (file.mimeType && (HOMEWORK_ATTACHMENT_TYPES as readonly string[]).includes(file.mimeType)) return file.mimeType as HomeworkAttachmentType
+  if (file.mimeType && (HOMEWORK_ATTACHMENT_TYPES as readonly string[]).includes(file.mimeType))
+    return file.mimeType as HomeworkAttachmentType
   const ext = /\.(\w+)$/.exec(file.name)?.[1]?.toLowerCase()
-  return ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : null
+  return ext === 'pdf'
+    ? 'application/pdf'
+    : ext === 'png'
+      ? 'image/png'
+      : ext === 'jpg' || ext === 'jpeg'
+        ? 'image/jpeg'
+        : null
 }
 
 /** What is wrong with a file for homework ('type': not a PDF, JPG or PNG; 'size': empty, over 10 MB, or a size the phone did not report: it is never read into memory to find out), or null. */
@@ -80,12 +90,16 @@ export function classSubjectsOf(timetable: Pick<TeacherTimetable, 'slots' | 'sec
   }
   const grade = (c: ClassSubject) => Number.parseInt(c.sectionLabel, 10) || 0
   return [...found.values()].sort(
-    (a, b) => grade(b) - grade(a) || a.sectionLabel.localeCompare(b.sectionLabel) || a.subjectShort.localeCompare(b.subjectShort),
+    (a, b) =>
+      grade(b) - grade(a) ||
+      a.sectionLabel.localeCompare(b.sectionLabel) ||
+      a.subjectShort.localeCompare(b.subjectShort),
   )
 }
 
 /** A refusal that is the network being down, not the server saying no. */
-export const isOffline = (error: unknown): boolean => error instanceof ApiError && (error.code === 'network_error' || error.code === 'timeout')
+export const isOffline = (error: unknown): boolean =>
+  error instanceof ApiError && (error.code === 'network_error' || error.code === 'timeout')
 
 /** The attachment could not be sent to its upload link. */
 export class AttachmentUploadError extends Error {
@@ -137,10 +151,22 @@ export function useUpdateProgress() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (input: ProgressInput) =>
-      learningApi.progress(input.planId, input.chapterId, { progressPct: input.progressPct, note: input.note.trim() }, input.idempotencyKey),
+      learningApi.progress(
+        input.planId,
+        input.chapterId,
+        { progressPct: input.progressPct, note: input.note.trim() },
+        input.idempotencyKey,
+      ),
     onSuccess: (result: SyllabusPlanResult) => {
-      client.setQueryData<SyllabusPlanList>(classKeys.plans, (old) =>
-        old && { ...old, today: result.today, weekStart: result.weekStart, plans: old.plans.map((p) => (p.id === result.plan.id ? result.plan : p)) },
+      client.setQueryData<SyllabusPlanList>(
+        classKeys.plans,
+        (old) =>
+          old && {
+            ...old,
+            today: result.today,
+            weekStart: result.weekStart,
+            plans: old.plans.map((p) => (p.id === result.plan.id ? result.plan : p)),
+          },
       )
       void client.invalidateQueries({ queryKey: classKeys.plans })
     },
@@ -183,7 +209,8 @@ async function uploadAttachment(file: PickedFile, postKey: string): Promise<Home
   try {
     await putUpload(uploads.fetch, ticket, body)
   } catch (error) {
-    if (error instanceof UploadError) throw new AttachmentUploadError(`The attachment could not be uploaded (${error.status}).`)
+    if (error instanceof UploadError)
+      throw new AttachmentUploadError(`The attachment could not be uploaded (${error.status}).`)
     throw error
   }
   const attachment = { ...description, uploadId: ticket.uploadId }

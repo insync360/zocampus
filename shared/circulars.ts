@@ -254,7 +254,9 @@ export function fillCircularTranslation(
     class: family.classLabel,
     due_amount: family.dueAmount,
     due_date: family.dueDate,
-    ...Object.fromEntries(Object.entries(templateVars).map(([k, v]) => [k, /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatDay(v) : v])),
+    ...Object.fromEntries(
+      Object.entries(templateVars).map(([k, v]) => [k, /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatDay(v) : v]),
+    ),
   }
   return text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)
 }
@@ -344,7 +346,10 @@ export type CalendarEventType = (typeof CALENDAR_EVENT_TYPES)[number]
  * The colour each event type takes (the web's EVENT_STYLE in src/lib/design.ts and the app's calendar): holiday
  * grey, exam Academics violet, PTM Communication rose, event Operations green, fee due Finance green.
  */
-export const CALENDAR_EVENT_TONE: Record<CalendarEventType, 'neutral' | 'academics' | 'communication' | 'operations' | 'finance'> = {
+export const CALENDAR_EVENT_TONE: Record<
+  CalendarEventType,
+  'neutral' | 'academics' | 'communication' | 'operations' | 'finance'
+> = {
   holiday: 'neutral',
   exam: 'academics',
   ptm: 'communication',

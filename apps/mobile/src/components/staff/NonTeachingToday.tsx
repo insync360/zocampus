@@ -92,7 +92,11 @@ export function NonTeachingToday({ me }: { me: StaffMe }) {
             <Text variant="body" tone="ink2">
               {waiting > 0 ? t('home.leave.waiting', { count: waiting }) : t('leave.daysLeft')}
             </Text>
-            <Button tone="secondary" label={t('home.leave.see')} onPress={() => router.push({ pathname: '/(staff)/me', params: { tab: 'leave' } })} />
+            <Button
+              tone="secondary"
+              label={t('home.leave.see')}
+              onPress={() => router.push({ pathname: '/(staff)/me', params: { tab: 'leave' } })}
+            />
           </View>
         </Loadable>
       </Card>
@@ -118,5 +122,12 @@ function Figure({ label, value, tone }: { label: string; value: string; tone: 'g
 const styles = StyleSheet.create({
   card: { gap: 12 },
   figures: { flexDirection: 'row', gap: 8 },
-  figure: { flex: 1, alignItems: 'center', gap: 2, padding: 8, borderRadius: radii.control, backgroundColor: colors.paper2 },
+  figure: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+    padding: 8,
+    borderRadius: radii.control,
+    backgroundColor: colors.paper2,
+  },
 })

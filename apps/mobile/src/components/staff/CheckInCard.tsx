@@ -5,7 +5,13 @@ import { useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { newIdempotencyKey } from '@shared/api/client'
 import { formatTime } from '@shared/format'
-import { checkInView, useCheckIn, type CheckInView, usePendingWrites, useSchoolClock } from '../../data/staff/attendance'
+import {
+  checkInView,
+  useCheckIn,
+  type CheckInView,
+  usePendingWrites,
+  useSchoolClock,
+} from '../../data/staff/attendance'
 import { useT } from '../../i18n'
 import { Button, Card, Sheet, Text, useToast } from '../../ui'
 import { Loadable } from '../Loadable'
@@ -67,9 +73,13 @@ export function CheckInCard({ large = false }: { large?: boolean }) {
             </View>
           ) : (
             <View style={styles.body}>
-              <Text variant={large ? 'heading' : 'label'}>{t('today.checkedInAt', { time: formatTime(view.time) })}</Text>
+              <Text variant={large ? 'heading' : 'label'}>
+                {t('today.checkedInAt', { time: formatTime(view.time) })}
+              </Text>
               <View style={styles.pills}>
-                <Pill tone={view.status === 'late' ? 'warn' : 'good'}>{c(view.status === 'late' ? 'att.late' : 'att.present')}</Pill>
+                <Pill tone={view.status === 'late' ? 'warn' : 'good'}>
+                  {c(view.status === 'late' ? 'att.late' : 'att.present')}
+                </Pill>
               </View>
               <Button tone="secondary" label={t('today.checkOut')} loading={busy} onPress={() => setConfirmOut(true)} />
             </View>
@@ -77,7 +87,9 @@ export function CheckInCard({ large = false }: { large?: boolean }) {
         ) : (
           <View style={styles.body}>
             <Text variant={large ? 'heading' : 'label'}>
-              {view.pending || !view.checkOut ? t('native.staff.today.checkOutWaiting') : t('today.checkedOutAt', { time: formatTime(view.checkOut) })}
+              {view.pending || !view.checkOut
+                ? t('native.staff.today.checkOutWaiting')
+                : t('today.checkedOutAt', { time: formatTime(view.checkOut) })}
             </Text>
             {view.pending ? (
               <Text variant="caption" tone="ink3">
@@ -95,7 +107,9 @@ export function CheckInCard({ large = false }: { large?: boolean }) {
       <Sheet visible={confirmOut} onClose={() => setConfirmOut(false)} title={t('today.checkOutConfirmTitle')}>
         <View style={styles.body}>
           <Text variant="body" tone="ink2">
-            {view.state === 'in' && view.time ? t('today.checkOutConfirmDesc', { time: formatTime(view.time) }) : t('today.checkOutConfirmDescNoTime')}
+            {view.state === 'in' && view.time
+              ? t('today.checkOutConfirmDesc', { time: formatTime(view.time) })
+              : t('today.checkOutConfirmDescNoTime')}
           </Text>
           <Button label={t('today.checkOut')} onPress={() => void check('checkOut')} />
           <Button tone="secondary" label={t('today.checkOutStay')} onPress={() => setConfirmOut(false)} />

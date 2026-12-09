@@ -14,7 +14,10 @@ const kn: Translation<typeof en> = {
   'legend.message': 'ಪೋಷಕರ ಸಂದೇಶ ಕಾಯುತ್ತಿದೆ',
   'legend.leave': 'ಪರಿಶೀಲಿಸಬೇಕಾದ ರಜೆ ವಿನಂತಿ',
   'list.title': { one: '{count} ವಿದ್ಯಾರ್ಥಿ · ರೋಲ್ ಪ್ರಕಾರ', other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳು · ರೋಲ್ ಪ್ರಕಾರ' },
-  'list.titleFiltered': { one: '{count} ರಲ್ಲಿ {shown} ವಿದ್ಯಾರ್ಥಿ · ರೋಲ್ ಪ್ರಕಾರ', other: '{count} ರಲ್ಲಿ {shown} ವಿದ್ಯಾರ್ಥಿಗಳು · ರೋಲ್ ಪ್ರಕಾರ' },
+  'list.titleFiltered': {
+    one: '{count} ರಲ್ಲಿ {shown} ವಿದ್ಯಾರ್ಥಿ · ರೋಲ್ ಪ್ರಕಾರ',
+    other: '{count} ರಲ್ಲಿ {shown} ವಿದ್ಯಾರ್ಥಿಗಳು · ರೋಲ್ ಪ್ರಕಾರ',
+  },
   'empty.noMatch.title': '"{query}" ಗೆ ಹೊಂದುವ ವಿದ್ಯಾರ್ಥಿಗಳಿಲ್ಲ',
   'empty.noMatchAny': 'ಯಾವ ವಿದ್ಯಾರ್ಥಿಯೂ ಹೊಂದುತ್ತಿಲ್ಲ',
   'empty.noMatch.desc': 'ಮೊದಲ ಹೆಸರು, ಉಪನಾಮ ಅಥವಾ ರೋಲ್ ಸಂಖ್ಯೆಯಿಂದ ಹುಡುಕಿ.',
@@ -59,7 +62,8 @@ const kn: Translation<typeof en> = {
   'overview.noResults.desc': 'ಪರೀಕ್ಷೆಯ ಫಲಿತಾಂಶ ಪ್ರಕಟವಾದ ನಂತರ ಅಂಕಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'overview.homeworkDone': '{total} ರಲ್ಲಿ {done} ಮುಗಿದಿದೆ',
   'overview.homeworkAria': 'ಮುಗಿದಿದೆ ಎಂದು ಗುರುತಿಸಿದ ಮನೆಗೆಲಸ',
-  'overview.homeworkNote': 'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಲ್ಲಿ ಮನೆಗೆಲಸ ಮುಗಿದಿದೆ ಎಂದು ಗುರುತಿಸುತ್ತಾರೆ. {section} ನ ಎಲ್ಲಾ ವಿಷಯಗಳ ಮನೆಗೆಲಸವನ್ನು ಎಣಿಸಲಾಗುತ್ತದೆ.',
+  'overview.homeworkNote':
+    'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಲ್ಲಿ ಮನೆಗೆಲಸ ಮುಗಿದಿದೆ ಎಂದು ಗುರುತಿಸುತ್ತಾರೆ. {section} ನ ಎಲ್ಲಾ ವಿಷಯಗಳ ಮನೆಗೆಲಸವನ್ನು ಎಣಿಸಲಾಗುತ್ತದೆ.',
   'fee.allPaid': 'ಎಲ್ಲಾ ಪಾವತಿಸಲಾಗಿದೆ',
   'overview.dueOf': '{annual} ರಲ್ಲಿ {due} ಬಾಕಿ',
   'overview.nothingDue': 'ಈ ವರ್ಷ ಏನೂ ಬಾಕಿ ಇಲ್ಲ',
@@ -71,7 +75,8 @@ const kn: Translation<typeof en> = {
   'category.behaviour': 'ನಡವಳಿಕೆ',
   'remarks.empty.title': 'ಇನ್ನೂ ಟಿಪ್ಪಣಿಗಳಿಲ್ಲ',
   'remarks.empty.readOnlyDesc': '{name} ಅವರ ಶಿಕ್ಷಕರ ಟಿಪ್ಪಣಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
-  'remarks.empty.desc': '{name} ಹೇಗೆ ಮಾಡುತ್ತಿದ್ದಾರೆ ಎಂದು ಬರೆಯಿರಿ. ಪೋಷಕರು ಇದನ್ನು ನೋಡಬೇಕೆ ಎಂಬುದನ್ನು ನೀವೇ ನಿರ್ಧರಿಸುತ್ತೀರಿ.',
+  'remarks.empty.desc':
+    '{name} ಹೇಗೆ ಮಾಡುತ್ತಿದ್ದಾರೆ ಎಂದು ಬರೆಯಿರಿ. ಪೋಷಕರು ಇದನ್ನು ನೋಡಬೇಕೆ ಎಂಬುದನ್ನು ನೀವೇ ನಿರ್ಧರಿಸುತ್ತೀರಿ.',
   'remarks.count': { one: '{count} ಟಿಪ್ಪಣಿ · ಹೊಸದು ಮೊದಲು', other: '{count} ಟಿಪ್ಪಣಿಗಳು · ಹೊಸದು ಮೊದಲು' },
   'remarks.readOnly': 'ಓದಲು ಮಾತ್ರ',
   'remarks.add': 'ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ',
@@ -94,7 +99,8 @@ const kn: Translation<typeof en> = {
   'panel.shareOff': 'ಈ ಟಿಪ್ಪಣಿಯನ್ನು ಸಿಬ್ಬಂದಿ ಮಾತ್ರ ನೋಡುತ್ತಾರೆ.',
 
   'requests.empty.title': '{name} ಅವರ ಪೋಷಕರಿಂದ ರಜೆ ವಿನಂತಿಗಳಿಲ್ಲ',
-  'requests.empty.readOnlyDesc': 'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಿಂದ ಕಳುಹಿಸುವ ವಿನಂತಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ. ತರಗತಿ ಶಿಕ್ಷಕರು ಅವನ್ನು ಅನುಮೋದಿಸುತ್ತಾರೆ.',
+  'requests.empty.readOnlyDesc':
+    'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಿಂದ ಕಳುಹಿಸುವ ವಿನಂತಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ. ತರಗತಿ ಶಿಕ್ಷಕರು ಅವನ್ನು ಅನುಮೋದಿಸುತ್ತಾರೆ.',
   'requests.empty.desc': 'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಿಂದ ಕಳುಹಿಸುವ ವಿನಂತಿಗಳು ನಿಮ್ಮ ಅನುಮೋದನೆಗಾಗಿ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'requests.openRegister': 'ಇಂದಿನ ರಿಜಿಸ್ಟರ್ ತೆರೆಯಿರಿ',
   'requests.aria': 'ರಜೆ ವಿನಂತಿಗಳು',

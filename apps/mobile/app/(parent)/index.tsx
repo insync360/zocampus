@@ -2,7 +2,17 @@ import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { attendancePercent, leaveCoveringDay, type DayKind } from '@shared/attendance-office'
-import { formatDate, formatDateLong, formatDayMonth, formatDateTime, formatRelativeDay, formatRupeesFromPaise, formatTime, parseISODate, weekdayName } from '@shared/format'
+import {
+  formatDate,
+  formatDateLong,
+  formatDayMonth,
+  formatDateTime,
+  formatRelativeDay,
+  formatRupeesFromPaise,
+  formatTime,
+  parseISODate,
+  weekdayName,
+} from '@shared/format'
 import type { StatusKey } from '@shared/types/status'
 import { ApplyLeaveSheet } from '../../src/components/ApplyLeaveSheet'
 import { ChildSwitcher } from '../../src/components/ChildSwitcher'
@@ -12,7 +22,14 @@ import { UpdatedAt } from '../../src/components/UpdatedAt'
 import { dayKindFor, useLeaveRequests, useStudentDays } from '../../src/data/attendance'
 import { holidayDates } from '../../src/data/calendar'
 import { useChildren, useSelectedChild, type Child } from '../../src/data/children'
-import { feeSummary, useFeeAccount, useLatestHomework, useLatestMarks, useLatestUnreadCircular, useWeekCalendar } from '../../src/data/home'
+import {
+  feeSummary,
+  useFeeAccount,
+  useLatestHomework,
+  useLatestMarks,
+  useLatestUnreadCircular,
+  useWeekCalendar,
+} from '../../src/data/home'
 import { addDays, useSchoolToday } from '../../src/data/today'
 import { useT } from '../../src/i18n'
 import { markFirstScreen } from '../../src/reporting'
@@ -113,7 +130,15 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
         <UpdatedAt at={updatedAt} />
       </Card>
 
-      <Section title={t('native.home.attendanceTitle')} status={loadStatus(days.status === 'success' ? leaves.status : days.status)} error={days.error ?? leaves.error} retry={() => { void days.refetch(); void leaves.refetch() }}>
+      <Section
+        title={t('native.home.attendanceTitle')}
+        status={loadStatus(days.status === 'success' ? leaves.status : days.status)}
+        error={days.error ?? leaves.error}
+        retry={() => {
+          void days.refetch()
+          void leaves.refetch()
+        }}
+      >
         {kind ? (
           <View style={styles.rows}>
             <View style={styles.line}>
@@ -122,7 +147,9 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
             </View>
             <Text variant="caption" tone="ink3">
               {[
-                todayRecord?.period ? t('home.feed.periodRegister', { n: todayRecord.period }) : t('home.feed.morningRegister'),
+                todayRecord?.period
+                  ? t('home.feed.periodRegister', { n: todayRecord.period })
+                  : t('home.feed.morningRegister'),
                 todayRecord?.markedAt ? formatTime(todayRecord.markedAt) : null,
                 todayRecord?.markedBy.name ?? null,
               ]
@@ -140,23 +167,45 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
             {`${c('attendance')}: ${termPct}% · ${t('home.tile.thisTerm')}`}
           </Text>
         ) : null}
-        {kind === 'absent' && !leaveApplied ? <Button label={t('applyLeave')} onPress={() => setLeaveOpen(true)} /> : null}
+        {kind === 'absent' && !leaveApplied ? (
+          <Button label={t('applyLeave')} onPress={() => setLeaveOpen(true)} />
+        ) : null}
       </Section>
 
-      <Section title={t('home.tile.feesDue')} status={loadStatus(fees.status)} error={fees.error} retry={() => void fees.refetch()}>
-        {fees.data ? <FeesBody account={fees.data} onPay={() => router.push({ pathname: '/(parent)/fees', params: { child: child.id } })} /> : (
+      <Section
+        title={t('home.tile.feesDue')}
+        status={loadStatus(fees.status)}
+        error={fees.error}
+        retry={() => void fees.refetch()}
+      >
+        {fees.data ? (
+          <FeesBody
+            account={fees.data}
+            onPay={() => router.push({ pathname: '/(parent)/fees', params: { child: child.id } })}
+          />
+        ) : (
           <Text variant="body" tone="ink2">
             {`— · ${t('home.tile.noFeeAccount')}`}
           </Text>
         )}
       </Section>
 
-      <Section title={t('native.home.homeworkTitle')} status={loadStatus(homework.status)} error={homework.error} retry={() => void homework.refetch()}>
+      <Section
+        title={t('native.home.homeworkTitle')}
+        status={loadStatus(homework.status)}
+        error={homework.error}
+        retry={() => void homework.refetch()}
+      >
         {hw ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={hw.homework.title}
-            onPress={() => router.push({ pathname: '/(parent)/learning', params: { child: child.id, tab: 'homework', hw: hw.homework.id } })}
+            onPress={() =>
+              router.push({
+                pathname: '/(parent)/learning',
+                params: { child: child.id, tab: 'homework', hw: hw.homework.id },
+              })
+            }
             style={styles.tappable}
           >
             <Text variant="body" weight="semibold">
@@ -177,7 +226,12 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
         )}
       </Section>
 
-      <Section title={t('native.home.circularTitle')} status={loadStatus(circular.status)} error={circular.error} retry={() => void circular.refetch()}>
+      <Section
+        title={t('native.home.circularTitle')}
+        status={loadStatus(circular.status)}
+        error={circular.error}
+        retry={() => void circular.refetch()}
+      >
         {notice ? (
           <Pressable
             accessibilityRole="button"
@@ -202,23 +256,51 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
         )}
       </Section>
 
-      <Section title={t('home.week.title')} status={loadStatus(week.status)} error={week.error} retry={() => void week.refetch()}>
+      <Section
+        title={t('home.week.title')}
+        status={loadStatus(week.status)}
+        error={week.error}
+        retry={() => void week.refetch()}
+      >
         <WeekStrip today={today} entries={week.data ?? []} />
       </Section>
 
-      <Section title={t('home.marks.title')} status={loadStatus(marks.status)} error={marks.error} retry={() => void marks.refetch()}>
+      <Section
+        title={t('home.marks.title')}
+        status={loadStatus(marks.status)}
+        error={marks.error}
+        retry={() => void marks.refetch()}
+      >
         {latestMarks ? (
-          <MarksBody latest={latestMarks} onOpen={() => router.push({ pathname: '/(parent)/learning', params: { child: child.id, tab: 'marks', exam: latestMarks.exam.id } })} />
+          <MarksBody
+            latest={latestMarks}
+            onOpen={() =>
+              router.push({
+                pathname: '/(parent)/learning',
+                params: { child: child.id, tab: 'marks', exam: latestMarks.exam.id },
+              })
+            }
+          />
         ) : (
           <EmptyState
             title={t('home.marks.emptyTitle')}
             description={t('home.marks.emptyDescription')}
-            action={{ label: t('home.marks.emptyAction'), onPress: () => router.push({ pathname: '/(parent)/learning', params: { child: child.id } }) }}
+            action={{
+              label: t('home.marks.emptyAction'),
+              onPress: () => router.push({ pathname: '/(parent)/learning', params: { child: child.id } }),
+            }}
           />
         )}
       </Section>
 
-      <ApplyLeaveSheet visible={leaveOpen} onClose={() => setLeaveOpen(false)} child={child} today={today} defaultFrom={today} defaultTo={today} />
+      <ApplyLeaveSheet
+        visible={leaveOpen}
+        onClose={() => setLeaveOpen(false)}
+        child={child}
+        today={today}
+        defaultFrom={today}
+        defaultTo={today}
+      />
     </View>
   )
 }
@@ -261,7 +343,10 @@ function FeesBody({ account, onPay }: { account: Parameters<typeof feeSummary>[0
         <Text variant="body" tone={overdue ? 'bad' : 'ink2'}>
           {t(overdue ? 'home.tile.overdueOn' : 'home.tile.by', { date })}
         </Text>
-        <Button label={overdue ? t('home.payOverdue', { amount }) : t('home.payBy', { amount, date })} onPress={onPay} />
+        <Button
+          label={overdue ? t('home.payOverdue', { amount }) : t('home.payBy', { amount, date })}
+          onPress={onPay}
+        />
       </View>
     )
   }
@@ -284,7 +369,13 @@ const EVENT_DOT: Record<string, string> = {
 }
 
 /** Today plus the next six days, with a dot per event, and each event listed once on its first day in the strip. */
-function WeekStrip({ today, entries }: { today: string; entries: { id: string; title: string; date: string; endDate: string | null; type: string }[] }) {
+function WeekStrip({
+  today,
+  entries,
+}: {
+  today: string
+  entries: { id: string; title: string; date: string; endDate: string | null; type: string }[]
+}) {
   const t = useT('parentCore')
   const c = useT('common')
   const lang = usePrefs((s) => s.language)
@@ -337,7 +428,29 @@ function WeekStrip({ today, entries }: { today: string; entries: { id: string; t
   )
 }
 
-function MarksBody({ latest, onOpen }: { latest: { exam: { name: string }; card: { subjects: { subjectId: string; name: string; marks: number | null; maxMarks: number; absent: boolean; grade: string | null }[]; total: number; totalMax: number; pct: number | null; grade: string | null } }; onOpen: () => void }) {
+function MarksBody({
+  latest,
+  onOpen,
+}: {
+  latest: {
+    exam: { name: string }
+    card: {
+      subjects: {
+        subjectId: string
+        name: string
+        marks: number | null
+        maxMarks: number
+        absent: boolean
+        grade: string | null
+      }[]
+      total: number
+      totalMax: number
+      pct: number | null
+      grade: string | null
+    }
+  }
+  onOpen: () => void
+}) {
   const t = useT('parentCore')
   const c = useT('common')
   const { card } = latest

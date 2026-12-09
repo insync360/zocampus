@@ -88,7 +88,13 @@ function SyllabusPart({ linkFilter }: { linkFilter?: string }) {
       {data.allowed === false ? (
         <EmptyState title={t('fees.notShown')} description={t('fees.notShownDesc')} />
       ) : opened ? (
-        <PlanDetail plan={opened} label={data.label(opened)} teacher={data.teacherName(opened.teacherId)} today={today} onBack={() => setOpenId(null)} />
+        <PlanDetail
+          plan={opened}
+          label={data.label(opened)}
+          teacher={data.teacherName(opened.teacherId)}
+          today={today}
+          onBack={() => setOpenId(null)}
+        />
       ) : (
         <View style={styles.gap}>
           <ChipRow
@@ -97,8 +103,16 @@ function SyllabusPart({ linkFilter }: { linkFilter?: string }) {
             onChange={setFilter}
             chips={[
               { key: 'all', label: `${c('all')} ${plans.length}`, name: c('all') },
-              { key: 'behind', label: `${t('aca.filter.behind')} ${plans.filter((p) => isBehind(p.gap)).length}`, name: t('aca.filter.behind') },
-              { key: 'stale', label: `${t('aca.filter.stale')} ${plans.filter((p) => isStale(p.lastUpdated, today)).length}`, name: t('aca.filter.stale') },
+              {
+                key: 'behind',
+                label: `${t('aca.filter.behind')} ${plans.filter((p) => isBehind(p.gap)).length}`,
+                name: t('aca.filter.behind'),
+              },
+              {
+                key: 'stale',
+                label: `${t('aca.filter.stale')} ${plans.filter((p) => isStale(p.lastUpdated, today)).length}`,
+                name: t('aca.filter.stale'),
+              },
             ]}
           />
           {data.data ? (
@@ -133,7 +147,9 @@ function SyllabusPart({ linkFilter }: { linkFilter?: string }) {
                     {`${data.teacherName(p.teacherId)} · ${t('aca.col.expected')} ${p.expectedPct}% · ${t('aca.col.actual')} ${p.actualPct}%`}
                   </Text>
                   <Text variant="caption" tone="ink3">
-                    {p.lastUpdated ? `${t('aca.col.updated')}: ${formatDate(parseISODate(p.lastUpdated))} · ${agoText(p.lastUpdated, today, t)}` : `${t('aca.col.updated')}: ${t('aca.never')}`}
+                    {p.lastUpdated
+                      ? `${t('aca.col.updated')}: ${formatDate(parseISODate(p.lastUpdated))} · ${agoText(p.lastUpdated, today, t)}`
+                      : `${t('aca.col.updated')}: ${t('aca.never')}`}
                   </Text>
                 </Pressable>
               )
@@ -146,7 +162,19 @@ function SyllabusPart({ linkFilter }: { linkFilter?: string }) {
   )
 }
 
-function PlanDetail({ plan, label, teacher, today, onBack }: { plan: ApiSyllabusPlan; label: string; teacher: string; today: string; onBack: () => void }) {
+function PlanDetail({
+  plan,
+  label,
+  teacher,
+  today,
+  onBack,
+}: {
+  plan: ApiSyllabusPlan
+  label: string
+  teacher: string
+  today: string
+  onBack: () => void
+}) {
   const t = useT('principal')
   const c = useT('common')
   const toast = useToast()
@@ -157,7 +185,12 @@ function PlanDetail({ plan, label, teacher, today, onBack }: { plan: ApiSyllabus
     try {
       const result = await nudge.mutateAsync(plan.id)
       if (!result.notified) {
-        toast.show(result.reason === 'no_account' ? t('aca.nudgeNoAccount', { teacher }) : t('aca.nudgeAlready', { teacher, label }), 'info')
+        toast.show(
+          result.reason === 'no_account'
+            ? t('aca.nudgeNoAccount', { teacher })
+            : t('aca.nudgeAlready', { teacher, label }),
+          'info',
+        )
       } else {
         toast.show(`${t('aca.nudged')}\n${t('aca.nudgedDesc', { teacher, label, gap: gapText(plan.gap, t) })}`)
       }
@@ -174,7 +207,11 @@ function PlanDetail({ plan, label, teacher, today, onBack }: { plan: ApiSyllabus
         </Text>
         <Text variant="body" tone="ink2">
           {plan.lastUpdated
-            ? t('aca.panel.updated', { teacher, date: formatDate(parseISODate(plan.lastUpdated)), ago: agoText(plan.lastUpdated, today, t) })
+            ? t('aca.panel.updated', {
+                teacher,
+                date: formatDate(parseISODate(plan.lastUpdated)),
+                ago: agoText(plan.lastUpdated, today, t),
+              })
             : t('aca.panel.never', { teacher })}
         </Text>
         <View style={styles.wrapRow}>
@@ -194,12 +231,17 @@ function PlanDetail({ plan, label, teacher, today, onBack }: { plan: ApiSyllabus
           <View key={ch.id} style={styles.row}>
             <View style={styles.between}>
               <Text variant="body" weight="semibold" style={styles.flex}>{`${ch.position}. ${ch.title}`}</Text>
-              <Pill tone={ch.status === 'completed' ? 'good' : ch.status === 'in_progress' ? 'warn' : 'neutral'} label={t(`chapter.${ch.status}`)} />
+              <Pill
+                tone={ch.status === 'completed' ? 'good' : ch.status === 'in_progress' ? 'warn' : 'neutral'}
+                label={t(`chapter.${ch.status}`)}
+              />
             </View>
             <Text variant="caption" tone="ink3">
               {`${formatDayMonth(parseISODate(ch.targetStart))} – ${formatDayMonth(parseISODate(ch.targetEnd))} · ${ch.progressPct}%${ch.actualEnd ? ` · ${c('done')} ${formatDayMonth(parseISODate(ch.actualEnd))}` : ''}`}
             </Text>
-            {!ch.actualEnd && ch.targetEnd < today && ch.status !== 'completed' ? <Pill tone="bad" label={t('aca.overdue')} /> : null}
+            {!ch.actualEnd && ch.targetEnd < today && ch.status !== 'completed' ? (
+              <Pill tone="bad" label={t('aca.overdue')} />
+            ) : null}
           </View>
         ))
       )}
@@ -243,9 +285,18 @@ function ExamCard({ exam, onOpen }: { exam: ApiExam; onOpen: () => void }) {
   const published = exam.status === 'published'
   const progress = examProgress(exam.papers)
   const dates = exam.papers.map((p) => p.date).sort()
-  const range = dates.length ? `${formatDayMonth(parseISODate(dates[0]!))} – ${formatDayMonth(parseISODate(dates[dates.length - 1]!))}` : ''
+  const range = dates.length
+    ? `${formatDayMonth(parseISODate(dates[0]!))} – ${formatDayMonth(parseISODate(dates[dates.length - 1]!))}`
+    : ''
   const pill = published ? (
-    <Pill tone="good" label={exam.publishedOn ? t('aca.exam.publishedOn', { date: formatDayMonth(parseISODate(exam.publishedOn)) }) : t('aca.exam.published')} />
+    <Pill
+      tone="good"
+      label={
+        exam.publishedOn
+          ? t('aca.exam.publishedOn', { date: formatDayMonth(parseISODate(exam.publishedOn)) })
+          : t('aca.exam.published')
+      }
+    />
   ) : exam.status === 'marks_entry' ? (
     <Pill tone="warn" label={t('aca.exam.marksEntry', { done: progress.done, total: progress.total })} />
   ) : (
@@ -262,11 +313,18 @@ function ExamCard({ exam, onOpen }: { exam: ApiExam; onOpen: () => void }) {
     </Card>
   )
   return published ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('native.staff.principal.openExam', { name: exam.name })} onPress={onOpen} style={styles.target}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('native.staff.principal.openExam', { name: exam.name })}
+      onPress={onOpen}
+      style={styles.target}
+    >
       {body}
     </Pressable>
   ) : (
-    <View accessible accessibilityLabel={`${exam.name}. ${t('aca.exam.afterPublish')}`}>{body}</View>
+    <View accessible accessibilityLabel={`${exam.name}. ${t('aca.exam.afterPublish')}`}>
+      {body}
+    </View>
   )
 }
 
@@ -301,7 +359,9 @@ function ExamAnalysisView({ exam }: { exam: ApiExam }) {
                     <Text variant="body" weight="semibold" style={styles.flex}>
                       {`${section(row.sectionId)} · ${c('students', { count: row.students })}`}
                     </Text>
-                    <Text variant="body" weight="semibold">{row.avgPct == null ? '—' : `${round1(row.avgPct)}%`}</Text>
+                    <Text variant="body" weight="semibold">
+                      {row.avgPct == null ? '—' : `${round1(row.avgPct)}%`}
+                    </Text>
                     {grade ? <Pill tone={gradeVariant(grade)} label={grade} /> : null}
                   </View>
                   <Text variant="label">{t('aca.results.top3')}</Text>
@@ -322,7 +382,9 @@ function ExamAnalysisView({ exam }: { exam: ApiExam }) {
               <Text variant="body" style={styles.flex}>
                 {subject(s.subjectId)}
               </Text>
-              <Text variant="body" weight="semibold">{s.avgPct == null ? '—' : `${round1(s.avgPct)}%`}</Text>
+              <Text variant="body" weight="semibold">
+                {s.avgPct == null ? '—' : `${round1(s.avgPct)}%`}
+              </Text>
             </View>
           ))}
         </View>
@@ -337,6 +399,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   between: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  row: { gap: 4, minHeight: sizes.control, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  row: {
+    gap: 4,
+    minHeight: sizes.control,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
   pressed: { backgroundColor: colors.paper2 },
 })

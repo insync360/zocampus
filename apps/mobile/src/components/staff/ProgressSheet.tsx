@@ -76,10 +76,26 @@ function ProgressForm({ planId, chapter, onClose }: { planId: string; chapter: A
       </View>
       <View style={styles.steps}>
         <View style={styles.step}>
-          <Button tone="secondary" label={t('native.staff.class.stepDown')} onPress={() => { edited(); setValue((v) => stepProgress(v, -1)) }} disabled={value <= 0} />
+          <Button
+            tone="secondary"
+            label={t('native.staff.class.stepDown')}
+            onPress={() => {
+              edited()
+              setValue((v) => stepProgress(v, -1))
+            }}
+            disabled={value <= 0}
+          />
         </View>
         <View style={styles.step}>
-          <Button tone="secondary" label={t('native.staff.class.stepUp')} onPress={() => { edited(); setValue((v) => stepProgress(v, 1)) }} disabled={value >= 100} />
+          <Button
+            tone="secondary"
+            label={t('native.staff.class.stepUp')}
+            onPress={() => {
+              edited()
+              setValue((v) => stepProgress(v, 1))
+            }}
+            disabled={value >= 100}
+          />
         </View>
       </View>
       <View style={styles.noteBox}>
@@ -111,10 +127,26 @@ function ProgressForm({ planId, chapter, onClose }: { planId: string; chapter: A
 const styles = StyleSheet.create({
   form: { gap: 14 },
   valueRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  track: { height: 10, borderRadius: 5, backgroundColor: colors.paper2, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  track: {
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.paper2,
+    borderWidth: 1,
+    borderColor: colors.line,
+    overflow: 'hidden',
+  },
   fill: { height: '100%', borderRadius: 5 },
   steps: { flexDirection: 'row', gap: 12 },
   step: { flex: 1 },
   noteBox: { gap: 6 },
-  note: { minHeight: 72, borderWidth: 1, borderColor: colors.line, borderRadius: radii.control, padding: 12, fontSize: 16, color: colors.ink, textAlignVertical: 'top' },
+  note: {
+    minHeight: 72,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.control,
+    padding: 12,
+    fontSize: 16,
+    color: colors.ink,
+    textAlignVertical: 'top',
+  },
 })

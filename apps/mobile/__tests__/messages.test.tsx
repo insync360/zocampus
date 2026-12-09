@@ -11,7 +11,14 @@ let server: Server
 
 /** The server takes a message into Priya's thread and answers with just that message, as the API does. */
 function sentMessage(text: string, id = 'm9') {
-  const message = { id, from: 'parent' as const, authorId: 'g1', authorName: 'Suresh Sharma', text, sentAt: '2026-09-10T07:40:00.000Z' }
+  const message = {
+    id,
+    from: 'parent' as const,
+    authorId: 'g1',
+    authorName: 'Suresh Sharma',
+    text,
+    sentAt: '2026-09-10T07:40:00.000Z',
+  }
   const th = server.state.threads.threads[0]!
   th.messages.push(message)
   th.lastMessageAt = message.sentAt
@@ -52,7 +59,14 @@ describe('messages with the class teacher', () => {
 
   it('a first message starts the thread with the child and the teacher', async () => {
     server.on('POST', '/v1/threads/messages', (call) => {
-      const message = { id: 'n1', from: 'parent' as const, authorId: 'g1', authorName: 'Suresh Sharma', text: (call.body as { text: string }).text, sentAt: '2026-09-10T07:40:00.000Z' }
+      const message = {
+        id: 'n1',
+        from: 'parent' as const,
+        authorId: 'g1',
+        authorName: 'Suresh Sharma',
+        text: (call.body as { text: string }).text,
+        sentAt: '2026-09-10T07:40:00.000Z',
+      }
       const th = server.state.threads.threads[1]!
       th.id = 'th2'
       th.messages.push(message)
@@ -64,7 +78,11 @@ describe('messages with the class teacher', () => {
     await fireEvent.changeText(screen.getByLabelText('Message Farah Siddiqui'), 'Ananya is better today.')
     await fireEvent.press(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByText('Ananya is better today.')).toBeTruthy()
-    expect(server.callsTo('POST', '/v1/threads/messages')[0]?.body).toEqual({ studentId: 'c2', staffId: 's2', text: 'Ananya is better today.' })
+    expect(server.callsTo('POST', '/v1/threads/messages')[0]?.body).toEqual({
+      studentId: 'c2',
+      staffId: 's2',
+      text: 'Ananya is better today.',
+    })
   })
 
   it('blocks over 2000 characters', async () => {
@@ -154,7 +172,10 @@ describe('messages with the class teacher', () => {
   })
 
   it('a refused read is sent once per opening, not again on every refresh', async () => {
-    server.on('POST', '/v1/threads/th1/read', () => ({ status: 403, body: { error: { code: 'forbidden', message: 'Not yours.' } } }))
+    server.on('POST', '/v1/threads/th1/read', () => ({
+      status: 403,
+      body: { error: { code: 'forbidden', message: 'Not yours.' } },
+    }))
     await openPriya()
     await waitFor(() => expect(server.callsTo('POST', '/v1/threads/th1/read')).toHaveLength(1))
     // Refreshes of the threads (the 60-second poll, a write's refetch) don't send it again.
@@ -165,7 +186,9 @@ describe('messages with the class teacher', () => {
     }
     // Given time to come round again, it doesn't: still one.
     await expect(
-      waitFor(() => expect(server.callsTo('POST', '/v1/threads/th1/read').length).toBeGreaterThan(1), { timeout: 1500 }),
+      waitFor(() => expect(server.callsTo('POST', '/v1/threads/th1/read').length).toBeGreaterThan(1), {
+        timeout: 1500,
+      }),
     ).rejects.toThrow()
     expect(server.callsTo('POST', '/v1/threads/th1/read')).toHaveLength(1)
     // The count is back on the list, and opening the thread again tries once more.

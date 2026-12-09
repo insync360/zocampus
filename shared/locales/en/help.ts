@@ -11,7 +11,8 @@ export default {
   'list.mine': 'My tickets',
   'list.school': 'The school’s tickets',
   'list.empty.title': 'No tickets yet',
-  'list.empty.body': 'When something isn’t working or you have a question, raise a ticket and the ZoCampus team will answer here.',
+  'list.empty.body':
+    'When something isn’t working or you have a question, raise a ticket and the ZoCampus team will answer here.',
   'list.raisedBy': 'Raised by {name}',
   'list.waiting': 'Answer waiting',
   'list.updated': 'Updated {when}',
@@ -65,7 +66,8 @@ export default {
   'error.suspended': 'This school’s account is suspended, so tickets can’t be raised here.',
   'error.upload': 'The file could not be uploaded. Check your connection and try again.',
   'demo.title': 'Help works with a real sign-in',
-  'demo.body': 'This is a demo session, so there is no ZoCampus team on the other side. Sign in to your school to raise a ticket.',
+  'demo.body':
+    'This is a demo session, so there is no ZoCampus team on the other side. Sign in to your school to raise a ticket.',
   'supportView.title': 'Tickets aren’t part of a support view',
   'supportView.body': 'A support view reads the school’s data only. The school’s tickets are in the platform console.',
   'category.sign_in': 'Signing in',

@@ -31,7 +31,10 @@ type Href = { pathname: '/(staff)/academics' | '/(staff)/people' | '/(staff)/mon
 /** Where each alert lands (the web's ALERT_ROUTE), and the tab it needs. */
 const ALERT_ROUTE: Record<ApiAttentionAlert['kind'], { tab: TabName; href: Href }> = {
   'syllabus-behind': { tab: 'academics', href: { pathname: '/(staff)/academics', params: { filter: 'behind' } } },
-  'low-attendance': { tab: 'people', href: { pathname: '/(staff)/people', params: { tab: 'students', filter: 'below75' } } },
+  'low-attendance': {
+    tab: 'people',
+    href: { pathname: '/(staff)/people', params: { tab: 'students', filter: 'below75' } },
+  },
   'stale-progress': { tab: 'academics', href: { pathname: '/(staff)/academics', params: { filter: 'stale' } } },
   'fees-pending': { tab: 'money', href: { pathname: '/(staff)/money' } },
   'unmarked-registers': { tab: 'people', href: { pathname: '/(staff)/people', params: { tab: 'staff' } } },
@@ -43,22 +46,34 @@ export function alertText(a: ApiAttentionAlert, t: TFunction, lang: Lang): { tit
     case 'syllabus-behind':
       return {
         title: t('alert.syllabusBehind.title', { count: a.count }),
-        meta: a.items.map((i) => t('alert.syllabusBehind.item', { class: `${i.classLabel} ${i.subject}`, gap: i.gap })).join(', '),
+        meta: a.items
+          .map((i) => t('alert.syllabusBehind.item', { class: `${i.classLabel} ${i.subject}`, gap: i.gap }))
+          .join(', '),
       }
     case 'low-attendance':
-      return { title: t('alert.lowAttendance.title', { count: a.count, threshold: a.threshold }), meta: t('alert.lowAttendance.metaYear') }
+      return {
+        title: t('alert.lowAttendance.title', { count: a.count, threshold: a.threshold }),
+        meta: t('alert.lowAttendance.metaYear'),
+      }
     case 'stale-progress':
       return { title: t('alert.stale.title', { count: a.count }), meta: a.teachers.join(', ') }
     case 'fees-pending':
       return {
         title: t('alert.fees.title', { count: a.count, amount: formatINRShort(a.outstandingPaise / 100) }),
-        meta: a.feeDue ? `${a.feeDue.title} · ${formatDate(parseISODate(a.feeDue.date), { lang })}` : t('alert.fees.metaOverdue'),
+        meta: a.feeDue
+          ? `${a.feeDue.title} · ${formatDate(parseISODate(a.feeDue.date), { lang })}`
+          : t('alert.fees.metaOverdue'),
       }
     case 'unmarked-registers': {
-      const late = a.late.map((r) => t('alert.unmarked.lateItem', { section: r.label, time: formatTime(r.markedAt) })).join(', ')
+      const late = a.late
+        .map((r) => t('alert.unmarked.lateItem', { section: r.label, time: formatTime(r.markedAt) }))
+        .join(', ')
       return {
         title: t('alert.unmarked.title', { count: a.count }),
-        meta: [a.unmarked.map((r) => (r.classTeacher ? `${r.label} (${r.classTeacher})` : r.label)).join(', '), a.late.length ? t('alert.unmarked.late', { list: late }) : '']
+        meta: [
+          a.unmarked.map((r) => (r.classTeacher ? `${r.label} (${r.classTeacher})` : r.label)).join(', '),
+          a.late.length ? t('alert.unmarked.late', { list: late }) : '',
+        ]
           .filter(Boolean)
           .join(' · '),
       }
@@ -88,7 +103,13 @@ export function schoolTiles(d: ApiSchoolDashboard, t: TFunction, c: TFunction): 
       key: 'attendance',
       label: t('today.tile.studentAttendance'),
       value: a && a.rate !== null ? pct(a.rate) : '—',
-      sub: hidden('attendance') ? notShown : a && a.rate === null ? t('today.tile.noRegisters') : d.students ? c('students', { count: formatNumber(d.students.count) }) : '',
+      sub: hidden('attendance')
+        ? notShown
+        : a && a.rate === null
+          ? t('today.tile.noRegisters')
+          : d.students
+            ? c('students', { count: formatNumber(d.students.count) })
+            : '',
       tab: 'people',
       href: { pathname: '/(staff)/people', params: { tab: 'students' } },
     },
@@ -96,7 +117,13 @@ export function schoolTiles(d: ApiSchoolDashboard, t: TFunction, c: TFunction): 
       key: 'staff',
       label: t('today.tile.staffAttendance'),
       value: s && s.rate !== null ? pct(s.rate) : '—',
-      sub: hidden('staff') ? notShown : s ? (s.rate === null ? t('today.tile.noStaff') : t('today.tile.staffSub', { present: s.present, total: s.total })) : '',
+      sub: hidden('staff')
+        ? notShown
+        : s
+          ? s.rate === null
+            ? t('today.tile.noStaff')
+            : t('today.tile.staffSub', { present: s.present, total: s.total })
+          : '',
       tab: 'people',
       href: { pathname: '/(staff)/people', params: { tab: 'staff' } },
     },
@@ -104,7 +131,13 @@ export function schoolTiles(d: ApiSchoolDashboard, t: TFunction, c: TFunction): 
       key: 'fees',
       label: t('today.tile.collectedToday'),
       value: f ? formatINRShort(f.collectedTodayPaise / 100) : '—',
-      sub: hidden('fees') ? notShown : f ? (f.outstandingPaise !== undefined ? t('today.tile.outstandingSub', { amount: formatINRShort(f.outstandingPaise / 100) }) : notShown) : '',
+      sub: hidden('fees')
+        ? notShown
+        : f
+          ? f.outstandingPaise !== undefined
+            ? t('today.tile.outstandingSub', { amount: formatINRShort(f.outstandingPaise / 100) })
+            : notShown
+          : '',
       tab: 'money',
       href: { pathname: '/(staff)/money' },
     },
@@ -112,7 +145,13 @@ export function schoolTiles(d: ApiSchoolDashboard, t: TFunction, c: TFunction): 
       key: 'syllabus',
       label: c('syllabus'),
       value: y && y.actualPct !== null ? `${y.actualPct}%` : '—',
-      sub: hidden('syllabus') ? notShown : y ? (y.expectedPct === null ? t('today.tile.noPlans') : t('today.tile.expectedSub', { pct: `${y.expectedPct}%` })) : '',
+      sub: hidden('syllabus')
+        ? notShown
+        : y
+          ? y.expectedPct === null
+            ? t('today.tile.noPlans')
+            : t('today.tile.expectedSub', { pct: `${y.expectedPct}%` })
+          : '',
       tab: 'academics',
       href: { pathname: '/(staff)/academics' },
     },
@@ -194,7 +233,17 @@ export function PrincipalToday() {
                       key={a.kind}
                       title={text.title}
                       subtitle={text.meta || undefined}
-                      leading={<View style={[styles.dot, { backgroundColor: a.status === 'bad' ? colors.bad : a.status === 'warn' ? colors.warn : colors.ink3 }]} />}
+                      leading={
+                        <View
+                          style={[
+                            styles.dot,
+                            {
+                              backgroundColor:
+                                a.status === 'bad' ? colors.bad : a.status === 'warn' ? colors.warn : colors.ink3,
+                            },
+                          ]}
+                        />
+                      }
                       onPress={go(route.tab, route.href)}
                     />
                   )
@@ -220,7 +269,17 @@ const styles = StyleSheet.create({
   card: { gap: 8 },
   between: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexGrow: 1, flexBasis: '45%', minHeight: sizes.control, gap: 2, padding: 12, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  tile: {
+    flexGrow: 1,
+    flexBasis: '45%',
+    minHeight: sizes.control,
+    gap: 2,
+    padding: 12,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.paper,
+  },
   pressed: { backgroundColor: colors.paper2 },
   dot: { width: 10, height: 10, borderRadius: 5 },
 })

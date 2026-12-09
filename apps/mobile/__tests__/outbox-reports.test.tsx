@@ -4,7 +4,12 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react-native'
 import { ApiError } from '@shared/api/client'
 import type { DrainOutcome, OutboxItem } from '@shared/outbox'
-import { describeOutcome, OutboxReports, useOutboxReporter, useOutboxReports } from '../src/components/staff/outboxReports'
+import {
+  describeOutcome,
+  OutboxReports,
+  useOutboxReporter,
+  useOutboxReports,
+} from '../src/components/staff/outboxReports'
 import { sendThroughOutbox } from '../src/data/staff/attendance'
 import { enqueueOutbox, flushOutbox, resetOutboxForTests, setOutboxIdentity } from '../src/data/staff/outbox'
 import { t as translate, type TFunction } from '../src/i18n'
@@ -43,11 +48,17 @@ afterEach(() => {
 describe('describeOutcome', () => {
   it('names the register someone else marked first', () => {
     const o: DrainOutcome<OutboxItem> = { kind: 'taken', item: item({}), error: taken }
-    expect(describeOutcome(o, t)).toBe("10-A · Period 6 was already marked by Ravi Kumar at 9:05 AM. Your marks weren't saved.")
+    expect(describeOutcome(o, t)).toBe(
+      "10-A · Period 6 was already marked by Ravi Kumar at 9:05 AM. Your marks weren't saved.",
+    )
   })
 
   it('a refused register and one that waited too long', () => {
-    const refused = new ApiError({ status: 422, code: 'validation_failed', message: 'A student on this register has left.' })
+    const refused = new ApiError({
+      status: 422,
+      code: 'validation_failed',
+      message: 'A student on this register has left.',
+    })
     expect(describeOutcome({ kind: 'refused', item: item({}), error: refused }, t)).toBe(
       "The 10-A · Period 6 register wasn't sent. A student on this register has left.",
     )
@@ -58,22 +69,33 @@ describe('describeOutcome', () => {
 
   it('a refused or expired correction', () => {
     const c = item({ kind: 'correction', target: 'reg-1' })
-    const refused = new ApiError({ status: 403, code: 'forbidden', message: 'Only today’s registers can be corrected.' })
-    expect(describeOutcome({ kind: 'refused', item: c, error: refused }, t)).toBe("Changes to 10-A · Period 6 weren't saved. Only today’s registers can be corrected.")
+    const refused = new ApiError({
+      status: 403,
+      code: 'forbidden',
+      message: 'Only today’s registers can be corrected.',
+    })
+    expect(describeOutcome({ kind: 'refused', item: c, error: refused }, t)).toBe(
+      "Changes to 10-A · Period 6 weren't saved. Only today’s registers can be corrected.",
+    )
     expect(describeOutcome({ kind: 'expired', item: c }, t)).toBe(
       "Changes to 10-A · Period 6 weren't saved. It waited on this phone for more than a week without a connection.",
     )
   })
 
   it('a check-in refused as not today says so; other check-in failures name the day', () => {
-    const notToday = new ApiError({ status: 400, code: 'bad_request', message: 'Check in for today.', details: { reason: 'not_today', today: '2026-12-08' } })
+    const notToday = new ApiError({
+      status: 400,
+      code: 'bad_request',
+      message: 'Check in for today.',
+      details: { reason: 'not_today', today: '2026-12-08' },
+    })
     const ci = item({ kind: 'checkIn', target: TODAY, label: undefined })
     expect(describeOutcome({ kind: 'refused', item: ci, error: notToday }, t)).toBe(
       "Your check-in for Mon, 7 Dec wasn't sent: you can only check in on the day. Ask the office to record it.",
     )
-    expect(describeOutcome({ kind: 'expired', item: item({ kind: 'checkOut', target: TODAY, label: undefined }) }, t)).toBe(
-      "You weren't checked out (Mon, 7 Dec). It waited on this phone for more than a week without a connection.",
-    )
+    expect(
+      describeOutcome({ kind: 'expired', item: item({ kind: 'checkOut', target: TODAY, label: undefined }) }, t),
+    ).toBe("You weren't checked out (Mon, 7 Dec). It waited on this phone for more than a week without a connection.")
   })
 
   it('nothing to tell for a sent, replayed or waiting write', () => {
@@ -93,7 +115,13 @@ describe('background reports', () => {
     const server = await signedInStaff()
     server.on('POST', '/v1/attendance/registers', () => ({
       status: 409,
-      body: { error: { code: 'conflict', message: 'This register was already submitted.', details: { reason: 'already_submitted', markedBy: 'Ravi Kumar', markedAt: '09:05' } } },
+      body: {
+        error: {
+          code: 'conflict',
+          message: 'This register was already submitted.',
+          details: { reason: 'already_submitted', markedBy: 'Ravi Kumar', markedAt: '09:05' },
+        },
+      },
     }))
     setOutboxIdentity({ userId: 'u-priya', schoolId: 'aarambh', role: 'teacher' })
     await act(async () => void (await flushOutbox()))
@@ -106,7 +134,13 @@ describe('background reports', () => {
     )
 
     // Saved earlier, sent in the background on reconnect.
-    await enqueueOutbox({ kind: 'register', idempotencyKey: 'k-bg', body: { sectionId: 'sec-10a', date: TODAY, period: 6, marks: [] }, target: `sec-10a:${TODAY}:6`, label: '10-A · Period 6' })
+    await enqueueOutbox({
+      kind: 'register',
+      idempotencyKey: 'k-bg',
+      body: { sectionId: 'sec-10a', date: TODAY, period: 6, marks: [] },
+      target: `sec-10a:${TODAY}:6`,
+      label: '10-A · Period 6',
+    })
     await act(async () => void (await flushOutbox()))
     const text = "10-A · Period 6 was already marked by Ravi Kumar at 9:05 AM. Your marks weren't saved."
     expect((await screen.findAllByText(text)).length).toBeGreaterThan(0)
@@ -115,7 +149,13 @@ describe('background reports', () => {
     // A submit the mark screen is waiting on: the screen tells the person, the background report doesn't.
     let sent: Awaited<ReturnType<typeof sendThroughOutbox>> | undefined
     await act(async () => {
-      sent = await sendThroughOutbox({ kind: 'register', idempotencyKey: 'k-screen', body: { sectionId: 'sec-9b', date: TODAY, period: 3, marks: [] }, target: `sec-9b:${TODAY}:3`, label: '9-B · Period 3' })
+      sent = await sendThroughOutbox({
+        kind: 'register',
+        idempotencyKey: 'k-screen',
+        body: { sectionId: 'sec-9b', date: TODAY, period: 3, marks: [] },
+        target: `sec-9b:${TODAY}:3`,
+        label: '9-B · Period 3',
+      })
     })
     expect(sent).toMatchObject({ kind: 'taken', markedBy: 'Ravi Kumar' })
     await waitFor(() => expect(useOutboxReports.getState().reports.map((r) => r.id)).toEqual(['k-bg']))

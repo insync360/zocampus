@@ -13,7 +13,18 @@ import { appTokens, fail, fakeServer } from './helpers/fakeServer'
 jest.setTimeout(60_000)
 
 const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
-const ALL_ON = { adm: true, stu: true, att: true, aca: true, fin: true, hr: true, com: true, ops: true, rep: true, ai: true }
+const ALL_ON = {
+  adm: true,
+  stu: true,
+  att: true,
+  aca: true,
+  fin: true,
+  hr: true,
+  com: true,
+  ops: true,
+  rep: true,
+  ai: true,
+}
 const A = { id: 'sec-10a', className: '10', sectionName: 'A', label: '10-A' }
 const B = { id: 'sec-6b', className: '6', sectionName: 'B', label: '6-B' }
 
@@ -56,19 +67,43 @@ function serve({ actions = ACTIONS_ALL, whatsapp = 'available', estimate, module
       today: '2026-12-06',
       staff: { id: 'st-meera', employeeId: 'P1', name: 'Meera Nair', designation: 'Principal' },
       children: [],
-      permissions: { scope: 'school', modules: modules ?? { fin: ['view'], hr: ['view'], aca: ['view'] }, fields: { fee_dues: true }, actions },
+      permissions: {
+        scope: 'school',
+        modules: modules ?? { fin: ['view'], hr: ['view'], aca: ['view'] },
+        fields: { fee_dues: true },
+        actions,
+      },
       session: { method: 'password', expiresAt: '2027-12-05T00:00:00Z', idleExpiresAt: '2027-06-05T00:00:00Z' },
     },
   }))
   server.on('GET', '/v1/school', () => ({
     status: 200,
-    body: { name: AARAMBH.name, subdomain: 'aarambh', lifecycleState: 'live', readOnly: false, isDemo: false, testMode: null, paymentMode: 'live', modules: ALL_ON, available: ALL_ON, menus: {} },
+    body: {
+      name: AARAMBH.name,
+      subdomain: 'aarambh',
+      lifecycleState: 'live',
+      readOnly: false,
+      isDemo: false,
+      testMode: null,
+      paymentMode: 'live',
+      modules: ALL_ON,
+      available: ALL_ON,
+      menus: {},
+    },
   }))
   // People: students
-  server.on('GET', '/v1/sections', () => ({ status: 200, body: [A, B].map((s) => ({ ...s, academicYearId: 'y', room: null, classTeacherId: null, classSortOrder: 1 })) }))
+  server.on('GET', '/v1/sections', () => ({
+    status: 200,
+    body: [A, B].map((s) => ({ ...s, academicYearId: 'y', room: null, classTeacherId: null, classSortOrder: 1 })),
+  }))
   server.on('GET', '/v1/students', () => ({
     status: 200,
-    body: { items: [student('s1', 'Rahul', A, 12), student('s2', 'Kiara', A, 22), student('s3', 'Tara', B, 5)], total: 3, page: 1, limit: 100 },
+    body: {
+      items: [student('s1', 'Rahul', A, 12), student('s2', 'Kiara', A, 22), student('s3', 'Tara', B, 5)],
+      total: 3,
+      page: 1,
+      limit: 100,
+    },
   }))
   server.on('GET', '/v1/dashboard/students', () => ({
     status: 200,
@@ -86,36 +121,124 @@ function serve({ actions = ACTIONS_ALL, whatsapp = 'available', estimate, module
   }))
   server.on('GET', '/v1/attendance/overview', () => ({
     status: 200,
-    body: { date: '2026-12-06', sections: [], absentees: [{ student: { id: 's1', admissionNo: 'x', firstName: 'Rahul', lastName: 'Rao', rollNo: 12 }, sectionId: A.id, period: null }] },
+    body: {
+      date: '2026-12-06',
+      sections: [],
+      absentees: [
+        {
+          student: { id: 's1', admissionNo: 'x', firstName: 'Rahul', lastName: 'Rao', rollNo: 12 },
+          sectionId: A.id,
+          period: null,
+        },
+      ],
+    },
   }))
   // People: staff and leave
   const hrStaff = { id: 'st-ravi', employeeId: 'T2', name: 'Ravi Kumar', designation: 'TGT', department: 'Science' }
   let leaveStatus = 'pending'
   const request = () => ({
-    id: 'lr1', staff: hrStaff, typeCode: 'CL', from: '2026-12-10', to: '2026-12-11', halfDay: false, halfDays: 4, paid: true, reason: 'Family function',
-    status: leaveStatus, appliedAt: '2026-12-05T04:00:00Z', appliedOn: '2026-12-05', decidedAt: null, decidedOn: null, decidedBy: null, decisionNote: null, cancelledAt: null, cancelledBy: null, cancelReason: null,
+    id: 'lr1',
+    staff: hrStaff,
+    typeCode: 'CL',
+    from: '2026-12-10',
+    to: '2026-12-11',
+    halfDay: false,
+    halfDays: 4,
+    paid: true,
+    reason: 'Family function',
+    status: leaveStatus,
+    appliedAt: '2026-12-05T04:00:00Z',
+    appliedOn: '2026-12-05',
+    decidedAt: null,
+    decidedOn: null,
+    decidedBy: null,
+    decisionNote: null,
+    cancelledAt: null,
+    cancelledBy: null,
+    cancelReason: null,
   })
   server.on('GET', '/v1/staff', () => ({
     status: 200,
     body: {
       items: [
-        { id: 'st-ravi', employeeId: 'T2', name: 'Ravi Kumar', staffType: 'teaching', department: 'Science', designation: 'TGT', phone: null, email: null, qualification: null, joiningDate: '2020-06-01', employmentType: 'permanent', status: 'active', lastWorkingDay: null, reportingToId: null, classTeacherOf: [], createdAt: '2020-06-01T00:00:00Z' },
+        {
+          id: 'st-ravi',
+          employeeId: 'T2',
+          name: 'Ravi Kumar',
+          staffType: 'teaching',
+          department: 'Science',
+          designation: 'TGT',
+          phone: null,
+          email: null,
+          qualification: null,
+          joiningDate: '2020-06-01',
+          employmentType: 'permanent',
+          status: 'active',
+          lastWorkingDay: null,
+          reportingToId: null,
+          classTeacherOf: [],
+          createdAt: '2020-06-01T00:00:00Z',
+        },
       ],
-      total: 1, page: 1, limit: 100,
+      total: 1,
+      page: 1,
+      limit: 100,
     },
   }))
-  server.on('GET', '/v1/dashboard/staff', () => ({ status: 200, body: { today: '2026-12-06', from: '2026-04-01', staff: [{ staffId: 'st-ravi', employeeId: 'T2', attendancePct: 92, days: 100 }] } }))
-  server.on('GET', '/v1/attendance/staff-days', () => ({ status: 200, body: { items: [{ staffId: 'st-ravi', employeeId: 'T2', date: '2026-12-06', status: 'present', checkIn: '08:21', checkOut: null, source: 'app', reason: null, recordedByName: null, recordedAtTime: '08:21' }] } }))
+  server.on('GET', '/v1/dashboard/staff', () => ({
+    status: 200,
+    body: {
+      today: '2026-12-06',
+      from: '2026-04-01',
+      staff: [{ staffId: 'st-ravi', employeeId: 'T2', attendancePct: 92, days: 100 }],
+    },
+  }))
+  server.on('GET', '/v1/attendance/staff-days', () => ({
+    status: 200,
+    body: {
+      items: [
+        {
+          staffId: 'st-ravi',
+          employeeId: 'T2',
+          date: '2026-12-06',
+          status: 'present',
+          checkIn: '08:21',
+          checkOut: null,
+          source: 'app',
+          reason: null,
+          recordedByName: null,
+          recordedAtTime: '08:21',
+        },
+      ],
+    },
+  }))
   server.on('GET', '/v1/hr/leave/balances', () => ({
     status: 200,
     body: {
-      year: null, today: '2026-12-06', calendar: { workingDays: [1, 2, 3, 4, 5, 6], holidays: [] },
-      types: [{ code: 'CL', name: 'Casual leave', paid: true, quotaHalfDays: 24, carryForwardMaxHalfDays: 0, sortOrder: 1 }],
+      year: null,
+      today: '2026-12-06',
+      calendar: { workingDays: [1, 2, 3, 4, 5, 6], holidays: [] },
+      types: [
+        { code: 'CL', name: 'Casual leave', paid: true, quotaHalfDays: 24, carryForwardMaxHalfDays: 0, sortOrder: 1 },
+      ],
       staff: [hrStaff],
-      balances: [{ staffId: 'st-ravi', typeCode: 'CL', entitledHalfDays: 24, adjustedHalfDays: 0, usedHalfDays: 8, availableHalfDays: 16, pendingHalfDays: 4 }],
+      balances: [
+        {
+          staffId: 'st-ravi',
+          typeCode: 'CL',
+          entitledHalfDays: 24,
+          adjustedHalfDays: 0,
+          usedHalfDays: 8,
+          availableHalfDays: 16,
+          pendingHalfDays: 4,
+        },
+      ],
     },
   }))
-  server.on('GET', '/v1/hr/leave/requests', () => ({ status: 200, body: { items: [request()], total: 1, page: 1, limit: 100 } }))
+  server.on('GET', '/v1/hr/leave/requests', () => ({
+    status: 200,
+    body: { items: [request()], total: 1, page: 1, limit: 100 },
+  }))
   server.on('POST', '/v1/hr/leave/requests/lr1/decision', (call) => {
     leaveStatus = (call.body as { decision: string }).decision
     return { status: 200, body: request() }
@@ -123,14 +246,41 @@ function serve({ actions = ACTIONS_ALL, whatsapp = 'available', estimate, module
   // Money
   server.on('GET', '/v1/fees/summary', () => ({
     status: 200,
-    body: { today: '2026-12-06', yearLabel: '2026-27', collectedTodayPaise: 245_000_00, receiptsToday: 12, collectedThisMonthPaise: 1_840_000_00, collectedThisYearPaise: 9_000_000_00, outstandingPaise: 620_000_00, outstandingStudents: 127, duePaise: 700_000_00, dueStudents: 140, collectionRate: 0.89, daily: [], monthly: [] },
+    body: {
+      today: '2026-12-06',
+      yearLabel: '2026-27',
+      collectedTodayPaise: 245_000_00,
+      receiptsToday: 12,
+      collectedThisMonthPaise: 1_840_000_00,
+      collectedThisYearPaise: 9_000_000_00,
+      outstandingPaise: 620_000_00,
+      outstandingStudents: 127,
+      duePaise: 700_000_00,
+      dueStudents: 140,
+      collectionRate: 0.89,
+      daily: [],
+      monthly: [],
+    },
   }))
   server.on('GET', '/v1/fees/defaulters', () => ({
     status: 200,
     body: {
       today: '2026-12-06',
       items: [
-        { student: { id: 's1', name: 'Rahul Rao', admissionNo: 'APS-12', sectionLabel: '10-A', rollNo: 12 }, sectionId: A.id, guardianName: 'Suresh Rao', guardianPhone: '+919845022187', duePaise: 2_000_000, overduePaise: 2_000_000, since: '2026-09-15', daysOverdue: 82, bucket: '61-90', ageing: {}, lastReminder: null, reachable: true },
+        {
+          student: { id: 's1', name: 'Rahul Rao', admissionNo: 'APS-12', sectionLabel: '10-A', rollNo: 12 },
+          sectionId: A.id,
+          guardianName: 'Suresh Rao',
+          guardianPhone: '+919845022187',
+          duePaise: 2_000_000,
+          overduePaise: 2_000_000,
+          since: '2026-09-15',
+          daysOverdue: 82,
+          bucket: '61-90',
+          ageing: {},
+          lastReminder: null,
+          reachable: true,
+        },
       ],
       nextCursor: null,
       totals: { students: 1, overduePaise: 2_000_000, duePaise: 2_000_000, ageing: {} },
@@ -138,56 +288,174 @@ function serve({ actions = ACTIONS_ALL, whatsapp = 'available', estimate, module
   }))
   server.on('GET', '/v1/fees/reports/outstanding', () => ({
     status: 200,
-    body: { today: '2026-12-06', rows: [{ sectionId: A.id, sectionLabel: '10-A', className: '10', students: 40, dueStudents: 5, overdueStudents: 3, duePaise: 5_000_000, overduePaise: 3_000_000, creditPaise: 0, ageing: {} }], totals: {}, unreadable: 0 },
+    body: {
+      today: '2026-12-06',
+      rows: [
+        {
+          sectionId: A.id,
+          sectionLabel: '10-A',
+          className: '10',
+          students: 40,
+          dueStudents: 5,
+          overdueStudents: 3,
+          duePaise: 5_000_000,
+          overduePaise: 3_000_000,
+          creditPaise: 0,
+          ageing: {},
+        },
+      ],
+      totals: {},
+      unreadable: 0,
+    },
   }))
   server.on('GET', '/v1/fees/reports/collections', () => ({
     status: 200,
-    body: { from: '2026-04-01', to: '2026-12-06', count: 300, totalPaise: 9_000_000_00, days: [], byMode: [{ key: 'cash', count: 100, amountPaise: 3_000_000_00 }], byClass: [{ key: '10', count: 100, amountPaise: 2_000_000_00 }], bySection: [], byHead: [], cancelledCount: 0, cancelledPaise: 0, refundedPaise: 0 },
+    body: {
+      from: '2026-04-01',
+      to: '2026-12-06',
+      count: 300,
+      totalPaise: 9_000_000_00,
+      days: [],
+      byMode: [{ key: 'cash', count: 100, amountPaise: 3_000_000_00 }],
+      byClass: [{ key: '10', count: 100, amountPaise: 2_000_000_00 }],
+      bySection: [],
+      byHead: [],
+      cancelledCount: 0,
+      cancelledPaise: 0,
+      refundedPaise: 0,
+    },
   }))
   server.on('GET', '/v1/fees/reminders/channels', () => ({ status: 200, body: { app: 'available', whatsapp } }))
   server.on('POST', '/v1/fees/reminders/estimate', () => ({
     status: 200,
-    body: estimate ?? { selected: 1, accounts: 1, skipped: { nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0, not_reachable: 0 }, inApp: 1, whatsapp: 1, sms: 0, notReached: 0, estimatedPaise: 40, estimatedByChannel: { whatsapp: 40, sms: 0 }, perMessagePaise: { whatsapp: 40, sms: null }, overduePaise: 2_000_000 },
+    body: estimate ?? {
+      selected: 1,
+      accounts: 1,
+      skipped: { nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0, not_reachable: 0 },
+      inApp: 1,
+      whatsapp: 1,
+      sms: 0,
+      notReached: 0,
+      estimatedPaise: 40,
+      estimatedByChannel: { whatsapp: 40, sms: 0 },
+      perMessagePaise: { whatsapp: 40, sms: null },
+      overduePaise: 2_000_000,
+    },
   }))
   server.on('POST', '/v1/fees/reminders', () => ({
     status: 200,
-    body: { id: 'run1', sentOn: '2026-12-06', accounts: 1, skipped: { nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0, not_reachable: 0 }, inApp: 1, paidFamilies: 1, estimatedPaise: 40 },
+    body: {
+      id: 'run1',
+      sentOn: '2026-12-06',
+      accounts: 1,
+      skipped: { nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0, not_reachable: 0 },
+      inApp: 1,
+      paidFamilies: 1,
+      estimatedPaise: 40,
+    },
   }))
   // Academics
   const plan = (id: string, subject: string, gap: number, lastUpdated: string) => ({
-    id, sectionId: A.id, subjectId: subject, teacherId: 't1', lastUpdated, tracked: false, expectedPct: 75, actualPct: 75 - gap, gap, behind: gap > 10, stale: false,
-    chapters: [{ id: `${id}c1`, position: 1, title: 'Quadratic Equations', targetStart: '2026-10-01', targetEnd: '2026-10-30', actualEnd: null, progressPct: 40, status: 'in_progress', note: null }],
+    id,
+    sectionId: A.id,
+    subjectId: subject,
+    teacherId: 't1',
+    lastUpdated,
+    tracked: false,
+    expectedPct: 75,
+    actualPct: 75 - gap,
+    gap,
+    behind: gap > 10,
+    stale: false,
+    chapters: [
+      {
+        id: `${id}c1`,
+        position: 1,
+        title: 'Quadratic Equations',
+        targetStart: '2026-10-01',
+        targetEnd: '2026-10-30',
+        actualEnd: null,
+        progressPct: 40,
+        status: 'in_progress',
+        note: null,
+      },
+    ],
   })
   server.on('GET', '/v1/syllabus/plans', () => ({
     status: 200,
     body: {
-      today: '2026-12-06', weekStart: '2026-11-30',
+      today: '2026-12-06',
+      weekStart: '2026-11-30',
       plans: [plan('p1', 'sub-m', 14, '2026-11-20'), plan('p2', 'sub-s', 2, '2026-12-04')],
-      refs: { sections: [A], subjects: [{ id: 'sub-m', code: 'MAT', name: 'Mathematics', shortName: 'Maths' }, { id: 'sub-s', code: 'SCI', name: 'Science', shortName: 'Science' }], teachers: [{ id: 't1', employeeId: 'T1', name: 'Priya Sharma' }] },
+      refs: {
+        sections: [A],
+        subjects: [
+          { id: 'sub-m', code: 'MAT', name: 'Mathematics', shortName: 'Maths' },
+          { id: 'sub-s', code: 'SCI', name: 'Science', shortName: 'Science' },
+        ],
+        teachers: [{ id: 't1', employeeId: 'T1', name: 'Priya Sharma' }],
+      },
     },
   }))
   server.on('POST', '/v1/syllabus/plans/p1/nudge', () => ({ status: 200, body: { planId: 'p1', notified: true } }))
   server.on('GET', '/v1/exams', () => ({
     status: 200,
     body: {
-      today: '2026-12-06', gradingScheme: 'cbse',
+      today: '2026-12-06',
+      gradingScheme: 'cbse',
       refs: { sections: [A], subjects: [], teachers: [] },
       exams: [
         { id: 'e1', name: 'Unit Test 1', term: 'Term 1', status: 'published', publishedOn: '2026-08-28', papers: [] },
-        { id: 'e2', name: 'Mid-term', term: 'Term 2', status: 'marks_entry', publishedOn: null, papers: [
-          { id: 'pp1', examId: 'e2', sectionId: A.id, subjectId: 'sub-m', maxMarks: 80, date: '2026-12-10', status: 'submitted', entered: 40, total: 40 },
-          { id: 'pp2', examId: 'e2', sectionId: A.id, subjectId: 'sub-s', maxMarks: 80, date: '2026-12-11', status: 'draft', entered: 0, total: 40 },
-        ] },
+        {
+          id: 'e2',
+          name: 'Mid-term',
+          term: 'Term 2',
+          status: 'marks_entry',
+          publishedOn: null,
+          papers: [
+            {
+              id: 'pp1',
+              examId: 'e2',
+              sectionId: A.id,
+              subjectId: 'sub-m',
+              maxMarks: 80,
+              date: '2026-12-10',
+              status: 'submitted',
+              entered: 40,
+              total: 40,
+            },
+            {
+              id: 'pp2',
+              examId: 'e2',
+              sectionId: A.id,
+              subjectId: 'sub-s',
+              maxMarks: 80,
+              date: '2026-12-11',
+              status: 'draft',
+              entered: 0,
+              total: 40,
+            },
+          ],
+        },
       ],
     },
   }))
   server.on('GET', '/v1/exams/e1/analysis', () => ({
     status: 200,
     body: {
-      examId: 'e1', scores: [], previous: null, gradingScheme: 'cbse',
-      byClass: [{ sectionId: A.id, students: 40, avgPct: 78.4, top: [{ studentId: 's2', name: 'Kiara Rao', pct: 96.2 }] }],
+      examId: 'e1',
+      scores: [],
+      previous: null,
+      gradingScheme: 'cbse',
+      byClass: [
+        { sectionId: A.id, students: 40, avgPct: 78.4, top: [{ studentId: 's2', name: 'Kiara Rao', pct: 96.2 }] },
+      ],
       bySubject: [{ subjectId: 'sub-m', avgPct: 71.5 }],
-      refs: { sections: [A], subjects: [{ id: 'sub-m', code: 'MAT', name: 'Mathematics', shortName: 'Maths' }], teachers: [] },
+      refs: {
+        sections: [A],
+        subjects: [{ id: 'sub-m', code: 'MAT', name: 'Mathematics', shortName: 'Maths' }],
+        teachers: [],
+      },
     },
   }))
 }
@@ -199,7 +467,9 @@ beforeEach(async () => {
   queryClient.clear()
   server = fakeServer()
   globalThis.fetch = server.fetch as unknown as typeof fetch
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
   usePrefs.setState({ language: 'en', school: AARAMBH, role: 'principal', roles: ['principal'], selectedChildId: null })
   await saveTokens(appTokens(1, 'principal'))
 })
@@ -288,10 +558,30 @@ describe('People: staff, leave decisions in flight and gaps', () => {
     serve()
     const ravi = { id: 'st-ravi', employeeId: 'T2', name: 'Ravi Kumar', designation: 'TGT', department: 'Science' }
     const req = (id: string, who: string) => ({
-      id, staff: { ...ravi, id: `st-${who}`, name: who }, typeCode: 'CL', from: '2026-12-10', to: '2026-12-10', halfDay: false, halfDays: 2, paid: true, reason: `r-${who}`,
-      status: 'pending', appliedAt: '2026-12-05T04:00:00Z', appliedOn: '2026-12-05', decidedAt: null, decidedOn: null, decidedBy: null, decisionNote: null, cancelledAt: null, cancelledBy: null, cancelReason: null,
+      id,
+      staff: { ...ravi, id: `st-${who}`, name: who },
+      typeCode: 'CL',
+      from: '2026-12-10',
+      to: '2026-12-10',
+      halfDay: false,
+      halfDays: 2,
+      paid: true,
+      reason: `r-${who}`,
+      status: 'pending',
+      appliedAt: '2026-12-05T04:00:00Z',
+      appliedOn: '2026-12-05',
+      decidedAt: null,
+      decidedOn: null,
+      decidedBy: null,
+      decisionNote: null,
+      cancelledAt: null,
+      cancelledBy: null,
+      cancelReason: null,
     })
-    server.on('GET', '/v1/hr/leave/requests', () => ({ status: 200, body: { items: [req('lrA', 'Anita Das'), req('lrB', 'Bala Rao')], total: 2, page: 1, limit: 100 } }))
+    server.on('GET', '/v1/hr/leave/requests', () => ({
+      status: 200,
+      body: { items: [req('lrA', 'Anita Das'), req('lrB', 'Bala Rao')], total: 2, page: 1, limit: 100 },
+    }))
     let release: () => void = () => undefined
     const gate = new Promise<void>((r) => (release = r))
     server.on('POST', '/v1/hr/leave/requests/lrA/decision', async () => {
@@ -365,7 +655,10 @@ describe('Money', () => {
     // Nothing has been sent yet; the estimate is on screen with its cost.
     expect(server.callsTo('POST', '/v1/fees/reminders')).toHaveLength(0)
     expect(await screen.findByText(/1 parent on WhatsApp · 1 in the app · ≈ ₹0.40/)).toBeTruthy()
-    expect(server.callsTo('POST', '/v1/fees/reminders/estimate')[0]?.body).toEqual({ studentIds: ['s1'], channel: 'whatsapp' })
+    expect(server.callsTo('POST', '/v1/fees/reminders/estimate')[0]?.body).toEqual({
+      studentIds: ['s1'],
+      channel: 'whatsapp',
+    })
     const sends = screen.getAllByRole('button', { name: 'Send on WhatsApp' })
     await fireEvent.press(sends[sends.length - 1]!)
     await waitFor(() => expect(server.callsTo('POST', '/v1/fees/reminders')).toHaveLength(1))
@@ -376,7 +669,21 @@ describe('Money', () => {
   })
 
   it('send stays off when no whatsapp message would go', async () => {
-    serve({ estimate: { selected: 1, accounts: 1, skipped: { nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0, not_reachable: 0 }, inApp: 1, whatsapp: 0, sms: 0, notReached: 1, estimatedPaise: 0, estimatedByChannel: { whatsapp: 0, sms: 0 }, perMessagePaise: { whatsapp: null, sms: null }, overduePaise: 1 } })
+    serve({
+      estimate: {
+        selected: 1,
+        accounts: 1,
+        skipped: { nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0, not_reachable: 0 },
+        inApp: 1,
+        whatsapp: 0,
+        sms: 0,
+        notReached: 1,
+        estimatedPaise: 0,
+        estimatedByChannel: { whatsapp: 0, sms: 0 },
+        perMessagePaise: { whatsapp: null, sms: null },
+        overduePaise: 1,
+      },
+    })
     await open('/(staff)/money')
     await fireEvent.press(await screen.findByRole('button', { name: 'Send on WhatsApp' }))
     expect(await screen.findByText(/No WhatsApp message can go now/)).toBeTruthy()

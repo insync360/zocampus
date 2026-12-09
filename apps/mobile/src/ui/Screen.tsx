@@ -14,7 +14,11 @@ export function Screen({ children, scroll = true }: ScreenProps) {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
           {children}
         </ScrollView>
       ) : (
@@ -24,7 +28,10 @@ export function Screen({ children, scroll = true }: ScreenProps) {
   )
 }
 
-export interface ListScreenProps<T> extends Omit<FlatListProps<T>, 'ListHeaderComponent' | 'ListFooterComponent' | 'contentContainerStyle' | 'style'> {
+export interface ListScreenProps<T> extends Omit<
+  FlatListProps<T>,
+  'ListHeaderComponent' | 'ListFooterComponent' | 'contentContainerStyle' | 'style'
+> {
   /** Everything above the rows (title, tabs, filters). It scrolls with them, as it would in a Screen. */
   top: ReactNode
   /** Everything below the rows. */

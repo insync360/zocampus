@@ -10,10 +10,25 @@ export interface Chip<K extends string> {
   name?: string
 }
 
-export function ChipRow<K extends string>({ label, chips, active, onChange }: { label: string; chips: ReadonlyArray<Chip<K>>; active: K; onChange: (key: K) => void }) {
+export function ChipRow<K extends string>({
+  label,
+  chips,
+  active,
+  onChange,
+}: {
+  label: string
+  chips: ReadonlyArray<Chip<K>>
+  active: K
+  onChange: (key: K) => void
+}) {
   const accent = useRoleAccent()
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} contentContainerStyle={styles.row}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityLabel={label}
+      contentContainerStyle={styles.row}
+    >
       {chips.map((chip) => {
         const selected = chip.key === active
         return (
@@ -37,5 +52,13 @@ export function ChipRow<K extends string>({ label, chips, active, onChange }: { 
 
 const styles = StyleSheet.create({
   row: { gap: 8 },
-  chip: { minHeight: sizes.control, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  chip: {
+    minHeight: sizes.control,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.paper,
+  },
 })

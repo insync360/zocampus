@@ -97,7 +97,8 @@ function updateRefused(fn: (list: RefusedVisit[]) => RefusedVisit[]): Promise<Re
 }
 
 export const loadRefusedVisits = () => updateRefused((list) => (Array.isArray(list) ? list : []))
-export const addRefusedVisit = (entry: RefusedVisit) => updateRefused((list) => [...list.filter((r) => r.item.id !== entry.item.id), entry])
+export const addRefusedVisit = (entry: RefusedVisit) =>
+  updateRefused((list) => [...list.filter((r) => r.item.id !== entry.item.id), entry])
 /**
  * Takes a refused visit off the list; returns it (null when it wasn't there). With `at`, only the entry refused at that
  * time: a newer refusal of the same visit (its resend refused again meanwhile) stays listed.
@@ -140,7 +141,8 @@ export function isVisitReady(item: Pick<OutboxItem, 'id' | 'kind'>, now: number 
 
 function failedAnswer(id: string): void {
   const failures = (backoff.get(id)?.failures ?? 0) + 1
-  const wait = failures < BACKOFF_AFTER ? 0 : Math.min(BACKOFF_FIRST_MS * 2 ** (failures - BACKOFF_AFTER), BACKOFF_MAX_MS)
+  const wait =
+    failures < BACKOFF_AFTER ? 0 : Math.min(BACKOFF_FIRST_MS * 2 ** (failures - BACKOFF_AFTER), BACKOFF_MAX_MS)
   backoff.set(id, { failures, nextAt: Date.now() + wait })
 }
 
@@ -168,17 +170,26 @@ export function refusedReason(error: unknown): RefusedReason {
   return 'unknown'
 }
 
-export const isFieldAccessRemoved = (error: unknown) => error instanceof ApiError && error.code === ADMISSIONS_ERRORS.fieldAccessRemoved
+export const isFieldAccessRemoved = (error: unknown) =>
+  error instanceof ApiError && error.code === ADMISSIONS_ERRORS.fieldAccessRemoved
 
 async function uploadPhoto(itemId: string, photo: NonNullable<VisitOutboxBody['photo']>): Promise<string> {
   const known = await uploadedId(itemId)
   if (known) return known
   if (!photoExists(photo.uri)) {
     // The phone lost the file (storage cleared): sending again can't help; the person decides.
-    throw new ApiError({ code: 'bad_request', status: 400, message: 'The visit photo is no longer on this phone.', details: { reason: PHOTO_NOT_ON_PHONE } })
+    throw new ApiError({
+      code: 'bad_request',
+      status: 400,
+      message: 'The visit photo is no longer on this phone.',
+      details: { reason: PHOTO_NOT_ON_PHONE },
+    })
   }
   const once = async () => {
-    const ticket = await admissionsApi.requestPhotoUpload({ contentType: 'image/jpeg', sizeBytes: photo.sizeBytes }, newIdempotencyKey())
+    const ticket = await admissionsApi.requestPhotoUpload(
+      { contentType: 'image/jpeg', sizeBytes: photo.sizeBytes },
+      newIdempotencyKey(),
+    )
     await putUpload(sendFetch, ticket, await readPhotoBody(photo.uri))
     return ticket.uploadId
   }
@@ -192,7 +203,12 @@ async function uploadPhoto(itemId: string, photo: NonNullable<VisitOutboxBody['p
       uploadId = await once()
     } catch (again) {
       if (!isStorageRefusal(again)) throw again
-      throw new ApiError({ code: 'bad_request', status: 400, message: 'The visit photo could not be uploaded.', details: { reason: UPLOAD_REFUSED } })
+      throw new ApiError({
+        code: 'bad_request',
+        status: 400,
+        message: 'The visit photo could not be uploaded.',
+        details: { reason: UPLOAD_REFUSED },
+      })
     }
   }
   await rememberUpload(itemId, uploadId)
@@ -200,7 +216,12 @@ async function uploadPhoto(itemId: string, photo: NonNullable<VisitOutboxBody['p
 }
 
 /** Storage answered the PUT with a final 4xx (not 408 or 429, which are worth sending again). */
-const isStorageRefusal = (error: unknown) => error instanceof UploadError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429
+const isStorageRefusal = (error: unknown) =>
+  error instanceof UploadError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 408 &&
+  error.status !== 429
 
 /** Storage refused the photo twice. */
 export const UPLOAD_REFUSED = 'upload_refused'
@@ -231,7 +252,8 @@ const PHOTO_MISSING = 'photo_missing'
 /** One send of a visit item: the photo, then the visit, under the item's own key. Throws as the API answered. */
 export async function sendVisitItem(item: OutboxItem): Promise<VisitResult> {
   const { input, photo } = visitBodyOf(item)
-  const post = (photoUploadId: string | null) => admissionsApi.recordVisit({ lead: input.lead, visit: { ...input.visit, photoUploadId } }, item.idempotencyKey)
+  const post = (photoUploadId: string | null) =>
+    admissionsApi.recordVisit({ lead: input.lead, visit: { ...input.visit, photoUploadId } }, item.idempotencyKey)
   try {
     let result: VisitResult
     try {

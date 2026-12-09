@@ -47,7 +47,15 @@ afterEach(() => jest.restoreAllMocks())
 describe('the mock-location flag on iOS', () => {
   it('a fix with no `mocked` (iOS never sets it) is not mocked, and the visit says mockLocation: false', async () => {
     location.getCurrentPositionAsync.mockResolvedValue({
-      coords: { latitude: 12.97, longitude: 77.59, accuracy: 8, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+      coords: {
+        latitude: 12.97,
+        longitude: 77.59,
+        accuracy: 8,
+        altitude: null,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+      },
       timestamp: 1_765_000_000_000,
     } as Location.LocationObject)
     const fix = await readFix()
@@ -67,7 +75,15 @@ describe('the mock-location flag on iOS', () => {
 
   it('an accuracy the phone does not give is Infinity, not a crash', async () => {
     location.getCurrentPositionAsync.mockResolvedValue({
-      coords: { latitude: 1, longitude: 2, accuracy: null, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+      coords: {
+        latitude: 1,
+        longitude: 2,
+        accuracy: null,
+        altitude: null,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+      },
       timestamp: 1,
     } as Location.LocationObject)
     expect((await readFix())?.accuracyM).toBe(Number.POSITIVE_INFINITY)
@@ -89,7 +105,11 @@ describe('push on iOS', () => {
     prefs.setState({ school: { subdomain: 'aarambh', name: 'Aarambh' }, role: 'parent', roles: ['parent'] })
     const app = createAppApi({ baseUrl: 'https://api.staging.zocampus.in', fetch: server.fetch, versionCode: 2, prefs })
     await saveTokens(appTokens(1, 'parent'))
-    notifications.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true, status: 'granted' } as never)
+    notifications.getPermissionsAsync.mockResolvedValue({
+      granted: true,
+      canAskAgain: true,
+      status: 'granted',
+    } as never)
     const result = await registerPush({ api: app.api, prefs, variant: 'staging' })
     return { result, puts: server.callsTo('PUT', '/v1/push/devices') }
   }
@@ -108,7 +128,10 @@ describe('push on iOS', () => {
     jest.replaceProperty(Platform, 'OS', 'android')
     notifications.getDevicePushTokenAsync.mockResolvedValue({ type: 'android', data: 'fcm-token-1' })
     const { result, puts } = await register()
-    expect(notifications.setNotificationChannelAsync).toHaveBeenCalledWith('default', expect.objectContaining({ name: 'ZoCampus' }))
+    expect(notifications.setNotificationChannelAsync).toHaveBeenCalledWith(
+      'default',
+      expect.objectContaining({ name: 'ZoCampus' }),
+    )
     expect(result).toBe('registered')
     expect(puts[0]!.body).toEqual({ fcmToken: 'fcm-token-1', platform: 'android', variant: 'staging' })
   })

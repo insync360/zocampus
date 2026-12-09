@@ -116,7 +116,14 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       </View>
       {/* Its own Modal (an Android window shown after any open sheet), so nothing can sit above it. */}
       {showing ? (
-        <Modal testID="app-lock-modal" visible transparent={false} animationType="none" statusBarTranslucent onRequestClose={swallowBack}>
+        <Modal
+          testID="app-lock-modal"
+          visible
+          transparent={false}
+          animationType="none"
+          statusBarTranslucent
+          onRequestClose={swallowBack}
+        >
           {lockScreen}
         </Modal>
       ) : null}

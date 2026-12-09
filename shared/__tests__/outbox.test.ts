@@ -2,7 +2,15 @@
 // while offline and resent with the same Idempotency-Key until the server accepts or refuses them for good.
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/errors'
-import { createOutbox, isAlreadySubmitted, isOutboxItemExpired, isRetryable, OUTBOX_TTL_MS, type OutboxItem, type OutboxStore } from '../outbox'
+import {
+  createOutbox,
+  isAlreadySubmitted,
+  isOutboxItemExpired,
+  isRetryable,
+  OUTBOX_TTL_MS,
+  type OutboxItem,
+  type OutboxStore,
+} from '../outbox'
 
 const DAY = 24 * 60 * 60 * 1000
 const T0 = Date.parse('2026-12-07T08:00:00Z')
@@ -41,7 +49,12 @@ function item(over: Partial<OutboxItem> = {}): OutboxItem {
 
 const offline = () => new ApiError({ code: 'network_error', status: 0, message: 'offline' })
 const taken = () =>
-  new ApiError({ code: 'conflict', status: 409, message: 'taken', details: { reason: 'already_submitted', markedBy: 'Ravi Kumar', markedAt: '08:55' } })
+  new ApiError({
+    code: 'conflict',
+    status: 409,
+    message: 'taken',
+    details: { reason: 'already_submitted', markedBy: 'Ravi Kumar', markedAt: '08:55' },
+  })
 
 describe('offline outbox', () => {
   it('queued register sends once on reconnect with the same key', async () => {
@@ -94,7 +107,10 @@ describe('offline outbox', () => {
 
   it('stops when the session no longer matches the item mid-flush', async () => {
     let who = PRIYA.userId
-    const store = memoryStore([item({ id: 'a', idempotencyKey: 'a', createdAt: T0 }), item({ id: 'b', idempotencyKey: 'b', createdAt: T0 + 1 })])
+    const store = memoryStore([
+      item({ id: 'a', idempotencyKey: 'a', createdAt: T0 }),
+      item({ id: 'b', idempotencyKey: 'b', createdAt: T0 + 1 }),
+    ])
     const sentAs: string[] = []
     const outbox = createOutbox({
       store,
@@ -130,8 +146,15 @@ describe('offline outbox', () => {
 
   it('permanent 4xx drops with a reported failure', async () => {
     const refused = new ApiError({ code: 'validation_failed', status: 400, message: 'bad' })
-    const store = memoryStore([item({ id: 'bad', idempotencyKey: 'bad', createdAt: T0 }), item({ id: 'good', idempotencyKey: 'good', createdAt: T0 + 1 })])
-    const outbox = createOutbox({ store, now: () => T0, send: async (i) => (i.id === 'bad' ? Promise.reject(refused) : { ok: true }) })
+    const store = memoryStore([
+      item({ id: 'bad', idempotencyKey: 'bad', createdAt: T0 }),
+      item({ id: 'good', idempotencyKey: 'good', createdAt: T0 + 1 }),
+    ])
+    const outbox = createOutbox({
+      store,
+      now: () => T0,
+      send: async (i) => (i.id === 'bad' ? Promise.reject(refused) : { ok: true }),
+    })
     const result = await outbox.flush(PRIYA)
     expect(result).toMatchObject({ sent: ['good'], failed: ['bad'], kept: [] })
     expect(result.outcomes[0]).toMatchObject({ kind: 'refused', item: { id: 'bad' }, error: refused })
@@ -147,7 +170,10 @@ describe('offline outbox', () => {
       new Error('fetch failed'),
     ]) {
       expect(isRetryable(error)).toBe(true)
-      const store = memoryStore([item({ id: 'a', idempotencyKey: 'a', createdAt: T0 }), item({ id: 'b', idempotencyKey: 'b', createdAt: T0 + 1 })])
+      const store = memoryStore([
+        item({ id: 'a', idempotencyKey: 'a', createdAt: T0 }),
+        item({ id: 'b', idempotencyKey: 'b', createdAt: T0 + 1 }),
+      ])
       let calls = 0
       const outbox = createOutbox({ store, now: () => T0, send: async () => (calls++, Promise.reject(error)) })
       expect(await outbox.flush(PRIYA)).toMatchObject({ sent: [], failed: [], kept: ['a', 'b'] })
@@ -161,7 +187,10 @@ describe('offline outbox', () => {
   })
 
   it('items expire after 7 days', async () => {
-    const store = memoryStore([item({ id: 'old', idempotencyKey: 'old', createdAt: T0 }), item({ id: 'new', idempotencyKey: 'new', createdAt: T0 + 6 * DAY })])
+    const store = memoryStore([
+      item({ id: 'old', idempotencyKey: 'old', createdAt: T0 }),
+      item({ id: 'new', idempotencyKey: 'new', createdAt: T0 + 6 * DAY }),
+    ])
     const sentAs: string[] = []
     const outbox = createOutbox({ store, now: () => T0 + OUTBOX_TTL_MS + 1, send: async (i) => void sentAs.push(i.id) })
     expect(OUTBOX_TTL_MS).toBe(7 * DAY)
@@ -202,7 +231,12 @@ describe('offline outbox', () => {
     await outbox.enqueue({ ...item(), id: 'k2', idempotencyKey: 'k2', body: { changed: true } })
     expect(store.items.map((i) => i.id)).toEqual(['k1', 'k2'])
     // Lenient (the app's production build): the newer write replaces the waiting one.
-    const lenient = createOutbox({ store: memoryStore([item()]), now: () => T0, send: async () => undefined, strict: false })
+    const lenient = createOutbox({
+      store: memoryStore([item()]),
+      now: () => T0,
+      send: async () => undefined,
+      strict: false,
+    })
     await expect(lenient.enqueue({ ...item(), body: { changed: true } })).resolves.toBeUndefined()
   })
 
@@ -214,7 +248,11 @@ describe('offline outbox', () => {
       item({ id: 'ravi-new', idempotencyKey: 'ravi-new', userId: RAVI.userId, createdAt: old + 7 * DAY }),
     ])
     const sentAs: string[] = []
-    const outbox = createOutbox({ store, now: () => old + OUTBOX_TTL_MS + 1, send: async (i) => void sentAs.push(i.id) })
+    const outbox = createOutbox({
+      store,
+      now: () => old + OUTBOX_TTL_MS + 1,
+      send: async (i) => void sentAs.push(i.id),
+    })
     const result = await outbox.flush(PRIYA)
     expect(result).toMatchObject({ sent: [], failed: ['mine-old'], kept: [] })
     expect(result.outcomes.map((o) => o.item.id)).toEqual(['mine-old'])
@@ -236,7 +274,15 @@ describe('offline outbox', () => {
 
 describe('per-item time to live (admissions visits, spec decision 8)', () => {
   const visit = (over: Partial<OutboxItem> = {}) =>
-    item({ id: 'v1', kind: 'visit', idempotencyKey: 'v1', target: 'lead-new', body: { lead: {}, visit: {} }, ttlMs: null, ...over })
+    item({
+      id: 'v1',
+      kind: 'visit',
+      idempotencyKey: 'v1',
+      target: 'lead-new',
+      body: { lead: {}, visit: {} },
+      ttlMs: null,
+      ...over,
+    })
 
   it('an item with ttlMs null survives 30 days, and is still sent', async () => {
     const store = memoryStore([visit()])
@@ -257,7 +303,10 @@ describe('per-item time to live (admissions visits, spec decision 8)', () => {
   })
 
   it("someone else's never-expiring item is not swept with the expired ones", async () => {
-    const store = memoryStore([visit({ userId: RAVI.userId }), item({ id: 'ravi-reg', idempotencyKey: 'ravi-reg', userId: RAVI.userId })])
+    const store = memoryStore([
+      visit({ userId: RAVI.userId }),
+      item({ id: 'ravi-reg', idempotencyKey: 'ravi-reg', userId: RAVI.userId }),
+    ])
     const outbox = createOutbox({ store, now: () => T0 + 30 * DAY, send: async () => undefined })
     await outbox.flush(PRIYA)
     expect(store.items.map((i) => i.id)).toEqual(['v1'])
@@ -276,8 +325,16 @@ describe('per-item time to live (admissions visits, spec decision 8)', () => {
   })
 
   it('an expired register behind a visit still waiting offline leaves the queue', async () => {
-    const store = memoryStore([visit({ createdAt: T0 }), item({ id: 'reg', idempotencyKey: 'reg', createdAt: T0 + 1 }), item({ id: 'fresh', idempotencyKey: 'fresh', createdAt: T0 + OUTBOX_TTL_MS })])
-    const outbox = createOutbox({ store, now: () => T0 + OUTBOX_TTL_MS + 2, send: async () => Promise.reject(offline()) })
+    const store = memoryStore([
+      visit({ createdAt: T0 }),
+      item({ id: 'reg', idempotencyKey: 'reg', createdAt: T0 + 1 }),
+      item({ id: 'fresh', idempotencyKey: 'fresh', createdAt: T0 + OUTBOX_TTL_MS }),
+    ])
+    const outbox = createOutbox({
+      store,
+      now: () => T0 + OUTBOX_TTL_MS + 2,
+      send: async () => Promise.reject(offline()),
+    })
     const result = await outbox.flush(PRIYA)
     expect(result.outcomes.map((o) => [o.item.id, o.kind])).toEqual([
       ['v1', 'kept'],
@@ -324,7 +381,12 @@ describe('per-item time to live (admissions visits, spec decision 8)', () => {
   it('ready: an item backing off is skipped (kept, untried, not counted as an attempt)', async () => {
     const store = memoryStore([visit({ createdAt: T0 }), visit({ id: 'v2', idempotencyKey: 'v2', createdAt: T0 + 1 })])
     const order: string[] = []
-    const outbox = createOutbox({ store, now: () => T0 + 2, ready: (i) => i.id !== 'v1', send: async (i) => void order.push(i.id) })
+    const outbox = createOutbox({
+      store,
+      now: () => T0 + 2,
+      ready: (i) => i.id !== 'v1',
+      send: async (i) => void order.push(i.id),
+    })
     const result = await outbox.flush(PRIYA)
     expect(order).toEqual(['v2'])
     expect(result).toMatchObject({ sent: ['v2'], kept: ['v1'] })

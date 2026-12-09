@@ -51,10 +51,14 @@ const hi: Translation<typeof en> = {
   'today.rem.attNotMarked': '{section} की उपस्थिति दर्ज नहीं हुई',
   'today.rem.syllabusStale': '{days} दिन से पाठ्यक्रम अपडेट नहीं हुआ · {class}',
   'today.rem.syllabusMeta': 'अध्याय की प्रगति अपडेट करें',
-  'today.rem.messages': { one: 'अभिभावक का {count} संदेश प्रतीक्षा में', other: 'अभिभावकों के {count} संदेश प्रतीक्षा में' },
+  'today.rem.messages': {
+    one: 'अभिभावक का {count} संदेश प्रतीक्षा में',
+    other: 'अभिभावकों के {count} संदेश प्रतीक्षा में',
+  },
   // Prompt 23: the waiting messages panel (Today), where the teacher answers parents.
   'today.messages.title': 'अभिभावकों के संदेश',
-  'today.messages.description': 'स्कूल के दिनों में सुबह 9 से शाम 5 बजे के बीच उत्तर दें। अभिभावक को ऐप में सूचना मिलती है।',
+  'today.messages.description':
+    'स्कूल के दिनों में सुबह 9 से शाम 5 बजे के बीच उत्तर दें। अभिभावक को ऐप में सूचना मिलती है।',
   'today.messages.empty': 'कोई संदेश प्रतीक्षा में नहीं है। अभिभावकों के संदेश यहाँ दिखते हैं।',
   'today.messages.emptyTitle': 'सब पूरा हो गया',
   'today.messages.about': '{child} · {class}',
@@ -240,7 +244,8 @@ const hi: Translation<typeof en> = {
   'upd.savedProgress': 'सहेजी गई प्रगति',
   'upd.overdueHint': 'लक्ष्य की अंतिम तिथि निकल चुकी है।',
   'upd.sliderAria': 'अध्याय की प्रगति',
-  'upd.hint': 'स्थिति स्लाइडर के साथ बदलती है: 0% यानी शुरू नहीं हुआ और 100% यानी पूरा। तीर कुंजियाँ 5 के अंतर से चलती हैं।',
+  'upd.hint':
+    'स्थिति स्लाइडर के साथ बदलती है: 0% यानी शुरू नहीं हुआ और 100% यानी पूरा। तीर कुंजियाँ 5 के अंतर से चलती हैं।',
   'upd.completedOn': '{date} को पूरा हुआ',
   'upd.notePlaceholder': 'जैसे: इबारती सवाल पूरे हुए। सोमवार को रिवीज़न टेस्ट।',
 
@@ -276,7 +281,8 @@ const hi: Translation<typeof en> = {
   'syl.saveFailed': 'प्रगति सहेजी नहीं गई',
   'hw.attach': 'फ़ाइल जोड़ें',
 
-  'mark.tapHint': 'स्थिति बदलने के लिए छात्र पर टैप करें: उपस्थित → अनुपस्थित → देर से। आधे दिन या छुट्टी के लिए दबाकर रखें।',
+  'mark.tapHint':
+    'स्थिति बदलने के लिए छात्र पर टैप करें: उपस्थित → अनुपस्थित → देर से। आधे दिन या छुट्टी के लिए दबाकर रखें।',
   'mark.moreStatuses': 'स्थिति चुनें',
 
   'mark.queued': 'इस फ़ोन पर सहेजा गया, ऑनलाइन होते ही भेजा जाएगा',
@@ -315,11 +321,16 @@ const hi: Translation<typeof en> = {
   'native.staff.today.timeOnArrival': 'समय तब दर्ज होगा जब यह स्कूल तक पहुँचेगा।',
   'native.staff.today.unread': 'अपठित',
   'native.staff.outbox.aRegister': 'एक रजिस्टर',
-  'native.staff.outbox.taken': '{register} को {name} ने {time} बजे पहले ही दर्ज कर दिया था। आपकी उपस्थिति सहेजी नहीं गई।',
+  'native.staff.outbox.taken':
+    '{register} को {name} ने {time} बजे पहले ही दर्ज कर दिया था। आपकी उपस्थिति सहेजी नहीं गई।',
   'native.staff.outbox.correctionRefused': '{register} में बदलाव सहेजे नहीं गए।',
   'native.staff.outbox.expired': 'यह एक हफ़्ते से ज़्यादा बिना कनेक्शन के इस फ़ोन पर रुका रहा।',
-  'native.staff.outbox.checkInNotToday': '{date} का आपका चेक इन नहीं भेजा गया: चेक इन उसी दिन होता है। इसे दर्ज करने के लिए दफ़्तर से कहें।',
-  'native.staff.today.leaveWaiting': { one: '{count} छुट्टी का अनुरोध मंज़ूरी के इंतज़ार में', other: '{count} छुट्टी के अनुरोध मंज़ूरी के इंतज़ार में' },
+  'native.staff.outbox.checkInNotToday':
+    '{date} का आपका चेक इन नहीं भेजा गया: चेक इन उसी दिन होता है। इसे दर्ज करने के लिए दफ़्तर से कहें।',
+  'native.staff.today.leaveWaiting': {
+    one: '{count} छुट्टी का अनुरोध मंज़ूरी के इंतज़ार में',
+    other: '{count} छुट्टी के अनुरोध मंज़ूरी के इंतज़ार में',
+  },
   'native.staff.attendance.correctionQueued': 'बदलाव इस फ़ोन पर सहेजे गए, ऑनलाइन होने पर भेजे जाएँगे',
   'native.staff.attendance.historyEmptyTitle': 'अभी कोई रजिस्टर नहीं',
   'native.staff.attendance.historyEmptyDesc': 'पिछले 30 दिनों में दर्ज रजिस्टर यहाँ दिखते हैं।',

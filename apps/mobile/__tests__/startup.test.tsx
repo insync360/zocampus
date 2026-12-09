@@ -14,16 +14,22 @@ describe('launch fonts', () => {
   })
 
   it('Hindi and Kannada add their own script, regular only', () => {
-    expect(Object.keys(launchFonts('devanagari'))).toEqual(['PlusJakartaSans_400Regular', 'NotoSansDevanagari_400Regular'])
+    expect(Object.keys(launchFonts('devanagari'))).toEqual([
+      'PlusJakartaSans_400Regular',
+      'NotoSansDevanagari_400Regular',
+    ])
     expect(Object.keys(launchFonts('kannada'))).toEqual(['PlusJakartaSans_400Regular', 'NotoSansKannada_400Regular'])
   })
 
-  it.each(['latin', 'devanagari', 'kannada'] as const)('%s: launch and later fonts together are every face, once', (script) => {
-    const launch = Object.keys(launchFonts(script))
-    const later = Object.keys(laterFonts(script))
-    expect(launch.filter((n) => later.includes(n))).toEqual([])
-    expect([...launch, ...later].sort()).toEqual(Object.keys(fontAssets).sort())
-  })
+  it.each(['latin', 'devanagari', 'kannada'] as const)(
+    '%s: launch and later fonts together are every face, once',
+    (script) => {
+      const launch = Object.keys(launchFonts(script))
+      const later = Object.keys(laterFonts(script))
+      expect(launch.filter((n) => later.includes(n))).toEqual([])
+      expect([...launch, ...later].sort()).toEqual(Object.keys(fontAssets).sort())
+    },
+  )
 })
 
 jest.mock('expo-font', () => ({ ...jest.requireActual('expo-font'), loadAsync: jest.fn(async () => undefined) }))
@@ -54,13 +60,19 @@ describe('the launch set follows the saved language (Lane 3d review I2)', () => 
     const seen = await launch('kn')
     expect(seen[0]).toEqual({ launched: false, ready: false })
     expect(load).toHaveBeenCalledTimes(2)
-    expect(Object.keys(load.mock.calls[0]![0] as object)).toEqual(['PlusJakartaSans_400Regular', 'NotoSansKannada_400Regular'])
+    expect(Object.keys(load.mock.calls[0]![0] as object)).toEqual([
+      'PlusJakartaSans_400Regular',
+      'NotoSansKannada_400Regular',
+    ])
     expect(Object.keys(load.mock.calls[1]![0] as object)).toEqual(Object.keys(laterFonts('kannada')))
   })
 
   it('a Hindi user waits for Devanagari regular', async () => {
     await launch('hi')
-    expect(Object.keys(load.mock.calls[0]![0] as object)).toEqual(['PlusJakartaSans_400Regular', 'NotoSansDevanagari_400Regular'])
+    expect(Object.keys(load.mock.calls[0]![0] as object)).toEqual([
+      'PlusJakartaSans_400Regular',
+      'NotoSansDevanagari_400Regular',
+    ])
   })
 
   it('nothing saved (first launch): English', async () => {

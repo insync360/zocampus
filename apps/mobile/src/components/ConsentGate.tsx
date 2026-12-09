@@ -74,7 +74,14 @@ export function ConsentGate({ children }: { children: ReactNode }) {
     } catch (e) {
       setFailed(true)
       const offline = e instanceof ApiError && (e.code === 'network_error' || e.code === 'timeout')
-      toast.show(offline ? native('native.more.offline') : e instanceof ApiError && e.status === 409 ? t('gate.changed') : t('gate.failed'), 'error')
+      toast.show(
+        offline
+          ? native('native.more.offline')
+          : e instanceof ApiError && e.status === 409
+            ? t('gate.changed')
+            : t('gate.failed'),
+        'error',
+      )
     } finally {
       setBusy(false)
     }

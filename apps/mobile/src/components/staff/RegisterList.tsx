@@ -16,7 +16,17 @@ export function markParams(r: Pick<TodayRegister, 'sectionId' | 'period'>, date?
   }
 }
 
-export function RegisterList({ registers, now, labels, canMark }: { registers: TodayRegister[]; now: string; labels: Labels; canMark: boolean }) {
+export function RegisterList({
+  registers,
+  now,
+  labels,
+  canMark,
+}: {
+  registers: TodayRegister[]
+  now: string
+  labels: Labels
+  canMark: boolean
+}) {
   const t = useT('teacher')
   const c = useT('common')
   const router = useRouter()
@@ -31,9 +41,23 @@ export function RegisterList({ registers, now, labels, canMark }: { registers: T
   const groups =
     target.kind === 'choose'
       ? [
-          { key: 'due', title: t('takeAtt.due'), rows: target.due.map((r) => row(r, r.startTime ? formatTime(r.startTime) : undefined)) },
-          { key: 'later', title: t('takeAtt.later'), rows: target.later.map((r) => row(r, r.startTime ? t('takeAtt.startsAt', { time: formatTime(r.startTime) }) : undefined)) },
-          { key: 'marked', title: t('takeAtt.markedGroup'), rows: target.marked.map((r) => row(r, t('history.marked'))) },
+          {
+            key: 'due',
+            title: t('takeAtt.due'),
+            rows: target.due.map((r) => row(r, r.startTime ? formatTime(r.startTime) : undefined)),
+          },
+          {
+            key: 'later',
+            title: t('takeAtt.later'),
+            rows: target.later.map((r) =>
+              row(r, r.startTime ? t('takeAtt.startsAt', { time: formatTime(r.startTime) }) : undefined),
+            ),
+          },
+          {
+            key: 'marked',
+            title: t('takeAtt.markedGroup'),
+            rows: target.marked.map((r) => row(r, t('history.marked'))),
+          },
           { key: 'optional', title: t('takeAtt.offDayGroup'), rows: target.optional.map((r) => row(r)) },
         ].filter((g) => g.rows.length)
       : []
@@ -41,11 +65,19 @@ export function RegisterList({ registers, now, labels, canMark }: { registers: T
   return (
     <Card style={styles.card}>
       <Text variant="body" tone="ink2" accessibilityLiveRegion="polite">
-        {dueCount ? t('takeAtt.dueCount', { count: dueCount }) : registers.some((r) => r.offDay) ? t('takeAtt.offDay') : t('takeAtt.noneDue')}
+        {dueCount
+          ? t('takeAtt.dueCount', { count: dueCount })
+          : registers.some((r) => r.offDay)
+            ? t('takeAtt.offDay')
+            : t('takeAtt.noneDue')}
       </Text>
       {target.kind === 'open' ? (
         canMark ? (
-          <Button label={t('takeAtt.button')} accessibilityHint={label(target.register)} onPress={() => open(target.register)} />
+          <Button
+            label={t('takeAtt.button')}
+            accessibilityHint={label(target.register)}
+            onPress={() => open(target.register)}
+          />
         ) : null
       ) : (
         groups.map((g) => (

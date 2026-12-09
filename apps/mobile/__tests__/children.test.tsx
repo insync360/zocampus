@@ -73,7 +73,9 @@ function serve(children: Kid[]) {
 function wrapper() {
   // gcTime Infinity: no garbage-collection timer is left running after the test.
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
-  return ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
 }
 
 beforeEach(async () => {
@@ -107,7 +109,10 @@ describe('children', () => {
   it('useChildren reports an error and retries', async () => {
     let fail = true
     server.on('GET', '/v1/me', () => (fail ? { status: 500 } : { status: 200, body: me([RAHUL]) }))
-    server.on('GET', '/v1/students', () => ({ status: 200, body: { items: [student(RAHUL)], total: 1, page: 1, limit: 100 } }))
+    server.on('GET', '/v1/students', () => ({
+      status: 200,
+      body: { items: [student(RAHUL)], total: 1, page: 1, limit: 100 },
+    }))
     const { result } = await renderHook(() => useChildren(), { wrapper: wrapper() })
     await waitFor(() => expect(result.current.status).toBe('error'))
     fail = false

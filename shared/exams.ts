@@ -562,8 +562,7 @@ export interface MarkRowProblem {
  * subject of the school, ignoring case, is that subject; any other becomes a new subject: shared/exam-subjects.ts).
  */
 export type CreateExamSubject = { maxMarks: number; date: ISODate } & (
-  | { subjectId: string; subjectName?: undefined }
-  | { subjectName: string; subjectId?: undefined }
+  { subjectId: string; subjectName?: undefined } | { subjectName: string; subjectId?: undefined }
 )
 
 /** POST /exams (the exam cell). The exam starts as a draft; papers are every section × subject. */

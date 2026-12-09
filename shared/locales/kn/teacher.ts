@@ -54,7 +54,8 @@ const kn: Translation<typeof en> = {
   'today.rem.messages': { one: 'ಪೋಷಕರ {count} ಸಂದೇಶ ಕಾಯುತ್ತಿದೆ', other: 'ಪೋಷಕರ {count} ಸಂದೇಶಗಳು ಕಾಯುತ್ತಿವೆ' },
   // Prompt 23: the waiting messages panel (Today), where the teacher answers parents.
   'today.messages.title': 'ಪೋಷಕರ ಸಂದೇಶಗಳು',
-  'today.messages.description': 'ಶಾಲಾ ದಿನಗಳಲ್ಲಿ ಬೆಳಿಗ್ಗೆ 9 ರಿಂದ ಸಂಜೆ 5 ರ ನಡುವೆ ಉತ್ತರಿಸಿ. ಪೋಷಕರಿಗೆ ಆ್ಯಪ್‌ನಲ್ಲಿ ಸೂಚನೆ ಹೋಗುತ್ತದೆ.',
+  'today.messages.description':
+    'ಶಾಲಾ ದಿನಗಳಲ್ಲಿ ಬೆಳಿಗ್ಗೆ 9 ರಿಂದ ಸಂಜೆ 5 ರ ನಡುವೆ ಉತ್ತರಿಸಿ. ಪೋಷಕರಿಗೆ ಆ್ಯಪ್‌ನಲ್ಲಿ ಸೂಚನೆ ಹೋಗುತ್ತದೆ.',
   'today.messages.empty': 'ಯಾವುದೇ ಸಂದೇಶ ಕಾಯುತ್ತಿಲ್ಲ. ಪೋಷಕರ ಸಂದೇಶಗಳು ಇಲ್ಲಿ ಕಾಣುತ್ತವೆ.',
   'today.messages.emptyTitle': 'ಎಲ್ಲವೂ ಮುಗಿದಿದೆ',
   'today.messages.about': '{child} · {class}',
@@ -71,7 +72,8 @@ const kn: Translation<typeof en> = {
   'today.periods.free': '{count} ಬಿಡುವು',
   'today.periods.now': 'ಈಗ {time}',
   'today.periods.emptyTitle': 'ಇಂದು ತರಗತಿಗಳಿಲ್ಲ',
-  'today.periods.emptyDesc': 'ಇಂದು ನಿಮ್ಮ ವೇಳಾಪಟ್ಟಿಯಲ್ಲಿ ಯಾವುದೇ ಅವಧಿ ಇಲ್ಲ. ಈ ಸಮಯವನ್ನು ಪಠ್ಯಕ್ರಮ ಮತ್ತು ಅಂಕಗಳ ಅಪ್‌ಡೇಟ್‌ಗೆ ಬಳಸಿ.',
+  'today.periods.emptyDesc':
+    'ಇಂದು ನಿಮ್ಮ ವೇಳಾಪಟ್ಟಿಯಲ್ಲಿ ಯಾವುದೇ ಅವಧಿ ಇಲ್ಲ. ಈ ಸಮಯವನ್ನು ಪಠ್ಯಕ್ರಮ ಮತ್ತು ಅಂಕಗಳ ಅಪ್‌ಡೇಟ್‌ಗೆ ಬಳಸಿ.',
   'today.periods.aria': 'ಅವಧಿಗಳು',
   'today.subFor': '{name} ಅವರ ಬದಲಿಗೆ',
   'today.aColleague': 'ಸಹೋದ್ಯೋಗಿ',
@@ -131,7 +133,8 @@ const kn: Translation<typeof en> = {
   'mark.keyboard': 'ಕೀಬೋರ್ಡ್: ↑ ↓ ವಿದ್ಯಾರ್ಥಿಗಳ ನಡುವೆ ಸರಿಯಿರಿ · {keys} ಸ್ಥಿತಿ ಆಯ್ಕೆ · Enter ಮುಂದಿನ ವಿದ್ಯಾರ್ಥಿಗೆ',
   'mark.carried': {
     one: '{count} ವಿದ್ಯಾರ್ಥಿ ಬೆಳಗಿನ ರಿಜಿಸ್ಟರ್‌ನಲ್ಲಿ ಗೈರಾಗಿದ್ದರು, ಆದ್ದರಿಂದ ಗೈರು ಎಂದು ಆರಂಭವಾಗುತ್ತದೆ. ಬಂದಿದ್ದರೆ P ಒತ್ತಿ.',
-    other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳು ಬೆಳಗಿನ ರಿಜಿಸ್ಟರ್‌ನಲ್ಲಿ ಗೈರಾಗಿದ್ದರು, ಆದ್ದರಿಂದ ಗೈರು ಎಂದು ಆರಂಭವಾಗುತ್ತದೆ. ಬಂದಿದ್ದರೆ P ಒತ್ತಿ.',
+    other:
+      '{count} ವಿದ್ಯಾರ್ಥಿಗಳು ಬೆಳಗಿನ ರಿಜಿಸ್ಟರ್‌ನಲ್ಲಿ ಗೈರಾಗಿದ್ದರು, ಆದ್ದರಿಂದ ಗೈರು ಎಂದು ಆರಂಭವಾಗುತ್ತದೆ. ಬಂದಿದ್ದರೆ P ಒತ್ತಿ.',
   },
   'mark.tableLabel': '{title} ಹಾಜರಾತಿ',
   'mark.noMatch': '"{query}" ಗೆ ಹೊಂದುವ ವಿದ್ಯಾರ್ಥಿಗಳಿಲ್ಲ',
@@ -231,7 +234,8 @@ const kn: Translation<typeof en> = {
   'syl.acrossTerm': 'ಸತ್ರದುದ್ದಕ್ಕೂ',
   'syl.tableCaption': 'ದಿನಾಂಕದ ಪ್ರಕಾರ ನಿರೀಕ್ಷಿತ ಮತ್ತು ವಾಸ್ತವ ಪಠ್ಯಕ್ರಮ ಪ್ರಗತಿ',
   'syl.todayDate': 'ಇಂದು, {date}',
-  'syl.chartNote': 'ಹಿಂದಿನ ಬಿಂದುಗಳು ಆ ದಿನಾಂಕದೊಳಗೆ ಪೂರ್ಣಗೊಂಡ ಅಧ್ಯಾಯಗಳನ್ನು ಎಣಿಸುತ್ತವೆ. ಇಂದಿನದರಲ್ಲಿ ನಡೆಯುತ್ತಿರುವ ಅಧ್ಯಾಯಗಳೂ ಸೇರಿವೆ.',
+  'syl.chartNote':
+    'ಹಿಂದಿನ ಬಿಂದುಗಳು ಆ ದಿನಾಂಕದೊಳಗೆ ಪೂರ್ಣಗೊಂಡ ಅಧ್ಯಾಯಗಳನ್ನು ಎಣಿಸುತ್ತವೆ. ಇಂದಿನದರಲ್ಲಿ ನಡೆಯುತ್ತಿರುವ ಅಧ್ಯಾಯಗಳೂ ಸೇರಿವೆ.',
   'syl.ringAria': 'ವಾಸ್ತವ ಪ್ರಗತಿ {actual}%, ನಿರೀಕ್ಷಿತ {expected}%',
 
   'upd.title': 'ಪ್ರಗತಿ ಅಪ್‌ಡೇಟ್ ಮಾಡಿ',
@@ -240,7 +244,8 @@ const kn: Translation<typeof en> = {
   'upd.savedProgress': 'ಉಳಿಸಿದ ಪ್ರಗತಿ',
   'upd.overdueHint': 'ಗುರಿಯ ಕೊನೆಯ ದಿನಾಂಕ ಕಳೆದಿದೆ.',
   'upd.sliderAria': 'ಅಧ್ಯಾಯದ ಪ್ರಗತಿ',
-  'upd.hint': 'ಸ್ಥಿತಿ ಸ್ಲೈಡರ್ ಅನ್ನು ಅನುಸರಿಸುತ್ತದೆ: 0% ಎಂದರೆ ಆರಂಭವಾಗಿಲ್ಲ, 100% ಎಂದರೆ ಪೂರ್ಣಗೊಂಡಿದೆ. ಬಾಣದ ಕೀಲಿಗಳು 5 ರಷ್ಟು ಸರಿಸುತ್ತವೆ.',
+  'upd.hint':
+    'ಸ್ಥಿತಿ ಸ್ಲೈಡರ್ ಅನ್ನು ಅನುಸರಿಸುತ್ತದೆ: 0% ಎಂದರೆ ಆರಂಭವಾಗಿಲ್ಲ, 100% ಎಂದರೆ ಪೂರ್ಣಗೊಂಡಿದೆ. ಬಾಣದ ಕೀಲಿಗಳು 5 ರಷ್ಟು ಸರಿಸುತ್ತವೆ.',
   'upd.completedOn': '{date} ರಂದು ಪೂರ್ಣಗೊಂಡಿದೆ',
   'upd.notePlaceholder': 'ಉದಾ: ಪದ ಸಮಸ್ಯೆಗಳು ಮುಗಿದಿವೆ. ಸೋಮವಾರ ಪುನರಾವರ್ತನೆ ಪರೀಕ್ಷೆ.',
 
@@ -276,7 +281,8 @@ const kn: Translation<typeof en> = {
   'syl.saveFailed': 'ಪ್ರಗತಿ ಉಳಿಸಲಾಗಲಿಲ್ಲ',
   'hw.attach': 'ಫೈಲ್ ಲಗತ್ತಿಸಿ',
 
-  'mark.tapHint': 'ಸ್ಥಿತಿ ಬದಲಿಸಲು ವಿದ್ಯಾರ್ಥಿಯ ಮೇಲೆ ಟ್ಯಾಪ್ ಮಾಡಿ: ಹಾಜರು → ಗೈರು → ತಡವಾಗಿ. ಅರ್ಧ ದಿನ ಅಥವಾ ರಜೆಗೆ ಒತ್ತಿ ಹಿಡಿಯಿರಿ.',
+  'mark.tapHint':
+    'ಸ್ಥಿತಿ ಬದಲಿಸಲು ವಿದ್ಯಾರ್ಥಿಯ ಮೇಲೆ ಟ್ಯಾಪ್ ಮಾಡಿ: ಹಾಜರು → ಗೈರು → ತಡವಾಗಿ. ಅರ್ಧ ದಿನ ಅಥವಾ ರಜೆಗೆ ಒತ್ತಿ ಹಿಡಿಯಿರಿ.',
   'mark.moreStatuses': 'ಸ್ಥಿತಿ ಆಯ್ಕೆಮಾಡಿ',
 
   'mark.queued': 'ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆನ್‌ಲೈನ್ ಆದಾಗ ಕಳುಹಿಸಲಾಗುತ್ತದೆ',
@@ -315,11 +321,16 @@ const kn: Translation<typeof en> = {
   'native.staff.today.timeOnArrival': 'ಇದು ಶಾಲೆಯನ್ನು ತಲುಪಿದಾಗ ಸಮಯ ದಾಖಲಾಗುತ್ತದೆ.',
   'native.staff.today.unread': 'ಓದದ',
   'native.staff.outbox.aRegister': 'ಒಂದು ರಿಜಿಸ್ಟರ್',
-  'native.staff.outbox.taken': 'ರಿಜಿಸ್ಟರ್: {register}. ಇದನ್ನು {name} ಅವರು {time} ಕ್ಕೆ ಈಗಾಗಲೇ ದಾಖಲಿಸಿದ್ದಾರೆ. ನಿಮ್ಮ ಹಾಜರಾತಿ ಉಳಿಸಲಾಗಿಲ್ಲ.',
+  'native.staff.outbox.taken':
+    'ರಿಜಿಸ್ಟರ್: {register}. ಇದನ್ನು {name} ಅವರು {time} ಕ್ಕೆ ಈಗಾಗಲೇ ದಾಖಲಿಸಿದ್ದಾರೆ. ನಿಮ್ಮ ಹಾಜರಾತಿ ಉಳಿಸಲಾಗಿಲ್ಲ.',
   'native.staff.outbox.correctionRefused': 'ರಿಜಿಸ್ಟರ್: {register}. ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲಾಗಿಲ್ಲ.',
   'native.staff.outbox.expired': 'ಇದು ಒಂದು ವಾರಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಂಪರ್ಕವಿಲ್ಲದೆ ಈ ಫೋನ್‌ನಲ್ಲಿ ಕಾಯುತ್ತಿತ್ತು.',
-  'native.staff.outbox.checkInNotToday': '{date} ರ ನಿಮ್ಮ ಚೆಕ್ ಇನ್ ಕಳುಹಿಸಲಾಗಿಲ್ಲ: ಚೆಕ್ ಇನ್ ಅದೇ ದಿನ ಮಾತ್ರ. ಇದನ್ನು ದಾಖಲಿಸಲು ಕಚೇರಿಗೆ ತಿಳಿಸಿ.',
-  'native.staff.today.leaveWaiting': { one: '{count} ರಜೆ ವಿನಂತಿ ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿದೆ', other: '{count} ರಜೆ ವಿನಂತಿಗಳು ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿವೆ' },
+  'native.staff.outbox.checkInNotToday':
+    '{date} ರ ನಿಮ್ಮ ಚೆಕ್ ಇನ್ ಕಳುಹಿಸಲಾಗಿಲ್ಲ: ಚೆಕ್ ಇನ್ ಅದೇ ದಿನ ಮಾತ್ರ. ಇದನ್ನು ದಾಖಲಿಸಲು ಕಚೇರಿಗೆ ತಿಳಿಸಿ.',
+  'native.staff.today.leaveWaiting': {
+    one: '{count} ರಜೆ ವಿನಂತಿ ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿದೆ',
+    other: '{count} ರಜೆ ವಿನಂತಿಗಳು ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿವೆ',
+  },
   'native.staff.attendance.correctionQueued': 'ಬದಲಾವಣೆಗಳನ್ನು ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆನ್‌ಲೈನ್ ಆದಾಗ ಕಳುಹಿಸಲಾಗುತ್ತದೆ',
   'native.staff.attendance.historyEmptyTitle': 'ಇನ್ನೂ ಯಾವುದೇ ರಿಜಿಸ್ಟರ್ ಇಲ್ಲ',
   'native.staff.attendance.historyEmptyDesc': 'ಕಳೆದ 30 ದಿನಗಳಲ್ಲಿ ದಾಖಲಿಸಿದ ರಿಜಿಸ್ಟರ್‌ಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',

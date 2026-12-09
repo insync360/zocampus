@@ -22,7 +22,12 @@ const exam = (id: string, name: string, over: Partial<ResultExam> = {}): ResultE
   ...over,
 })
 
-function card(examId: string, pct: number, subjects: Partial<ApiReportCard['subjects'][number]>[], over: Partial<ApiReportCard> = {}): ApiReportCard {
+function card(
+  examId: string,
+  pct: number,
+  subjects: Partial<ApiReportCard['subjects'][number]>[],
+  over: Partial<ApiReportCard> = {},
+): ApiReportCard {
   return {
     subjects: subjects.map((x, i) => ({
       subjectId: `sub-${i}`,
@@ -53,7 +58,10 @@ const RESULTS: StudentResults = {
   studentId: 'c1',
   sectionId: 'sec-10a',
   results: [
-    { exam: exam('ex-ct', 'June Class Test'), card: card('ex-ct', 72, [{ name: 'Mathematics', marks: 18, maxMarks: 25, grade: 'B1' }]) },
+    {
+      exam: exam('ex-ct', 'June Class Test'),
+      card: card('ex-ct', 72, [{ name: 'Mathematics', marks: 18, maxMarks: 25, grade: 'B1' }]),
+    },
     {
       exam: exam('ex-ut', 'Unit Test 1', { from: '2026-08-20', to: '2026-08-27' }),
       card: card('ex-ut', 85, [
@@ -98,7 +106,12 @@ describe('grades', () => {
   it("the total's grade comes from its percentage, as on the web, not from a grade stored on the card", async () => {
     const odd: StudentResults = {
       ...RESULTS,
-      results: [{ exam: exam('ex-ut', 'Unit Test 1'), card: card('ex-ut', 85, [{ name: 'Mathematics', marks: 85, grade: 'A2' }], { grade: 'C1' }) }],
+      results: [
+        {
+          exam: exam('ex-ut', 'Unit Test 1'),
+          card: card('ex-ut', 85, [{ name: 'Mathematics', marks: 85, grade: 'A2' }], { grade: 'C1' }),
+        },
+      ],
       pending: [],
     }
     s.server.on('GET', '/v1/students/c1/results', () => ({ status: 200, body: odd }))
@@ -136,12 +149,22 @@ describe('grades', () => {
   it("shows the percentage across exams, and another child's results never appear under this one", async () => {
     s.server.on('GET', '/v1/students/c2/results', () => ({
       status: 200,
-      body: { ...RESULTS, studentId: 'c2', results: [{ exam: exam('ex-x', 'Ananya Quiz'), card: card('ex-x', 60, [{ name: 'Hindi', marks: 60 }]) }], pending: [] },
+      body: {
+        ...RESULTS,
+        studentId: 'c2',
+        results: [{ exam: exam('ex-x', 'Ananya Quiz'), card: card('ex-x', 60, [{ name: 'Hindi', marks: 60 }]) }],
+        pending: [],
+      },
     }))
     await open('/(parent)/learning?tab=marks')
     expect(await screen.findByLabelText('June Class Test: 72%')).toBeTruthy()
     expect(screen.getByLabelText('Unit Test 1: 85%')).toBeTruthy()
-    expect(queryClient.getQueryCache().getAll().map((q) => q.queryKey)).toContainEqual(['child', 'c1', 'results'])
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    ).toContainEqual(['child', 'c1', 'results'])
     await fireEvent.press(await screen.findByRole('button', { name: /Rahul Sharma/ }))
     await fireEvent.press(await screen.findByRole('button', { name: /Ananya Sharma/ }))
     expect(await screen.findByRole('radio', { name: 'Ananya Quiz' })).toBeTruthy()
@@ -175,13 +198,63 @@ const TT: SectionTimetable = {
     { id: 't-anita', employeeId: 'T3', name: 'Anitha Rao', designation: null, subjectIds: [] },
   ],
   slots: [
-    { id: 'a', sectionId: 'sec-10a', day: 4, period: 1, subjectId: 'sub-mat', teacherId: 't-priya', room: 'Room 204', startTime: '08:30', endTime: '09:15' },
-    { id: 'b', sectionId: 'sec-10a', day: 4, period: 2, subjectId: 'sub-sci', teacherId: 't-ravi', room: null, startTime: '09:15', endTime: '10:00' },
-    { id: 'c', sectionId: 'sec-10a', day: 4, period: 3, subjectId: 'sub-mat', teacherId: 't-priya', room: 'Room 204', startTime: '10:00', endTime: '10:45' },
-    { id: 'd', sectionId: 'sec-10a', day: 5, period: 1, subjectId: 'sub-sci', teacherId: 't-ravi', room: null, startTime: '08:30', endTime: '09:15' },
+    {
+      id: 'a',
+      sectionId: 'sec-10a',
+      day: 4,
+      period: 1,
+      subjectId: 'sub-mat',
+      teacherId: 't-priya',
+      room: 'Room 204',
+      startTime: '08:30',
+      endTime: '09:15',
+    },
+    {
+      id: 'b',
+      sectionId: 'sec-10a',
+      day: 4,
+      period: 2,
+      subjectId: 'sub-sci',
+      teacherId: 't-ravi',
+      room: null,
+      startTime: '09:15',
+      endTime: '10:00',
+    },
+    {
+      id: 'c',
+      sectionId: 'sec-10a',
+      day: 4,
+      period: 3,
+      subjectId: 'sub-mat',
+      teacherId: 't-priya',
+      room: 'Room 204',
+      startTime: '10:00',
+      endTime: '10:45',
+    },
+    {
+      id: 'd',
+      sectionId: 'sec-10a',
+      day: 5,
+      period: 1,
+      subjectId: 'sub-sci',
+      teacherId: 't-ravi',
+      room: null,
+      startTime: '08:30',
+      endTime: '09:15',
+    },
   ],
   substitutions: [
-    { id: 'x', date: '2026-09-10', sectionId: 'sec-10a', period: 2, subjectId: 'sub-sci', absentTeacherId: 't-ravi', substituteId: 't-anita', assignedAt: '07:00', notified: true },
+    {
+      id: 'x',
+      date: '2026-09-10',
+      sectionId: 'sec-10a',
+      period: 2,
+      subjectId: 'sub-sci',
+      absentTeacherId: 't-ravi',
+      substituteId: 't-anita',
+      assignedAt: '07:00',
+      notified: true,
+    },
   ],
 }
 
@@ -226,12 +299,17 @@ describe('timetable', () => {
     expect(screen.getByRole('radio', { name: 'Next week' }).props.accessibilityState.checked).toBe(true)
   })
 
-  it('reads this Monday plus 13 days for the child\'s section', async () => {
+  it("reads this Monday plus 13 days for the child's section", async () => {
     s.server.on('GET', '/v1/timetable/sections/sec-10a', () => ({ status: 200, body: TT }))
     await open('/(parent)/learning?tab=timetable')
     await waitFor(() => expect(s.server.callsTo('GET', '/v1/timetable/sections/sec-10a')).toHaveLength(1))
     // /v1/me answers today = 2026-12-05 (a Saturday): the Monday is 30 Nov.
     expect(s.server.callsTo('GET', '/v1/timetable/sections/sec-10a')[0]?.query).toBe('from=2026-11-30&to=2026-12-13')
-    expect(queryClient.getQueryCache().getAll().map((q) => q.queryKey)).toContainEqual(['child', 'c1', 'timetable', 'sec-10a', '2026-11-30'])
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    ).toContainEqual(['child', 'c1', 'timetable', 'sec-10a', '2026-11-30'])
   })
 })

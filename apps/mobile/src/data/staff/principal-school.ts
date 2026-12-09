@@ -74,10 +74,14 @@ export function useCanView(module: 'hr' | 'fin' | 'aca'): boolean | null {
 
 type Settled = { status: 'pending' | 'error' | 'success'; error: unknown }
 /** A group that is not allowed settles as an empty success (its screen says "not shown for your role"); unknown waits. */
-const gated = (allowed: boolean | null, state: Settled): Settled => (allowed === null ? { status: 'pending', error: null } : allowed ? state : { status: 'success', error: null })
+const gated = (allowed: boolean | null, state: Settled): Settled =>
+  allowed === null ? { status: 'pending', error: null } : allowed ? state : { status: 'success', error: null }
 
 /** A query set's overall state for <Loadable>: error if any required one failed, success once all are in. */
-export function settle(...queries: { status: 'pending' | 'error' | 'success'; error: unknown }[]): { status: 'pending' | 'error' | 'success'; error: unknown } {
+export function settle(...queries: { status: 'pending' | 'error' | 'success'; error: unknown }[]): {
+  status: 'pending' | 'error' | 'success'
+  error: unknown
+} {
   const failed = queries.find((q) => q.status === 'error')
   if (failed) return { status: 'error', error: failed.error }
   return { status: queries.every((q) => q.status === 'success') ? 'success' : 'pending', error: null }
@@ -100,7 +104,8 @@ export const studentClasses = (students: readonly ApiStudent[]): string[] =>
   [...new Set(students.map(classOf).filter(Boolean))].sort(natural)
 
 /** `?class=` as a deep link gives it: a class the list holds, else none ("All classes"). */
-export const parseClass = (raw: string | undefined | null, classes: readonly string[]): string | null => (raw && classes.includes(raw) ? raw : null)
+export const parseClass = (raw: string | undefined | null, classes: readonly string[]): string | null =>
+  raw && classes.includes(raw) ? raw : null
 
 export interface StudentLists {
   everyone: ApiStudent[]
@@ -119,7 +124,9 @@ export function studentLists(
 ): StudentLists {
   const byId = new Map<string, ApiStudentFigure>((figures?.students ?? []).map((f) => [f.studentId, f]))
   const threshold = figures?.threshold ?? 75
-  const everyone = [...students].sort((a, b) => natural(classOf(a), classOf(b)) || (a.enrolment?.rollNo ?? 0) - (b.enrolment?.rollNo ?? 0))
+  const everyone = [...students].sort(
+    (a, b) => natural(classOf(a), classOf(b)) || (a.enrolment?.rollNo ?? 0) - (b.enrolment?.rollNo ?? 0),
+  )
   const inClass = everyone.filter((s) => !className || classOf(s) === className)
   return {
     everyone,
@@ -139,7 +146,12 @@ export function studentLists(
 export function searchStudents(list: readonly ApiStudent[], query: string): ApiStudent[] {
   const q = query.trim().toLowerCase()
   if (!q) return [...list]
-  return list.filter((s) => fullName(s).toLowerCase().includes(q) || s.admissionNo.toLowerCase().includes(q) || classOf(s).toLowerCase() === q)
+  return list.filter(
+    (s) =>
+      fullName(s).toLowerCase().includes(q) ||
+      s.admissionNo.toLowerCase().includes(q) ||
+      classOf(s).toLowerCase() === q,
+  )
 }
 
 /** `enabled` false (People showing its other tab) reads nothing from the server; what is cached still shows. */
@@ -149,8 +161,15 @@ export function usePrincipalStudents(enabled = true) {
   const sections = useQuery({ queryKey: PRINCIPAL_KEYS.sections, queryFn: () => peopleApi.sections(), enabled })
   // Figures and today's absentees refine the list: a failure there leaves the chips at 0, never blocks the list.
   const figures = useQuery({ queryKey: PRINCIPAL_KEYS.figures, queryFn: () => dashboardsApi.students(), enabled })
-  const overview = useQuery({ queryKey: PRINCIPAL_KEYS.absent(today), queryFn: () => officeApi.overview(today), enabled })
-  const absentIds = useMemo(() => new Set<string>((overview.data?.absentees ?? []).map((a: ApiAbsentee) => a.student.id)), [overview.data])
+  const overview = useQuery({
+    queryKey: PRINCIPAL_KEYS.absent(today),
+    queryFn: () => officeApi.overview(today),
+    enabled,
+  })
+  const absentIds = useMemo(
+    () => new Set<string>((overview.data?.absentees ?? []).map((a: ApiAbsentee) => a.student.id)),
+    [overview.data],
+  )
   return {
     ...settle(students, sections),
     refetch: () => {
@@ -173,7 +192,8 @@ export function usePrincipalStudents(enabled = true) {
 export const departmentsOf = (staff: readonly ApiStaff[]): string[] =>
   [...new Set(staff.map((s) => (s.department ?? '').trim()).filter(Boolean))].sort(natural)
 
-export const parseDepartment = (raw: string | undefined | null, departments: readonly string[]): string | null => (raw && departments.includes(raw) ? raw : null)
+export const parseDepartment = (raw: string | undefined | null, departments: readonly string[]): string | null =>
+  raw && departments.includes(raw) ? raw : null
 
 export function searchStaff(list: readonly ApiStaff[], query: string, department: string | null): ApiStaff[] {
   const q = query.trim().toLowerCase()
@@ -185,7 +205,11 @@ export function searchStaff(list: readonly ApiStaff[], query: string, department
 }
 
 /** "CL 8 · SL 10 · EL 11": the days left of each type with a quota, in the school's order. "—" when none are known. */
-export function leaveSummary(balances: readonly ApiLeaveBalance[], types: readonly ApiLeaveType[], staffId: string): string {
+export function leaveSummary(
+  balances: readonly ApiLeaveBalance[],
+  types: readonly ApiLeaveType[],
+  staffId: string,
+): string {
   const order = new Map(types.map((t) => [t.code, t.sortOrder]))
   const mine = balances
     .filter((b) => b.staffId === staffId)
@@ -200,9 +224,21 @@ export function usePrincipalStaff(enabled = true) {
   const hr = useCanView('hr')
   const staff = useQuery({ queryKey: PRINCIPAL_KEYS.staff, queryFn: () => peopleApi.allStaff(), enabled })
   const figures = useQuery({ queryKey: PRINCIPAL_KEYS.staffFigures, queryFn: () => dashboardsApi.staff(), enabled })
-  const days = useQuery({ queryKey: PRINCIPAL_KEYS.staffToday(today), queryFn: () => officeApi.staffDays(today, today), enabled })
-  const balances = useQuery({ queryKey: PRINCIPAL_KEYS.balances, queryFn: () => hrApi.leaveBalances(), enabled: enabled && hr === true })
-  const requests = useQuery({ queryKey: PRINCIPAL_KEYS.leaveRequests, queryFn: () => hrApi.leaveRequests(), enabled: enabled && hr === true })
+  const days = useQuery({
+    queryKey: PRINCIPAL_KEYS.staffToday(today),
+    queryFn: () => officeApi.staffDays(today, today),
+    enabled,
+  })
+  const balances = useQuery({
+    queryKey: PRINCIPAL_KEYS.balances,
+    queryFn: () => hrApi.leaveBalances(),
+    enabled: enabled && hr === true,
+  })
+  const requests = useQuery({
+    queryKey: PRINCIPAL_KEYS.leaveRequests,
+    queryFn: () => hrApi.leaveRequests(),
+    enabled: enabled && hr === true,
+  })
   return {
     // The leave requests never block the staff list: they show a small note when they are not shown or fail.
     ...settle(staff),
@@ -236,7 +272,9 @@ export function useDecideStaffLeave() {
   const client = useQueryClient()
   const mutation = useMutation({
     mutationFn: ({ request, decision }: { request: ApiStaffLeaveRequest; decision: 'approved' | 'rejected' }) =>
-      runWrite(`staff-leave-decision ${request.id} ${decision}`, (key) => hrApi.decideLeave(request.id, { decision }, key)),
+      runWrite(`staff-leave-decision ${request.id} ${decision}`, (key) =>
+        hrApi.decideLeave(request.id, { decision }, key),
+      ),
     onSettled: () => client.invalidateQueries({ queryKey: PRINCIPAL_KEYS.all }),
   })
   const busy = useRef(false)
@@ -286,7 +324,12 @@ export function usePrincipalMoney() {
 
 /** Whether WhatsApp can carry a reminder now (GET /v1/fees/reminders/channels). Only asked for when the role may remind. */
 export function useReminderChannels(enabled: boolean) {
-  return useQuery({ queryKey: PRINCIPAL_KEYS.channels, queryFn: () => feesApi.reminderChannels(), enabled, staleTime: 60_000 })
+  return useQuery({
+    queryKey: PRINCIPAL_KEYS.channels,
+    queryFn: () => feesApi.reminderChannels(),
+    enabled,
+    staleTime: 60_000,
+  })
 }
 
 /** What one send would do: who is reminded and what its paid messages cost. Writes nothing. */
@@ -319,10 +362,15 @@ export function useSendReminders() {
 
 export const SYLLABUS_FILTERS = ['all', 'behind', 'stale'] as const
 export type SyllabusFilter = (typeof SYLLABUS_FILTERS)[number]
-export const parseSyllabusFilter = (raw: string | undefined | null): SyllabusFilter => (raw === 'behind' || raw === 'stale' ? raw : 'all')
+export const parseSyllabusFilter = (raw: string | undefined | null): SyllabusFilter =>
+  raw === 'behind' || raw === 'stale' ? raw : 'all'
 
 /** Whether a plan matches a chip: behind is the shared gap rule, stale is "no update since this week's Monday". */
-export function planMatches(plan: Pick<ApiSyllabusPlan, 'gap' | 'lastUpdated'>, filter: SyllabusFilter, today: string): boolean {
+export function planMatches(
+  plan: Pick<ApiSyllabusPlan, 'gap' | 'lastUpdated'>,
+  filter: SyllabusFilter,
+  today: string,
+): boolean {
   return filter === 'all' || (filter === 'behind' ? isBehind(plan.gap) : isStale(plan.lastUpdated, today))
 }
 
@@ -339,7 +387,15 @@ export function usePrincipalPlans() {
     [data],
   )
   const teacherName = useCallback((id: string) => data?.refs.teachers.find((t) => t.id === id)?.name ?? '', [data])
-  return { ...gated(aca, { status: plans.status, error: plans.error }), allowed: aca, refetch: plans.refetch, data, label, teacherName, updatedAt: plans.dataUpdatedAt }
+  return {
+    ...gated(aca, { status: plans.status, error: plans.error }),
+    allowed: aca,
+    refetch: plans.refetch,
+    data,
+    label,
+    teacherName,
+    updatedAt: plans.dataUpdatedAt,
+  }
 }
 
 /** POST /v1/syllabus/plans/:id/nudge: a notice to the plan's teacher. */
@@ -348,16 +404,29 @@ export function useNudgeTeacher() {
 }
 
 /** Papers that have their marks in (submitted or fully entered): the "x of y papers" a marks-entry exam shows. */
-export function examProgress(papers: readonly Pick<ApiPaper, 'status' | 'entered' | 'total'>[]): { done: number; total: number } {
-  return { done: papers.filter((p) => p.status !== 'draft' || (p.total > 0 && p.entered >= p.total)).length, total: papers.length }
+export function examProgress(papers: readonly Pick<ApiPaper, 'status' | 'entered' | 'total'>[]): {
+  done: number
+  total: number
+} {
+  return {
+    done: papers.filter((p) => p.status !== 'draft' || (p.total > 0 && p.entered >= p.total)).length,
+    total: papers.length,
+  }
 }
 
-export const isPublished = (exam: Pick<ApiExam, 'status'>): boolean => (exam.status satisfies ExamStatus) === 'published'
+export const isPublished = (exam: Pick<ApiExam, 'status'>): boolean =>
+  (exam.status satisfies ExamStatus) === 'published'
 
 export function usePrincipalExams() {
   const aca = useCanView('aca')
   const exams = useQuery({ queryKey: PRINCIPAL_KEYS.exams, queryFn: () => examsApi.exams(), enabled: aca === true })
-  return { ...gated(aca, { status: exams.status, error: exams.error }), allowed: aca, refetch: exams.refetch, data: exams.data, updatedAt: exams.dataUpdatedAt }
+  return {
+    ...gated(aca, { status: exams.status, error: exams.error }),
+    allowed: aca,
+    refetch: exams.refetch,
+    data: exams.data,
+    updatedAt: exams.dataUpdatedAt,
+  }
 }
 
 /** A published exam's class averages and analysis (GET /v1/exams/:id/analysis). */

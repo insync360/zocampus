@@ -77,7 +77,11 @@ function AttendanceBody({ child, today }: { child: ChildOf; today: string }) {
   const [picked, setPicked] = useState<string | null>(null)
   const month = picked && months.includes(picked) ? picked : current
   const [selected, setSelected] = useState<string | null>(null)
-  const [leave, setLeave] = useState<{ open: boolean; from: string; to: string }>({ open: false, from: today, to: today })
+  const [leave, setLeave] = useState<{ open: boolean; from: string; to: string }>({
+    open: false,
+    from: today,
+    to: today,
+  })
   const openLeave = (from = today, to = from) => setLeave({ open: true, from, to })
 
   const allDays = days.data?.days ?? []
@@ -183,7 +187,9 @@ function AttendanceBody({ child, today }: { child: ChildOf; today: string }) {
               title={t('cal.emptyTitle')}
               description={t('cal.emptyDesc', { name: child.name, month: formatMonthYear(month, lang) })}
               action={
-                month === current ? undefined : { label: t('cal.goTo', { month: formatMonthYear(current, lang) }), onPress: () => setPicked(null) }
+                month === current
+                  ? undefined
+                  : { label: t('cal.goTo', { month: formatMonthYear(current, lang) }), onPress: () => setPicked(null) }
               }
             />
           ) : null}
@@ -228,7 +234,11 @@ function AttendanceBody({ child, today }: { child: ChildOf; today: string }) {
                 key={l.id}
                 title={range(l.from, l.to)}
                 subtitle={`${reasonLabel(l.reason)}${l.note ? ` · ${l.note}` : ''} · ${t('att.requested', { date: formatDate(parseISODate(l.appliedOn), { lang }) })}`}
-                trailing={<Pill tone={l.status === 'approved' ? 'good' : l.status === 'declined' ? 'bad' : 'neutral'}>{statusLabel(l.status)}</Pill>}
+                trailing={
+                  <Pill tone={l.status === 'approved' ? 'good' : l.status === 'declined' ? 'bad' : 'neutral'}>
+                    {statusLabel(l.status)}
+                  </Pill>
+                }
               />
             ))
           ) : (
@@ -307,7 +317,14 @@ const styles = StyleSheet.create({
   card: { gap: 12 },
   pctRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexGrow: 1, flexBasis: '45%', gap: 2, backgroundColor: colors.paper2, borderRadius: radii.control, padding: 12 },
+  tile: {
+    flexGrow: 1,
+    flexBasis: '45%',
+    gap: 2,
+    backgroundColor: colors.paper2,
+    borderRadius: radii.control,
+    padding: 12,
+  },
   months: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   month: {
     minHeight: sizes.control,
@@ -320,6 +337,13 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.paper,
   },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 12 },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+    paddingTop: 12,
+  },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 })
