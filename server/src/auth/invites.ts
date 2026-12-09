@@ -18,7 +18,7 @@ import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { hashToken, newToken, sameHash, type AuthSecrets } from './crypto'
 import { limitVerify } from './limits'
-import { clearFailures, reserveAttempt } from './lockout'
+import { clearFailures, PASSWORD_MAX_FAILURES, reserveAttempt } from './lockout'
 import { deviceOf, signedIn, startSession } from './middleware'
 import { maskPhone } from './phone'
 import type { AuthConfig } from './config'
@@ -240,7 +240,7 @@ export async function acceptInvite(
   if (user && credentials?.passwordHash) {
     // Someone who already has a password proves it, under the same lockout as signing in.
     const account = auth.secrets.subject(`account:${user.id}`)
-    const { locks } = await reserveAttempt(db, account, now)
+    const { locks } = await reserveAttempt(db, account, now, { maxFailures: PASSWORD_MAX_FAILURES })
     const check = await auth.hasher.verify(credentials.passwordHash, input.password)
     if (!check.ok) {
       await auditAuth(c, {

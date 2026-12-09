@@ -87,6 +87,8 @@ const invalid = () => new AppError('invalid_credentials', 'That email or passwor
 export async function platformSignIn(c: Context<AppEnv>, input: { email: string; password: string }) {
   const { db: appDb, clock, auth, config } = c.var.deps
   const db = platformDb(c)
+  // The platform console keeps the strict limits (5 failures, 30 checks per IP, successes included): a handful of
+  // people, the most privileged sign-in, and no shared school router to allow for.
   await limitVerify(c)
   const email = normalizeEmail(input.email) ?? input.email.trim().toLowerCase()
   const subject = auth.secrets.subject(`platform:${email}`)

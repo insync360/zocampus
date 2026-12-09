@@ -108,13 +108,20 @@ morning uses (per-request transaction counts were flat in the number of students
 | one address a person, 4 a second for 150 s (all 630 staff in under 3 minutes) | 637 | 196 / 211 / 224 | 0 | all thresholds passed |
 | **one address a school** (a staff-room router), 2 a second for 60 s | 76 of 142 | 194 / 209 / 213 | **66 (429)** | the staff were taken in order, so three schools were reached (63, 63 and 16 people): the first 30 at each address got in (30 + 30 + 16), every later one was refused for the rest of the 15 minutes |
 
-The password check costs about 0.2 s of a CPU core and two servers kept up with 4 a second easily. **The finding is
-the limit:** password and code checks are limited to 30 per network address per 15 minutes
-(`server/src/auth/limits.ts`). A school whose 60-odd staff reach us through one office router and sign in between
-7:45 and 8:00 (staff sessions last 12 hours unless "remember this device" is ticked) will lock out everyone after
-the 30th. Not changed here: it is a security trade-off for the owner ([A school locked out](school-locked-out.md)).
-Options: raise the per-address limit for verified password sign-ins; count per school and address; or make "remember
-this device" the default for staff phones.
+The password check costs about 0.2 s of a CPU core and two servers kept up with 4 a second easily. **The finding was
+the limit:** password checks were limited to 30 per network address per 15 minutes, successes included, so a school
+whose 60-odd staff reach us through one office router and sign in between 7:45 and 8:00 locked out everyone after the
+30th. **Fixed (owner decision, 9 Dec 2026): the limit is per person.** Failed passwords are counted per sign-in name
+and per account (10 in 15 minutes lock that account for 15 minutes, `PASSWORD_MAX_FAILURES` in
+`server/src/auth/lockout.ts`), and a sign-in name nobody has counts the same way. The network address is only a
+backstop against spraying many names: 300 **failed** staff password (or authenticator) checks per address per 15
+minutes (`passwordFailPerIp15m` in `server/src/auth/limits.ts`). A successful sign-in hands its count back (the first
+3 per account per window), so a staff room's sign-ins don't count toward it. Every check, successes included, also
+counts toward 1,000 per address per 15 minutes (`passwordChecksPerIp15m`), which bounds the password-hashing work one
+address can cause. `auth-signin-limit.test.ts` signs in 60 staff from one address (with a typo each) and checks the
+per-person lock, the hand-back, both per-address limits and a parallel burst. Parent code checks keep their 30 per
+address; the platform console keeps 5 failures and 30 checks per address. The second run above
+has not been repeated against the new limits.
 
 ## A staging run (a decision for the owner)
 

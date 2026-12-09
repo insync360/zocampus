@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { MeResponse } from '@shared/auth'
 import { base32Decode, newTotpSecret, totpAt, TOTP_STEP_SECONDS } from '../../auth/crypto'
 import { deleteExpiredAuth } from '../../auth/cleanup'
+import { PASSWORD_MAX_FAILURES } from '../../auth/lockout'
 import { withSchool } from '../../db/school-scope'
 import { seedPlatformUser, seedSchoolUsers } from '../../db/seed/users'
 import { TEST_NOW } from '../helpers'
@@ -119,9 +120,10 @@ describe('staff sign-in with a password', () => {
     expect(r.body).toMatchObject({ error: { code: 'school_required' } })
   })
 
-  it('locks the sign-in name for 15 minutes after 5 wrong passwords', async () => {
+  it('locks the sign-in name for 15 minutes after 10 wrong passwords', async () => {
     const browser = new Browser(h.app, 'auth-a')
-    for (let i = 0; i < 5; i++) expect((await signIn(browser, officeEmail, 'wrong password!')).status).toBe(401)
+    for (let i = 0; i < PASSWORD_MAX_FAILURES; i++)
+      expect((await signIn(browser, officeEmail, 'wrong password!')).status).toBe(401)
     const locked = await signIn(browser, officeEmail)
     expect(locked.body).toMatchObject({ error: { code: 'account_locked' } })
     expect(await auditActions(h, h.a.id)).toContain('auth.lockout')
@@ -157,24 +159,24 @@ describe('staff sign-in with a password', () => {
 })
 
 describe('sessions that stop being entitled', () => {
-  it('ten wrong passwords at once get no more than five tries', async () => {
+  it('twenty wrong passwords at once get no more than ten tries', async () => {
     const browser = new Browser(h.app, 'auth-a')
     await browser.open()
     const replies = await Promise.all(
-      Array.from({ length: 10 }, () =>
+      Array.from({ length: 2 * PASSWORD_MAX_FAILURES }, () =>
         browser.post('/api/v1/auth/password/sign-in', { identifier: officeEmail, password: 'wrong password!' }),
       ),
     )
     const codes = replies.map((r) => (r.body as { error: { code: string } }).error.code)
-    expect(codes.filter((c) => c === 'invalid_credentials').length).toBeLessThanOrEqual(5)
+    expect(codes.filter((c) => c === 'invalid_credentials').length).toBeLessThanOrEqual(PASSWORD_MAX_FAILURES)
     expect((await signIn(browser, officeEmail)).body).toMatchObject({ error: { code: 'account_locked' } })
   })
 
-  it('the email and the phone of one account share its 5 tries', async () => {
+  it('the email and the phone of one account share its 10 tries', async () => {
     const { rows } = await h.db.pool.query('SELECT phone FROM users WHERE email = $1', [officeEmail])
     const browser = new Browser(h.app, 'auth-a')
-    for (let i = 0; i < 3; i++) await signIn(browser, officeEmail, 'wrong password!')
-    for (let i = 0; i < 2; i++) await signIn(browser, rows[0].phone, 'wrong password!')
+    for (let i = 0; i < 6; i++) await signIn(browser, officeEmail, 'wrong password!')
+    for (let i = 0; i < 4; i++) await signIn(browser, rows[0].phone, 'wrong password!')
     // The account is locked now: even the right password through the phone doesn't sign in. It is answered like a
     // wrong password (Prompt 36), not "locked", so nobody can lock one sign-in name and then learn which other names
     // belong to the same person.
@@ -187,8 +189,8 @@ describe('sessions that stop being entitled', () => {
     const { rows } = await h.db.pool.query('SELECT phone FROM users WHERE email = $1', [principalEmail])
     const browser = new Browser(h.app, 'auth-a')
     await browser.open()
-    // Five wrong through the email lock it; one more through the phone uses up the account's five tries.
-    for (let i = 0; i < 5; i++) await signIn(browser, principalEmail, 'wrong password!')
+    // Ten wrong through the email lock it; one more through the phone uses up the account's ten tries.
+    for (let i = 0; i < PASSWORD_MAX_FAILURES; i++) await signIn(browser, principalEmail, 'wrong password!')
     await signIn(browser, rows[0].phone, 'wrong password!')
     const known = await signIn(browser, rows[0].phone, 'wrong password!')
     const unknown = await signIn(browser, '+919000000017', 'wrong password!')

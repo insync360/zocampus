@@ -97,7 +97,7 @@ Defence-in-depth hardening that wasn't an ASVS failure:
 | 2.1.10 | No periodic rotation | Pass | |
 | 2.1.11 | Paste allowed | Pass | |
 | 2.1.12 | Masked entry with show option | Pass | sign-in UI |
-| 2.2.1 | Anti-automation (brute force, credential stuffing) | Pass / **Fixed** (F2) | Lockouts after 5 failures (per name, per account, per number), per-IP limits, fail-closed: `auth-parent.test.ts`, `auth-staff.test.ts`, `enumeration.test.ts` |
+| 2.2.1 | Anti-automation (brute force, credential stuffing) | Pass / **Fixed** (F2) | Lockouts after 10 failed staff passwords, or 5 failed codes or platform passwords (per name, per account, per number), per-IP limits (staff passwords: 300 failures and 1,000 checks per 15 min), fail-closed: `auth-parent.test.ts`, `auth-staff.test.ts`, `enumeration.test.ts` |
 | 2.2.2 | Weak authenticators limited | Pass | OTP by WhatsApp/SMS for parents only, 5 tries, 5-minute life |
 | 2.2.3 | Notify on authentication changes | Partial | Password reset is audited; no notification to the person yet (§16 Q4) |
 | 2.2.4–2.2.7 | Phishing resistance, MITM, replay | Pass | TOTP replay refused (`last_step`), TLS only, `__Host-` cookies |

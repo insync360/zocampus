@@ -6,25 +6,27 @@ Someone (or a whole school) cannot sign in. Work out which of these it is before
 
 | They see | Meaning | Do |
 | --- | --- | --- |
-| "Too many failed attempts. Try again in 15 minutes." | 5 wrong passwords or codes in a row locked that phone, sign-in name or authenticator for 15 minutes (`server/src/auth/lockout.ts`). | Wait 15 minutes. There is no unlock button on purpose. Then: staff use "Forgot password"; parents ask for a new code. |
-| "Too many requests. Please wait a moment and try again." | A rate limit (429 with Retry-After): codes are limited to 3 per number per 15 minutes and 10 a day; checks to 30 per network address per 15 minutes. | Wait the time it says. See "A whole staff room" below if many people at one school get it. |
+| "Too many failed attempts. Try again in 15 minutes." | 10 wrong staff passwords, or 5 wrong codes (parent codes, authenticator) or platform passwords, in a row locked that sign-in name, account, phone or authenticator for 15 minutes (`server/src/auth/lockout.ts`). Colleagues on the same network are not affected. | Wait 15 minutes. There is no unlock button on purpose. Then: staff use "Forgot password"; parents ask for a new code. |
+| "Too many requests. Please wait a moment and try again." | A rate limit (429 with Retry-After): codes are limited to 3 per number per 15 minutes and 10 a day; parent code checks to 30 per network address per 15 minutes; staff passwords to 300 **failed** checks per network address per 15 minutes (a backstop that a staff room's successful sign-ins don't use up) and 1,000 checks in all; the platform console to 30 checks per address. | Wait the time it says. See "A whole staff room" below if many people at one school get it. |
 | The code never arrives | See [Message provider outage](messaging-outage.md). | |
 | "Sign in to continue" again and again | Their session ended: staff sessions last 12 hours unless "remember this device" was ticked; a role was removed; or the school turned on authenticators for admin and accountant. | Sign in again; the school admin checks Settings → Users. |
 | "This school is not available" | The school is in Draft or Offboarded (sign-in is closed). | Platform console → Schools → the school: its state and timeline. |
 
 ## A whole staff room at once (the morning)
 
-Password and code checks are limited to **30 per network address per 15 minutes**
-(`server/src/auth/limits.ts`, `verifyPerIp15m`). A school whose staff all reach us through one office Wi-Fi router
-(one public address) and sign in between 7:45 and 8:00 hits this: the 31st person in that quarter-hour is refused
-for the rest of it. Staff sessions last 12 hours without "remember this device", so this can happen every morning.
-The Prompt 37 sign-in burst test shows it ([load-test.md](load-test.md)).
+Until 9 Dec 2026, staff password checks were limited to 30 per network address per 15 minutes, successes included,
+so a school whose staff all reach us through one office router locked out its 31st person every morning (the
+Prompt 37 sign-in burst test, [load-test.md](load-test.md)). The owner decided to limit **per person** instead:
 
-**Do, now:** ask staff to tick "Remember this device" on their own phones (a 30-day session), and to wait a few
-minutes if refused. Parents are not affected (their sessions last 180 days, and codes are per number).
+- 10 failed passwords for one sign-in name or account in 15 minutes lock that account (only) for 15 minutes.
+- The network address is only a backstop: 300 **failed** password or authenticator checks per address per 15 minutes
+  (`server/src/auth/limits.ts`, `passwordFailPerIp15m`). A successful sign-in hands its count back (the first 3 per
+  person per quarter-hour), and every check, successes included, counts toward 1,000 per address.
 
-**Decide (owner):** raising the limit, or counting per school as well as per address, is a security trade-off
-(it is what slows down someone guessing passwords). Recorded as an open question in the Prompt 37 report.
+So a whole staff room refused with "Too many requests" means about 300 wrong passwords from that school's address
+within a quarter-hour: something there is guessing (a misconfigured script, a shared device, an attack). **Do:** look
+at the school's audit log (`auth.sign_in_failed`, `auth.lockout`) for the names being tried, wait for the window to
+pass, and escalate if it repeats. Parents are not affected (codes are per number).
 
 ## The whole school, or every school
 
