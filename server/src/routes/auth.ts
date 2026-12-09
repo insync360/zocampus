@@ -10,6 +10,7 @@
 //   POST /auth/password/forgot      send a reset code               { identifier }
 //   POST /auth/password/reset       set a new password              { identifier, code, password }
 //   POST /auth/invites              admin/principal: invite staff   { staffId, roles, channel }
+//   POST /auth/invites/link         admin/principal: the same invite, the link returned once to share by hand
 //   POST /auth/invites/preview      the invite link's details       { token }
 //   POST /auth/invites/accept       set a password from an invite   { token, password, remember?, device? }
 //   POST /auth/switch-role          { role } among the person's real roles here
@@ -25,7 +26,7 @@ import { rolesAllowedFor, SCHOOL_ROLES, TOTP_ELIGIBLE_ROLES, type MeResponse, ty
 import { can } from '@shared/permissions'
 import { admissionsOn } from '../admissions/leads'
 import { auditAuth } from '../auth/audit'
-import { acceptInvite, createInvite, previewInvite } from '../auth/invites'
+import { acceptInvite, createInvite, createInviteLink, previewInvite } from '../auth/invites'
 import { endSessionCookie, setSessionCookie, signedIn } from '../auth/middleware'
 import { myPermissions, principalOf } from '../auth/principal'
 import { chooseSchool, requestParentCode, verifyParentCode } from '../auth/parent'
@@ -47,9 +48,13 @@ import { guardians, schools, staff, studentGuardians, students } from '../db/cor
 import { withSchool } from '../db/school-scope'
 import { idempotent } from '../http/idempotency'
 import { permission, withSchoolFor } from '../http/permission'
+import { rateLimit, type RateLimitRule } from '../http/rate-limit'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
+
+/** Invites, sent or copied, per person who invites: generous for a school's first day, a stop for a loop. */
+export const INVITES_PER_PERSON: RateLimitRule = { name: 'auth-invites', limit: 60, windowSeconds: 15 * 60, by: 'user' }
 
 const phone = z
   .string()
@@ -125,6 +130,7 @@ export function schoolAuthRoutes() {
   r.post(
     '/invites',
     permission('users.invite', { scope: 'school-only' }),
+    rateLimit(INVITES_PER_PERSON),
     idempotent(),
     validate(
       'json',
@@ -135,6 +141,28 @@ export function schoolAuthRoutes() {
       }),
     ),
     async (c) => c.json(await createInvite(c, c.req.valid('json')), 201),
+  )
+
+  // "Copy invite link": the same invite, nothing sent, the plain link in this response only. The idempotency key keeps
+  // no body (a replay gets 409 and no link), and the answer is never cached.
+  r.post(
+    '/invites/link',
+    permission('users.invite', { scope: 'school-only' }),
+    rateLimit(INVITES_PER_PERSON),
+    idempotent({ storeBody: false }),
+    validate(
+      'json',
+      z.object({
+        staffId: z.uuid(),
+        roles: z.array(z.enum(SCHOOL_ROLES)).min(1).max(8),
+        channel: z.enum(['phone', 'email']).optional(),
+      }),
+    ),
+    async (c) => {
+      const invite = await createInviteLink(c, c.req.valid('json'))
+      c.header('cache-control', 'no-store')
+      return c.json(invite, 201)
+    },
   )
 
   r.post('/invites/preview', permission('public'), validate('json', z.object({ token })), async (c) =>

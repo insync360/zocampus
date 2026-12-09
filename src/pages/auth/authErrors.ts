@@ -34,3 +34,19 @@ export function authErrorText(t: TFunction<'auth'>, error: unknown): string {
   }
   return t('error.generic')
 }
+
+/**
+ * Why an invite link couldn't be opened or used (launch fix, Dec 2026). Only the server's refusal of the link itself
+ * (400, 401, 404) means "invalid"; too many tries (429) says how long to wait, and a network or server failure asks to
+ * try again, since the link may well be fine.
+ */
+export function inviteLinkProblem(t: TFunction<'auth'>, error: unknown): { kind: 'invalid' | 'retry'; text: string } {
+  if (error instanceof ApiError) {
+    if (error.code === 'rate_limited' || error.status === 429) {
+      const count = error.retryAfterSeconds ? Math.max(1, Math.ceil(error.retryAfterSeconds / 60)) : 15
+      return { kind: 'retry', text: t('invite.tooMany', { count }) }
+    }
+    if (error.status === 400 || error.status === 401 || error.status === 404) return { kind: 'invalid', text: t('invite.invalid') }
+  }
+  return { kind: 'retry', text: t('invite.retry') }
+}

@@ -1,5 +1,6 @@
 // Staff invites (AUTH-3): an admin invites a staff member by phone or email; the link carries a 32-byte token (only
-// its sha256 is stored), works once, for 7 days. Accepting it sets a password (or, for someone who already has one,
+// its sha256 is stored), works once, for 7 days. The link is sent by SMS or email, or (createInviteLink, Dec 2026)
+// handed back once to the inviter to share by hand. Accepting it sets a password (or, for someone who already has one,
 // e.g. a parent who now also teaches, checks it), links the staff record to the person, grants the invited roles and
 // signs them in. Inviting again replaces an unused invite.
 //
@@ -17,7 +18,7 @@ import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { hashToken, newToken, sameHash, type AuthSecrets } from './crypto'
-import { limitVerify } from './limits'
+import { limitInviteCheck } from './limits'
 import { clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, signedIn, startSession } from './middleware'
 import { maskPhone } from './phone'
@@ -76,11 +77,65 @@ export function inviteLink(
   return `${origin}/sign-in/invite?school=${subdomain}#token=${token}`
 }
 
+/** How the link reaches the person: sent by SMS or email, or ("Copy link") handed to the office to share themselves. */
+export type InviteDelivery = 'sms' | 'email' | 'link'
+
+/** A sent invite: the link goes by SMS or email and never comes back to the inviter. */
 export async function createInvite(
   c: Context<AppEnv>,
   input: { staffId: string; roles: SchoolRole[]; channel: 'phone' | 'email' },
 ): Promise<{ inviteId: string; expiresAt: string }> {
-  const { db, clock, auth } = c.var.deps
+  const { auth } = c.var.deps
+  const session = signedIn(c)
+  const issued = await issueInvite(c, { ...input, delivery: input.channel === 'phone' ? 'sms' : 'email' })
+  void auth.sender
+    .deliver({
+      channel: input.channel === 'phone' ? 'sms' : 'email',
+      to: issued.to,
+      purpose: 'invite',
+      link: issued.link,
+      schoolName: issued.schoolName,
+      schoolIds: [session.schoolId],
+    })
+    .catch((error: unknown) =>
+      c.var.log.error({ err: error, recipient: maskPhone(issued.to) }, 'sending an invite failed'),
+    )
+  return { inviteId: issued.inviteId, expiresAt: issued.expiresAt }
+}
+
+/**
+ * "Copy invite link" (launch fix, 9 Dec 2026): the same invite, but nothing is sent; the plain link is returned to the
+ * inviter, this once, to share by hand (WhatsApp). The token is still stored only as its sha256, and the route keeps
+ * no idempotency body, so this response is the only place the link ever exists. Don't log it.
+ *
+ * The invite still proves one address, as every invite does: the account it creates or finds is the one with the staff
+ * record's phone (or, with no phone, its email), and the link stops working if that address changes. The office vouches
+ * for handing the link to that person, in place of the SMS or email doing it.
+ */
+export async function createInviteLink(
+  c: Context<AppEnv>,
+  input: { staffId: string; roles: SchoolRole[]; channel?: 'phone' | 'email' },
+): Promise<{ inviteId: string; expiresAt: string; link: string; name: string; channel: 'phone' | 'email' }> {
+  const issued = await issueInvite(c, { ...input, delivery: 'link' })
+  return {
+    inviteId: issued.inviteId,
+    expiresAt: issued.expiresAt,
+    link: issued.link,
+    name: issued.name,
+    channel: issued.channel,
+  }
+}
+
+/**
+ * Writes a new invite (replacing the person's pending ones the inviter could have sent) and audits it. Returns the plain
+ * link for the caller to deliver; it is never stored. `channel` is the address the invite proves; for a copied link
+ * with none chosen, the record's phone, else its email.
+ */
+async function issueInvite(
+  c: Context<AppEnv>,
+  input: { staffId: string; roles: SchoolRole[]; channel?: 'phone' | 'email'; delivery: InviteDelivery },
+) {
+  const { db, clock } = c.var.deps
   const session = signedIn(c)
   const grantable = GRANTABLE[session.activeRole]
   if (!grantable) throw new AppError('forbidden', 'Only the office can invite staff.')
@@ -92,8 +147,16 @@ export async function createInvite(
   const result = await withSchool(db, session.schoolId, async ({ tx, schoolId }) => {
     const [person] = await tx.select().from(staff).where(eq(staff.id, input.staffId))
     if (!person) throw new AppError('not_found', 'No such staff member.')
-    const to = input.channel === 'phone' ? person.phone : person.email
-    if (!to) throw new AppError('validation_failed', `This staff member has no ${input.channel} on record.`)
+    const channel: 'phone' | 'email' = input.channel ?? (person.phone ? 'phone' : 'email')
+    const to = channel === 'phone' ? person.phone : person.email
+    if (!to) {
+      throw new AppError(
+        'validation_failed',
+        input.channel
+          ? `This staff member has no ${input.channel} on record.`
+          : 'This staff member has no phone or email on record. Add one to their profile first: they sign in with it.',
+      )
+    }
     await tx
       .update(staffInvites)
       .set({ revokedAt: now })
@@ -117,35 +180,32 @@ export async function createInvite(
       schoolId,
       staffId: person.id,
       roles: input.roles,
-      channel: input.channel,
-      sentToHash: sentTo(c, input.channel, to).hash,
+      channel,
+      sentToHash: sentTo(c, channel, to).hash,
       tokenHash: hashToken(token),
       createdBy: session.userId,
       createdAt: now,
       expiresAt,
     })
     const [school] = await tx.select({ name: schools.name, subdomain: schools.subdomain }).from(schools)
-    return { id, expiresAt, to, school: school! }
+    return { id, expiresAt, to, channel, name: person.name, school: school! }
   })
-  void auth.sender
-    .deliver({
-      channel: input.channel === 'phone' ? 'sms' : 'email',
-      to: result.to,
-      purpose: 'invite',
-      link: inviteLink(c.var.deps.config.auth, c.var.deps.config.appOrigins, result.school.subdomain, token),
-      schoolName: result.school.name,
-      schoolIds: [session.schoolId],
-    })
-    .catch((error: unknown) =>
-      c.var.log.error({ err: error, recipient: maskPhone(result.to) }, 'sending an invite failed'),
-    )
   await auditAuth(c, {
     action: 'auth.invite_created',
     schoolId: session.schoolId,
     userId: session.userId,
-    detail: { staffId: input.staffId, roles: input.roles, channel: input.channel },
+    // Never the link or the token: only how it went out.
+    detail: { staffId: input.staffId, roles: input.roles, channel: result.channel, delivery: input.delivery },
   })
-  return { inviteId: result.id, expiresAt: result.expiresAt.toISOString() }
+  return {
+    inviteId: result.id,
+    expiresAt: result.expiresAt.toISOString(),
+    to: result.to,
+    channel: result.channel,
+    name: result.name,
+    schoolName: result.school.name,
+    link: inviteLink(c.var.deps.config.auth, c.var.deps.config.appOrigins, result.school.subdomain, token),
+  }
 }
 
 async function liveInvite(c: Context<AppEnv>, schoolId: string, token: string) {
@@ -206,7 +266,7 @@ async function existingPerson(c: Context<AppEnv>, address: { phone: string } | {
 /** What the set-password screen shows for an invite link. */
 export async function previewInvite(c: Context<AppEnv>, token: string) {
   const school = await requireOpenSchool(c)
-  await limitVerify(c)
+  await limitInviteCheck(c, hashToken(token).toString('hex'))
   const row = await liveInvite(c, school.id, token)
   const address = row && provenAddress(c, row)
   if (!row || !address) throw badInvite()
@@ -227,7 +287,7 @@ export async function acceptInvite(
 ): Promise<SignInResult> {
   const { db, clock, auth } = c.var.deps
   const school = await requireOpenSchool(c)
-  await limitVerify(c)
+  await limitInviteCheck(c, hashToken(input.token).toString('hex'))
   const row = await liveInvite(c, school.id, input.token)
   const address = row && provenAddress(c, row)
   if (!row || !address) throw badInvite()

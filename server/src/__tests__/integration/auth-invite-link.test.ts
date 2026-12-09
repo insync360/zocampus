@@ -1,0 +1,337 @@
+// "Copy invite link" (launch fix, 9 Dec 2026): the office takes a staff member's one-time sign-in link to share by
+// hand (WhatsApp), since production has no SMS provider yet and SES is in its sandbox. The same invite as a sent one
+// (same permission, roles, expiry, single use, audit), except: nothing goes to the SMS or email adapters, and the plain
+// link comes back once, in the response that created it. It is never stored (only the token's sha256, as always; the
+// idempotency key keeps no body), never logged, never in the audit, and a new link or invite kills the old one.
+import { randomBytes } from 'node:crypto'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { seedSchoolUsers } from '../../db/seed/users'
+import { TEST_NOW } from '../helpers'
+import { Browser, createAuthHarness, DAY_MS, lastLink, staffIdByEmployee, type Harness } from './auth-harness'
+
+let h: Harness
+const PASSWORD = 'correct horse battery'
+let principalEmail: string
+let officeEmail: string
+let bOfficeEmail: string
+
+beforeAll(async () => {
+  h = await createAuthHarness()
+  const hasher = h.runtime.deps.auth.hasher
+  const staffRow = async (schoolId: string, employeeId: string) => {
+    const { rows } = await h.db.pool.query(
+      'SELECT id, name, phone, email FROM staff WHERE school_id = $1 AND employee_id = $2',
+      [schoolId, employeeId],
+    )
+    return rows[0] as { id: string; name: string; phone: string; email: string }
+  }
+  const principal = await staffRow(h.a.id, 'P-001')
+  const office = await staffRow(h.a.id, 'N-001')
+  const bOffice = await staffRow(h.b.id, 'N-001')
+  principalEmail = principal.email
+  officeEmail = office.email
+  bOfficeEmail = bOffice.email
+  await seedSchoolUsers(
+    h.appDb,
+    h.a.id,
+    [
+      {
+        name: principal.name,
+        email: principal.email,
+        phone: principal.phone,
+        roles: ['principal', 'teacher'],
+        staffId: principal.id,
+        password: PASSWORD,
+      },
+      {
+        name: office.name,
+        email: office.email,
+        phone: office.phone,
+        roles: ['admin'],
+        staffId: office.id,
+        password: PASSWORD,
+      },
+    ],
+    { hasher },
+  )
+  await seedSchoolUsers(
+    h.appDb,
+    h.b.id,
+    [
+      {
+        name: bOffice.name,
+        email: bOffice.email,
+        phone: bOffice.phone,
+        roles: ['admin'],
+        staffId: bOffice.id,
+        password: PASSWORD,
+      },
+    ],
+    { hasher },
+  )
+}, 90_000)
+
+afterAll(async () => {
+  await h?.close()
+}, 30_000)
+
+let era = 0
+beforeEach(() => {
+  era += 1
+  h.runtime.clock.set(Date.parse(TEST_NOW) + era * 1000 * DAY_MS)
+  h.runtime.deps.auth.outbox?.clear()
+})
+
+let keys = 0
+const newKey = () => `0192f3a4-5b6c-7d8e-9f01-${(0x500000000000 + (keys += 1)).toString(16).padStart(12, '0')}`
+
+async function signedIn(school: string, identifier: string) {
+  const b = new Browser(h.app, school)
+  await b.open()
+  const r = await b.post('/api/v1/auth/password/sign-in', { identifier, password: PASSWORD })
+  expect(r.body).toMatchObject({ status: 'signed_in' })
+  return b
+}
+
+interface LinkReply {
+  inviteId: string
+  expiresAt: string
+  link: string
+  name: string
+  channel: 'phone' | 'email'
+}
+
+const copyLink = (b: Browser, staffId: string, roles: string[] = ['teacher'], key = newKey()) =>
+  b.post<LinkReply>('/api/v1/auth/invites/link', { staffId, roles }, { headers: { 'idempotency-key': key } })
+
+const tokenOf = (link: string) => link.split('#token=')[1]!
+
+async function preview(token: string) {
+  const b = new Browser(h.app, 'auth-a')
+  await b.open()
+  return b.post('/api/v1/auth/invites/preview', { token })
+}
+
+describe('copy invite link', () => {
+  it('returns the link once, sends nothing, stores and logs no token, and audits delivery "link"', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffIdByEmployee(h, h.a.id, 'T-002')
+    const key = newKey()
+    const logsBefore = h.runtime.logs.length
+    const r = await copyLink(admin, staffId, ['teacher'], key)
+    expect(r.status).toBe(201)
+    expect(r.headers.get('cache-control')).toContain('no-store')
+    expect(r.body).toMatchObject({ name: 'Teacher Two', channel: 'phone' })
+    expect(r.body.link).toMatch(/\/sign-in\/invite\?school=auth-a#token=[A-Za-z0-9_-]{43}$/)
+    // Same 7 days as a sent invite.
+    expect(Date.parse(r.body.expiresAt) - h.runtime.clock.now().getTime()).toBe(7 * DAY_MS)
+    const token = tokenOf(r.body.link)
+
+    // Nothing reached the SMS or email adapters.
+    expect(h.runtime.deps.auth.outbox!.list()).toEqual([])
+
+    // Not stored anywhere: the invite keeps only the hash, the idempotency key keeps no body, the audit has no token.
+    const { rows: invites } = await h.db.pool.query(
+      `SELECT channel, encode(token_hash, 'hex') AS hash, sent_to_hash FROM staff_invites WHERE id = $1`,
+      [r.body.inviteId],
+    )
+    expect(invites).toHaveLength(1)
+    expect(JSON.stringify(invites)).not.toContain(token)
+    const { rows: idem } = await h.db.pool.query('SELECT * FROM idempotency_keys WHERE key = $1', [key])
+    expect(idem).toHaveLength(1)
+    expect(JSON.stringify(idem)).not.toContain(token)
+    const { rows: audit } = await h.db.pool.query(
+      `SELECT actor_id, after FROM audit_log WHERE school_id = $1 AND action = 'auth.invite_created' ORDER BY occurred_at DESC, id DESC LIMIT 1`,
+      [h.a.id],
+    )
+    expect(audit[0].after).toMatchObject({ staffId, roles: ['teacher'], channel: 'phone', delivery: 'link' })
+    expect(JSON.stringify(audit)).not.toContain(token)
+    // Not logged either.
+    expect(JSON.stringify(h.runtime.logs.slice(logsBefore))).not.toContain(token)
+
+    // Never returned again: a replay of the same key gets no body, and later reads don't carry it.
+    const replay = await copyLink(admin, staffId, ['teacher'], key)
+    expect(replay.status).toBe(409)
+    expect(replay.body).toMatchObject({ error: { code: 'idempotency_already_processed' } })
+    expect(JSON.stringify(replay.body)).not.toContain(token)
+    for (const path of [`/api/v1/staff/${staffId}`, '/api/v1/staff', '/api/v1/me']) {
+      const read = await admin.get(path)
+      expect(read.status, path).toBe(200)
+      expect(JSON.stringify(read.body), path).not.toContain(token)
+    }
+
+    // The link works like a sent one: preview, accept, signed in, then single use.
+    expect((await preview(token)).body).toMatchObject({ name: 'Teacher Two', roles: ['teacher'], hasPassword: false })
+    const teacher = new Browser(h.app, 'auth-a')
+    await teacher.open()
+    expect(
+      (await teacher.post('/api/v1/auth/invites/accept', { token, password: 'a copied link password' })).body,
+    ).toEqual({
+      status: 'signed_in',
+      activeRole: 'teacher',
+    })
+    const again = new Browser(h.app, 'auth-a')
+    await again.open()
+    expect((await again.post('/api/v1/auth/invites/accept', { token, password: 'another password 42' })).status).toBe(
+      401,
+    )
+  })
+
+  it('copying again (or sending) issues a fresh token and the old link dies', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffIdByEmployee(h, h.a.id, 'T-001')
+    const first = tokenOf((await copyLink(admin, staffId)).body.link)
+    expect((await preview(first)).status).toBe(200)
+    const second = tokenOf((await copyLink(admin, staffId)).body.link)
+    expect(second).not.toBe(first)
+    expect((await preview(first)).status).toBe(401)
+    expect((await preview(second)).status).toBe(200)
+
+    // A sent invite replaces a copied link too, and the other way round.
+    const { rows } = await h.db.pool.query('SELECT email FROM staff WHERE id = $1', [staffId])
+    const sent = await admin.post(
+      '/api/v1/auth/invites',
+      { staffId, roles: ['teacher'], channel: 'email' },
+      { headers: { 'idempotency-key': newKey() } },
+    )
+    expect(sent.status).toBe(201)
+    expect((await preview(second)).status).toBe(401)
+    const emailed = tokenOf(lastLink(h, rows[0].email)!)
+    expect((await preview(emailed)).status).toBe(200)
+    const third = tokenOf((await copyLink(admin, staffId)).body.link)
+    expect((await preview(emailed)).status).toBe(401)
+    expect((await preview(third)).status).toBe(200)
+  })
+
+  it('an expired link is refused', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffIdByEmployee(h, h.a.id, 'T-001')
+    const token = tokenOf((await copyLink(admin, staffId)).body.link)
+    h.runtime.clock.advance(7 * DAY_MS + 1_000)
+    expect((await preview(token)).status).toBe(401)
+    const late = new Browser(h.app, 'auth-a')
+    await late.open()
+    expect((await late.post('/api/v1/auth/invites/accept', { token, password: 'too late password 1' })).status).toBe(
+      401,
+    )
+  })
+
+  it("school A can't copy a link for school B's staff, and A's link doesn't work at B", async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const bStaff = await staffIdByEmployee(h, h.b.id, 'T-001')
+    const cross = await copyLink(admin, bStaff)
+    expect(cross.status).toBe(404)
+    expect(JSON.stringify(cross.body)).not.toContain('#token=')
+    const { rows } = await h.db.pool.query('SELECT count(*)::int AS n FROM staff_invites WHERE staff_id = $1', [bStaff])
+    expect(rows[0].n).toBe(0)
+
+    const token = tokenOf((await copyLink(admin, await staffIdByEmployee(h, h.a.id, 'T-002'))).body.link)
+    const atB = new Browser(h.app, 'auth-b')
+    await atB.open()
+    expect((await atB.post('/api/v1/auth/invites/preview', { token })).status).toBe(401)
+    // B's own admin can't reach A's staff either.
+    const bAdmin = await signedIn('auth-b', bOfficeEmail)
+    expect((await copyLink(bAdmin, await staffIdByEmployee(h, h.a.id, 'T-002'))).status).toBe(404)
+  })
+
+  it('only the office: a teacher gets 403, and a principal still may not hand out admin', async () => {
+    const principal = await signedIn('auth-a', principalEmail)
+    const staffId = await staffIdByEmployee(h, h.a.id, 'T-001')
+    expect((await copyLink(principal, staffId, ['admin'])).status).toBe(403)
+    expect((await copyLink(principal, staffId, ['teacher'])).status).toBe(201)
+    await principal.post('/api/v1/auth/switch-role', { role: 'teacher' })
+    const refused = await copyLink(principal, staffId, ['teacher'])
+    expect(refused.status).toBe(403)
+    expect(JSON.stringify(refused.body)).not.toContain('#token=')
+    expect(h.runtime.deps.auth.outbox!.list()).toEqual([])
+  })
+
+  it('needs a phone or an email to sign in with, and uses the email when there is no phone', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const { rows } = await h.db.pool.query(
+      `INSERT INTO staff (id, school_id, employee_id, name, staff_type, email, joining_date)
+       VALUES (gen_random_uuid(), $1, 'T-097', 'Email Only', 'teaching', 'email.only@auth-a.example.com', '2026-06-01')
+       RETURNING id`,
+      [h.a.id],
+    )
+    const r = await copyLink(admin, rows[0].id)
+    expect(r.status).toBe(201)
+    expect(r.body.channel).toBe('email')
+    await h.db.pool.query('UPDATE staff SET email = NULL WHERE id = $1', [rows[0].id])
+    const none = await copyLink(admin, rows[0].id)
+    expect(none.status).toBe(400)
+    expect(none.body).toMatchObject({ error: { code: 'validation_failed' } })
+  })
+
+  it('is rate-limited per person, like sending invites', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffIdByEmployee(h, h.a.id, 'T-001')
+    let status = 0
+    let made = 0
+    for (let i = 0; i < 100 && status !== 429; i += 1) {
+      status = (await copyLink(admin, staffId)).status
+      if (status === 201) made += 1
+    }
+    expect(status).toBe(429)
+    expect(made).toBe(60)
+    // Sending shares the same allowance.
+    const sent = await admin.post(
+      '/api/v1/auth/invites',
+      { staffId, roles: ['teacher'], channel: 'email' },
+      { headers: { 'idempotency-key': newKey() } },
+    )
+    expect(sent.status).toBe(429)
+  }, 60_000)
+})
+
+describe('opening invite links on one school Wi-Fi (onboarding day)', () => {
+  const randomToken = () => randomBytes(32).toString('base64url')
+
+  it('has its own per-address allowance: 40 staff open links where 30 code checks would be refused', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffIdByEmployee(h, h.a.id, 'T-002')
+    const token = tokenOf((await copyLink(admin, staffId)).body.link)
+    // Use up the shared code/password check allowance (30 per address, the sign-in above took one): invite links
+    // don't share it.
+    for (let i = 0; i < 30; i += 1) {
+      const parent = new Browser(h.app, 'auth-a')
+      await parent.open()
+      await parent.post('/api/v1/auth/otp/verify', { phone: h.phoneA, code: '000000' })
+    }
+    for (let i = 0; i < 40; i += 1) {
+      const r = await preview(randomToken())
+      expect(r.status, `link ${i + 1}`).toBe(401)
+    }
+    const parent = new Browser(h.app, 'auth-a')
+    await parent.open()
+    expect((await parent.post('/api/v1/auth/otp/verify', { phone: h.phoneA, code: '000000' })).status).toBe(429)
+    // A real link still opens.
+    expect((await preview(token)).status).toBe(200)
+  }, 60_000)
+
+  it('one link gets 20 checks per 15 minutes; others are unaffected; the 429 says how long to wait', async () => {
+    const token = randomToken()
+    for (let i = 0; i < 20; i += 1) expect((await preview(token)).status).toBe(401)
+    const refused = await preview(token)
+    expect(refused.status).toBe(429)
+    expect(refused.body).toMatchObject({ error: { code: 'rate_limited' } })
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0)
+    const accept = new Browser(h.app, 'auth-a')
+    await accept.open()
+    expect((await accept.post('/api/v1/auth/invites/accept', { token, password: 'some password 123' })).status).toBe(
+      429,
+    )
+    expect((await preview(randomToken())).status).toBe(401)
+  })
+
+  it('the address ceiling is 200 checks per 15 minutes', async () => {
+    let status = 0
+    let allowed = 0
+    for (let i = 0; i < 260 && status !== 429; i += 1) {
+      status = (await preview(randomToken())).status
+      if (status === 401) allowed += 1
+    }
+    expect(status).toBe(429)
+    expect(allowed).toBe(200)
+  }, 120_000)
+})

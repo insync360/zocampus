@@ -20,3 +20,28 @@ export interface StaffInviteResult {
 export function sendStaffInvite(input: StaffInviteInput, idempotencyKey: string, client: ApiClient = api): Promise<StaffInviteResult> {
   return client.post<StaffInviteResult>('/v1/auth/invites', input, { idempotencyKey })
 }
+
+export interface StaffInviteLinkInput {
+  staffId: string
+  roles: SchoolRole[]
+}
+
+/** The one-time link, returned once by POST /v1/auth/invites/link; never stored, cached or sent anywhere by us. */
+export interface StaffInviteLink {
+  inviteId: string
+  expiresAt: string
+  link: string
+  /** The staff member's name, as the server has it. */
+  name: string
+  /** What they sign in with: the record's phone, or its email when there is no phone. */
+  channel: 'phone' | 'email'
+}
+
+/**
+ * "Copy invite link": the same invite with nothing sent; the office shares the link itself (WhatsApp). A fresh
+ * Idempotency-Key per click: the server keeps no body for a replay, and copying again issues a new link (the old one
+ * stops working).
+ */
+export function copyStaffInviteLink(input: StaffInviteLinkInput, idempotencyKey: string, client: ApiClient = api): Promise<StaffInviteLink> {
+  return client.post<StaffInviteLink>('/v1/auth/invites/link', input, { idempotencyKey })
+}

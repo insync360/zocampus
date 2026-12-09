@@ -21,6 +21,12 @@ export const LIMITS = {
   verifyPerIp15m: { name: 'auth-verify-ip-15m', limit: 30, windowSeconds: MIN15, by: 'ip' },
   codePerDevice15m: { name: 'auth-code-device-15m', limit: 6, windowSeconds: MIN15, by: 'device' },
   verifyPerDevice15m: { name: 'auth-verify-device-15m', limit: 10, windowSeconds: MIN15, by: 'device' },
+  // Invite links (preview + accept) count apart from code and password checks: on onboarding day a whole staff room
+  // opens its links over the school's one Wi-Fi address. The token is 32 random bytes (nothing to guess), so the
+  // per-address ceiling is loose and each link gets its own strict allowance; an existing account's password is still
+  // under its own lockout (lockout.ts).
+  invitePerIp15m: { name: 'auth-invite-ip-15m', limit: 200, windowSeconds: MIN15, by: 'ip' },
+  invitePerToken15m: { name: 'auth-invite-token-15m', limit: 20, windowSeconds: MIN15, by: 'subject' },
 } as const satisfies Record<string, LimitRule>
 
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -48,4 +54,11 @@ export async function limitVerify(c: Context<AppEnv>): Promise<void> {
   await countHit(c, LIMITS.verifyPerIp15m, ip, { failClosed: true })
   const device = deviceIdOf(c)
   if (device) await countHit(c, LIMITS.verifyPerDevice15m, device, { failClosed: true })
+}
+
+/** Opening or accepting an invite link; `tokenSubject` names the link (its hash, never the token). */
+export async function limitInviteCheck(c: Context<AppEnv>, tokenSubject: string): Promise<void> {
+  const ip = clientIp(c, c.var.deps.config.trustedProxyHops)
+  await countHit(c, LIMITS.invitePerIp15m, ip, { failClosed: true })
+  await countHit(c, LIMITS.invitePerToken15m, tokenSubject, { failClosed: true })
 }

@@ -67,6 +67,9 @@ export default {
   'invite.submit': 'Set password and sign in',
   'invite.incomplete': 'This invite link is incomplete. Open it again from the invite email or message.',
   'invite.invalid': 'This invite link has expired or was already used. Ask the school office for a new one.',
+  'invite.tooMany': { one: 'Too many tries from this network. Wait {count} minute, then try again.', other: 'Too many tries from this network. Wait {count} minutes, then try again.' },
+  'invite.retry': 'Could not check this invite link right now. Check your connection and try again.',
+  'invite.tryAgain': 'Try again',
 
   'platform.title': 'Platform console',
   'platform.subtitle': "For the ZoCampus team. School staff and parents sign in at their school's address.",

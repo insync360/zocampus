@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/lib/authApi'
 import { useT } from '@/i18n'
 import { useRoleAccent } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/lib/api'
 import { AuthLayout, authErrorText, Field } from './authUi'
+import { inviteLinkProblem } from './authErrors'
 import { finish } from './SignIn'
 import { TotpStep } from './TotpStep'
 
@@ -24,6 +26,21 @@ export default function AcceptInvite() {
   // No token at all (the address lost its #token, e.g. a reload after it was read): the link is incomplete, which is
   // not the same as the server saying it expired or was used.
   const [missing, setMissing] = useState(false)
+  // Why the link couldn't be opened: only the server refusing the link is "invalid"; too many tries from the school's
+  // network (429) or a network/server failure keeps the token and offers to try again.
+  const [problem, setProblem] = useState<{ kind: 'invalid' | 'retry'; text: string }>()
+
+  const load = useCallback(() => {
+    setProblem(undefined)
+    setInvite(undefined)
+    authApi
+      .previewInvite(token.current)
+      .then((r) => setInvite(r))
+      .catch((e: unknown) => {
+        setProblem(inviteLinkProblem(t, e))
+        setInvite(null)
+      })
+  }, [t])
 
   useEffect(() => {
     if (!token.current) {
@@ -32,10 +49,9 @@ export default function AcceptInvite() {
       return
     }
     window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    authApi
-      .previewInvite(token.current)
-      .then((r) => setInvite(r))
-      .catch(() => setInvite(null))
+    load()
+    // Once, on arrival: the token is read from the address only then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function submit() {
@@ -50,7 +66,8 @@ export default function AcceptInvite() {
       else if (result.status === 'totp_setup_required') setTotp('setup')
       else await finish(t, navigate)
     } catch (e) {
-      setError(authErrorText(t, e))
+      const limited = e instanceof ApiError && (e.code === 'rate_limited' || e.status === 429)
+      setError(limited ? inviteLinkProblem(t, e).text : authErrorText(t, e))
     } finally {
       setBusy(false)
     }
@@ -61,8 +78,13 @@ export default function AcceptInvite() {
     return (
       <AuthLayout title={t('invite.title')}>
         <p role="alert" className="text-sm font-medium text-bad">
-          {missing ? t('invite.incomplete') : t('invite.invalid')}
+          {missing ? t('invite.incomplete') : (problem?.text ?? t('invite.invalid'))}
         </p>
+        {!missing && problem?.kind === 'retry' && (
+          <Button type="button" variant="outline" className="mt-4 w-full" onClick={load}>
+            {t('invite.tryAgain')}
+          </Button>
+        )}
       </AuthLayout>
     )
   }

@@ -60,7 +60,7 @@ export default defineConfig({
         test: {
           name: 'app',
           // Phase 4: a few presentational screen parts rendered to HTML with react-dom/server (no DOM needed).
-          include: ['src/data/**/*.test.ts', 'src/pages/auth/__tests__/*.test.ts', 'src/pages/admin/admissions/__tests__/*.test.tsx'],
+          include: ['src/data/**/*.test.ts', 'src/pages/auth/__tests__/*.test.ts', 'src/pages/admin/admissions/__tests__/*.test.tsx', 'src/pages/admin/staff/__tests__/*.test.tsx'],
           sequence: { groupOrder: 0 },
         },
       },
