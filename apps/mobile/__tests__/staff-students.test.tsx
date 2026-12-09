@@ -19,7 +19,18 @@ import { RoleProvider, ToastProvider } from '../src/ui'
 jest.setTimeout(60_000)
 
 const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
-const ALL_ON = { adm: true, stu: true, att: true, aca: true, fin: true, hr: true, com: true, ops: true, rep: true, ai: true }
+const ALL_ON = {
+  adm: true,
+  stu: true,
+  att: true,
+  aca: true,
+  fin: true,
+  hr: true,
+  com: true,
+  ops: true,
+  rep: true,
+  ai: true,
+}
 const SECTION = { id: 'sec-10a', className: '10', sectionName: 'A', label: '10-A' }
 
 const student = (id: string, first: string, roll: number) => ({
@@ -34,7 +45,15 @@ const student = (id: string, first: string, roll: number) => ({
   status: 'active',
   enrolment: { id: `e-${id}`, sectionId: SECTION.id, section: SECTION, rollNo: roll, startsOn: '2026-04-01' },
   guardians: [
-    { id: 'g1', name: 'Suresh Sharma', relation: 'father', isPrimary: true, phone: '+919845022187', language: 'en', hasWhatsapp: true },
+    {
+      id: 'g1',
+      name: 'Suresh Sharma',
+      relation: 'father',
+      isPrimary: true,
+      phone: '+919845022187',
+      language: 'en',
+      hasWhatsapp: true,
+    },
   ],
   lastNoteOn: null,
   createdAt: '2026-04-01T00:00:00Z',
@@ -42,7 +61,14 @@ const student = (id: string, first: string, roll: number) => ({
 
 const LEAVE = {
   id: 'lv1',
-  student: { id: 'st1', admissionNo: 'APS-12', firstName: 'Rahul', lastName: 'Sharma', rollNo: 12, sectionId: SECTION.id },
+  student: {
+    id: 'st1',
+    admissionNo: 'APS-12',
+    firstName: 'Rahul',
+    lastName: 'Sharma',
+    rollNo: 12,
+    sectionId: SECTION.id,
+  },
   from: '2026-12-02',
   to: '2026-12-03',
   reason: 'Sick',
@@ -60,7 +86,16 @@ const THREAD = {
   student: { id: 'st1', admissionNo: 'APS-12', firstName: 'Rahul', lastName: 'Sharma', sectionLabel: '10-A' },
   staff: { id: 'st-1', employeeId: 'T1', name: 'Priya Sharma' },
   guardian: { id: 'g1', name: 'Suresh Sharma' },
-  messages: [{ id: 'm1', from: 'parent', authorId: 'g1', authorName: 'Suresh Sharma', text: 'Is the test on Monday?', sentAt: '2026-12-05T04:00:00.000Z' }],
+  messages: [
+    {
+      id: 'm1',
+      from: 'parent',
+      authorId: 'g1',
+      authorName: 'Suresh Sharma',
+      text: 'Is the test on Monday?',
+      sentAt: '2026-12-05T04:00:00.000Z',
+    },
+  ],
   unread: 1,
   lastMessageAt: '2026-12-05T04:00:00.000Z',
   waiting: true,
@@ -80,16 +115,38 @@ function serve({ feeRule = false, canMessageNow = true }: { feeRule?: boolean; c
       today: '2026-12-06',
       staff: { id: 'st-1', employeeId: 'T1', name: 'Priya Sharma', designation: 'TGT' },
       children: [],
-      permissions: { scope: 'own_sections', modules: {}, fields: feeRule ? { fee_dues: true } : { fee_dues: false }, actions: [] },
+      permissions: {
+        scope: 'own_sections',
+        modules: {},
+        fields: feeRule ? { fee_dues: true } : { fee_dues: false },
+        actions: [],
+      },
       session: { method: 'password', expiresAt: '2027-12-05T00:00:00Z', idleExpiresAt: '2027-06-05T00:00:00Z' },
     },
   }))
   server.on('GET', '/v1/school', () => ({
     status: 200,
-    body: { name: AARAMBH.name, subdomain: 'aarambh', lifecycleState: 'live', readOnly: false, isDemo: false, testMode: null, paymentMode: 'live', modules: ALL_ON, available: ALL_ON, menus: {} },
+    body: {
+      name: AARAMBH.name,
+      subdomain: 'aarambh',
+      lifecycleState: 'live',
+      readOnly: false,
+      isDemo: false,
+      testMode: null,
+      paymentMode: 'live',
+      modules: ALL_ON,
+      available: ALL_ON,
+      menus: {},
+    },
   }))
-  server.on('GET', '/v1/sections', () => ({ status: 200, body: [{ ...SECTION, academicYearId: 'y', room: null, classTeacherId: 'st-1', classSortOrder: 10 }] }))
-  server.on('GET', '/v1/students', () => ({ status: 200, body: { items: [student('st1', 'Rahul', 12), student('st2', 'Kiara', 22)], total: 2, page: 1, limit: 100 } }))
+  server.on('GET', '/v1/sections', () => ({
+    status: 200,
+    body: [{ ...SECTION, academicYearId: 'y', room: null, classTeacherId: 'st-1', classSortOrder: 10 }],
+  }))
+  server.on('GET', '/v1/students', () => ({
+    status: 200,
+    body: { items: [student('st1', 'Rahul', 12), student('st2', 'Kiara', 22)], total: 2, page: 1, limit: 100 },
+  }))
   server.on('GET', '/v1/dashboard/students', () => ({
     status: 200,
     body: {
@@ -98,15 +155,32 @@ function serve({ feeRule = false, canMessageNow = true }: { feeRule?: boolean; c
       threshold: 75,
       shows: { attendance: true, feeStatus: feeRule },
       students: [
-        { studentId: 'st1', admissionNo: 'APS-12', attendancePct: 94, attendanceDays: 100, ...(feeRule ? { feeStatus: 'due' } : {}) },
-        { studentId: 'st2', admissionNo: 'APS-22', attendancePct: 70, attendanceDays: 100, ...(feeRule ? { feeStatus: 'paid' } : {}) },
+        {
+          studentId: 'st1',
+          admissionNo: 'APS-12',
+          attendancePct: 94,
+          attendanceDays: 100,
+          ...(feeRule ? { feeStatus: 'due' } : {}),
+        },
+        {
+          studentId: 'st2',
+          admissionNo: 'APS-22',
+          attendancePct: 70,
+          attendanceDays: 100,
+          ...(feeRule ? { feeStatus: 'paid' } : {}),
+        },
       ],
     },
   }))
   let status = 'pending'
   server.on('GET', '/v1/attendance/leave', () => ({
     status: 200,
-    body: { items: [{ ...LEAVE, status, decidedAt: status === 'pending' ? null : '2026-12-06T04:00:00Z' }], total: 1, page: 1, limit: 100 },
+    body: {
+      items: [{ ...LEAVE, status, decidedAt: status === 'pending' ? null : '2026-12-06T04:00:00Z' }],
+      total: 1,
+      page: 1,
+      limit: 100,
+    },
   }))
   server.on('POST', '/v1/attendance/leave/lv1/decision', (call) => {
     status = (call.body as { decision: string }).decision
@@ -114,18 +188,55 @@ function serve({ feeRule = false, canMessageNow = true }: { feeRule?: boolean; c
   })
   server.on('GET', '/v1/attendance/students/st1/days', () => ({
     status: 200,
-    body: { student: {}, from: '2026-12-01', to: '2026-12-06', days: [{ date: '2026-12-01', period: null, status: 'present', markedAt: '08:55', markedBy: { id: 'st-1', name: 'Priya' } }] },
+    body: {
+      student: {},
+      from: '2026-12-01',
+      to: '2026-12-06',
+      days: [
+        {
+          date: '2026-12-01',
+          period: null,
+          status: 'present',
+          markedAt: '08:55',
+          markedBy: { id: 'st-1', name: 'Priya' },
+        },
+      ],
+    },
   }))
-  server.on('GET', '/v1/students/st1/results', () => ({ status: 200, body: { studentId: 'st1', sectionId: SECTION.id, results: [], pending: [], gradingScheme: 'cbse', refs: { sections: [], subjects: [], teachers: [] } } }))
+  server.on('GET', '/v1/students/st1/results', () => ({
+    status: 200,
+    body: {
+      studentId: 'st1',
+      sectionId: SECTION.id,
+      results: [],
+      pending: [],
+      gradingScheme: 'cbse',
+      refs: { sections: [], subjects: [], teachers: [] },
+    },
+  }))
   server.on('GET', '/v1/homework', () => ({
     status: 200,
-    body: { homework: [{ id: 'hw1', doneStudentIds: ['st1'] }, { id: 'hw2', doneStudentIds: [] }], refs: { sections: [], subjects: [], teachers: [] }, nextCursor: null },
+    body: {
+      homework: [
+        { id: 'hw1', doneStudentIds: ['st1'] },
+        { id: 'hw2', doneStudentIds: [] },
+      ],
+      refs: { sections: [], subjects: [], teachers: [] },
+      nextCursor: null,
+    },
   }))
   const thread = structuredClone(THREAD)
   server.on('GET', '/v1/threads', () => ({ status: 200, body: { threads: [thread], canMessageNow } }))
   server.on('POST', '/v1/threads/th1/read', () => ({ status: 200, body: { id: 'th1', unread: 0 } }))
   server.on('POST', '/v1/threads/th1/messages', (call) => {
-    const message = { id: 'm2', from: 'staff' as const, authorId: 'st-1', authorName: 'Priya Sharma', text: (call.body as { text: string }).text, sentAt: '2026-12-06T05:00:00.000Z' }
+    const message = {
+      id: 'm2',
+      from: 'staff' as const,
+      authorId: 'st-1',
+      authorName: 'Priya Sharma',
+      text: (call.body as { text: string }).text,
+      sentAt: '2026-12-06T05:00:00.000Z',
+    }
     thread.messages.push(message as never)
     thread.waiting = false
     return { status: 201, body: { ...thread, messages: [message] } }
@@ -139,7 +250,9 @@ beforeEach(async () => {
   queryClient.clear()
   server = fakeServer()
   globalThis.fetch = server.fetch as unknown as typeof fetch
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
   usePrefs.setState({ language: 'en', school: AARAMBH, role: 'teacher', roles: ['teacher'], selectedChildId: null })
   await saveTokens(appTokens(1, 'teacher'))
 })
@@ -205,7 +318,9 @@ describe('students list and profile', () => {
     await openRahul()
     await fireEvent.press(await screen.findByRole('tab', { name: /^Leave requests/ }))
     await fireEvent.press(await screen.findByRole('button', { name: /^Decline:/ }))
-    await waitFor(() => expect(server.callsTo('POST', '/v1/attendance/leave/lv1/decision')[0]?.body).toEqual({ decision: 'declined' }))
+    await waitFor(() =>
+      expect(server.callsTo('POST', '/v1/attendance/leave/lv1/decision')[0]?.body).toEqual({ decision: 'declined' }),
+    )
   })
 
   it('a decision someone else already made is shown plainly and the list refreshes', async () => {
@@ -224,7 +339,15 @@ describe('safety rules', () => {
     serve({ feeRule: true })
     server.on('GET', '/v1/dashboard/students', () => ({
       status: 200,
-      body: { today: '2026-12-06', from: '2026-04-01', threshold: 75, shows: { attendance: true, feeStatus: true }, students: [{ studentId: 'st1', admissionNo: 'APS-12', attendancePct: 94, attendanceDays: 100, feeStatus: 'mystery' }] },
+      body: {
+        today: '2026-12-06',
+        from: '2026-04-01',
+        threshold: 75,
+        shows: { attendance: true, feeStatus: true },
+        students: [
+          { studentId: 'st1', admissionNo: 'APS-12', attendancePct: 94, attendanceDays: 100, feeStatus: 'mystery' },
+        ],
+      },
     }))
     await openRahul()
     await screen.findByText('1 of 2 marked done')
@@ -235,11 +358,45 @@ describe('safety rules', () => {
     serve()
     server.on('GET', '/v1/students', () => ({
       status: 200,
-      body: { items: [{ ...student('st1', 'Rahul', 12), guardians: [
-        { id: 'g1', name: 'Short One', relation: 'father', isPrimary: true, phone: '12345', language: 'en', hasWhatsapp: true },
-        { id: 'g2', name: 'Junk Two', relation: 'mother', isPrimary: false, phone: '+0-abc', language: 'en', hasWhatsapp: true },
-        { id: 'g3', name: 'Ten Digit', relation: 'guardian', isPrimary: false, phone: '98450 22187', language: 'en', hasWhatsapp: true },
-      ] }], total: 1, page: 1, limit: 100 },
+      body: {
+        items: [
+          {
+            ...student('st1', 'Rahul', 12),
+            guardians: [
+              {
+                id: 'g1',
+                name: 'Short One',
+                relation: 'father',
+                isPrimary: true,
+                phone: '12345',
+                language: 'en',
+                hasWhatsapp: true,
+              },
+              {
+                id: 'g2',
+                name: 'Junk Two',
+                relation: 'mother',
+                isPrimary: false,
+                phone: '+0-abc',
+                language: 'en',
+                hasWhatsapp: true,
+              },
+              {
+                id: 'g3',
+                name: 'Ten Digit',
+                relation: 'guardian',
+                isPrimary: false,
+                phone: '98450 22187',
+                language: 'en',
+                hasWhatsapp: true,
+              },
+            ],
+          },
+        ],
+        total: 1,
+        page: 1,
+        limit: 100,
+      },
     }))
     await openRahul()
     expect(await screen.findByRole('button', { name: 'Call: Ten Digit' })).toBeTruthy()
@@ -343,7 +500,9 @@ describe('parent messages', () => {
     await fireEvent.press(await screen.findByRole('button', { name: /^Suresh Sharma, Rahul, 10-A/ }))
     await fireEvent.changeText(await screen.findByLabelText('Reply to Suresh Sharma'), 'a'.repeat(2001))
     expect(screen.getByText('2001 / 2000')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Send reply' }).props.accessibilityState).toMatchObject({ disabled: true })
+    expect(screen.getByRole('button', { name: 'Send reply' }).props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
   })
 
   it('messages link opens thread list', async () => {

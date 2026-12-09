@@ -3,7 +3,12 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { CALENDAR_EVENT_TONE, CALENDAR_EVENT_TYPES, type ApiCalendarEntry, type CalendarEventType } from '@shared/circulars'
+import {
+  CALENDAR_EVENT_TONE,
+  CALENDAR_EVENT_TYPES,
+  type ApiCalendarEntry,
+  type CalendarEventType,
+} from '@shared/circulars'
 import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@shared/format'
 import type { Child } from '../../data/children'
 import { agendaByDay, childBooking, ptmsFor, yearRange, type ChildPtm } from '../../data/inboxThreads'
@@ -87,7 +92,9 @@ export function CalendarTab({
           <ChevronRight size={22} color={colors.ink2} />
         </Pressable>
       </View>
-      {month !== thisMonth ? <Button tone="secondary" label={t('calendar.thisMonth')} onPress={() => setMonth(thisMonth)} /> : null}
+      {month !== thisMonth ? (
+        <Button tone="secondary" label={t('calendar.thisMonth')} onPress={() => setMonth(thisMonth)} />
+      ) : null}
 
       <Text variant="label" tone="ink3">
         {t('calendar.agenda')}
@@ -96,7 +103,9 @@ export function CalendarTab({
         <EmptyState
           title={t('calendar.empty.title', { month: formatMonthYear(month, lang) })}
           description={t('calendar.empty.description')}
-          action={month !== thisMonth ? { label: t('calendar.empty.action'), onPress: () => setMonth(thisMonth) } : undefined}
+          action={
+            month !== thisMonth ? { label: t('calendar.empty.action'), onPress: () => setMonth(thisMonth) } : undefined
+          }
         />
       ) : (
         agenda.map(({ day, events }) => {
@@ -122,12 +131,18 @@ export function CalendarTab({
                       </Text>
                       <Text variant="caption" tone="ink3">
                         {e.endDate
-                          ? t('calendar.range', { from: formatDate(parseISODate(e.date), { lang }), to: formatDate(parseISODate(e.endDate), { lang }) })
+                          ? t('calendar.range', {
+                              from: formatDate(parseISODate(e.date), { lang }),
+                              to: formatDate(parseISODate(e.endDate), { lang }),
+                            })
                           : formatDate(parseISODate(e.date), { lang })}
                       </Text>
                       {entry ? (
                         booked ? (
-                          <Pill tone="good" label={t('calendar.booked', { time: formatTime(booked.time), name: entry.teacher.name })} />
+                          <Pill
+                            tone="good"
+                            label={t('calendar.booked', { time: formatTime(booked.time), name: entry.teacher.name })}
+                          />
                         ) : e.date >= today ? (
                           <Button label={t('calendar.bookSlot')} onPress={() => setBooking(e.id)} />
                         ) : null
@@ -152,7 +167,9 @@ export function CalendarTab({
         ))}
       </View>
 
-      {bookingPtm ? <PtmSheet key={child.id} entry={bookingPtm} child={child} onClose={() => setBooking(null)} /> : null}
+      {bookingPtm ? (
+        <PtmSheet key={child.id} entry={bookingPtm} child={child} onClose={() => setBooking(null)} />
+      ) : null}
     </View>
   )
 }
@@ -163,7 +180,13 @@ const styles = StyleSheet.create({
   arrow: { width: sizes.control, height: sizes.control, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.35 },
   monthTitle: { flex: 1, textAlign: 'center' },
-  day: { flexDirection: 'row', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  day: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
   // Grows with a large font (the day's number would clip in a fixed 48 dp box).
   dateBox: {
     minWidth: 48,

@@ -7,7 +7,14 @@ import { StyleSheet, View } from 'react-native'
 import { formatDate, formatDateTime, formatRupeesFromPaise, parseISODate } from '@shared/format'
 import { MAX_MODERATION_REASON } from '@shared/exams'
 import type { ApiClaim } from '@shared/hr'
-import { isStaleDecision, useDecideClaim, useDecideStaffLeave, useModeratePaper, useWaiting, type WaitingPaper } from '../../data/staff/principal'
+import {
+  isStaleDecision,
+  useDecideClaim,
+  useDecideStaffLeave,
+  useModeratePaper,
+  useWaiting,
+  type WaitingPaper,
+} from '../../data/staff/principal'
 import { useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
 import { Button, Card, EmptyState, Sheet, Text, TextField, useToast } from '../../ui'
@@ -48,7 +55,11 @@ export function PrincipalWaiting() {
         </Loadable>
       ) : null}
       {waiting.failed ? (
-        <EmptyState title={t('today.waiting.failedTitle')} description={t('today.waiting.failedDesc')} action={{ label: c('retry'), onPress: waiting.refetch }} />
+        <EmptyState
+          title={t('today.waiting.failedTitle')}
+          description={t('today.waiting.failedDesc')}
+          action={{ label: c('retry'), onPress: waiting.refetch }}
+        />
       ) : !count && !waiting.loading ? (
         <EmptyState title={t('today.waiting.emptyTitle')} description={t('today.waiting.emptyDesc')} />
       ) : null}
@@ -67,12 +78,17 @@ function ClaimCard({ claim }: { claim: ApiClaim }) {
     try {
       const done = await decide(claim, decision)
       if (done === null) return
-      toast.show(decision === 'approved' ? t('waiting.claimApproved') : t('waiting.claimRejected'), decision === 'approved' ? 'success' : 'info')
+      toast.show(
+        decision === 'approved' ? t('waiting.claimApproved') : t('waiting.claimRejected'),
+        decision === 'approved' ? 'success' : 'info',
+      )
     } catch (error) {
       toast.show(isStaleDecision(error) ? t('native.staff.principal.today.claimDecided') : writeError(error), 'error')
     }
   }
-  const receipt = claim.receipt ? t('waiting.claim.receipt', { name: claim.receipt.fileName }) : t('waiting.claim.noReceipt')
+  const receipt = claim.receipt
+    ? t('waiting.claim.receipt', { name: claim.receipt.fileName })
+    : t('waiting.claim.noReceipt')
   return (
     <View style={styles.item}>
       <View style={styles.between}>
@@ -96,10 +112,21 @@ function ClaimCard({ claim }: { claim: ApiClaim }) {
       </Text>
       <View style={styles.between}>
         <View style={styles.flex}>
-          <Button tone="secondary" label={t('native.staff.principal.today.rejectClaim', { name })} loading={deciding === claim.id} disabled={deciding !== null} onPress={() => void go('rejected')} />
+          <Button
+            tone="secondary"
+            label={t('native.staff.principal.today.rejectClaim', { name })}
+            loading={deciding === claim.id}
+            disabled={deciding !== null}
+            onPress={() => void go('rejected')}
+          />
         </View>
         <View style={styles.flex}>
-          <Button label={t('native.staff.principal.today.approveClaim', { name })} loading={deciding === claim.id} disabled={deciding !== null} onPress={() => void go('approved')} />
+          <Button
+            label={t('native.staff.principal.today.approveClaim', { name })}
+            loading={deciding === claim.id}
+            disabled={deciding !== null}
+            onPress={() => void go('approved')}
+          />
         </View>
       </View>
     </View>
@@ -156,7 +183,12 @@ function PaperCard({ item }: { item: WaitingPaper }) {
       ) : null}
       <View style={styles.between}>
         <View style={styles.flex}>
-          <Button tone="secondary" label={t('native.staff.principal.today.sendBackMarks', { what })} disabled={busy} onPress={() => setSendingBack(true)} />
+          <Button
+            tone="secondary"
+            label={t('native.staff.principal.today.sendBackMarks', { what })}
+            disabled={busy}
+            onPress={() => setSendingBack(true)}
+          />
         </View>
         <View style={styles.flex}>
           <Button
@@ -167,11 +199,29 @@ function PaperCard({ item }: { item: WaitingPaper }) {
           />
         </View>
       </View>
-      <Sheet visible={sendingBack} onClose={() => setSendingBack(false)} title={t('native.staff.principal.today.sendBackTitle')}>
+      <Sheet
+        visible={sendingBack}
+        onClose={() => setSendingBack(false)}
+        title={t('native.staff.principal.today.sendBackTitle')}
+      >
         <View style={styles.list}>
-          <Text variant="body">{t('native.staff.principal.today.sendBackDesc', { what: `${exam.name} · ${what}` })}</Text>
-          <TextField label={t('native.staff.principal.today.reason')} value={reason} onChangeText={setReason} maxLength={MAX_MODERATION_REASON} error={reasonError} />
-          <Button tone="destructive" label={t('waiting.sendBack')} loading={moderating === paper.id} disabled={busy} onPress={() => void confirmSendBack()} />
+          <Text variant="body">
+            {t('native.staff.principal.today.sendBackDesc', { what: `${exam.name} · ${what}` })}
+          </Text>
+          <TextField
+            label={t('native.staff.principal.today.reason')}
+            value={reason}
+            onChangeText={setReason}
+            maxLength={MAX_MODERATION_REASON}
+            error={reasonError}
+          />
+          <Button
+            tone="destructive"
+            label={t('waiting.sendBack')}
+            loading={moderating === paper.id}
+            disabled={busy}
+            onPress={() => void confirmSendBack()}
+          />
         </View>
       </Sheet>
     </View>

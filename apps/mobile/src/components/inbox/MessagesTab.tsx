@@ -28,7 +28,15 @@ export function HoursNote() {
   )
 }
 
-export function ThreadList({ threads, today, onOpen }: { threads: ApiThread[]; today: string; onOpen: (key: string) => void }) {
+export function ThreadList({
+  threads,
+  today,
+  onOpen,
+}: {
+  threads: ApiThread[]
+  today: string
+  onOpen: (key: string) => void
+}) {
   const t = useT('parentInbox')
   const accent = useRoleAccent()
   if (threads.length === 0) {

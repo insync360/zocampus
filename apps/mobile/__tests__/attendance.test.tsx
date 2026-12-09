@@ -49,7 +49,17 @@ describe('pure calendar rules', () => {
   })
 
   it('the month picker covers April to the current month', () => {
-    expect(monthsOfYear('2026-12-05')).toEqual(['2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'])
+    expect(monthsOfYear('2026-12-05')).toEqual([
+      '2026-04',
+      '2026-05',
+      '2026-06',
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+      '2026-11',
+      '2026-12',
+    ])
     expect(monthsOfYear('2027-02-10')[0]).toBe('2026-04')
     expect(shiftMonth('2026-12', 1)).toBe('2027-01')
   })
@@ -161,7 +171,9 @@ describe('attendance tab', () => {
     server.on('POST', '/v1/attendance/leave', async () => {
       attempts += 1
       await new Promise((r) => setTimeout(r, 50))
-      return attempts === 1 ? fail(503, 'unavailable') : { status: 201, body: leaveRequest({ id: 'new', status: 'pending', from: TODAY, to: TODAY }) }
+      return attempts === 1
+        ? fail(503, 'unavailable')
+        : { status: 201, body: leaveRequest({ id: 'new', status: 'pending', from: TODAY, to: TODAY }) }
     })
     await openAttendance()
     await openSheet()
@@ -185,9 +197,18 @@ describe('attendance tab', () => {
   it('new leave appears as waiting for class teacher', async () => {
     const created: unknown[] = []
     serveParent(server, { days: DAYS })
-    server.on('GET', '/v1/attendance/leave', () => ({ status: 200, body: { items: created, total: created.length, page: 1, limit: 100 } }))
+    server.on('GET', '/v1/attendance/leave', () => ({
+      status: 200,
+      body: { items: created, total: created.length, page: 1, limit: 100 },
+    }))
     server.on('POST', '/v1/attendance/leave', () => {
-      const lv = leaveRequest({ id: 'new', status: 'pending', from: '2026-12-07', to: '2026-12-08', reason: 'Family function' })
+      const lv = leaveRequest({
+        id: 'new',
+        status: 'pending',
+        from: '2026-12-07',
+        to: '2026-12-08',
+        reason: 'Family function',
+      })
       created.push(lv)
       return { status: 201, body: lv }
     })
@@ -213,7 +234,9 @@ describe('attendance tab', () => {
     let attempts = 0
     server.on('POST', '/v1/attendance/leave', () => {
       attempts += 1
-      return attempts === 1 ? fail(503, 'unavailable') : { status: 201, body: leaveRequest({ id: 'new', status: 'pending', from: '2026-12-07', to: '2026-12-07' }) }
+      return attempts === 1
+        ? fail(503, 'unavailable')
+        : { status: 201, body: leaveRequest({ id: 'new', status: 'pending', from: '2026-12-07', to: '2026-12-07' }) }
     })
     await openAttendance()
     await openSheet()
@@ -273,7 +296,7 @@ describe('attendance tab', () => {
 
   it('a Kannada month with the longest reason wraps instead of hiding the action', async () => {
     usePrefs.setState({ language: 'kn' })
-    const long = 'ಕುಟುಂಬದ ಕಾರ್ಯಕ್ರಮಕ್ಕಾಗಿ ಊರಿಗೆ ಹೋಗಬೇಕಾಗಿದೆ ' .repeat(8).trim()
+    const long = 'ಕುಟುಂಬದ ಕಾರ್ಯಕ್ರಮಕ್ಕಾಗಿ ಊರಿಗೆ ಹೋಗಬೇಕಾಗಿದೆ '.repeat(8).trim()
     serveParent(server, { days: DAYS, leave: [leaveRequest({ status: 'pending', note: long })] })
     await openAttendance()
     // No text on the screen is cut to one line: nothing sets numberOfLines.

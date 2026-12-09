@@ -12,7 +12,13 @@ import { OutboxBanner } from '../../../src/components/OutboxBanner'
 import { UpdatedAt } from '../../../src/components/UpdatedAt'
 import { Pill, useWriteError } from '../../../src/components/inbox/bits'
 import { telUrl } from '../../../src/data/staff/students'
-import { useMay, usePrincipalMoney, useReminderChannels, useReminderEstimate, useSendReminders } from '../../../src/data/staff/principal-school'
+import {
+  useMay,
+  usePrincipalMoney,
+  useReminderChannels,
+  useReminderEstimate,
+  useSendReminders,
+} from '../../../src/data/staff/principal-school'
 import { useT } from '../../../src/i18n'
 import { colors } from '../../../src/theme'
 import { Button, Card, EmptyState, Screen, Sheet, Text, useToast } from '../../../src/ui'
@@ -57,7 +63,8 @@ function Body({ data }: { data: ReturnType<typeof usePrincipalMoney> }) {
   const t = useT('principal')
   const c = useT('common')
   const tp = useT('parentCore')
-  const modeLabel = (key: string) => (['cash', 'cheque', 'dd', 'upi', 'card', 'netbanking'].includes(key) ? tp(`mode.${key}`) : key)
+  const modeLabel = (key: string) =>
+    ['cash', 'cheque', 'dd', 'upi', 'card', 'netbanking'].includes(key) ? tp(`mode.${key}`) : key
   const s = data.summary
   const dues = typeof s?.outstandingPaise === 'number'
   const hidden = t('fees.notShown')
@@ -71,8 +78,16 @@ function Body({ data }: { data: ReturnType<typeof usePrincipalMoney> }) {
   return (
     <View style={styles.gap}>
       <View style={styles.tiles} accessibilityLabel={t('money.glance')}>
-        <Tile label={t('money.tile.collectedToday')} value={s ? formatRupeesFromPaise(s.collectedTodayPaise) : '—'} sub={t('money.tile.collectedTodaySub')} />
-        <Tile label={t('money.tile.thisMonth')} value={s ? formatRupeesFromPaise(s.collectedThisMonthPaise) : '—'} sub={s?.today ? formatDate(parseISODate(s.today)) : ''} />
+        <Tile
+          label={t('money.tile.collectedToday')}
+          value={s ? formatRupeesFromPaise(s.collectedTodayPaise) : '—'}
+          sub={t('money.tile.collectedTodaySub')}
+        />
+        <Tile
+          label={t('money.tile.thisMonth')}
+          value={s ? formatRupeesFromPaise(s.collectedThisMonthPaise) : '—'}
+          sub={s?.today ? formatDate(parseISODate(s.today)) : ''}
+        />
         <Tile
           label={t('money.tile.outstanding')}
           value={dues ? formatRupeesFromPaise(s!.outstandingPaise!) : '—'}
@@ -94,11 +109,16 @@ function Body({ data }: { data: ReturnType<typeof usePrincipalMoney> }) {
             {t('native.staff.principal.remindFamilies', { count: items.length })}
           </Text>
           <Button label={t('money.sendInApp')} onPress={() => setChannel('app')} />
-          {whatsappReady ? <Button tone="secondary" label={t('money.sendWhatsApp')} onPress={() => setChannel('whatsapp')} /> : null}
+          {whatsappReady ? (
+            <Button tone="secondary" label={t('money.sendWhatsApp')} onPress={() => setChannel('whatsapp')} />
+          ) : null}
         </View>
       ) : null}
       {items.length === 0 ? (
-        <EmptyState title={dues ? t('money.noOverdueTitle') : hidden} description={dues ? t('money.noOverdueDesc') : t('fees.notShownDesc')} />
+        <EmptyState
+          title={dues ? t('money.noOverdueTitle') : hidden}
+          description={dues ? t('money.noOverdueDesc') : t('fees.notShownDesc')}
+        />
       ) : (
         <View>
           {items.slice(0, SHOWN).map((d) => {
@@ -117,9 +137,21 @@ function Body({ data }: { data: ReturnType<typeof usePrincipalMoney> }) {
                   {`${d.student.sectionLabel ?? ''} · ${t('money.daysOverdue')}: ${c('days', { count: d.daysOverdue })}`}
                 </Text>
                 <View style={styles.wrapRow}>
-                  {d.lastReminder ? <Pill label={t('native.staff.principal.lastReminder', { date: formatDate(parseISODate(d.lastReminder.sentOn)) })} /> : null}
+                  {d.lastReminder ? (
+                    <Pill
+                      label={t('native.staff.principal.lastReminder', {
+                        date: formatDate(parseISODate(d.lastReminder.sentOn)),
+                      })}
+                    />
+                  ) : null}
                   {!d.reachable ? <Pill tone="warn" label={t('native.staff.principal.notReachable')} /> : null}
-                  {tel ? <Button tone="secondary" label={t('money.call', { name: d.guardianName ?? d.student.name })} onPress={() => void Linking.openURL(tel)} /> : null}
+                  {tel ? (
+                    <Button
+                      tone="secondary"
+                      label={t('money.call', { name: d.guardianName ?? d.student.name })}
+                      onPress={() => void Linking.openURL(tel)}
+                    />
+                  ) : null}
                 </View>
               </View>
             )
@@ -144,7 +176,10 @@ function Body({ data }: { data: ReturnType<typeof usePrincipalMoney> }) {
                 <Text variant="body">{formatRupeesFromPaise(r.overduePaise)}</Text>
               </View>
               <Text variant="caption" tone="ink3">
-                {t('native.staff.principal.outstandingRow', { students: r.overdueStudents, overdue: formatRupeesFromPaise(r.overduePaise) })}
+                {t('native.staff.principal.outstandingRow', {
+                  students: r.overdueStudents,
+                  overdue: formatRupeesFromPaise(r.overduePaise),
+                })}
               </Text>
             </View>
           ))
@@ -160,7 +195,10 @@ function Body({ data }: { data: ReturnType<typeof usePrincipalMoney> }) {
         {data.collections ? (
           <View style={styles.gap}>
             <Text variant="body" weight="semibold">
-              {t('native.staff.principal.collectedTotal', { amount: formatRupeesFromPaise(data.collections.totalPaise), count: data.collections.count })}
+              {t('native.staff.principal.collectedTotal', {
+                amount: formatRupeesFromPaise(data.collections.totalPaise),
+                count: data.collections.count,
+              })}
             </Text>
             <Text variant="label">{t('native.staff.principal.byMode')}</Text>
             {data.collections.byMode.map((m) => (
@@ -185,13 +223,23 @@ function Body({ data }: { data: ReturnType<typeof usePrincipalMoney> }) {
       </Loadable>
       <UpdatedAt at={data.updatedAt} />
 
-      {channel ? <ReminderSheet channel={channel} studentIds={items.map((d) => d.student.id)} onClose={() => setChannel(null)} /> : null}
+      {channel ? (
+        <ReminderSheet channel={channel} studentIds={items.map((d) => d.student.id)} onClose={() => setChannel(null)} />
+      ) : null}
     </View>
   )
 }
 
 /** The estimate first (who is reminded, what it costs), then Send. */
-function ReminderSheet({ channel, studentIds, onClose }: { channel: ReminderSendChannel; studentIds: string[]; onClose: () => void }) {
+function ReminderSheet({
+  channel,
+  studentIds,
+  onClose,
+}: {
+  channel: ReminderSendChannel
+  studentIds: string[]
+  onClose: () => void
+}) {
   const t = useT('principal')
   const toast = useToast()
   const writeError = useWriteError()
@@ -207,7 +255,11 @@ function ReminderSheet({ channel, studentIds, onClose }: { channel: ReminderSend
     : block
       ? t(block === 'held_back' ? 'money.dialog.whatsappHeldBack' : 'money.dialog.whatsappNoGuardian')
       : channel === 'whatsapp'
-        ? t('money.dialog.descWhatsApp', { count: e.whatsapp, inApp: e.inApp, cost: formatINRPaise(e.estimatedPaise / 100) })
+        ? t('money.dialog.descWhatsApp', {
+            count: e.whatsapp,
+            inApp: e.inApp,
+            cost: formatINRPaise(e.estimatedPaise / 100),
+          })
         : t('money.dialog.descApp', { count: e.inApp })
 
   async function go() {
@@ -216,10 +268,16 @@ function ReminderSheet({ channel, studentIds, onClose }: { channel: ReminderSend
       onClose()
       const missed = run.skipped.not_reachable
       if (run.accounts === 0) {
-        toast.show(`${t('money.remindNone')}\n${missed ? t('money.unreachable', { count: missed }) : t('money.remindNoneDesc')}`, 'info')
+        toast.show(
+          `${t('money.remindNone')}\n${missed ? t('money.unreachable', { count: missed }) : t('money.remindNoneDesc')}`,
+          'info',
+        )
       } else {
         const via = reminderSentVia(channel, run)
-        toast.show(`${via === 'whatsapp' ? t('money.sentWhatsApp') : t('money.sentInApp')}\n${t('money.remindedDesc', { count: run.accounts })}`, 'success')
+        toast.show(
+          `${via === 'whatsapp' ? t('money.sentWhatsApp') : t('money.sentInApp')}\n${t('money.remindedDesc', { count: run.accounts })}`,
+          'success',
+        )
       }
     } catch (error) {
       toast.show(`${t('money.remindFailed')}\n${writeError(error)}`, 'error')
@@ -227,11 +285,19 @@ function ReminderSheet({ channel, studentIds, onClose }: { channel: ReminderSend
   }
 
   return (
-    <Sheet visible onClose={onClose} title={channel === 'whatsapp' ? t('money.dialog.titleWhatsApp') : t('money.dialog.titleApp')}>
+    <Sheet
+      visible
+      onClose={onClose}
+      title={channel === 'whatsapp' ? t('money.dialog.titleWhatsApp') : t('money.dialog.titleApp')}
+    >
       <View style={styles.gap}>
         <Text variant="label">{t('native.staff.principal.estimate')}</Text>
         <Text variant="body">{description}</Text>
-        {e && e.skipped.not_reachable > 0 ? <Text variant="caption" tone="ink3">{t('money.unreachable', { count: e.skipped.not_reachable })}</Text> : null}
+        {e && e.skipped.not_reachable > 0 ? (
+          <Text variant="caption" tone="ink3">
+            {t('money.unreachable', { count: e.skipped.not_reachable })}
+          </Text>
+        ) : null}
         <Text variant="caption" tone="ink3">
           {channel === 'whatsapp' ? t('money.dialog.bodyWhatsApp') : t('money.dialog.bodyApp')}
         </Text>

@@ -49,7 +49,8 @@ const BASE: Record<Script, FontName[]> = {
   kannada: ['PlusJakartaSans_400Regular', 'NotoSansKannada_400Regular'],
 }
 
-const pick = (names: FontName[]) => Object.fromEntries(names.map((n) => [n, fontAssets[n]])) as Partial<typeof fontAssets>
+const pick = (names: FontName[]) =>
+  Object.fromEntries(names.map((n) => [n, fontAssets[n]])) as Partial<typeof fontAssets>
 
 /**
  * Start-up (lane 3d): the splash waits only for the base weight of the language in use. The other weights, and the
@@ -59,7 +60,8 @@ const pick = (names: FontName[]) => Object.fromEntries(names.map((n) => [n, font
 export const launchFonts = (script: Script) => pick(BASE[script])
 
 /** Everything launchFonts left out. */
-export const laterFonts = (script: Script) => pick((Object.keys(fontAssets) as FontName[]).filter((n) => !BASE[script].includes(n)))
+export const laterFonts = (script: Script) =>
+  pick((Object.keys(fontAssets) as FontName[]).filter((n) => !BASE[script].includes(n)))
 
 /** How long the splash waits for the launch fonts at most (tests shorten it). */
 export const fontTiming = { launchTimeoutMs: 3000 }

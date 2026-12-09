@@ -54,7 +54,11 @@ export function pickChild(children: readonly Child[], savedId: string | null): C
   return children.find((c) => c.id === savedId) ?? children[0] ?? null
 }
 
-export function useChildren(prefs: PrefsStore = usePrefs): { children: Child[]; status: ChildrenStatus; retry(): void } {
+export function useChildren(prefs: PrefsStore = usePrefs): {
+  children: Child[]
+  status: ChildrenStatus
+  retry(): void
+} {
   const hydrated = usePrefsHydrated(prefs)
   const me = useMe()
   const mine = me.data?.children

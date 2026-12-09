@@ -96,7 +96,8 @@ export default {
   'error.network': 'Could not reach ZoCampus. Check your connection.',
   'error.generic': 'Something went wrong. Please try again.',
   'error.contextPassword': 'Don’t build your password on your own name or your school’s name. Add words of your own.',
-  'error.weakPassword': 'That password is too easy to guess. Choose a longer one that isn’t a common word or a run of keys.',
+  'error.weakPassword':
+    'That password is too easy to guess. Choose a longer one that isn’t a common word or a run of keys.',
   'error.phone': 'Enter a 10-digit mobile number.',
   'error.code': 'Enter the 6-digit code.',
   'error.passwordShort': 'Use at least 10 characters.',
@@ -134,5 +135,6 @@ export default {
   'app.updatedAt': 'Updated {time}',
   // Admissions field visits (Phase 4): a sales executive signing in on the website.
   'useApp.title': 'Use the ZoCampus app',
-  'useApp.body': 'Your role at the school works in the ZoCampus app on your phone. Install it from the Play Store and sign in there.',
+  'useApp.body':
+    'Your role at the school works in the ZoCampus app on your phone. Install it from the Play Store and sign in there.',
 } satisfies Dict

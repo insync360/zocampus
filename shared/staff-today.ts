@@ -50,7 +50,13 @@ export interface TodayRegistersInput {
  * On a Sunday or a holiday nothing is due: the periods are dropped and her classes' morning registers are listed to
  * open or edit. On a school day with nothing on the timetable, her classes' morning registers (due).
  */
-export function todayRegisters({ schoolDay, ownSectionIds, fallbackSectionIds, periods, isMarked }: TodayRegistersInput): TodayRegister[] {
+export function todayRegisters({
+  schoolDay,
+  ownSectionIds,
+  fallbackSectionIds,
+  periods,
+  isMarked,
+}: TodayRegistersInput): TodayRegister[] {
   const fallback = ownSectionIds.length ? ownSectionIds : fallbackSectionIds
   if (!schoolDay) return fallback.map((sectionId) => ({ sectionId, marked: isMarked(sectionId), offDay: true }))
   const registers: TodayRegister[] = [
@@ -67,7 +73,8 @@ export type TakeAttendanceTarget =
   | { kind: 'choose'; due: TodayRegister[]; later: TodayRegister[]; marked: TodayRegister[]; optional: TodayRegister[] }
 
 /** Morning register first, then by period. */
-const order = (a: TodayRegister, b: TodayRegister) => (a.period ?? 0) - (b.period ?? 0) || a.sectionId.localeCompare(b.sectionId)
+const order = (a: TodayRegister, b: TodayRegister) =>
+  (a.period ?? 0) - (b.period ?? 0) || a.sectionId.localeCompare(b.sectionId)
 
 export function takeAttendanceTarget(registers: TodayRegister[], now: string): TakeAttendanceTarget {
   const sorted = [...registers].sort(order)
@@ -95,14 +102,25 @@ export interface TeacherPeriod {
  * substitute takes that day, plus the cover she gives that day. In period order; none on a Sunday.
  */
 export function teacherPeriodsOn(
-  week: { teacherId: string; slots: readonly ApiTimetableSlot[]; coverSlots: readonly ApiTimetableSlot[]; substitutions: readonly ApiSubstitution[] },
+  week: {
+    teacherId: string
+    slots: readonly ApiTimetableSlot[]
+    coverSlots: readonly ApiTimetableSlot[]
+    substitutions: readonly ApiSubstitution[]
+  },
   date: string,
 ): TeacherPeriod[] {
   const day = weekdayOf(date)
   if (day === 0) return []
   const today = week.substitutions.filter((s) => s.date === date)
   const coveredForHer = (slot: ApiTimetableSlot) =>
-    today.some((s) => s.absentTeacherId === week.teacherId && s.substituteId !== week.teacherId && s.sectionId === slot.sectionId && s.period === slot.period)
+    today.some(
+      (s) =>
+        s.absentTeacherId === week.teacherId &&
+        s.substituteId !== week.teacherId &&
+        s.sectionId === slot.sectionId &&
+        s.period === slot.period,
+    )
   const of = (slot: ApiTimetableSlot, subFor?: string): TeacherPeriod => ({
     sectionId: slot.sectionId,
     period: slot.period,
@@ -137,7 +155,10 @@ export interface StaffMonthSummary {
  * Days recorded in `month` ("YYYY-MM") and how many were present, late, on leave or absent. Holidays are not working
  * days, so they are left out; a half day counts as half a day present. Records from other months are ignored.
  */
-export function staffMonthSummary(records: readonly { date: string; status: string }[], month: string): StaffMonthSummary {
+export function staffMonthSummary(
+  records: readonly { date: string; status: string }[],
+  month: string,
+): StaffMonthSummary {
   const summary: StaffMonthSummary = { days: 0, present: 0, late: 0, leave: 0, absent: 0 }
   for (const r of records) {
     if (!r.date.startsWith(`${month}-`) || r.status === 'holiday') continue

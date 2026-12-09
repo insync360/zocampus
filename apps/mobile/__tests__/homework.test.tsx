@@ -12,7 +12,10 @@ jest.setTimeout(90_000)
 
 let s: Setup
 
-const page = (items: unknown[], nextCursor: string | null = null) => ({ status: 200, body: { homework: items, refs: REFS, nextCursor } })
+const page = (items: unknown[], nextCursor: string | null = null) => ({
+  status: 200,
+  body: { homework: items, refs: REFS, nextCursor },
+})
 
 // What the server holds as done, so a list read again after a write shows the truth.
 let doneIds: Set<string>
@@ -45,7 +48,10 @@ beforeEach(async () => {
 afterEach(teardownLearning)
 
 /** Lets timers and pending answers run (the app's tests run on fake timers). */
-const settle = (ms = 500) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+const settle = (ms = 500) =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(ms)
+  })
 
 const open = (url = '/(parent)/learning') => renderRouter('./app', { initialUrl: url })
 
@@ -65,8 +71,15 @@ describe('learning rules', () => {
   })
 
   it('groups newest-first homework by the day it was posted', () => {
-    const groups = groupByPostedDay([{ postedAt: '2026-12-04T10:00' }, { postedAt: '2026-12-04T09:00' }, { postedAt: '2026-12-03T09:00' }])
-    expect(groups.map((g) => [g.day, g.items.length])).toEqual([['2026-12-04', 2], ['2026-12-03', 1]])
+    const groups = groupByPostedDay([
+      { postedAt: '2026-12-04T10:00' },
+      { postedAt: '2026-12-04T09:00' },
+      { postedAt: '2026-12-03T09:00' },
+    ])
+    expect(groups.map((g) => [g.day, g.items.length])).toEqual([
+      ['2026-12-04', 2],
+      ['2026-12-03', 1],
+    ])
   })
 })
 
@@ -92,10 +105,14 @@ describe('homework', () => {
     expect(box.props.accessibilityState.checked).toBe(false)
     await fireEvent.press(box)
     // Ticked at once, before the server has answered.
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Done: Exercise hw1' }).props.accessibilityState.checked).toBe(true))
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Done: Exercise hw1' }).props.accessibilityState.checked).toBe(true),
+    )
     release()
     // The write was refused: the tick goes back and the parent is told.
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Done: Exercise hw1' }).props.accessibilityState.checked).toBe(false))
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Done: Exercise hw1' }).props.accessibilityState.checked).toBe(false),
+    )
     expect(await screen.findByText("That wasn't saved")).toBeTruthy()
     expect(s.server.callsTo('PUT', '/v1/homework/hw1/done')[0]?.body).toEqual({ studentId: 'c1', done: true })
   })
@@ -105,7 +122,9 @@ describe('homework', () => {
     await open()
     await fireEvent.press(await screen.findByRole('checkbox', { name: 'Done: Exercise hw1' }))
     await waitFor(() => expect(s.server.callsTo('PUT', '/v1/homework/hw1/done')).toHaveLength(1))
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Done: Exercise hw1' }).props.accessibilityState.checked).toBe(true))
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Done: Exercise hw1' }).props.accessibilityState.checked).toBe(true),
+    )
     // The list is read again once the write has settled, and still shows the tick.
     await waitFor(() => expect(s.server.callsTo('GET', '/v1/homework/child/c1').length).toBeGreaterThan(1))
     await settle()
@@ -130,11 +149,15 @@ describe('homework', () => {
     release()
     await waitFor(() => expect(s.server.callsTo('PUT', '/v1/homework/hw1/done')).toHaveLength(1))
     // The extra taps found the first still in flight: still one request once everything settles.
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Done: Exercise hw1' }).props.accessibilityState.disabled).toBe(false))
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Done: Exercise hw1' }).props.accessibilityState.disabled).toBe(
+        false,
+      ),
+    )
     expect(s.server.callsTo('PUT', '/v1/homework/hw1/done')).toHaveLength(1)
   })
 
-  it("a failed tick puts back only its own homework, not a tick made meanwhile", async () => {
+  it('a failed tick puts back only its own homework, not a tick made meanwhile', async () => {
     let releaseFail: () => void = () => undefined
     const failGate = new Promise<void>((r) => {
       releaseFail = () => r()
@@ -147,7 +170,13 @@ describe('homework', () => {
     const listRoute = (call: { query: string }) =>
       call.query.includes('cursor=p2')
         ? page([homework('hw3', { postedAt: '2026-11-20T10:00', title: 'Old essay', done: doneIds.has('hw3') })])
-        : page([homework('hw1', { done: doneIds.has('hw1') }), homework('hw2', { postedAt: '2026-12-03T09:00', done: doneIds.has('hw2') })], 'p2')
+        : page(
+            [
+              homework('hw1', { done: doneIds.has('hw1') }),
+              homework('hw2', { postedAt: '2026-12-03T09:00', done: doneIds.has('hw2') }),
+            ],
+            'p2',
+          )
     // The first read answers at once; later reads wait for the gate.
     s.server.on('GET', '/v1/homework/child/c1', async (call) => {
       reads += 1
@@ -185,7 +214,9 @@ describe('homework', () => {
     expect(screen.getByText('Exercise hw1')).toBeTruthy()
     // Give a loop every chance to show itself.
     await settle(400)
-    expect(s.server.calls.filter((c) => c.path === '/v1/homework/child/c1' && c.query.includes('cursor=p2'))).toHaveLength(1)
+    expect(
+      s.server.calls.filter((c) => c.path === '/v1/homework/child/c1' && c.query.includes('cursor=p2')),
+    ).toHaveLength(1)
     expect(screen.getAllByText('That homework is no longer in the list.')).toHaveLength(1)
   })
 
@@ -223,7 +254,10 @@ describe('homework', () => {
 
   it('today follows the day: back in the foreground on a new day, /me is read again', async () => {
     const handlers: ((state: string) => void)[] = []
-    const add = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_type: string, h: (state: string) => void) => {
+    const add = jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+      _type: string,
+      h: (state: string) => void,
+    ) => {
       handlers.push(h)
       return { remove: () => undefined }
     }) as unknown as typeof AppState.addEventListener)
@@ -247,7 +281,10 @@ describe('homework', () => {
   })
 
   it('seen sent once', async () => {
-    s.server.on('POST', '/v1/homework/hw1/seen', () => ({ status: 200, body: { homeworkId: 'hw1', studentId: 'c1', seenAt: 'x' } }))
+    s.server.on('POST', '/v1/homework/hw1/seen', () => ({
+      status: 200,
+      body: { homeworkId: 'hw1', studentId: 'c1', seenAt: 'x' },
+    }))
     await open()
     await fireEvent.press(await screen.findByRole('button', { name: /^Exercise hw1/ }))
     expect(await screen.findByText('Solve hw1.')).toBeTruthy()
@@ -259,7 +296,10 @@ describe('homework', () => {
   })
 
   it('deep link hw opens that homework', async () => {
-    s.server.on('POST', '/v1/homework/hw3/seen', () => ({ status: 200, body: { homeworkId: 'hw3', studentId: 'c1', seenAt: 'x' } }))
+    s.server.on('POST', '/v1/homework/hw3/seen', () => ({
+      status: 200,
+      body: { homeworkId: 'hw3', studentId: 'c1', seenAt: 'x' },
+    }))
     await open('/(parent)/learning?tab=homework&hw=hw3')
     // hw3 is on the second page: the screen pages until it is found, then opens it.
     expect(await screen.findByText('Solve hw3.')).toBeTruthy()
@@ -276,10 +316,17 @@ describe('homework', () => {
   it('opens the attachment through its signed link', async () => {
     const { Linking } = jest.requireActual('react-native') as typeof import('react-native')
     const spy = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined)
-    s.server.on('GET', '/v1/homework/hw1/attachment', () => ({ status: 200, body: { url: 'https://files.example/hw1.pdf?sig=1', expiresAt: 'x' } }))
+    s.server.on('GET', '/v1/homework/hw1/attachment', () => ({
+      status: 200,
+      body: { url: 'https://files.example/hw1.pdf?sig=1', expiresAt: 'x' },
+    }))
     s.server.on('POST', '/v1/homework/hw1/seen', () => ({ status: 200, body: {} }))
     s.server.on('GET', '/v1/homework/child/c1', () =>
-      page([homework('hw1', { attachment: { fileName: 'sheet.pdf', contentType: 'application/pdf', sizeBytes: 10, hasFile: true } })]),
+      page([
+        homework('hw1', {
+          attachment: { fileName: 'sheet.pdf', contentType: 'application/pdf', sizeBytes: 10, hasFile: true },
+        }),
+      ]),
     )
     await open('/(parent)/learning?hw=hw1')
     await fireEvent.press(await screen.findByRole('button', { name: 'Open attachment: sheet.pdf' }))
@@ -290,10 +337,17 @@ describe('homework', () => {
   it('refuses a link that is not https', async () => {
     const { Linking } = jest.requireActual('react-native') as typeof import('react-native')
     const spy = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined)
-    s.server.on('GET', '/v1/homework/hw1/attachment', () => ({ status: 200, body: { url: 'javascript:alert(1)', expiresAt: 'x' } }))
+    s.server.on('GET', '/v1/homework/hw1/attachment', () => ({
+      status: 200,
+      body: { url: 'javascript:alert(1)', expiresAt: 'x' },
+    }))
     s.server.on('POST', '/v1/homework/hw1/seen', () => ({ status: 200, body: {} }))
     s.server.on('GET', '/v1/homework/child/c1', () =>
-      page([homework('hw1', { attachment: { fileName: 'sheet.pdf', contentType: 'application/pdf', sizeBytes: 10, hasFile: true } })]),
+      page([
+        homework('hw1', {
+          attachment: { fileName: 'sheet.pdf', contentType: 'application/pdf', sizeBytes: 10, hasFile: true },
+        }),
+      ]),
     )
     await open('/(parent)/learning?hw=hw1')
     await fireEvent.press(await screen.findByRole('button', { name: 'Open attachment: sheet.pdf' }))
@@ -302,17 +356,25 @@ describe('homework', () => {
     spy.mockRestore()
   })
 
-  it('query keys include child id, and a second child never shows the first one\'s homework', async () => {
+  it("query keys include child id, and a second child never shows the first one's homework", async () => {
     s.server.on('GET', '/v1/homework/child/c2', () => page([homework('hw9', { title: 'Ananya reading' })]))
     await open()
     expect(await screen.findByText('Exercise hw1')).toBeTruthy()
-    const keys = queryClient.getQueryCache().getAll().map((q) => q.queryKey)
+    const keys = queryClient
+      .getQueryCache()
+      .getAll()
+      .map((q) => q.queryKey)
     expect(keys).toContainEqual(['child', 'c1', 'homework'])
     await fireEvent.press(await screen.findByRole('button', { name: /Rahul Sharma/ }))
     await fireEvent.press(await screen.findByRole('button', { name: /Ananya Sharma/ }))
     expect(await screen.findByText('Ananya reading')).toBeTruthy()
     expect(screen.queryByText('Exercise hw1')).toBeNull()
-    expect(queryClient.getQueryCache().getAll().map((q) => q.queryKey)).toContainEqual(['child', 'c2', 'homework'])
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    ).toContainEqual(['child', 'c2', 'homework'])
   })
 })
 
@@ -320,18 +382,28 @@ describe('homework in Kannada', () => {
   it('wraps long text and keeps every action reachable', async () => {
     teardownLearning()
     s = await setupLearning('kn')
-    const long = 'ಗಣಿತ ಅಧ್ಯಾಯ ನಾಲ್ಕರ ಎಲ್ಲಾ ಅಭ್ಯಾಸ ಪ್ರಶ್ನೆಗಳನ್ನು ನಿಮ್ಮ ನೋಟ್‌ಬುಕ್‌ನಲ್ಲಿ ಸ್ವಚ್ಛವಾಗಿ ಬರೆದು ಶುಕ್ರವಾರದ ಒಳಗೆ ಶಿಕ್ಷಕರಿಗೆ ತೋರಿಸಿ '.repeat(4)
+    const long =
+      'ಗಣಿತ ಅಧ್ಯಾಯ ನಾಲ್ಕರ ಎಲ್ಲಾ ಅಭ್ಯಾಸ ಪ್ರಶ್ನೆಗಳನ್ನು ನಿಮ್ಮ ನೋಟ್‌ಬುಕ್‌ನಲ್ಲಿ ಸ್ವಚ್ಛವಾಗಿ ಬರೆದು ಶುಕ್ರವಾರದ ಒಳಗೆ ಶಿಕ್ಷಕರಿಗೆ ತೋರಿಸಿ '.repeat(
+        4,
+      )
     s.server.on('GET', '/v1/homework/child/c1', () => page([homework('hw1', { title: long })]))
     s.server.on('POST', '/v1/homework/hw1/seen', () => ({ status: 200, body: {} }))
     await open()
     expect(await screen.findByText(long)).toBeTruthy()
     // Nothing is cut with numberOfLines, in the list or the detail.
     // (The tab bar's own six labels are the app shell's, and are one line by design.)
-    const tabBar = ['home', 'attendance', 'fees', 'inbox', 'learning', 'more'].map((k) => translate('kn', 'shell', `nav.${k}`))
-    const clipped = () => screen.queryAllByText(/./).filter((n) => n.props.numberOfLines !== undefined && !tabBar.includes(String(n.props.children)))
+    const tabBar = ['home', 'attendance', 'fees', 'inbox', 'learning', 'more'].map((k) =>
+      translate('kn', 'shell', `nav.${k}`),
+    )
+    const clipped = () =>
+      screen
+        .queryAllByText(/./)
+        .filter((n) => n.props.numberOfLines !== undefined && !tabBar.includes(String(n.props.children)))
     expect(clipped()).toHaveLength(0)
     await fireEvent.press(screen.getByRole('button', { name: new RegExp(long.slice(0, 20)) }))
-    expect(await screen.findByRole('button', { name: translate('kn', 'parentLearn', 'homework.markDone') })).toBeTruthy()
+    expect(
+      await screen.findByRole('button', { name: translate('kn', 'parentLearn', 'homework.markDone') }),
+    ).toBeTruthy()
     expect(clipped()).toHaveLength(0)
   })
 })

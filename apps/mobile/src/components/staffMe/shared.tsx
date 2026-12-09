@@ -21,7 +21,8 @@ export const failureOf = writeFailure
 /** The leave type's name: the app's four codes in the reader's language, a school's own type as it named it. */
 export function useTypeName() {
   const me = useT('me')
-  return (code: string, fallback: string): string => (['CL', 'SL', 'EL', 'LOP'].includes(code) ? me(`leaveType.${code}`) : fallback)
+  return (code: string, fallback: string): string =>
+    ['CL', 'SL', 'EL', 'LOP'].includes(code) ? me(`leaveType.${code}`) : fallback
 }
 
 export function StatusPill({ tone, label }: { tone: StatusKey; label: string }) {

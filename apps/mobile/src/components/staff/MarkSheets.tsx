@@ -7,7 +7,8 @@ import { colors, radii } from '../../theme'
 import { Button, Sheet, Text, useRoleAccent } from '../../ui'
 import { ALL_STATUSES, CORRECTION_REASONS, STATUS_META } from './markStatus'
 
-const nameOf = (s: Pick<ApiRegisterStudent, 'firstName' | 'lastName'>) => [s.firstName, s.lastName].filter(Boolean).join(' ')
+const nameOf = (s: Pick<ApiRegisterStudent, 'firstName' | 'lastName'>) =>
+  [s.firstName, s.lastName].filter(Boolean).join(' ')
 
 export function ConfirmSubmitSheet(props: {
   visible: boolean
@@ -53,7 +54,17 @@ export function ConfirmSubmitSheet(props: {
   )
 }
 
-function Choice({ label, selected, onPress, code }: { label: string; selected: boolean; onPress: () => void; code?: MarkStatus }) {
+function Choice({
+  label,
+  selected,
+  onPress,
+  code,
+}: {
+  label: string
+  selected: boolean
+  onPress: () => void
+  code?: MarkStatus
+}) {
   const accent = useRoleAccent()
   return (
     <Pressable
@@ -77,7 +88,13 @@ function Choice({ label, selected, onPress, code }: { label: string; selected: b
   )
 }
 
-export function ReasonSheet(props: { visible: boolean; onClose: () => void; reason: string | null; onReason: (r: string) => void; onStart: () => void }) {
+export function ReasonSheet(props: {
+  visible: boolean
+  onClose: () => void
+  reason: string | null
+  onReason: (r: string) => void
+  onStart: () => void
+}) {
   const t = useT('teacher')
   const c = useT('common')
   return (
@@ -88,7 +105,12 @@ export function ReasonSheet(props: { visible: boolean; onClose: () => void; reas
         </Text>
         <View accessibilityRole="radiogroup" accessibilityLabel={c('reason')} style={styles.list}>
           {CORRECTION_REASONS.map((r) => (
-            <Choice key={r.value} label={t(r.key)} selected={props.reason === r.value} onPress={() => props.onReason(r.value)} />
+            <Choice
+              key={r.value}
+              label={t(r.key)}
+              selected={props.reason === r.value}
+              onPress={() => props.onReason(r.value)}
+            />
           ))}
         </View>
         <Button label={t('mark.startEditing')} disabled={!props.reason} onPress={props.onStart} />
@@ -98,7 +120,12 @@ export function ReasonSheet(props: { visible: boolean; onClose: () => void; reas
   )
 }
 
-export function HoldSheet(props: { student: ApiRegisterStudent | null; value: MarkStatus | null; onClose: () => void; onPick: (s: MarkStatus) => void }) {
+export function HoldSheet(props: {
+  student: ApiRegisterStudent | null
+  value: MarkStatus | null
+  onClose: () => void
+  onPick: (s: MarkStatus) => void
+}) {
   const t = useT('teacher')
   const c = useT('common')
   const s = props.student
@@ -110,7 +137,11 @@ export function HoldSheet(props: { student: ApiRegisterStudent | null; value: Ma
             {`${nameOf(s)}${s.rollNo != null ? ` · ${c('rollNo', { roll: s.rollNo })}` : ''}`}
           </Text>
         ) : null}
-        <View accessibilityRole="radiogroup" accessibilityLabel={s ? t('mark.statusAria', { name: nameOf(s) }) : t('mark.moreStatuses')} style={styles.list}>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={s ? t('mark.statusAria', { name: nameOf(s) }) : t('mark.moreStatuses')}
+          style={styles.list}
+        >
           {ALL_STATUSES.map((status) => (
             <Choice
               key={status}
@@ -142,5 +173,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  code: { minWidth: 36, minHeight: 28, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  code: {
+    minWidth: 36,
+    minHeight: 28,
+    borderRadius: radii.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
 })

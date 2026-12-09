@@ -46,7 +46,10 @@ const hi: Translation<typeof en> = {
   // Prompt 26: what the exam cell or the principal did with the paper: sent it back, or changed marks on it.
   'sentBack.note': '{name} ने {when} वापस भेजा। ज़रूरी अंक बदलकर फिर से जमा करें।',
   'sentBack.reason': 'कारण: {reason}',
-  'moderated.title': { one: 'परीक्षा विभाग ने इस पेपर में {count} अंक बदला', other: 'परीक्षा विभाग ने इस पेपर में {count} अंक बदले' },
+  'moderated.title': {
+    one: 'परीक्षा विभाग ने इस पेपर में {count} अंक बदला',
+    other: 'परीक्षा विभाग ने इस पेपर में {count} अंक बदले',
+  },
   'moderated.row': 'रोल {roll} · {name}: {from} → {to}',
   'moderated.noMark': 'कोई अंक नहीं',
   'moderated.afterPublishing': 'प्रकाशन के बाद सुधारा गया',
@@ -66,7 +69,8 @@ const hi: Translation<typeof en> = {
   'summary.averageEmpty': 'अंक भरते ही दिखेगा',
   'summary.averageSub': '{pct}% · {count} के अंक',
 
-  keyboardHint: 'Enter या ↓ अगला छात्र · ↑ पिछला · Tab से अनुपस्थित · टाइप करने पर मान बदल जाता है · नीचे तक भरने के लिए Excel से कॉलम चिपकाएँ',
+  keyboardHint:
+    'Enter या ↓ अगला छात्र · ↑ पिछला · Tab से अनुपस्थित · टाइप करने पर मान बदल जाता है · नीचे तक भरने के लिए Excel से कॉलम चिपकाएँ',
   continueFrom: 'रोल {roll} से जारी रखें',
   'col.marks': 'अंक ({max} में से)',
   notEntered: 'दर्ज नहीं',
@@ -93,7 +97,10 @@ const hi: Translation<typeof en> = {
   'toast.submittedDesc': '{exam} · {label} · मॉडरेशन के लिए HOD को भेजे गए',
   'toast.imported': 'सही पंक्तियाँ आयात की गईं',
   'toast.importedDesc': { one: '{count} अंक भरा गया', other: '{count} अंक भरे गए' },
-  'toast.importedSkipped': { one: '{count} पंक्ति छोड़ी गई, उसे हाथ से भरें', other: '{count} पंक्तियाँ छोड़ी गईं, उन्हें हाथ से भरें' },
+  'toast.importedSkipped': {
+    one: '{count} पंक्ति छोड़ी गई, उसे हाथ से भरें',
+    other: '{count} पंक्तियाँ छोड़ी गईं, उन्हें हाथ से भरें',
+  },
 
   'submit.title': '{label} के {exam} अंक जमा करें?',
   'submit.desc': 'जमा करने के बाद अंक लॉक हो जाते हैं और मॉडरेशन के लिए HOD के पास जाते हैं।',
@@ -133,7 +140,8 @@ const hi: Translation<typeof en> = {
   'native.staff.marks.pickExam': 'परीक्षा',
   'native.staff.marks.pickPaper': 'कक्षा और विषय',
   'native.staff.marks.noPapers.title': '{exam} में आपके लिए कोई पेपर नहीं',
-  'native.staff.marks.noPapers.desc': 'परीक्षा विभाग के परीक्षा में जोड़ने पर आप जो कक्षा-विषय पढ़ाते हैं वे यहाँ दिखेंगे।',
+  'native.staff.marks.noPapers.desc':
+    'परीक्षा विभाग के परीक्षा में जोड़ने पर आप जो कक्षा-विषय पढ़ाते हैं वे यहाँ दिखेंगे।',
   'native.staff.marks.paperMeta': '{date} · {total} में से {entered} दर्ज · अधिकतम {max}',
   'native.staff.marks.back': 'सभी पेपर',
   'native.staff.marks.needsNetwork': 'अंक सर्वर पर सहेजे जाते हैं, इसलिए सहेजने और जमा करने के लिए इंटरनेट चाहिए।',

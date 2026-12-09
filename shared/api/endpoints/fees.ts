@@ -64,18 +64,22 @@ import type { EndpointClient } from './client'
 export function createFeesApi(client: EndpointClient) {
   return {
     setup: () => client.get<ApiFeeSetup>('/v1/fees/setup'),
-    saveStructure: (classId: string, body: FeeStructureBody) => client.put<ApiClassFees>(`/v1/fees/structures/${classId}`, body),
+    saveStructure: (classId: string, body: FeeStructureBody) =>
+      client.put<ApiClassFees>(`/v1/fees/structures/${classId}`, body),
     saveRouteFee: (id: string, body: RouteFeeBody) => client.put<ApiRouteFee>(`/v1/fees/route-fees/${id}`, body),
-    generateAccounts: (body: GenerateAccountsBody) => client.post<GenerateAccountsResult>('/v1/fees/accounts/generate', body),
+    generateAccounts: (body: GenerateAccountsBody) =>
+      client.post<GenerateAccountsResult>('/v1/fees/accounts/generate', body),
     // Prompt 17: the counter, receipts and day-end.
     account: (studentId: string) => client.get<ApiFeeAccount>(`/v1/fees/accounts/${studentId}`),
-    collect: (body: CollectBody, idempotencyKey: string) => client.post<ApiReceipt>('/v1/fees/counter/collect', body, { idempotencyKey }),
+    collect: (body: CollectBody, idempotencyKey: string) =>
+      client.post<ApiReceipt>('/v1/fees/counter/collect', body, { idempotencyKey }),
     receipt: (id: string) => client.get<ApiReceipt>(`/v1/fees/receipts/${id}`),
     cancelReceipt: (id: string, body: CancelReceiptBody, idempotencyKey: string) =>
       client.post<ApiReceipt>(`/v1/fees/receipts/${id}/cancel`, body, { idempotencyKey }),
     dayEnd: (date?: string) => client.get<ApiDayEnd>('/v1/fees/day-end', date ? { query: { date } } : undefined),
     closeDay: (idempotencyKey: string) => client.post<ApiDayEnd>('/v1/fees/day-end/close', {}, { idempotencyKey }),
-    closings: (before?: string) => client.get<ApiClosingsPage>('/v1/fees/day-closings', { query: { before, limit: 60 } }),
+    closings: (before?: string) =>
+      client.get<ApiClosingsPage>('/v1/fees/day-closings', { query: { before, limit: 60 } }),
     recordDeposit: (closingId: string, body: DepositBody, idempotencyKey: string) =>
       client.post<ApiDayClosing>(`/v1/fees/day-closings/${closingId}/deposits`, body, { idempotencyKey }),
     // Prompt 18: concessions and refunds.
@@ -107,9 +111,11 @@ export function createFeesApi(client: EndpointClient) {
     createOrder: (body: CreateOrderBody, idempotencyKey: string) =>
       client.post<ApiOnlineOrderCreated>('/v1/fees/online/orders', body, { idempotencyKey }),
     order: (id: string) => client.get<ApiOnlineOrder>(`/v1/fees/online/orders/${id}`),
-    orderReturn: (id: string, body: ReturnBody) => client.post<ApiOnlineOrder>(`/v1/fees/online/orders/${id}/return`, body),
+    orderReturn: (id: string, body: ReturnBody) =>
+      client.post<ApiOnlineOrder>(`/v1/fees/online/orders/${id}/return`, body),
     reconciliation: () => client.get<ApiReconciliation>('/v1/fees/online/reconciliation'),
-    reconcile: (idempotencyKey: string) => client.post<ApiReconciliationRun>('/v1/fees/online/reconcile', {}, { idempotencyKey }),
+    reconcile: (idempotencyKey: string) =>
+      client.post<ApiReconciliationRun>('/v1/fees/online/reconcile', {}, { idempotencyKey }),
     resolveMismatch: (id: string, body: ResolveMismatchBody, idempotencyKey: string) =>
       client.post<ResolveMismatchResult>(`/v1/fees/online/mismatches/${id}/resolve`, body, { idempotencyKey }),
     gatewaySettings: () => client.get<ApiGatewaySettings>('/v1/settings/payment-gateway'),

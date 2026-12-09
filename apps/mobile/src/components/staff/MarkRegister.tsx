@@ -8,7 +8,13 @@ import { useRouter } from 'expo-router'
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View, type ListRenderItem } from 'react-native'
 import { newIdempotencyKey } from '@shared/api/client'
-import { correctionChanges, registerCounts, type ApiOpenRegister, type ApiRegisterStudent, type MarkStatus } from '@shared/attendance'
+import {
+  correctionChanges,
+  registerCounts,
+  type ApiOpenRegister,
+  type ApiRegisterStudent,
+  type MarkStatus,
+} from '@shared/attendance'
 import { formatDate, formatDateLong, formatTime, parseISODate } from '@shared/format'
 import { registerTarget, sendThroughOutbox, staffKey, usePendingWrites } from '../../data/staff/attendance'
 import { useT } from '../../i18n'
@@ -20,9 +26,15 @@ import { Pill } from '../Pill'
 import { ConfirmSubmitSheet, HoldSheet, ReasonSheet } from './MarkSheets'
 import { nextOnTap, reasonKey, STATUS_META } from './markStatus'
 
-const LEAVE_REASONS: Record<string, string> = { Sick: 'leaveReason.sick', 'Family function': 'leaveReason.family', Travel: 'leaveReason.travel', Other: 'leaveReason.other' }
+const LEAVE_REASONS: Record<string, string> = {
+  Sick: 'leaveReason.sick',
+  'Family function': 'leaveReason.family',
+  Travel: 'leaveReason.travel',
+  Other: 'leaveReason.other',
+}
 
-export const studentName = (s: Pick<ApiRegisterStudent, 'firstName' | 'lastName'>) => [s.firstName, s.lastName].filter(Boolean).join(' ')
+export const studentName = (s: Pick<ApiRegisterStudent, 'firstName' | 'lastName'>) =>
+  [s.firstName, s.lastName].filter(Boolean).join(' ')
 
 /** One register's identity on screen: a new key gives fresh marks and fresh Idempotency-Keys. */
 export const markRegisterKey = (d: Pick<ApiOpenRegister, 'section' | 'date' | 'period' | 'register'>) =>
@@ -46,7 +58,8 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
   const pending = usePendingWrites()
   const { roster, register, section, date, period } = data
 
-  const initial = () => Object.fromEntries(data.prefill.map((p) => [p.studentId, p.status])) as Record<string, MarkStatus>
+  const initial = () =>
+    Object.fromEntries(data.prefill.map((p) => [p.studentId, p.status])) as Record<string, MarkStatus>
   const [statuses, setStatuses] = useState<Record<string, MarkStatus>>(initial)
   const [query, setQuery] = useState('')
   const [hold, setHold] = useState<ApiRegisterStudent | null>(null)
@@ -67,14 +80,23 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
   const editable = canMark && !queued && (!submitted || editing)
   const before = useMemo(() => new Map((register?.marks ?? []).map((m) => [m.studentId, m.status])), [register])
   const leaveOf = useMemo(() => new Map(data.leave.map((l) => [l.studentId, l])), [data.leave])
-  const morningOf = useMemo(() => new Map((data.morning?.marks ?? []).map((m) => [m.studentId, m.status])), [data.morning])
+  const morningOf = useMemo(
+    () => new Map((data.morning?.marks ?? []).map((m) => [m.studentId, m.status])),
+    [data.morning],
+  )
 
   const q = query.trim().toLowerCase()
-  const rows = roster.filter((s) => !q || studentName(s).toLowerCase().includes(q) || String(s.rollNo ?? '').startsWith(q))
+  const rows = roster.filter(
+    (s) => !q || studentName(s).toLowerCase().includes(q) || String(s.rollNo ?? '').startsWith(q),
+  )
   const counts = registerCounts(roster.map((s) => statuses[s.id] ?? 'present'))
   const absentees = roster.filter((s) => statuses[s.id] === 'absent')
   const title = `${section.label}${subject ? ` · ${subject}` : ''} · ${period ? c('periodN', { n: period }) : t('dailyRegister')}`
-  const marker = register ? (register.markedAt ? t('mark.submittedByAt', { name: register.markedBy.name, time: formatTime(register.markedAt) }) : t('mark.submittedBy', { name: register.markedBy.name })) : null
+  const marker = register
+    ? register.markedAt
+      ? t('mark.submittedByAt', { name: register.markedBy.name, time: formatTime(register.markedAt) })
+      : t('mark.submittedBy', { name: register.markedBy.name })
+    : null
   /** How a later refusal names this register to the person ("10-A · Period 6"). */
   const registerLabel = `${section.label} · ${period ? c('periodN', { n: period }) : t('dailyRegister')}`
   const refresh = () => queryClient.invalidateQueries({ queryKey: staffKey() })
@@ -99,7 +121,13 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
   )
 
   function markAllPresent() {
-    setStatuses((prev) => Object.fromEntries(roster.map((s) => [s.id, prev[s.id] === 'leave' ? 'leave' : 'present'])) as Record<string, MarkStatus>)
+    setStatuses(
+      (prev) =>
+        Object.fromEntries(roster.map((s) => [s.id, prev[s.id] === 'leave' ? 'leave' : 'present'])) as Record<
+          string,
+          MarkStatus
+        >,
+    )
     toast.show(t('mark.allPresentToast'), 'info')
   }
 
@@ -111,13 +139,22 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
       const sent = await sendThroughOutbox({
         kind: 'register',
         idempotencyKey: submissionKey.current,
-        body: { sectionId: section.id, date, period, marks: roster.map((s) => ({ studentId: s.id, status: statuses[s.id] ?? 'present' })) },
+        body: {
+          sectionId: section.id,
+          date,
+          period,
+          marks: roster.map((s) => ({ studentId: s.id, status: statuses[s.id] ?? 'present' })),
+        },
         target: registerTarget(section.id, date, period),
         label: registerLabel,
       })
       setConfirmOpen(false)
       if (sent.kind === 'sent') {
-        toast.show(absentees.length ? `${t('mark.done')} · ${t('mark.doneNotified', { count: absentees.length })}` : t('mark.done'))
+        toast.show(
+          absentees.length
+            ? `${t('mark.done')} · ${t('mark.doneNotified', { count: absentees.length })}`
+            : t('mark.done'),
+        )
         await refresh()
         router.back()
       } else if (sent.kind === 'queued') {
@@ -125,7 +162,13 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
         router.back()
       } else if (sent.kind === 'taken') {
         // Someone else's submission won: theirs stands, and the register opens read-only with their name.
-        toast.show(t('mark.alreadySubmitted', { name: sent.markedBy ?? t('mark.theTeacher'), time: sent.markedAt ? formatTime(sent.markedAt) : '—' }), 'error')
+        toast.show(
+          t('mark.alreadySubmitted', {
+            name: sent.markedBy ?? t('mark.theTeacher'),
+            time: sent.markedAt ? formatTime(sent.markedAt) : '—',
+          }),
+          'error',
+        )
         await refresh()
       } else {
         submissionKey.current = newIdempotencyKey()
@@ -143,7 +186,10 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
   async function saveCorrection() {
     // A correction always carries the reason chosen before editing (never a default).
     if (!register || !reason || inFlight.current) return
-    const changes = correctionChanges(before, roster.map((s) => ({ studentId: s.id, status: statuses[s.id] ?? 'present' })))
+    const changes = correctionChanges(
+      before,
+      roster.map((s) => ({ studentId: s.id, status: statuses[s.id] ?? 'present' })),
+    )
     if (!changes.length) {
       toast.show(t('mark.noChanges'), 'info')
       setEditing(false)
@@ -235,7 +281,10 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
         </Text>
       ))}
       {banner ? (
-        <View style={[styles.banner, (queued || editing || correctionWaiting) && styles.bannerActive]} accessibilityRole="summary">
+        <View
+          style={[styles.banner, (queued || editing || correctionWaiting) && styles.bannerActive]}
+          accessibilityRole="summary"
+        >
           <Text variant="body">{banner}</Text>
         </View>
       ) : null}
@@ -267,19 +316,32 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
   const footer = (
     <View style={styles.stack}>
       <Text variant="body" tone="ink2">
-        {[c('students', { count: roster.length }), t('nAbsent', { count: counts.absent }), t('nLate', { count: counts.late }), counts.leave ? t('nOnLeave', { count: counts.leave }) : '']
+        {[
+          c('students', { count: roster.length }),
+          t('nAbsent', { count: counts.absent }),
+          t('nLate', { count: counts.late }),
+          counts.leave ? t('nOnLeave', { count: counts.leave }) : '',
+        ]
           .filter(Boolean)
           .join(' · ')}
       </Text>
       {!submitted && !queued && canMark ? (
-        <Button label={t('mark.submit', { count: roster.length })} loading={saving} onPress={() => setConfirmOpen(true)} />
+        <Button
+          label={t('mark.submit', { count: roster.length })}
+          loading={saving}
+          onPress={() => setConfirmOpen(true)}
+        />
       ) : editing ? (
         <View style={styles.actions}>
           <Button label={c('saveChanges')} loading={saving} onPress={() => void saveCorrection()} />
           <Button tone="secondary" label={c('cancel')} onPress={cancelEdit} />
         </View>
       ) : (
-        <Button tone="secondary" label={isToday ? t('backToToday') : t('mark.backToHistory')} onPress={() => router.back()} />
+        <Button
+          tone="secondary"
+          label={isToday ? t('backToToday') : t('mark.backToHistory')}
+          onPress={() => router.back()}
+        />
       )}
     </View>
   )
@@ -313,9 +375,25 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
         visible={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         title={t('mark.confirmTitle', { section: section.label })}
-        description={[period ? c('periodN', { n: period }) : '', formatDate(parseISODate(date), { lang }), c('students', { count: roster.length })].filter(Boolean).join(' · ')}
+        description={[
+          period ? c('periodN', { n: period }) : '',
+          formatDate(parseISODate(date), { lang }),
+          c('students', { count: roster.length }),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         absentees={absentees}
-        others={counts.late || counts.halfday || counts.leave ? t('mark.also', { list: [t('nLate', { count: counts.late }), t('nHalfDay', { count: counts.halfday }), t('nOnApprovedLeave', { count: counts.leave })].join(' · ') }) : null}
+        others={
+          counts.late || counts.halfday || counts.leave
+            ? t('mark.also', {
+                list: [
+                  t('nLate', { count: counts.late }),
+                  t('nHalfDay', { count: counts.halfday }),
+                  t('nOnApprovedLeave', { count: counts.leave }),
+                ].join(' · '),
+              })
+            : null
+        }
         saving={saving}
         onSubmit={() => void submit()}
       />
@@ -330,7 +408,12 @@ export function MarkRegister({ data, today, canMark, subject }: MarkRegisterProp
           setEditing(true)
         }}
       />
-      <HoldSheet student={hold} value={hold ? (statuses[hold.id] ?? 'present') : null} onClose={() => setHold(null)} onPick={(s) => hold && setStatus(hold.id, s)} />
+      <HoldSheet
+        student={hold}
+        value={hold ? (statuses[hold.id] ?? 'present') : null}
+        onClose={() => setHold(null)}
+        onPick={(s) => hold && setStatus(hold.id, s)}
+      />
     </View>
   )
 }
@@ -351,7 +434,15 @@ const rowKey = (s: ApiRegisterStudent) => s.id
 const NAME_BASIS = 200
 
 /** One student: a tap cycles P → A → L, press and hold (or the "more statuses" action) offers all five. */
-const StudentRow = memo(function StudentRow({ student, value, editable, morningAbsent, leaveReason, onCycle, onHold }: StudentRowProps) {
+const StudentRow = memo(function StudentRow({
+  student,
+  value,
+  editable,
+  morningAbsent,
+  leaveReason,
+  onCycle,
+  onHold,
+}: StudentRowProps) {
   const t = useT('teacher')
   const meta = STATUS_META[value]
   const name = studentName(student)
@@ -363,7 +454,9 @@ const StudentRow = memo(function StudentRow({ student, value, editable, morningA
       accessibilityLabel={`${t('mark.statusAria', { name })}: ${t(`mark.status.${value}`)}`}
       accessibilityState={{ disabled: !editable }}
       accessibilityHint={editable ? t('mark.tapHint') : undefined}
-      accessibilityActions={editable ? [{ name: 'activate' }, { name: 'longpress', label: t('mark.moreStatuses') }] : undefined}
+      accessibilityActions={
+        editable ? [{ name: 'activate' }, { name: 'longpress', label: t('mark.moreStatuses') }] : undefined
+      }
       onAccessibilityAction={(e) => {
         if (e.nativeEvent.actionName === 'longpress') onHold(student)
         else if (e.nativeEvent.actionName === 'activate') onCycle(student.id)
@@ -383,7 +476,11 @@ const StudentRow = memo(function StudentRow({ student, value, editable, morningA
             {name}
           </Text>
           <Text variant="caption" tone="ink3">
-            {[t(`mark.status.${value}`), morningAbsent ? t('mark.absentMorning') : null, leaveReason ? t('mark.leaveNote', { reason: leaveReason }) : null]
+            {[
+              t(`mark.status.${value}`),
+              morningAbsent ? t('mark.absentMorning') : null,
+              leaveReason ? t('mark.leaveNote', { reason: leaveReason }) : null,
+            ]
               .filter(Boolean)
               .join(' · ')}
           </Text>
@@ -422,6 +519,13 @@ const styles = StyleSheet.create({
   who: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   roll: { minWidth: 28, textAlign: 'right' },
   name: { flex: 1 },
-  code: { minWidth: 44, minHeight: 32, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  code: {
+    minWidth: 44,
+    minHeight: 32,
+    borderRadius: radii.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
   actions: { gap: 8 },
 })

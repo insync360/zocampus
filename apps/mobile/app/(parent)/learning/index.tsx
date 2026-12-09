@@ -68,7 +68,9 @@ export default function ParentLearning() {
               tabs={TABS.map((key) => ({ key, label: t(`native.learning.tab.${key}`) }))}
             />
             <View style={styles.pane}>
-              {tab === 'homework' ? <HomeworkTab key={child.id} child={child} openId={openHw} onLinkHandled={() => hw && setSpentHw(hw)} /> : null}
+              {tab === 'homework' ? (
+                <HomeworkTab key={child.id} child={child} openId={openHw} onLinkHandled={() => hw && setSpentHw(hw)} />
+              ) : null}
               {tab === 'marks' ? <MarksTab key={child.id} child={child} examId={one(params.exam)} /> : null}
               {tab === 'timetable' ? <TimetableTab key={child.id} child={child} /> : null}
             </View>

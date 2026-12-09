@@ -35,14 +35,18 @@ export function describeOutcome(outcome: DrainOutcome<OutboxItem>, t: TFunction)
       if (outcome.kind === 'expired') return `${t('mark.notSent', { register })}. ${t('mark.expiredDesc')}`
       return `${t('mark.notSent', { register })}.${reason(outcome.error)}`
     case 'correction':
-      if (outcome.kind === 'expired') return `${t('native.staff.outbox.correctionRefused', { register })} ${t('native.staff.outbox.expired')}`
+      if (outcome.kind === 'expired')
+        return `${t('native.staff.outbox.correctionRefused', { register })} ${t('native.staff.outbox.expired')}`
       return `${t('native.staff.outbox.correctionRefused', { register })}${outcome.kind === 'refused' ? reason(outcome.error) : ''}`
     case 'checkIn':
     case 'checkOut': {
       const failed = t(item.kind === 'checkIn' ? 'today.checkInFailed' : 'today.checkOutFailed')
       const date = /^\d{4}-\d{2}-\d{2}$/.test(item.target) ? formatDate(parseISODate(item.target)) : item.target
       if (outcome.kind === 'expired') return `${failed} (${date}). ${t('native.staff.outbox.expired')}`
-      const notToday = outcome.kind === 'refused' && outcome.error instanceof ApiError && (outcome.error.details as { reason?: unknown } | undefined)?.reason === 'not_today'
+      const notToday =
+        outcome.kind === 'refused' &&
+        outcome.error instanceof ApiError &&
+        (outcome.error.details as { reason?: unknown } | undefined)?.reason === 'not_today'
       if (notToday) return t('native.staff.outbox.checkInNotToday', { date })
       return `${failed} (${date}).${outcome.kind === 'refused' ? reason(outcome.error) : ''}`
     }
@@ -59,7 +63,8 @@ function describeVisitOutcome(outcome: DrainOutcome<OutboxItem>): string | null 
     const owner = (outcome.result as { duplicateOwnerName?: string | null } | undefined)?.duplicateOwnerName
     return owner ? n('admissions.duplicate', { name: owner }) : null
   }
-  if (outcome.kind === 'refused') return `${n('admissions.visitNotSent', { family: outcome.item.label ?? '' })} ${visitRefusedText(outcome.error, n)}`
+  if (outcome.kind === 'refused')
+    return `${n('admissions.visitNotSent', { family: outcome.item.label ?? '' })} ${visitRefusedText(outcome.error, n)}`
   return null
 }
 
@@ -68,7 +73,12 @@ interface Report {
   text: string
 }
 
-export const useOutboxReports = create<{ reports: Report[]; add: (r: Report) => void; dismiss: (id: string) => void; clear: () => void }>()((set) => ({
+export const useOutboxReports = create<{
+  reports: Report[]
+  add: (r: Report) => void
+  dismiss: (id: string) => void
+  clear: () => void
+}>()((set) => ({
   reports: [],
   add: (r) => set((s) => ({ reports: [...s.reports.filter((x) => x.id !== r.id), r] })),
   dismiss: (id) => set((s) => ({ reports: s.reports.filter((x) => x.id !== id) })),
@@ -122,6 +132,13 @@ export function OutboxReports() {
 
 const styles = StyleSheet.create({
   list: { gap: 8 },
-  report: { gap: 8, padding: 12, borderRadius: radii.card, borderWidth: 1, borderColor: colors.bad, backgroundColor: colors.paper },
+  report: {
+    gap: 8,
+    padding: 12,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.bad,
+    backgroundColor: colors.paper,
+  },
   text: { flexShrink: 1 },
 })

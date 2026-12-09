@@ -16,7 +16,18 @@ import { appTokens, fakeServer } from './helpers/fakeServer'
 jest.setTimeout(30_000)
 
 const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
-const ALL_ON = { adm: true, stu: true, att: true, aca: true, fin: true, hr: true, com: true, ops: true, rep: true, ai: true }
+const ALL_ON = {
+  adm: true,
+  stu: true,
+  att: true,
+  aca: true,
+  fin: true,
+  hr: true,
+  com: true,
+  ops: true,
+  rep: true,
+  ai: true,
+}
 const REFS = {
   sections: [{ id: 'sec-10a', className: '10', sectionName: 'A', label: '10-A' }],
   subjects: [{ id: 'sub-mat', code: 'MAT', name: 'Mathematics', shortName: 'Maths' }],
@@ -99,7 +110,18 @@ function serve(opts: { putDelayMs?: number } = {}) {
   }))
   server.on('GET', '/v1/school', () => ({
     status: 200,
-    body: { name: AARAMBH.name, subdomain: 'aarambh', lifecycleState: 'live', readOnly: false, isDemo: false, testMode: null, paymentMode: 'live', modules: ALL_ON, available: ALL_ON, menus: {} },
+    body: {
+      name: AARAMBH.name,
+      subdomain: 'aarambh',
+      lifecycleState: 'live',
+      readOnly: false,
+      isDemo: false,
+      testMode: null,
+      paymentMode: 'live',
+      modules: ALL_ON,
+      available: ALL_ON,
+      menus: {},
+    },
   }))
   server.on('GET', '/v1/exams', () => {
     const list: ExamList = { exams: [current], refs: REFS, gradingScheme: 'cbse', today: '2026-12-06' }
@@ -113,7 +135,11 @@ function serve(opts: { putDelayMs?: number } = {}) {
       saved = saved.filter((m) => m.studentId !== r.studentId)
       if (r.absent || r.marks != null) saved.push({ studentId: r.studentId, marks: r.marks, absent: r.absent })
     }
-    if (locksTo) current = { ...current, papers: [{ ...current.papers[0]!, status: locksTo, submittedBy: 'st-priya', submittedAt: '2026-12-06T10:15' }] }
+    if (locksTo)
+      current = {
+        ...current,
+        papers: [{ ...current.papers[0]!, status: locksTo, submittedBy: 'st-priya', submittedAt: '2026-12-06T10:15' }],
+      }
     return { status: 200, body: paperMarks(current, saved) }
   }
   server.on('PUT', '/v1/exam-papers/p-1/marks', write())
@@ -136,7 +162,9 @@ beforeEach(async () => {
   saved = []
   server = fakeServer()
   globalThis.fetch = server.fetch as unknown as typeof fetch
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
 })
 
 afterEach(() => {
@@ -154,12 +182,15 @@ async function openPaper() {
 }
 
 describe('the rules are the web rules', () => {
-  it.each(['AB', 'ab', 'A', 'absent', '', '0', '37.5', '100', '101', '-5', '12.3', 'x', '1e2', '50.25'])('rowState for %j follows parseMarkCell', (text) => {
-    const cell = parseMarkCell(text, 100)
-    const row = rowState({ text, absent: false }, 100)
-    expect(row).toEqual(cell)
-    if (cell.state === 'ok') expect(markProblem(cell.value, 100)).toBeNull()
-  })
+  it.each(['AB', 'ab', 'A', 'absent', '', '0', '37.5', '100', '101', '-5', '12.3', 'x', '1e2', '50.25'])(
+    'rowState for %j follows parseMarkCell',
+    (text) => {
+      const cell = parseMarkCell(text, 100)
+      const row = rowState({ text, absent: false }, 100)
+      expect(row).toEqual(cell)
+      if (cell.state === 'ok') expect(markProblem(cell.value, 100)).toBeNull()
+    },
+  )
 })
 
 describe('staff marks', () => {
@@ -244,7 +275,11 @@ describe('staff marks', () => {
     serve()
     await renderRouter('./app', { initialUrl: '/(staff)/marks' })
     await fireEvent.press(await screen.findByRole('button', { name: '10-A Maths' }))
-    expect(await screen.findByText('Submitted by Priya Sharma, 2026-12-05 13:10. The marks are locked while the HOD moderates them.')).toBeTruthy()
+    expect(
+      await screen.findByText(
+        'Submitted by Priya Sharma, 2026-12-05 13:10. The marks are locked while the HOD moderates them.',
+      ),
+    ).toBeTruthy()
     expect(screen.getByText('72/100')).toBeTruthy()
     expect(screen.queryByLabelText('Marks for Asha Rao, roll 1, out of 100')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull()
@@ -280,7 +315,9 @@ describe('staff marks', () => {
       throw new TypeError('Network request failed')
     })
     await fireEvent.press(screen.getByRole('button', { name: 'Save draft' }))
-    expect(await screen.findByText('No connection. Your marks are still on this screen. Try again when you are online.')).toBeTruthy()
+    expect(
+      await screen.findByText('No connection. Your marks are still on this screen. Try again when you are online.'),
+    ).toBeTruthy()
     expect(input('Asha Rao', 1).props.value).toBe('55')
   })
 })
@@ -336,7 +373,9 @@ describe('unsaved marks are kept', () => {
     expect(useMarksDrafts.getState().drafts).toEqual({})
     // The store writes to AsyncStorage after its change; let that write land before the test ends.
     await settle()
-    expect(JSON.parse((await AsyncStorage.getItem(MARKS_DRAFTS_KEY)) ?? '{"state":{"drafts":{}}}').state.drafts).toEqual({})
+    expect(
+      JSON.parse((await AsyncStorage.getItem(MARKS_DRAFTS_KEY)) ?? '{"state":{"drafts":{}}}').state.drafts,
+    ).toEqual({})
   })
 
   it('an app restart restores them', async () => {

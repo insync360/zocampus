@@ -34,7 +34,9 @@ export function HomeworkComposer({ visible, onClose, subjects, current, today, o
   const t = useT('teacher')
   return (
     <Sheet visible={visible} onClose={onClose} title={t('postHomework')}>
-      {visible ? <ComposerForm subjects={subjects} current={current} today={today} onClose={onClose} onPosted={onPosted} /> : null}
+      {visible ? (
+        <ComposerForm subjects={subjects} current={current} today={today} onClose={onClose} onPosted={onPosted} />
+      ) : null}
     </Sheet>
   )
 }
@@ -192,10 +194,18 @@ function ComposerForm({ subjects, current, today, onClose, onPosted }: Omit<Home
         ) : (
           <View style={styles.attach}>
             <View style={styles.attachButton}>
-              <Button tone="secondary" label={t('native.staff.class.attachFile')} onPress={() => void chooseFile().then(accept)} />
+              <Button
+                tone="secondary"
+                label={t('native.staff.class.attachFile')}
+                onPress={() => void chooseFile().then(accept)}
+              />
             </View>
             <View style={styles.attachButton}>
-              <Button tone="secondary" label={t('native.staff.class.attachCamera')} onPress={() => void takePhoto().then(accept)} />
+              <Button
+                tone="secondary"
+                label={t('native.staff.class.attachCamera')}
+                onPress={() => void takePhoto().then(accept)}
+              />
             </View>
           </View>
         )}
@@ -220,8 +230,24 @@ const styles = StyleSheet.create({
   form: { gap: 14, paddingBottom: 16 },
   group: { gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: sizes.control, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radii.control, borderWidth: 1, borderColor: colors.line },
-  multiline: { minHeight: 88, borderWidth: 1, borderColor: colors.line, borderRadius: radii.control, padding: 12, fontSize: 16, color: colors.ink, textAlignVertical: 'top' },
+  chip: {
+    minHeight: sizes.control,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  multiline: {
+    minHeight: 88,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.control,
+    padding: 12,
+    fontSize: 16,
+    color: colors.ink,
+    textAlignVertical: 'top',
+  },
   attach: { flexDirection: 'row', gap: 10 },
   attachButton: { flex: 1 },
   file: { gap: 8 },

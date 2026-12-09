@@ -19,7 +19,9 @@ import { enqueueOutbox, flushOutbox, useOutboxState, type OutboxDraft, type Outb
  * Whether the role may mark and correct registers (the permission table's Attendance edit, from GET /v1/me). Hiding
  * is never the security: the API checks can() on every write.
  */
-export function canMarkAttendance(permissions: { modules?: Partial<Record<string, readonly string[]>> } | null | undefined): boolean {
+export function canMarkAttendance(
+  permissions: { modules?: Partial<Record<string, readonly string[]>> } | null | undefined,
+): boolean {
   return Boolean(permissions?.modules?.att?.includes('edit'))
 }
 
@@ -175,7 +177,10 @@ async function sendNow(id: string): Promise<OutboxSend> {
       case 'resolved':
         return { kind: 'sent', result: null }
       case 'taken': {
-        const details = ((outcome.error as ApiError).details ?? {}) as { markedBy?: string | null; markedAt?: string | null }
+        const details = ((outcome.error as ApiError).details ?? {}) as {
+          markedBy?: string | null
+          markedAt?: string | null
+        }
         return { kind: 'taken', markedBy: details.markedBy ?? null, markedAt: details.markedAt ?? null }
       }
       case 'refused':
@@ -200,11 +205,20 @@ export type CheckInView =
  * Today's check-in as the person should see it: the server's record, with anything still waiting on this phone on
  * top (a check-in saved offline shows as checked in, waiting to send, with no time: the server stamps it on arrival).
  */
-export function checkInView(record: ApiStaffDay | undefined, pending: readonly OutboxItem[], today: string): CheckInView {
+export function checkInView(
+  record: ApiStaffDay | undefined,
+  pending: readonly OutboxItem[],
+  today: string,
+): CheckInView {
   const waitingIn = pending.some((i) => i.kind === 'checkIn' && i.target === today)
   const waitingOut = pending.some((i) => i.kind === 'checkOut' && i.target === today)
   if (record?.checkOut || waitingOut) {
-    return { state: 'done', checkIn: record?.checkIn ?? null, checkOut: record?.checkOut ?? null, pending: !record?.checkOut }
+    return {
+      state: 'done',
+      checkIn: record?.checkIn ?? null,
+      checkOut: record?.checkOut ?? null,
+      pending: !record?.checkOut,
+    }
   }
   if (record?.checkIn) return { state: 'in', time: record.checkIn, status: record.status, pending: false }
   if (waitingIn) return { state: 'in', time: null, status: null, pending: true }

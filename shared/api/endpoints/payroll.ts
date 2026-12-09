@@ -27,20 +27,32 @@ export function createPayrollApi(client: EndpointClient) {
     runs: () => client.get<ApiPayrollRuns>(`${BASE}/runs`),
     /** A month as it stands: its stored run, or (not run yet) worked out without writing anything. */
     preview: (month: string) => client.get<ApiPayrollRunDetail>(`${BASE}/preview`, { query: { month } }),
-    createRun: (month: string, idempotencyKey?: string) => client.post<ApiPayrollRun>(`${BASE}/runs`, { month }, { idempotencyKey }),
-    calculate: (id: string, idempotencyKey?: string) => client.post<ApiPayrollRunDetail>(`${BASE}/runs/${enc(id)}/calculate`, {}, { idempotencyKey }),
-    discard: (id: string, idempotencyKey?: string) => client.delete<{ discarded: true; month: string }>(`${BASE}/runs/${enc(id)}`, { idempotencyKey }),
-    lock: (id: string, body: LockRunBody, idempotencyKey?: string) => client.post<ApiPayrollRunDetail>(`${BASE}/runs/${enc(id)}/lock`, body, { idempotencyKey }),
-    publish: (id: string, idempotencyKey?: string) => client.post<ApiPayrollRun>(`${BASE}/runs/${enc(id)}/publish`, {}, { idempotencyKey }),
+    createRun: (month: string, idempotencyKey?: string) =>
+      client.post<ApiPayrollRun>(`${BASE}/runs`, { month }, { idempotencyKey }),
+    calculate: (id: string, idempotencyKey?: string) =>
+      client.post<ApiPayrollRunDetail>(`${BASE}/runs/${enc(id)}/calculate`, {}, { idempotencyKey }),
+    discard: (id: string, idempotencyKey?: string) =>
+      client.delete<{ discarded: true; month: string }>(`${BASE}/runs/${enc(id)}`, { idempotencyKey }),
+    lock: (id: string, body: LockRunBody, idempotencyKey?: string) =>
+      client.post<ApiPayrollRunDetail>(`${BASE}/runs/${enc(id)}/lock`, body, { idempotencyKey }),
+    publish: (id: string, idempotencyKey?: string) =>
+      client.post<ApiPayrollRun>(`${BASE}/runs/${enc(id)}/publish`, {}, { idempotencyKey }),
 
     structures: () => client.get<ApiSalarySetup>(`${BASE}/structures`),
-    changeTemplate: (key: string, body: TemplateChangeBody, idempotencyKey?: string) => client.put<ApiSalarySetup>(`${BASE}/templates/${enc(key)}`, body, { idempotencyKey }),
+    changeTemplate: (key: string, body: TemplateChangeBody, idempotencyKey?: string) =>
+      client.put<ApiSalarySetup>(`${BASE}/templates/${enc(key)}`, body, { idempotencyKey }),
     assignStructure: (staffId: string, body: AssignStructureBody, idempotencyKey?: string) =>
-      client.put<{ earliestEffectiveMonth: string | null; structure: ApiStaffStructure | null }>(`${BASE}/structures/${enc(staffId)}`, body, { idempotencyKey }),
+      client.put<{ earliestEffectiveMonth: string | null; structure: ApiStaffStructure | null }>(
+        `${BASE}/structures/${enc(staffId)}`,
+        body,
+        { idempotencyKey },
+      ),
 
     bankAccounts: () => client.get<{ items: ApiBankAccount[] }>(`${BASE}/bank-accounts`),
-    saveBankAccount: (staffId: string, body: BankAccountBody, idempotencyKey?: string) => client.put<ApiBankAccount>(`${BASE}/bank-accounts/${enc(staffId)}`, body, { idempotencyKey }),
-    revealBankAccount: (staffId: string) => client.post<{ staffId: string; accountNumber: string }>(`${BASE}/bank-accounts/${enc(staffId)}/reveal`, {}),
+    saveBankAccount: (staffId: string, body: BankAccountBody, idempotencyKey?: string) =>
+      client.put<ApiBankAccount>(`${BASE}/bank-accounts/${enc(staffId)}`, body, { idempotencyKey }),
+    revealBankAccount: (staffId: string) =>
+      client.post<{ staffId: string; accountNumber: string }>(`${BASE}/bank-accounts/${enc(staffId)}/reveal`, {}),
 
     myPayslips: () => client.get<ApiMyPayslips>(`${BASE}/payslips/me`),
     staffPayslips: (staffId: string) => client.get<{ items: ApiPayslip[] }>(`${BASE}/payslips`, { query: { staffId } }),

@@ -38,7 +38,8 @@ type Target = { kind: 'circular'; id: string } | { kind: 'thread'; key: string }
 type Detail = (Target & { childId: string }) | null
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
-const tabOf = (v: string | undefined): InboxTab | null => (INBOX_TABS as readonly string[]).includes(v ?? '') ? (v as InboxTab) : null
+const tabOf = (v: string | undefined): InboxTab | null =>
+  (INBOX_TABS as readonly string[]).includes(v ?? '') ? (v as InboxTab) : null
 
 export default function ParentInbox() {
   const t = useT('parentInbox')
@@ -51,7 +52,9 @@ export default function ParentInbox() {
   const [tab, setTab] = useState<InboxTab>(linkTab ?? 'circulars')
   const [detail, setDetail] = useState<Detail>(null)
   // A circular named by a link, until the family's circulars are in to say whose it is.
-  const [linked, setLinked] = useState<string | null>(linkId && (linkTab ?? 'circulars') === 'circulars' ? linkId : null)
+  const [linked, setLinked] = useState<string | null>(
+    linkId && (linkTab ?? 'circulars') === 'circulars' ? linkId : null,
+  )
 
   // A link that arrives while the Inbox is open (another notification tapped) moves it.
   useEffect(() => {
@@ -66,7 +69,9 @@ export default function ParentInbox() {
   useEffect(() => {
     if (!linked || !child || !circulars.data) return
     const found = circulars.data.entries.find((c) => c.id === linked)
-    const owner = found?.studentIds.includes(child.id) ? child.id : found?.studentIds.find((id) => children.some((k) => k.id === id))
+    const owner = found?.studentIds.includes(child.id)
+      ? child.id
+      : found?.studentIds.find((id) => children.some((k) => k.id === id))
     setLinked(null)
     if (owner && owner !== child.id) select(owner)
     setDetail({ kind: 'circular', id: linked, childId: owner ?? child.id })
@@ -95,7 +100,8 @@ export default function ParentInbox() {
     </View>
   )
   // The body owns the screen once a child is in: its circulars are a virtualised list with this header above them.
-  if (status === 'ready' && child) return <InboxBody top={top} child={child} tab={tab} setTab={setTab} detail={shown} open={open} back={back} />
+  if (status === 'ready' && child)
+    return <InboxBody top={top} child={child} tab={tab} setTab={setTab} detail={shown} open={open} back={back} />
   return (
     <Screen>
       {top}
@@ -128,7 +134,10 @@ function InboxBody({ top, child, tab, setTab, detail, open, back }: BodyProps) {
   const unread = mine.filter((c) => c.unread).length
   const openQueries = queriesFor(queries.data, child.id).filter((q) => q.status !== 'resolved').length
   const openCircular = useCallback((id: string) => open({ kind: 'circular', id }), [open])
-  const renderCircular = useCallback<ListRenderItem<ApiInboxCircular>>(({ item }) => <CircularRow c={item} onOpen={openCircular} />, [openCircular])
+  const renderCircular = useCallback<ListRenderItem<ApiInboxCircular>>(
+    ({ item }) => <CircularRow c={item} onOpen={openCircular} />,
+    [openCircular],
+  )
 
   const tabs = (
     <>
@@ -209,7 +218,12 @@ function QueriesPane({ child, today, onOpen }: { child: Child; today: string; on
   return (
     <Loadable status={queries.status} error={queries.error} retry={() => void queries.refetch()}>
       <UpdatedAt at={queries.dataUpdatedAt} />
-      <QueryList queries={queriesFor(queries.data, child.id)} today={today} onOpen={onOpen} onRaise={() => setRaising(true)} />
+      <QueryList
+        queries={queriesFor(queries.data, child.id)}
+        today={today}
+        onOpen={onOpen}
+        onRaise={() => setRaising(true)}
+      />
       <RaiseQuerySheet
         visible={raising}
         child={child}
@@ -234,7 +248,17 @@ function CalendarPane({ child, today }: { child: Child; today: string }) {
   )
 }
 
-function DetailView({ child, detail, today, back }: { child: Child; detail: NonNullable<Detail>; today: string; back: () => void }) {
+function DetailView({
+  child,
+  detail,
+  today,
+  back,
+}: {
+  child: Child
+  detail: NonNullable<Detail>
+  today: string
+  back: () => void
+}) {
   const circulars = useCirculars()
   const threads = useThreads()
   const queries = useParentQueries()
@@ -243,7 +267,8 @@ function DetailView({ child, detail, today, back }: { child: Child; detail: NonN
   const errorText = useWriteError()
 
   // Looked up among this child's circulars only: one that isn't theirs shows nothing of it.
-  const circular = detail.kind === 'circular' ? circularsFor(circulars.data, child.id).find((c) => c.id === detail.id) : undefined
+  const circular =
+    detail.kind === 'circular' ? circularsFor(circulars.data, child.id).find((c) => c.id === detail.id) : undefined
   // Opening a circular reads it, once per opening (a refused read leaves it unread, not retried in a loop).
   const tried = useRef<string | null>(null)
   useEffect(() => {
@@ -255,7 +280,11 @@ function DetailView({ child, detail, today, back }: { child: Child; detail: NonN
   if (detail.kind === 'circular') {
     return (
       <Loadable status={circulars.status} error={circulars.error} retry={() => void circulars.refetch()}>
-        {circular ? <CircularDetail circular={circular} child={child} today={today} onBack={back} /> : <Gone onBack={back} />}
+        {circular ? (
+          <CircularDetail circular={circular} child={child} today={today} onBack={back} />
+        ) : (
+          <Gone onBack={back} />
+        )}
       </Loadable>
     )
   }
@@ -264,7 +293,12 @@ function DetailView({ child, detail, today, back }: { child: Child; detail: NonN
     return (
       <Loadable status={threads.status} error={threads.error} retry={() => void threads.refetch()}>
         {thread ? (
-          <ThreadView thread={thread} canMessageNow={threads.data?.canMessageNow ?? false} today={today} onBack={back} />
+          <ThreadView
+            thread={thread}
+            canMessageNow={threads.data?.canMessageNow ?? false}
+            today={today}
+            onBack={back}
+          />
         ) : (
           <Gone onBack={back} />
         )}

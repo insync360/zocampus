@@ -18,7 +18,8 @@ import { VISIT_PHOTO_MAX_BYTES, VISIT_PHOTO_MAX_EDGE_PX } from '@shared/admissio
 /** granted; denied (may be asked again); blocked (the phone won't ask again: only Settings can turn it on). */
 export type PermissionAnswer = 'granted' | 'denied' | 'blocked'
 
-const answer = (p: { granted: boolean; canAskAgain: boolean }): PermissionAnswer => (p.granted ? 'granted' : p.canAskAgain ? 'denied' : 'blocked')
+const answer = (p: { granted: boolean; canAskAgain: boolean }): PermissionAnswer =>
+  p.granted ? 'granted' : p.canAskAgain ? 'denied' : 'blocked'
 
 /** Foreground location only ("while using the app"). */
 export async function askLocationPermission(): Promise<PermissionAnswer> {
@@ -37,7 +38,12 @@ export interface Shot {
 
 /** The camera, and only the camera. Null when the person backs out without a photo. */
 export async function openCamera(): Promise<Shot | null> {
-  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1, exif: false, allowsEditing: false })
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ['images'],
+    quality: 1,
+    exif: false,
+    allowsEditing: false,
+  })
   const asset = result.canceled ? undefined : result.assets[0]
   return asset ? { uri: asset.uri, width: asset.width, height: asset.height } : null
 }

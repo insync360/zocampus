@@ -48,9 +48,7 @@ function ParentTabs() {
   const insets = useSafeAreaInsets()
   const accent = roleAccent.parent
   return (
-    <Tabs
-      screenOptions={tabBarOptions({ accent, script, fontScale, bottomInset: insets.bottom })}
-    >
+    <Tabs screenOptions={tabBarOptions({ accent, script, fontScale, bottomInset: insets.bottom })}>
       {TABS.map(({ name, labelKey, Icon }) => {
         const label = t(labelKey)
         const badge = name === 'inbox/index' && unread > 0 ? unread : undefined

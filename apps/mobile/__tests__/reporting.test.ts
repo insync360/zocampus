@@ -112,7 +112,10 @@ describe('when reporting is on', () => {
     initReporting({ variant: 'production', enabled: true, appVersion: '0.1.0 (2)' })
     expect(crashlytics.setCrashlyticsCollectionEnabled).toHaveBeenCalledWith(mockCrashlytics, true)
     expect(mockPerf.dataCollectionEnabled).toBe(true)
-    expect(crashlytics.setAttributes).toHaveBeenCalledWith(mockCrashlytics, { variant: 'production', appVersion: '0.1.0 (2)' })
+    expect(crashlytics.setAttributes).toHaveBeenCalledWith(mockCrashlytics, {
+      variant: 'production',
+      appVersion: '0.1.0 (2)',
+    })
     expect(crashlytics.setUserId).not.toHaveBeenCalled()
   })
 })
@@ -255,9 +258,19 @@ describe('context keys', () => {
 
   it('setReportingContext sends exactly role, school and locale: never a name or phone number', () => {
     jest.clearAllMocks()
-    setReportingContext({ role: 'parent', school: 'aarambh', locale: 'hi', name: 'Suresh Sharma', phone: '9876543210' } as never)
+    setReportingContext({
+      role: 'parent',
+      school: 'aarambh',
+      locale: 'hi',
+      name: 'Suresh Sharma',
+      phone: '9876543210',
+    } as never)
     expect(crashlytics.setAttributes).toHaveBeenCalledTimes(1)
-    expect(crashlytics.setAttributes).toHaveBeenCalledWith(mockCrashlytics, { role: 'parent', school: 'aarambh', locale: 'hi' })
+    expect(crashlytics.setAttributes).toHaveBeenCalledWith(mockCrashlytics, {
+      role: 'parent',
+      school: 'aarambh',
+      locale: 'hi',
+    })
     expect(crashlytics.setUserId).not.toHaveBeenCalled()
   })
 
@@ -281,7 +294,11 @@ describe('context keys', () => {
     try {
       jest.clearAllMocks()
       usePrefs.getState().setSession('teacher', ['teacher'])
-      expect(crashlytics.setAttributes).toHaveBeenLastCalledWith(mockCrashlytics, { role: 'teacher', school: 'aarambh', locale: 'kn' })
+      expect(crashlytics.setAttributes).toHaveBeenLastCalledWith(mockCrashlytics, {
+        role: 'teacher',
+        school: 'aarambh',
+        locale: 'kn',
+      })
       jest.clearAllMocks()
       usePrefs.getState().clearSession() // what every sign-out path ends with (appApi.endSession)
       expect(crashlytics.setAttributes).toHaveBeenLastCalledWith(mockCrashlytics, { role: '', school: '' })
@@ -295,7 +312,9 @@ describe('context keys', () => {
 
 describe('network traces', () => {
   it('routePattern keeps only the route', () => {
-    expect(routePattern('/v1/students/3f2a1c4e-8b9d-4e2f-a1b2-c3d4e5f6a7b8/marks?term=1')).toBe('/v1/students/:id/marks')
+    expect(routePattern('/v1/students/3f2a1c4e-8b9d-4e2f-a1b2-c3d4e5f6a7b8/marks?term=1')).toBe(
+      '/v1/students/:id/marks',
+    )
     expect(routePattern('/api/v1/fees/accounts/12345#top')).toBe('/api/v1/fees/accounts/:id')
     expect(routePattern('/v1/me')).toBe('/v1/me')
   })
@@ -304,12 +323,20 @@ describe('network traces', () => {
     const inner = jest.fn(async () => ({ status: 200, ok: true }) as never)
     const traced = traceFetch(inner)
 
-    await traced('https://api.staging.zocampus.in/api/v1/students/3f2a1c4e-8b9d-4e2f-a1b2-c3d4e5f6a7b8?x=1', { method: 'GET' } as never)
+    await traced('https://api.staging.zocampus.in/api/v1/students/3f2a1c4e-8b9d-4e2f-a1b2-c3d4e5f6a7b8?x=1', {
+      method: 'GET',
+    } as never)
     expect(perf.httpMetric).not.toHaveBeenCalled()
 
     initReporting({ variant: 'staging', enabled: true })
-    await traced('https://api.staging.zocampus.in/api/v1/students/3f2a1c4e-8b9d-4e2f-a1b2-c3d4e5f6a7b8?x=1', { method: 'post' } as never)
-    expect(perf.httpMetric).toHaveBeenCalledWith(mockPerf, 'https://api.staging.zocampus.in/api/v1/students/:id', 'POST')
+    await traced('https://api.staging.zocampus.in/api/v1/students/3f2a1c4e-8b9d-4e2f-a1b2-c3d4e5f6a7b8?x=1', {
+      method: 'post',
+    } as never)
+    expect(perf.httpMetric).toHaveBeenCalledWith(
+      mockPerf,
+      'https://api.staging.zocampus.in/api/v1/students/:id',
+      'POST',
+    )
     expect(mockMetric.start).toHaveBeenCalled()
     expect(mockMetric.setHttpResponseCode).toHaveBeenCalledWith(200)
     expect(mockMetric.stop).toHaveBeenCalled()
@@ -321,7 +348,9 @@ describe('network traces', () => {
     const traced = traceFetch(async () => {
       throw new TypeError('Network request failed')
     })
-    await expect(traced('https://api.staging.zocampus.in/api/v1/me', undefined as never)).rejects.toThrow('Network request failed')
+    await expect(traced('https://api.staging.zocampus.in/api/v1/me', undefined as never)).rejects.toThrow(
+      'Network request failed',
+    )
     expect(mockMetric.stop).toHaveBeenCalled()
   })
 })
@@ -382,7 +411,13 @@ describe('where errors come from', () => {
     expect(lastRecorded().message).toBe('bad parse')
     jest.clearAllMocks()
     const onMutationError = queryClient.getMutationCache().config.onError!
-    onMutationError(new ApiError({ code: 'internal_error', status: 500, message: 'Rahul' }), undefined, undefined, {} as never, {} as never)
+    onMutationError(
+      new ApiError({ code: 'internal_error', status: 500, message: 'Rahul' }),
+      undefined,
+      undefined,
+      {} as never,
+      {} as never,
+    )
     expect(lastRecorded().message).toBe('internal_error 500')
   })
 
@@ -393,7 +428,11 @@ describe('where errors come from', () => {
       failed: ['k1', 'k2'],
       kept: [],
       outcomes: [
-        { kind: 'refused', item, error: new ApiError({ code: 'validation_failed', status: 422, message: 'Rahul Sharma 9876543210' }) },
+        {
+          kind: 'refused',
+          item,
+          error: new ApiError({ code: 'validation_failed', status: 422, message: 'Rahul Sharma 9876543210' }),
+        },
         { kind: 'expired', item: { ...item, id: 'k2', kind: 'checkIn' } },
         { kind: 'sent', item, result: null },
       ],
@@ -464,7 +503,13 @@ describe('app.config', () => {
     expect(without).not.toContain('@react-native-firebase/crashlytics')
     expect(without).not.toContain('@react-native-firebase/perf')
     const withJson = names(evaluate(STAGING_JSON))
-    expect(withJson).toEqual(expect.arrayContaining(['@react-native-firebase/app', '@react-native-firebase/crashlytics', '@react-native-firebase/perf']))
+    expect(withJson).toEqual(
+      expect.arrayContaining([
+        '@react-native-firebase/app',
+        '@react-native-firebase/crashlytics',
+        '@react-native-firebase/perf',
+      ]),
+    )
     // One expo-build-properties entry either way.
     expect(withJson.filter((n) => n === 'expo-build-properties')).toHaveLength(1)
   })

@@ -175,7 +175,13 @@ export function ApplyLeaveSheet({ visible, onClose, child, today, defaultFrom, d
           ) : null}
         </View>
 
-        <TextField label={t('leave.noteLabel')} value={note} onChangeText={edit(setNote)} maxLength={500} hint={t('leave.notePlaceholder')} />
+        <TextField
+          label={t('leave.noteLabel')}
+          value={note}
+          onChangeText={edit(setNote)}
+          maxLength={500}
+          hint={t('leave.notePlaceholder')}
+        />
         <Text variant="caption" tone="ink2">
           {t('leave.info')}
         </Text>

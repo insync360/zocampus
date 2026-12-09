@@ -37,13 +37,25 @@ export default {
   'today.ask.try': 'Try',
 
   // "Needs your attention" alerts (getAttentionAlerts, rebuilt per kind)
-  'alert.syllabusBehind.title': { one: '{count} class more than 10% behind syllabus', other: '{count} classes more than 10% behind syllabus' },
+  'alert.syllabusBehind.title': {
+    one: '{count} class more than 10% behind syllabus',
+    other: '{count} classes more than 10% behind syllabus',
+  },
   'alert.syllabusBehind.item': '{class} ({gap}% behind)',
-  'alert.lowAttendance.title': { one: '{count} student below {threshold}% attendance', other: '{count} students below {threshold}% attendance' },
+  'alert.lowAttendance.title': {
+    one: '{count} student below {threshold}% attendance',
+    other: '{count} students below {threshold}% attendance',
+  },
   'alert.lowAttendance.meta': 'This term, across the school · {here} of them in the sample sections',
   'alert.lowAttendance.metaYear': 'This year, across the school',
-  'alert.stale.title': { one: "{count} teacher hasn't updated progress this week", other: "{count} teachers haven't updated progress this week" },
-  'alert.fees.title': { one: '{count} student with pending fees · {amount}', other: '{count} students with pending fees · {amount}' },
+  'alert.stale.title': {
+    one: "{count} teacher hasn't updated progress this week",
+    other: "{count} teachers haven't updated progress this week",
+  },
+  'alert.fees.title': {
+    one: '{count} student with pending fees · {amount}',
+    other: '{count} students with pending fees · {amount}',
+  },
   'alert.fees.metaNone': 'Outstanding this year',
   'alert.fees.metaOverdue': 'Past the due date',
   'alert.unmarked.title': { one: '{count} class not marked by 10:30', other: '{count} classes not marked by 10:30' },
@@ -84,7 +96,8 @@ export default {
   // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
   'waiting.failed': "That didn't go through",
   'waiting.publishConfirm.title': 'Publish {exam} results?',
-  'waiting.publishConfirm.desc': 'Parents see the marks in their app, report cards are frozen as they are now, and no teacher can change a mark afterwards. This can’t be undone.',
+  'waiting.publishConfirm.desc':
+    'Parents see the marks in their app, report cards are frozen as they are now, and no teacher can change a mark afterwards. This can’t be undone.',
 
   // Send circular panel
   'circular.title': 'Send circular',
@@ -143,7 +156,8 @@ export default {
   'aca.nudged': 'Teacher nudged',
   'aca.nudgedDesc': 'Reminder sent to {teacher} · {label} · {gap}',
   'aca.noPlan.title': 'No chapter plan on ZoCampus for this class',
-  'aca.noPlan.desc': "Only the sample classes have chapter-by-chapter plans. These figures are the teacher's latest update.",
+  'aca.noPlan.desc':
+    "Only the sample classes have chapter-by-chapter plans. These figures are the teacher's latest update.",
   'aca.col.chapter': 'Chapter · target dates',
   'aca.col.status': 'Status',
   'aca.col.progress': 'Progress',
@@ -177,10 +191,12 @@ export default {
   // People
   'people.title': 'People',
   'people.rollover': 'Year rollover',
-  'people.subtitle': '{students} students and {teachers} teachers across the school · the lists show the classes on ZoCampus',
+  'people.subtitle':
+    '{students} students and {teachers} teachers across the school · the lists show the classes on ZoCampus',
   'people.subtitleSchool': '{students} students and {teachers} teachers across the school',
   'people.subtitlePlain': 'Students and staff across the school',
-  'people.below75NoteYear': '{count} of the {counted} students with a register this year are below {threshold}% attendance. The dashboard alert counts the same students.',
+  'people.below75NoteYear':
+    '{count} of the {counted} students with a register this year are below {threshold}% attendance. The dashboard alert counts the same students.',
   'people.tab.students': 'Students',
   'people.tab.staff': 'Staff',
   'people.onLeave': 'On leave',
@@ -248,12 +264,14 @@ export default {
   'money.studentsOverdue': 'Students overdue',
   'money.dueOn': 'Due {date}',
   'money.notYetDue': 'Not yet due',
-  'money.byClass.note': "{here} is overdue in the classes on ZoCampus, part of the {total} outstanding across the school. The rest is in classes that aren't on ZoCampus yet.",
+  'money.byClass.note':
+    "{here} is overdue in the classes on ZoCampus, part of the {total} outstanding across the school. The rest is in classes that aren't on ZoCampus yet.",
   'money.nothingOverdue': 'Nothing overdue',
   'money.nothingOverdueDesc': 'Classes with fees past their due date appear here.',
   'money.expenses.title': 'Expenses this month',
   'money.expenses.note': "Salaries are paid at the end of the month through payroll and aren't included.",
-  'money.payroll.locked': 'Salaries: the {month} payroll is locked at {amount} net for {count} staff · salary day {date}',
+  'money.payroll.locked':
+    'Salaries: the {month} payroll is locked at {amount} net for {count} staff · salary day {date}',
   'money.defaulters.title': 'Top defaulters',
   'money.defaulters.aside': '{count} overdue',
   'money.sendReminders': 'Send reminders to all pending',
@@ -266,7 +284,8 @@ export default {
   'money.dialog.desc': '{count} parents · ≈ {cost} on WhatsApp',
   'money.dialog.body':
     "Every family with pending fees gets a reminder about {event} ({date}). Parents who don't use WhatsApp get an SMS instead. The estimate uses the same message rates as the fees console.",
-  'money.dialog.bodyNoEvent': "Every family with pending fees gets a reminder. Parents who don't use WhatsApp get an SMS instead. The estimate uses the same message rates as the fees console.",
+  'money.dialog.bodyNoEvent':
+    "Every family with pending fees gets a reminder. Parents who don't use WhatsApp get an SMS instead. The estimate uses the same message rates as the fees console.",
   'money.queue': 'Queue reminders',
   'money.queued': 'Reminders queued',
   'money.queuedDesc': "{count} parents · WhatsApp, with SMS where a parent doesn't use it",
@@ -285,16 +304,29 @@ export default {
   'money.whatsappOff': 'WhatsApp is switched off for this school',
   'money.dialog.titleApp': 'Send fee reminders in the app?',
   'money.dialog.titleWhatsApp': 'Send fee reminders on WhatsApp?',
-  'money.dialog.descApp': { one: '{count} parent gets it in the app, with a push', other: '{count} parents get it in the app, with a push' },
-  'money.dialog.descWhatsApp': { one: '{count} parent on WhatsApp · {inApp} in the app · ≈ {cost}', other: '{count} parents on WhatsApp · {inApp} in the app · ≈ {cost}' },
-  'money.dialog.bodyApp': "Every family with fees past the due date gets the reminder in the app, with a push to their phone. It's free. Families already reminded today are left out.",
-  'money.dialog.bodyWhatsApp': "Each family with fees past the due date gets one WhatsApp message, billed within the school's monthly messaging limit, and the reminder in the app too. Parents who don't use WhatsApp get it in the app only. Families already reminded today are left out.",
+  'money.dialog.descApp': {
+    one: '{count} parent gets it in the app, with a push',
+    other: '{count} parents get it in the app, with a push',
+  },
+  'money.dialog.descWhatsApp': {
+    one: '{count} parent on WhatsApp · {inApp} in the app · ≈ {cost}',
+    other: '{count} parents on WhatsApp · {inApp} in the app · ≈ {cost}',
+  },
+  'money.dialog.bodyApp':
+    "Every family with fees past the due date gets the reminder in the app, with a push to their phone. It's free. Families already reminded today are left out.",
+  'money.dialog.bodyWhatsApp':
+    "Each family with fees past the due date gets one WhatsApp message, billed within the school's monthly messaging limit, and the reminder in the app too. Parents who don't use WhatsApp get it in the app only. Families already reminded today are left out.",
   'money.sentInApp': 'Sent in the app',
   'money.sentWhatsApp': 'Sent on WhatsApp',
   'money.noWhatsAppWent': 'No WhatsApp message went, only the app',
-  'money.dialog.whatsappHeldBack': "No WhatsApp message can go now: the school is in test mode or has reached this month's messaging limit. Send in the app instead.",
+  'money.dialog.whatsappHeldBack':
+    "No WhatsApp message can go now: the school is in test mode or has reached this month's messaging limit. Send in the app instead.",
   'money.dialog.whatsappNoGuardian': 'None of these families has a guardian on WhatsApp. Send in the app instead.',
-  'money.unreachable': { one: '{count} family cannot be reached: no guardian has the app, and WhatsApp and SMS are off. It is not marked as reminded.', other: '{count} families cannot be reached: no guardian has the app, and WhatsApp and SMS are off. They are not marked as reminded.' },
+  'money.unreachable': {
+    one: '{count} family cannot be reached: no guardian has the app, and WhatsApp and SMS are off. It is not marked as reminded.',
+    other:
+      '{count} families cannot be reached: no guardian has the app, and WhatsApp and SMS are off. They are not marked as reminded.',
+  },
 
   // Ask AI
   'ask.chatLabel': 'Ask AI chat',
@@ -344,7 +376,10 @@ export default {
   'native.staff.principal.byClass': 'By class',
   'native.staff.principal.collectedTotal': '{amount} in {count} receipts',
   'native.staff.principal.remindTitle': 'Fee reminders',
-  'native.staff.principal.remindFamilies': { one: '{count} family with overdue fees', other: '{count} families with overdue fees' },
+  'native.staff.principal.remindFamilies': {
+    one: '{count} family with overdue fees',
+    other: '{count} families with overdue fees',
+  },
   'native.staff.principal.lastReminder': 'Reminded {date}',
   'native.staff.principal.notReachable': 'Not reachable',
   'native.staff.principal.showing': 'Showing {shown} of {total}',
@@ -370,10 +405,12 @@ export default {
   'native.staff.principal.today.marksFrom': 'From {name}',
   'native.staff.principal.today.marksMoved': 'These marks were already approved or sent back. The list is refreshed.',
   'native.staff.principal.today.sendBackTitle': 'Send marks back',
-  'native.staff.principal.today.sendBackDesc': '{what} goes back to the teacher to change. Say what needs another look.',
+  'native.staff.principal.today.sendBackDesc':
+    '{what} goes back to the teacher to change. Say what needs another look.',
   'native.staff.principal.today.reason': 'Reason',
   'native.staff.principal.today.reasonError': 'Say why the marks go back.',
-  'native.staff.principal.today.circularDesc': 'It goes out now, in the app and on WhatsApp or SMS if you choose. To schedule one, use the website.',
+  'native.staff.principal.today.circularDesc':
+    'It goes out now, in the app and on WhatsApp or SMS if you choose. To schedule one, use the website.',
   'native.staff.principal.today.channel': 'How it goes',
   'native.staff.principal.today.channel.app': 'App only',
   'native.staff.principal.today.channel.whatsapp': 'App + WhatsApp',
@@ -385,7 +422,10 @@ export default {
   'native.staff.principal.today.reach': 'Reaches {reach}, {inApp} of them in the app.',
   'native.staff.principal.today.paid': 'Paid messages: {whatsapp} on WhatsApp, {sms} by SMS.',
   'native.staff.principal.today.cost': 'They cost about {cost}. The app is free.',
-  'native.staff.principal.today.notReached': { one: "{count} person won't get a WhatsApp or SMS.", other: "{count} people won't get a WhatsApp or SMS." },
+  'native.staff.principal.today.notReached': {
+    one: "{count} person won't get a WhatsApp or SMS.",
+    other: "{count} people won't get a WhatsApp or SMS.",
+  },
   'native.staff.principal.today.nobody': 'Nobody in this audience can be reached yet.',
   'native.staff.principal.today.sentDesc': '{audience} · {reach}',
   'native.staff.principal.today.notSent': "The circular wasn't sent",
@@ -394,6 +434,7 @@ export default {
   'native.staff.principal.today.ai.write': 'Write message',
   'native.staff.principal.today.ai.note': 'Leave out names and phone numbers. Check the facts before you send.',
   'native.staff.principal.today.ai.sample': 'Demo: sample wording, no AI connected.',
-  'native.staff.principal.today.ai.tooShort': 'Say what the message is about, for example "Holiday today because of rain".',
+  'native.staff.principal.today.ai.tooShort':
+    'Say what the message is about, for example "Holiday today because of rain".',
   'native.staff.principal.today.ai.written': 'Written below. Read it and change it before you send.',
 } satisfies Dict

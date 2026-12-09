@@ -3,7 +3,8 @@ import type en from '../en/marks'
 
 const kn: Translation<typeof en> = {
   'empty.noClasses.title': 'ಇನ್ನೂ ಯಾವುದೇ ತರಗತಿ ನಿಗದಿಯಾಗಿಲ್ಲ',
-  'empty.noClasses.desc': 'ಕಚೇರಿ ನಿಮ್ಮನ್ನು ವೇಳಾಪಟ್ಟಿಗೆ ಸೇರಿಸಿದ ನಂತರ ನಿಮ್ಮ ತರಗತಿಗಳು ಮತ್ತು ಅವುಗಳ ಪರೀಕ್ಷೆಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
+  'empty.noClasses.desc':
+    'ಕಚೇರಿ ನಿಮ್ಮನ್ನು ವೇಳಾಪಟ್ಟಿಗೆ ಸೇರಿಸಿದ ನಂತರ ನಿಮ್ಮ ತರಗತಿಗಳು ಮತ್ತು ಅವುಗಳ ಪರೀಕ್ಷೆಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   backToToday: 'ಇಂದಿನ ಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ',
   'empty.noExams.title': '{section} ಗೆ ಇನ್ನೂ ಪರೀಕ್ಷೆಗಳಿಲ್ಲ',
   'empty.noExams.desc': 'ಪರೀಕ್ಷಾ ವಿಭಾಗ ಪರೀಕ್ಷೆಗಳನ್ನು ನಿಗದಿಪಡಿಸಿದಾಗ ಅವು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
@@ -46,7 +47,10 @@ const kn: Translation<typeof en> = {
   // Prompt 26: what the exam cell or the principal did with the paper: sent it back, or changed marks on it.
   'sentBack.note': '{when} ವಾಪಸ್ ಕಳುಹಿಸಲಾಗಿದೆ ({name}). ಬೇಕಾದ ಅಂಕಗಳನ್ನು ಬದಲಿಸಿ ಮತ್ತೆ ಸಲ್ಲಿಸಿ.',
   'sentBack.reason': 'ಕಾರಣ: {reason}',
-  'moderated.title': { one: 'ಪರೀಕ್ಷಾ ವಿಭಾಗ ಈ ಪತ್ರಿಕೆಯಲ್ಲಿ {count} ಅಂಕ ಬದಲಿಸಿದೆ', other: 'ಪರೀಕ್ಷಾ ವಿಭಾಗ ಈ ಪತ್ರಿಕೆಯಲ್ಲಿ {count} ಅಂಕಗಳನ್ನು ಬದಲಿಸಿದೆ' },
+  'moderated.title': {
+    one: 'ಪರೀಕ್ಷಾ ವಿಭಾಗ ಈ ಪತ್ರಿಕೆಯಲ್ಲಿ {count} ಅಂಕ ಬದಲಿಸಿದೆ',
+    other: 'ಪರೀಕ್ಷಾ ವಿಭಾಗ ಈ ಪತ್ರಿಕೆಯಲ್ಲಿ {count} ಅಂಕಗಳನ್ನು ಬದಲಿಸಿದೆ',
+  },
   'moderated.row': 'ರೋಲ್ {roll} · {name}: {from} → {to}',
   'moderated.noMark': 'ಅಂಕ ಇಲ್ಲ',
   'moderated.afterPublishing': 'ಪ್ರಕಟಣೆಯ ನಂತರ ತಿದ್ದಲಾಗಿದೆ',
@@ -66,7 +70,8 @@ const kn: Translation<typeof en> = {
   'summary.averageEmpty': 'ಅಂಕ ನಮೂದಿಸಿದಂತೆ ಕಾಣಿಸುತ್ತದೆ',
   'summary.averageSub': '{pct}% · {count} ಜನರಿಗೆ ಅಂಕ',
 
-  keyboardHint: 'Enter ಅಥವಾ ↓ ಮುಂದಿನ ವಿದ್ಯಾರ್ಥಿ · ↑ ಹಿಂದಿನವರು · Tab ಗೈರು ಆಯ್ಕೆಗೆ · ಟೈಪ್ ಮಾಡಿದರೆ ಮೌಲ್ಯ ಬದಲಾಗುತ್ತದೆ · ಕೆಳಗೆ ತುಂಬಲು Excel ನಿಂದ ಕಾಲಮ್ ಅಂಟಿಸಿ',
+  keyboardHint:
+    'Enter ಅಥವಾ ↓ ಮುಂದಿನ ವಿದ್ಯಾರ್ಥಿ · ↑ ಹಿಂದಿನವರು · Tab ಗೈರು ಆಯ್ಕೆಗೆ · ಟೈಪ್ ಮಾಡಿದರೆ ಮೌಲ್ಯ ಬದಲಾಗುತ್ತದೆ · ಕೆಳಗೆ ತುಂಬಲು Excel ನಿಂದ ಕಾಲಮ್ ಅಂಟಿಸಿ',
   continueFrom: 'ರೋಲ್ {roll} ರಿಂದ ಮುಂದುವರಿಸಿ',
   'col.marks': 'ಅಂಕಗಳು ({max} ಕ್ಕೆ)',
   notEntered: 'ನಮೂದಿಸಿಲ್ಲ',
@@ -93,7 +98,10 @@ const kn: Translation<typeof en> = {
   'toast.submittedDesc': '{exam} · {label} · ಮಾಡರೇಶನ್‌ಗಾಗಿ HOD ಗೆ ಕಳುಹಿಸಲಾಗಿದೆ',
   'toast.imported': 'ಸರಿಯಾದ ಸಾಲುಗಳನ್ನು ಆಮದು ಮಾಡಲಾಗಿದೆ',
   'toast.importedDesc': { one: '{count} ಅಂಕ ತುಂಬಲಾಗಿದೆ', other: '{count} ಅಂಕಗಳನ್ನು ತುಂಬಲಾಗಿದೆ' },
-  'toast.importedSkipped': { one: '{count} ಸಾಲು ಬಿಡಲಾಗಿದೆ, ಅದನ್ನು ಕೈಯಾರೆ ನಮೂದಿಸಿ', other: '{count} ಸಾಲುಗಳನ್ನು ಬಿಡಲಾಗಿದೆ, ಅವನ್ನು ಕೈಯಾರೆ ನಮೂದಿಸಿ' },
+  'toast.importedSkipped': {
+    one: '{count} ಸಾಲು ಬಿಡಲಾಗಿದೆ, ಅದನ್ನು ಕೈಯಾರೆ ನಮೂದಿಸಿ',
+    other: '{count} ಸಾಲುಗಳನ್ನು ಬಿಡಲಾಗಿದೆ, ಅವನ್ನು ಕೈಯಾರೆ ನಮೂದಿಸಿ',
+  },
 
   'submit.title': '{label} ನ {exam} ಅಂಕಗಳನ್ನು ಸಲ್ಲಿಸಬೇಕೆ?',
   'submit.desc': 'ಸಲ್ಲಿಸಿದ ನಂತರ ಅಂಕಗಳು ಲಾಕ್ ಆಗುತ್ತವೆ ಮತ್ತು ಮಾಡರೇಶನ್‌ಗಾಗಿ HOD ಗೆ ಹೋಗುತ್ತವೆ.',
@@ -133,16 +141,19 @@ const kn: Translation<typeof en> = {
   'native.staff.marks.pickExam': 'ಪರೀಕ್ಷೆ',
   'native.staff.marks.pickPaper': 'ತರಗತಿ ಮತ್ತು ವಿಷಯ',
   'native.staff.marks.noPapers.title': '{exam} ನಲ್ಲಿ ನಿಮಗೆ ಯಾವುದೇ ಪತ್ರಿಕೆ ಇಲ್ಲ',
-  'native.staff.marks.noPapers.desc': 'ಪರೀಕ್ಷಾ ವಿಭಾಗವು ಪರೀಕ್ಷೆಗೆ ಸೇರಿಸಿದ ನಂತರ ನೀವು ಬೋಧಿಸುವ ತರಗತಿ-ವಿಷಯಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
+  'native.staff.marks.noPapers.desc':
+    'ಪರೀಕ್ಷಾ ವಿಭಾಗವು ಪರೀಕ್ಷೆಗೆ ಸೇರಿಸಿದ ನಂತರ ನೀವು ಬೋಧಿಸುವ ತರಗತಿ-ವಿಷಯಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'native.staff.marks.paperMeta': '{date} · {total} ರಲ್ಲಿ {entered} ದಾಖಲು · ಗರಿಷ್ಠ {max}',
   'native.staff.marks.back': 'ಎಲ್ಲಾ ಪತ್ರಿಕೆಗಳು',
-  'native.staff.marks.needsNetwork': 'ಅಂಕಗಳನ್ನು ಸರ್ವರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ, ಆದ್ದರಿಂದ ಉಳಿಸಲು ಮತ್ತು ಸಲ್ಲಿಸಲು ಇಂಟರ್ನೆಟ್ ಬೇಕು.',
+  'native.staff.marks.needsNetwork':
+    'ಅಂಕಗಳನ್ನು ಸರ್ವರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ, ಆದ್ದರಿಂದ ಉಳಿಸಲು ಮತ್ತು ಸಲ್ಲಿಸಲು ಇಂಟರ್ನೆಟ್ ಬೇಕು.',
   'native.staff.marks.error.offline': 'ಸಂಪರ್ಕವಿಲ್ಲ. ನಿಮ್ಮ ಅಂಕಗಳು ಈ ಪರದೆಯಲ್ಲಿಯೇ ಇವೆ. ಆನ್‌ಲೈನ್ ಆದಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'native.staff.marks.error.locked': 'ನೀವು ಬದಲಾಯಿಸುವಾಗ ಈ ಪತ್ರಿಕೆ ಲಾಕ್ ಆಯಿತು. ಅದನ್ನು ಮತ್ತೆ ಲೋಡ್ ಮಾಡಲಾಗಿದೆ.',
   'native.staff.marks.error.invalid': 'ಸರ್ವರ್ ಕೆಲವು ಅಂಕಗಳನ್ನು ಒಪ್ಪಲಿಲ್ಲ. ಕೆಂಪು ಬಣ್ಣದ ಸಾಲುಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.',
   'native.staff.marks.error.generic': 'ಏನೋ ತಪ್ಪಾಯಿತು. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'native.staff.marks.leave.title': 'ಉಳಿಸದ ಅಂಕಗಳೊಂದಿಗೆ ಹೊರಡುವುದೇ?',
-  'native.staff.marks.leave.desc': 'ನೀವು ನಮೂದಿಸಿದ ಅಂಕಗಳನ್ನು ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಸಂಪಾದನೆ ಮುಂದುವರಿಸಿ, ಅಥವಾ ಅವುಗಳನ್ನು ತೆಗೆದುಹಾಕಿ.',
+  'native.staff.marks.leave.desc':
+    'ನೀವು ನಮೂದಿಸಿದ ಅಂಕಗಳನ್ನು ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ. ಸಂಪಾದನೆ ಮುಂದುವರಿಸಿ, ಅಥವಾ ಅವುಗಳನ್ನು ತೆಗೆದುಹಾಕಿ.',
   'native.staff.marks.leave.keep': 'ಸಂಪಾದನೆ ಮುಂದುವರಿಸಿ',
   'native.staff.marks.leave.discard': 'ತೆಗೆದುಹಾಕಿ',
 }

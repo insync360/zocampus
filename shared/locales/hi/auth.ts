@@ -65,7 +65,8 @@ const hi: Translation<typeof EN> = {
   'invite.mismatch': 'दोनों पासवर्ड मेल नहीं खाते।',
   'invite.submit': 'पासवर्ड सेट करें और साइन इन करें',
   'invite.incomplete': 'यह आमंत्रण लिंक अधूरा है। इसे आमंत्रण ईमेल या संदेश से फिर से खोलें।',
-  'invite.invalid': 'इस आमंत्रण लिंक की अवधि खत्म हो गई है या इसका उपयोग हो चुका है। स्कूल कार्यालय से नया लिंक माँगें।',
+  'invite.invalid':
+    'इस आमंत्रण लिंक की अवधि खत्म हो गई है या इसका उपयोग हो चुका है। स्कूल कार्यालय से नया लिंक माँगें।',
 
   'platform.title': 'प्लेटफ़ॉर्म कंसोल',
   'platform.subtitle': 'ZoCampus टीम के लिए। स्कूल स्टाफ़ और अभिभावक अपने स्कूल के पते पर साइन इन करते हैं।',
@@ -73,10 +74,12 @@ const hi: Translation<typeof EN> = {
   'platform.continue': 'आगे बढ़ें',
 
   'enrol.title': 'प्लेटफ़ॉर्म कंसोल से जुड़ें',
-  'enrol.body': 'नमस्ते {name}। {email} के लिए पासवर्ड सेट करें, फिर एक ऑथेंटिकेटर ऐप जोड़ें। यह लिंक एक ही बार काम करता है।',
+  'enrol.body':
+    'नमस्ते {name}। {email} के लिए पासवर्ड सेट करें, फिर एक ऑथेंटिकेटर ऐप जोड़ें। यह लिंक एक ही बार काम करता है।',
   'enrol.submit': 'पासवर्ड सेट करें और आगे बढ़ें',
   'enrol.incomplete': 'यह नामांकन लिंक अधूरा है। इसे ठीक वैसे ही फिर से खोलें जैसा आपको मिला था।',
-  'enrol.invalid': 'इस नामांकन लिंक की अवधि खत्म हो गई है या इसका उपयोग हो चुका है। जिसने इसे बनाया, उनसे नया लिंक माँगें।',
+  'enrol.invalid':
+    'इस नामांकन लिंक की अवधि खत्म हो गई है या इसका उपयोग हो चुका है। जिसने इसे बनाया, उनसे नया लिंक माँगें।',
   'enrol.totpTitle': 'ऑथेंटिकेटर ऐप जोड़ें',
   'enrol.totpBody':
     'Google Authenticator या Microsoft Authenticator जैसे ऐप से यह QR कोड स्कैन करें, या की टाइप करें। फिर ऐप में दिखा 6 अंकों का कोड डालें।',
@@ -95,7 +98,8 @@ const hi: Translation<typeof EN> = {
   'error.network': 'ZoCampus से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें।',
   'error.generic': 'कुछ गड़बड़ हो गई। फिर से कोशिश करें।',
   'error.contextPassword': 'अपना पासवर्ड अपने नाम या स्कूल के नाम पर न बनाएँ। अपने खुद के शब्द जोड़ें।',
-  'error.weakPassword': 'यह पासवर्ड आसानी से अनुमान लगाया जा सकता है। कोई लंबा पासवर्ड चुनें जो आम शब्द या कुंजियों का क्रम न हो।',
+  'error.weakPassword':
+    'यह पासवर्ड आसानी से अनुमान लगाया जा सकता है। कोई लंबा पासवर्ड चुनें जो आम शब्द या कुंजियों का क्रम न हो।',
   'error.phone': '10 अंकों का मोबाइल नंबर डालें।',
   'error.code': '6 अंकों का कोड डालें।',
   'error.passwordShort': 'कम से कम 10 अक्षर रखें।',
@@ -105,7 +109,8 @@ const hi: Translation<typeof EN> = {
   'app.school.subtitle': 'अपने स्कूल के नाम या शहर के कम से कम 3 अक्षर लिखें।',
   'app.school.searchLabel': 'स्कूल का नाम',
   'app.school.searching': 'खोज रहे हैं…',
-  'app.school.noResults': '“{query}” से कोई स्कूल नहीं मिला। वर्तनी जाँचें, या स्कूल कार्यालय से ZoCampus पर उसका नाम पूछें।',
+  'app.school.noResults':
+    '“{query}” से कोई स्कूल नहीं मिला। वर्तनी जाँचें, या स्कूल कार्यालय से ZoCampus पर उसका नाम पूछें।',
   'app.signIn.parent': 'मैं अभिभावक हूँ',
   'app.signIn.parentHint': 'अपने फ़ोन पर भेजे गए कोड से साइन इन करें।',
   'app.signIn.staff': 'मैं स्कूल स्टाफ़ हूँ',
@@ -113,7 +118,8 @@ const hi: Translation<typeof EN> = {
   'app.signIn.back': 'वापस',
   'app.otp.title': 'कोड दर्ज करें',
   'app.desk.title': 'ZoCampus कंप्यूटर पर इस्तेमाल करें',
-  'app.desk.body': '{school} में आपकी भूमिका स्कूल कार्यालय के लिए है। कंप्यूटर के वेब ब्राउज़र में ZoCampus इस पते पर खोलें:',
+  'app.desk.body':
+    '{school} में आपकी भूमिका स्कूल कार्यालय के लिए है। कंप्यूटर के वेब ब्राउज़र में ZoCampus इस पते पर खोलें:',
   'app.desk.open': 'ब्राउज़र में खोलें',
   'app.update.title': 'ZoCampus अपडेट करें',
   'app.update.body': 'ऐप का यह संस्करण बहुत पुराना है। आगे इस्तेमाल करने के लिए इसे Play Store से अपडेट करें।',
@@ -131,7 +137,8 @@ const hi: Translation<typeof EN> = {
   'app.updatedAt': 'अपडेट: {time}',
   // Admissions field visits (Phase 4): a sales executive signing in on the website.
   'useApp.title': 'ZoCampus ऐप का उपयोग करें',
-  'useApp.body': 'स्कूल में आपकी भूमिका आपके फ़ोन पर ZoCampus ऐप में काम करती है। इसे Play Store से इंस्टॉल करें और वहीं साइन इन करें।',
+  'useApp.body':
+    'स्कूल में आपकी भूमिका आपके फ़ोन पर ZoCampus ऐप में काम करती है। इसे Play Store से इंस्टॉल करें और वहीं साइन इन करें।',
 }
 
 export default hi

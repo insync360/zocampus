@@ -36,7 +36,17 @@ type TextInputInstance = { focus: () => void }
 const NONE: RowEdit = { text: '', absent: false }
 
 /** Loads the paper, then shows it. Leaving a paper with unsaved marks asks first. */
-export function MarksPaper({ paperId, examName, label, onBack }: { paperId: string; examName: string; label: string; onBack: () => void }) {
+export function MarksPaper({
+  paperId,
+  examName,
+  label,
+  onBack,
+}: {
+  paperId: string
+  examName: string
+  label: string
+  onBack: () => void
+}) {
   const q = usePaperMarks(paperId)
   const t = useT('marks')
   const key = draftKey(paperId)
@@ -90,7 +100,17 @@ const lockText = (kind: LockKind) =>
     notOpen: 'lock.notOpen',
   })[kind]
 
-function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; paperId: string; examName: string; label: string }) {
+function PaperEntry({
+  data,
+  paperId,
+  examName,
+  label,
+}: {
+  data: PaperMarks
+  paperId: string
+  examName: string
+  label: string
+}) {
   const t = useT('marks')
   const c = useT('common')
   const toast = useToast()
@@ -156,7 +176,9 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
   /** Drops the edits that were sent; a row changed while the write was on its way stays, still unsaved. */
   function afterSent(sent: RowEdits) {
     const keep = Object.fromEntries(
-      Object.entries(latest()).filter(([id, v]) => !(id in sent) || sent[id]!.text !== v.text || sent[id]!.absent !== v.absent),
+      Object.entries(latest()).filter(
+        ([id, v]) => !(id in sent) || sent[id]!.text !== v.text || sent[id]!.absent !== v.absent,
+      ),
     )
     setEdits(keep)
   }
@@ -204,11 +226,15 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
   const when = paper.submittedAt ? paper.submittedAt.replace('T', ' ') : ''
   const lockNote = lock
     ? lock === 'published' && exam.publishedOn
-      ? t('lock.publishedOn', { date: formatDate(new Date(`${exam.publishedOn}T00:00:00`), { lang: language as FormatLang }) })
+      ? t('lock.publishedOn', {
+          date: formatDate(new Date(`${exam.publishedOn}T00:00:00`), { lang: language as FormatLang }),
+        })
       : t(lockText(lock), {
           name: names.get(paper.submittedBy ?? '') ?? t('lock.theTeacher'),
           when,
-          approver: names.get(paper.decidedBy ?? '') ?? (paper.decidedByRole === 'admin' ? t('lock.theExamCell') : t('lock.thePrincipal')),
+          approver:
+            names.get(paper.decidedBy ?? '') ??
+            (paper.decidedByRole === 'admin' ? t('lock.theExamCell') : t('lock.thePrincipal')),
         })
     : null
   const sentBack = open && paper.sentBackAt ? paper.sentBackAt : null
@@ -222,7 +248,12 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
           {examName} · {label}
         </Text>
         <Text variant="caption" tone="ink3">
-          {t('native.staff.marks.paperMeta', { date: examDate, entered: sum.entered, total: data.students.length, max })}
+          {t('native.staff.marks.paperMeta', {
+            date: examDate,
+            entered: sum.entered,
+            total: data.students.length,
+            max,
+          })}
         </Text>
         {open && dirty ? <Pill tone="warn">{t('pill.unsaved')}</Pill> : null}
         {lockNote ? (
@@ -235,9 +266,14 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
         {sentBack ? (
           <Card>
             <Text variant="body" tone="ink2">
-              {t('sentBack.note', { name: names.get(paper.sentBackBy ?? '') ?? t('lock.theExamCell'), when: sentBack.replace('T', ' ') })}
+              {t('sentBack.note', {
+                name: names.get(paper.sentBackBy ?? '') ?? t('lock.theExamCell'),
+                when: sentBack.replace('T', ' '),
+              })}
             </Text>
-            {paper.sentBackReason ? <Text variant="label">{t('sentBack.reason', { reason: paper.sentBackReason })}</Text> : null}
+            {paper.sentBackReason ? (
+              <Text variant="label">{t('sentBack.reason', { reason: paper.sentBackReason })}</Text>
+            ) : null}
           </Card>
         ) : null}
       </View>
@@ -247,7 +283,8 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
           {c('marks')}
         </Text>
         <Text variant="body" weight="semibold">
-          {sum.complete ? t('summary.everyone') : t('summary.left', { count: sum.left })} · {t('summary.absent', { count: sum.absent })}
+          {sum.complete ? t('summary.everyone') : t('summary.left', { count: sum.left })} ·{' '}
+          {t('summary.absent', { count: sum.absent })}
         </Text>
         {sum.errors.length > 0 ? (
           <Text variant="label" tone="bad" accessibilityRole="alert">
@@ -256,7 +293,9 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
         ) : null}
         <Text variant="caption" tone="ink3">
           {t('summary.average')}:{' '}
-          {average == null ? t('summary.averageEmpty') : t('summary.averageSub', { pct: round1((average / max) * 100), count: sum.stats.present })}
+          {average == null
+            ? t('summary.averageEmpty')
+            : t('summary.averageSub', { pct: round1((average / max) * 100), count: sum.stats.present })}
         </Text>
       </Card>
 
@@ -292,7 +331,13 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
               {notice}
             </Text>
           ) : null}
-          <Button tone="secondary" label={t('action.saveDraft')} loading={busy} disabled={!dirty} onPress={() => void send('save')} />
+          <Button
+            tone="secondary"
+            label={t('action.saveDraft')}
+            loading={busy}
+            disabled={!dirty}
+            onPress={() => void send('save')}
+          />
           <Button
             label={t('action.submit')}
             disabled={!sum.complete || busy}
@@ -304,7 +349,11 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
         </View>
       ) : null}
 
-      <Sheet visible={confirming} onClose={() => setConfirming(false)} title={t('submit.title', { exam: examName, label })}>
+      <Sheet
+        visible={confirming}
+        onClose={() => setConfirming(false)}
+        title={t('submit.title', { exam: examName, label })}
+      >
         <View style={styles.stack}>
           <Text variant="body" tone="ink2">
             {t('submit.desc')}
@@ -313,10 +362,12 @@ function PaperEntry({ data, paperId, examName, label }: { data: PaperMarks; pape
             {t('summary.average')}: {average == null ? '—' : `${round1(average)}/${max}`}
           </Text>
           <Text variant="body">
-            {t('submit.highest')}: {sum.stats.highest ? `${sum.stats.highest.value}/${max} · ${sum.stats.highest.names.join(', ')}` : '—'}
+            {t('submit.highest')}:{' '}
+            {sum.stats.highest ? `${sum.stats.highest.value}/${max} · ${sum.stats.highest.names.join(', ')}` : '—'}
           </Text>
           <Text variant="body">
-            {t('submit.lowest')}: {sum.stats.lowest ? `${sum.stats.lowest.value}/${max} · ${sum.stats.lowest.names.join(', ')}` : '—'}
+            {t('submit.lowest')}:{' '}
+            {sum.stats.lowest ? `${sum.stats.lowest.value}/${max} · ${sum.stats.lowest.names.join(', ')}` : '—'}
           </Text>
           <Text variant="body" tone="ink2">
             {t('submit.counts', { present: sum.stats.present, absent: sum.stats.absent, total: sum.stats.total })}
@@ -385,7 +436,9 @@ const StudentRow = memo(function StudentRow({
             editable={!edit.absent}
             ref={(el) => register(id, el)}
             // "AB", "A" or "absent" typed in the field is the same as the Absent switch.
-            onChangeText={(text) => onChange(id, ABSENT_TEXT.test(text.trim()) ? { text: '', absent: true } : { text, absent: false })}
+            onChangeText={(text) =>
+              onChange(id, ABSENT_TEXT.test(text.trim()) ? { text: '', absent: true } : { text, absent: false })
+            }
             returnKeyType="next"
             blurOnSubmit={false}
             onSubmitEditing={() => onNext(id)}

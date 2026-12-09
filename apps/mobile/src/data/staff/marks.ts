@@ -148,7 +148,8 @@ export function lockKind(exam: PaperMarks['exam'], paper: ApiPaper): LockKind | 
 
 /** The server refused the write because the paper is locked (submitted meanwhile, or its exam stopped taking marks). */
 export const isPaperLocked = (e: unknown): boolean => e instanceof ApiError && e.code === 'paper_locked'
-export const isOffline = (e: unknown): boolean => e instanceof ApiError && (e.code === 'network_error' || e.code === 'timeout')
+export const isOffline = (e: unknown): boolean =>
+  e instanceof ApiError && (e.code === 'network_error' || e.code === 'timeout')
 
 export type MarksWrite = 'save' | 'submit'
 
@@ -161,7 +162,9 @@ export function useMarksWrite() {
   return useCallback(
     async (kind: MarksWrite, paperId: string, rows: MarkRowInput[], idempotencyKey: string) => {
       const answer =
-        kind === 'save' ? await examsApi.saveMarks(paperId, rows, idempotencyKey) : await examsApi.submit(paperId, rows, idempotencyKey)
+        kind === 'save'
+          ? await examsApi.saveMarks(paperId, rows, idempotencyKey)
+          : await examsApi.submit(paperId, rows, idempotencyKey)
       client.setQueryData(marksKeys.paper(paperId), answer)
       await client.invalidateQueries({ queryKey: marksKeys.exams })
       return answer

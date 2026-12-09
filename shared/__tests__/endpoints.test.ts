@@ -29,7 +29,15 @@ interface Call {
 }
 
 /** A core that records each call and answers with what `answer` gives (an empty page by default). */
-function fakeCore(answer: (call: Call) => unknown = () => ({ items: [], total: 0, homework: [], refs: { sections: [], subjects: [], teachers: [] }, nextCursor: null })) {
+function fakeCore(
+  answer: (call: Call) => unknown = () => ({
+    items: [],
+    total: 0,
+    homework: [],
+    refs: { sections: [], subjects: [], teachers: [] },
+    nextCursor: null,
+  }),
+) {
   const calls: Call[] = []
   const record = (call: Call) => {
     calls.push(call)
@@ -40,7 +48,8 @@ function fakeCore(answer: (call: Call) => unknown = () => ({ items: [], total: 0
     post: (path: string, body?: unknown, options?: RequestOptions) => record({ method: 'POST', path, body, options }),
     put: (path: string, body?: unknown, options?: RequestOptions) => record({ method: 'PUT', path, body, options }),
     patch: (path: string, body?: unknown, options?: RequestOptions) => record({ method: 'PATCH', path, body, options }),
-    delete: (path: string, options?: RequestOptions & { body?: unknown }) => record({ method: 'DELETE', path, options }),
+    delete: (path: string, options?: RequestOptions & { body?: unknown }) =>
+      record({ method: 'DELETE', path, options }),
   } as EndpointClient
   return { core, calls }
 }
@@ -51,16 +60,28 @@ describe('endpoint factories', () => {
     const last = () => calls[calls.length - 1]!
 
     await createOfficeApi(core).studentDays('s1', '2026-04-01', '2026-12-05')
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/attendance/students/s1/days', options: { query: { from: '2026-04-01', to: '2026-12-05' } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/attendance/students/s1/days',
+      options: { query: { from: '2026-04-01', to: '2026-12-05' } },
+    })
 
-    await createOfficeApi(core).applyLeave({ studentId: 's1', from: '2026-12-07', to: '2026-12-07', reason: 'sick' } as never, 'k1')
+    await createOfficeApi(core).applyLeave(
+      { studentId: 's1', from: '2026-12-07', to: '2026-12-07', reason: 'sick' } as never,
+      'k1',
+    )
     expect(last()).toMatchObject({ method: 'POST', path: '/v1/attendance/leave', options: { idempotencyKey: 'k1' } })
 
     await createFeesApi(core).account('s1')
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/fees/accounts/s1' })
 
     await createFeesApi(core).createOrder({ studentId: 's1', amountPaise: 10_000 } as never, 'k2')
-    expect(last()).toMatchObject({ method: 'POST', path: '/v1/fees/online/orders', body: { studentId: 's1', amountPaise: 10_000 }, options: { idempotencyKey: 'k2' } })
+    expect(last()).toMatchObject({
+      method: 'POST',
+      path: '/v1/fees/online/orders',
+      body: { studentId: 's1', amountPaise: 10_000 },
+      options: { idempotencyKey: 'k2' },
+    })
 
     await createFeesApi(core).order('o1')
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/fees/online/orders/o1' })
@@ -78,7 +99,11 @@ describe('endpoint factories', () => {
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/students/s1/results' })
 
     await createTimetableApi(core).section('sec', { from: '2026-12-07', to: '2026-12-12' })
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/timetable/sections/sec', options: { query: { from: '2026-12-07', to: '2026-12-12' } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/timetable/sections/sec',
+      options: { query: { from: '2026-12-07', to: '2026-12-12' } },
+    })
 
     await createPrivacyApi(core).me()
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/privacy/me' })
@@ -91,7 +116,10 @@ describe('endpoint factories', () => {
   })
 
   it('fetchAllPages reads every page until the total is reached', async () => {
-    const pages = [{ items: [1, 2], total: 3, page: 1, limit: 2 }, { items: [3], total: 3, page: 2, limit: 2 }]
+    const pages = [
+      { items: [1, 2], total: 3, page: 1, limit: 2 },
+      { items: [3], total: 3, page: 2, limit: 2 },
+    ]
     const seen: number[] = []
     const items = await fetchAllPages(async (page) => {
       seen.push(page)
@@ -104,7 +132,11 @@ describe('endpoint factories', () => {
   it('the office lists read all pages through the shared helper', async () => {
     const { core, calls } = fakeCore()
     await createOfficeApi(core).leave({ status: 'pending' } as never)
-    expect(calls[0]).toMatchObject({ method: 'GET', path: '/v1/attendance/leave', options: { query: { status: 'pending', page: 1 } } })
+    expect(calls[0]).toMatchObject({
+      method: 'GET',
+      path: '/v1/attendance/leave',
+      options: { query: { status: 'pending', page: 1 } },
+    })
   })
 
   it('the attendance register, HR, payroll and dashboard factories call the documented paths', async () => {
@@ -113,17 +145,35 @@ describe('endpoint factories', () => {
 
     const attendance = createAttendanceApi(core)
     await attendance.open({ sectionId: 'sec', date: '2026-12-07', period: 3 } as never)
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/attendance/registers/open', options: { query: { sectionId: 'sec', date: '2026-12-07', period: 3 } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/attendance/registers/open',
+      options: { query: { sectionId: 'sec', date: '2026-12-07', period: 3 } },
+    })
     await attendance.register('r1')
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/attendance/registers/r1' })
     await attendance.registers({ from: '2026-12-01', to: '2026-12-07' } as never)
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/attendance/registers', options: { query: { from: '2026-12-01', page: 1 } } })
-    await attendance.submit({ sectionId: 'sec', date: '2026-12-07', period: null, marks: [] }, 'k-sub', { currentYear: true })
-    expect(last()).toMatchObject({ method: 'POST', path: '/v1/attendance/registers', options: { idempotencyKey: 'k-sub', currentYear: true } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/attendance/registers',
+      options: { query: { from: '2026-12-01', page: 1 } },
+    })
+    await attendance.submit({ sectionId: 'sec', date: '2026-12-07', period: null, marks: [] }, 'k-sub', {
+      currentYear: true,
+    })
+    expect(last()).toMatchObject({
+      method: 'POST',
+      path: '/v1/attendance/registers',
+      options: { idempotencyKey: 'k-sub', currentYear: true },
+    })
     await attendance.submit({ sectionId: 'sec', date: '2026-12-07', period: null, marks: [] }, 'k-sub2')
     expect(last().options).toEqual({ idempotencyKey: 'k-sub2' })
     await attendance.correct('r1', { reason: 'wrong', changes: [] } as never, 'k-cor')
-    expect(last()).toMatchObject({ method: 'POST', path: '/v1/attendance/registers/r1/corrections', options: { idempotencyKey: 'k-cor' } })
+    expect(last()).toMatchObject({
+      method: 'POST',
+      path: '/v1/attendance/registers/r1/corrections',
+      options: { idempotencyKey: 'k-cor' },
+    })
 
     const hr = createHrApi(core)
     await hr.myLeave()
@@ -131,7 +181,11 @@ describe('endpoint factories', () => {
     await hr.applyLeave({ type: 'CL' } as never, 'k-l')
     expect(last()).toMatchObject({ method: 'POST', path: '/v1/hr/leave/requests', options: { idempotencyKey: 'k-l' } })
     await hr.decideLeave('lv 1', { decision: 'approve' } as never, 'k-d')
-    expect(last()).toMatchObject({ method: 'POST', path: '/v1/hr/leave/requests/lv%201/decision', options: { idempotencyKey: 'k-d' } })
+    expect(last()).toMatchObject({
+      method: 'POST',
+      path: '/v1/hr/leave/requests/lv%201/decision',
+      options: { idempotencyKey: 'k-d' },
+    })
     await hr.cancelLeave('lv1', {} as never)
     expect(last()).toMatchObject({ method: 'POST', path: '/v1/hr/leave/requests/lv1/cancel' })
     await hr.requestReceiptUpload({ fileName: 'a.pdf' } as never, 'k-r')
@@ -141,7 +195,11 @@ describe('endpoint factories', () => {
     await hr.myClaims()
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/hr/claims/me' })
     await hr.leaveRequests({ status: 'pending' } as never)
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/hr/leave/requests', options: { query: { status: 'pending', page: 1 } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/hr/leave/requests',
+      options: { query: { status: 'pending', page: 1 } },
+    })
     await hr.removeHoliday('h1', 'k-h')
     expect(last()).toMatchObject({ method: 'DELETE', path: '/v1/hr/holidays/h1', options: { idempotencyKey: 'k-h' } })
 
@@ -151,15 +209,27 @@ describe('endpoint factories', () => {
     await payroll.payslip('p1')
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/payroll/payslips/p1' })
     await payroll.preview('2026-12')
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/payroll/preview', options: { query: { month: '2026-12' } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/payroll/preview',
+      options: { query: { month: '2026-12' } },
+    })
     await payroll.lock('run1', {} as never, 'k-lock')
-    expect(last()).toMatchObject({ method: 'POST', path: '/v1/payroll/runs/run1/lock', options: { idempotencyKey: 'k-lock' } })
+    expect(last()).toMatchObject({
+      method: 'POST',
+      path: '/v1/payroll/runs/run1/lock',
+      options: { idempotencyKey: 'k-lock' },
+    })
 
     const dashboards = createDashboardsApi(core)
     await dashboards.school()
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/dashboard/school' })
     await dashboards.belowThreshold(75, 'sec')
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/reports/below-threshold', options: { query: { threshold: '75', sectionId: 'sec' } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/reports/below-threshold',
+      options: { query: { threshold: '75', sectionId: 'sec' } },
+    })
     await dashboards.compliance()
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/compliance' })
   })
@@ -172,7 +242,9 @@ describe('endpoint factories', () => {
     }
     const body = { platformFile: true }
     await putUpload(ok, { url: 'https://s3/x', headers: { 'content-type': 'application/pdf' } }, body)
-    expect(sent).toEqual([{ url: 'https://s3/x', init: { method: 'PUT', headers: { 'content-type': 'application/pdf' }, body } }])
+    expect(sent).toEqual([
+      { url: 'https://s3/x', init: { method: 'PUT', headers: { 'content-type': 'application/pdf' }, body } },
+    ])
 
     const refused = putUpload(async () => ({ status: 403 }), { url: 'https://s3/x', headers: {} }, body)
     await expect(refused).rejects.toBeInstanceOf(UploadError)
@@ -185,7 +257,11 @@ describe('endpoint factories', () => {
     const api = createAdmissionsApi(core)
 
     await api.leads({ mine: true, stage: 'new', unassigned: false, q: 'sharma', cursor: 'c1' })
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/leads', options: { query: { mine: 1, stage: 'new', q: 'sharma', cursor: 'c1' } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/admissions/leads',
+      options: { query: { mine: 1, stage: 'new', q: 'sharma', cursor: 'c1' } },
+    })
     expect(last().options?.query).not.toHaveProperty('unassigned')
     await api.lead('l 1')
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/leads/l%201' })
@@ -196,22 +272,43 @@ describe('endpoint factories', () => {
     await api.addNote('l1', { text: 'Called' })
     expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/leads/l1/notes', body: { text: 'Called' } })
     await api.assign({ leadIds: ['l1'], ownerId: null })
-    expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/leads/assign', body: { leadIds: ['l1'], ownerId: null } })
+    expect(last()).toMatchObject({
+      method: 'POST',
+      path: '/v1/admissions/leads/assign',
+      body: { leadIds: ['l1'], ownerId: null },
+    })
     await api.assignees()
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/assignees' })
     await api.requestPhotoUpload({ contentType: 'image/jpeg', sizeBytes: 1000 })
     expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/visits/upload' })
     await api.recordVisit({} as never, 'outbox-1')
-    expect(last()).toMatchObject({ method: 'POST', path: '/v1/admissions/visits', options: { idempotencyKey: 'outbox-1' } })
+    expect(last()).toMatchObject({
+      method: 'POST',
+      path: '/v1/admissions/visits',
+      options: { idempotencyKey: 'outbox-1' },
+    })
     await api.leadVisits('l1')
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/leads/l1/visits' })
     await api.visits({ personId: 's1', date: '2026-12-08' })
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/visits', options: { query: { personId: 's1', date: '2026-12-08' } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/admissions/visits',
+      options: { query: { personId: 's1', date: '2026-12-08' } },
+    })
     await api.visitPhoto('v1')
     expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/visits/v1/photo' })
     await api.scoreboard({ from: '2026-12-01', to: '2026-12-08' })
-    expect(last()).toMatchObject({ method: 'GET', path: '/v1/admissions/scoreboard', options: { query: { from: '2026-12-01', to: '2026-12-08' } } })
+    expect(last()).toMatchObject({
+      method: 'GET',
+      path: '/v1/admissions/scoreboard',
+      options: { query: { from: '2026-12-01', to: '2026-12-08' } },
+    })
     await api.setStaffField('s1', { on: false }, 'k3')
-    expect(last()).toMatchObject({ method: 'PUT', path: '/v1/admissions/staff/s1/field', body: { on: false }, options: { idempotencyKey: 'k3' } })
+    expect(last()).toMatchObject({
+      method: 'PUT',
+      path: '/v1/admissions/staff/s1/field',
+      body: { on: false },
+      options: { idempotencyKey: 'k3' },
+    })
   })
 })

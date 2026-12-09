@@ -35,7 +35,13 @@ export const ScriptContext = createContext<Script>('latin')
  */
 export const FontsReadyContext = createContext(true)
 
-const NUMERIC_WEIGHT: Record<FontWeight, '400' | '500' | '600' | '700' | '800'> = { regular: '400', medium: '500', semibold: '600', bold: '700', extrabold: '800' }
+const NUMERIC_WEIGHT: Record<FontWeight, '400' | '500' | '600' | '700' | '800'> = {
+  regular: '400',
+  medium: '500',
+  semibold: '600',
+  bold: '700',
+  extrabold: '800',
+}
 
 export interface TextProps extends RNTextProps {
   variant?: TextVariant
@@ -55,7 +61,16 @@ export const MAX_FONT_SCALE = 2
  * setting up to 200% (maxFontSizeMultiplier); React Native scales the line height with the font, so large settings
  * wrap rather than clip (no numberOfLines by default).
  */
-export function Text({ variant = 'body', tone = 'ink', accent, weight, script: own, style, maxFontSizeMultiplier = MAX_FONT_SCALE, ...rest }: TextProps) {
+export function Text({
+  variant = 'body',
+  tone = 'ink',
+  accent,
+  weight,
+  script: own,
+  style,
+  maxFontSizeMultiplier = MAX_FONT_SCALE,
+  ...rest
+}: TextProps) {
   const appScript = useContext(ScriptContext)
   const fontsReady = useContext(FontsReadyContext)
   const script = own ?? appScript

@@ -39,14 +39,28 @@ export function TimetableTab({ data, today }: { data: TeacherTimetable; today: s
   const byDay = new Map<number, Lesson[]>()
   const add = (day: number, lesson: Lesson) => byDay.set(day, [...(byDay.get(day) ?? []), lesson])
   for (const s of data.slots) {
-    add(s.day, { period: s.period, time: s.startTime ? `${formatTime(s.startTime)}–${formatTime(s.endTime)}` : timeOf(s.period), section: sectionOf(s.sectionId), subject: subjectOf(s.subjectId), room: s.room, cover: null })
+    add(s.day, {
+      period: s.period,
+      time: s.startTime ? `${formatTime(s.startTime)}–${formatTime(s.endTime)}` : timeOf(s.period),
+      section: sectionOf(s.sectionId),
+      subject: subjectOf(s.subjectId),
+      room: s.room,
+      cover: null,
+    })
   }
   // The cover they give this week: dated, so it lands on its own day.
   for (const sub of data.substitutions) {
     if (sub.substituteId !== data.teacherId || sub.date < monday || sub.date > addDaysIso(monday, 6)) continue
     const day = weekdayOf(sub.date)
     const away = data.teachers.find((t) => t.id === sub.absentTeacherId)?.name ?? ''
-    add(day, { period: sub.period, time: timeOf(sub.period), section: sectionOf(sub.sectionId), subject: subjectOf(sub.subjectId), room: null, cover: away })
+    add(day, {
+      period: sub.period,
+      time: timeOf(sub.period),
+      section: sectionOf(sub.sectionId),
+      subject: subjectOf(sub.subjectId),
+      room: null,
+      cover: away,
+    })
   }
 
   const count = data.slots.length
@@ -96,4 +110,6 @@ export function TimetableTab({ data, today }: { data: TeacherTimetable; today: s
   )
 }
 
-const styles = StyleSheet.create({ between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } })
+const styles = StyleSheet.create({
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+})

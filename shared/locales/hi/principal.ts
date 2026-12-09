@@ -37,16 +37,31 @@ const hi: Translation<typeof en> = {
   'today.ask.try': 'आज़माएँ',
 
   // Alerts
-  'alert.syllabusBehind.title': { one: '{count} कक्षा पाठ्यक्रम में 10% से ज़्यादा पीछे', other: '{count} कक्षाएँ पाठ्यक्रम में 10% से ज़्यादा पीछे' },
+  'alert.syllabusBehind.title': {
+    one: '{count} कक्षा पाठ्यक्रम में 10% से ज़्यादा पीछे',
+    other: '{count} कक्षाएँ पाठ्यक्रम में 10% से ज़्यादा पीछे',
+  },
   'alert.syllabusBehind.item': '{class} ({gap}% पीछे)',
-  'alert.lowAttendance.title': { one: '{count} छात्र की उपस्थिति {threshold}% से कम', other: '{count} छात्रों की उपस्थिति {threshold}% से कम' },
+  'alert.lowAttendance.title': {
+    one: '{count} छात्र की उपस्थिति {threshold}% से कम',
+    other: '{count} छात्रों की उपस्थिति {threshold}% से कम',
+  },
   'alert.lowAttendance.meta': 'इस सत्र में, पूरे स्कूल में · इनमें से {here} नमूना सेक्शनों में',
   'alert.lowAttendance.metaYear': 'इस वर्ष, पूरे स्कूल में',
-  'alert.stale.title': { one: '{count} शिक्षक ने इस सप्ताह प्रगति अपडेट नहीं की', other: '{count} शिक्षकों ने इस सप्ताह प्रगति अपडेट नहीं की' },
-  'alert.fees.title': { one: '{count} छात्र की फ़ीस बाकी · {amount}', other: '{count} छात्रों की फ़ीस बाकी · {amount}' },
+  'alert.stale.title': {
+    one: '{count} शिक्षक ने इस सप्ताह प्रगति अपडेट नहीं की',
+    other: '{count} शिक्षकों ने इस सप्ताह प्रगति अपडेट नहीं की',
+  },
+  'alert.fees.title': {
+    one: '{count} छात्र की फ़ीस बाकी · {amount}',
+    other: '{count} छात्रों की फ़ीस बाकी · {amount}',
+  },
   'alert.fees.metaNone': 'इस वर्ष का बकाया',
   'alert.fees.metaOverdue': 'नियत तारीख़ बीत चुकी है',
-  'alert.unmarked.title': { one: '{count} कक्षा की उपस्थिति 10:30 तक दर्ज नहीं', other: '{count} कक्षाओं की उपस्थिति 10:30 तक दर्ज नहीं' },
+  'alert.unmarked.title': {
+    one: '{count} कक्षा की उपस्थिति 10:30 तक दर्ज नहीं',
+    other: '{count} कक्षाओं की उपस्थिति 10:30 तक दर्ज नहीं',
+  },
   'alert.unmarked.late': 'देर से दर्ज: {list}',
   'alert.unmarked.lateItem': '{section} {time} पर',
 
@@ -84,7 +99,8 @@ const hi: Translation<typeof en> = {
   // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
   'waiting.failed': 'यह नहीं हो पाया',
   'waiting.publishConfirm.title': '{exam} के परिणाम प्रकाशित करें?',
-  'waiting.publishConfirm.desc': 'अभिभावक अपने ऐप में अंक देखेंगे, रिपोर्ट कार्ड जैसे अभी हैं वैसे ही तय हो जाएँगे, और इसके बाद कोई शिक्षक अंक नहीं बदल सकेगा। इसे वापस नहीं लिया जा सकता।',
+  'waiting.publishConfirm.desc':
+    'अभिभावक अपने ऐप में अंक देखेंगे, रिपोर्ट कार्ड जैसे अभी हैं वैसे ही तय हो जाएँगे, और इसके बाद कोई शिक्षक अंक नहीं बदल सकेगा। इसे वापस नहीं लिया जा सकता।',
 
   // Send circular panel
   'circular.title': 'परिपत्र भेजें',
@@ -179,7 +195,8 @@ const hi: Translation<typeof en> = {
   'people.subtitle': 'पूरे स्कूल में {students} छात्र और {teachers} शिक्षक · सूचियों में ZoCampus वाली कक्षाएँ हैं',
   'people.subtitleSchool': 'पूरे स्कूल में {students} छात्र और {teachers} शिक्षक',
   'people.subtitlePlain': 'पूरे स्कूल के छात्र और स्टाफ़',
-  'people.below75NoteYear': 'इस वर्ष रजिस्टर वाले {counted} छात्रों में से {count} की उपस्थिति {threshold}% से कम है। डैशबोर्ड का अलर्ट इन्हीं छात्रों को गिनता है।',
+  'people.below75NoteYear':
+    'इस वर्ष रजिस्टर वाले {counted} छात्रों में से {count} की उपस्थिति {threshold}% से कम है। डैशबोर्ड का अलर्ट इन्हीं छात्रों को गिनता है।',
   'people.tab.students': 'छात्र',
   'people.tab.staff': 'स्टाफ़',
   'people.onLeave': 'छुट्टी पर',
@@ -247,12 +264,14 @@ const hi: Translation<typeof en> = {
   'money.studentsOverdue': 'बकाया वाले छात्र',
   'money.dueOn': '{date} को देय',
   'money.notYetDue': 'अभी देय नहीं',
-  'money.byClass.note': '{here} ZoCampus वाली कक्षाओं में बकाया है, जो पूरे स्कूल के {total} बकाया का हिस्सा है। बाकी उन कक्षाओं में है जो अभी ZoCampus पर नहीं हैं।',
+  'money.byClass.note':
+    '{here} ZoCampus वाली कक्षाओं में बकाया है, जो पूरे स्कूल के {total} बकाया का हिस्सा है। बाकी उन कक्षाओं में है जो अभी ZoCampus पर नहीं हैं।',
   'money.nothingOverdue': 'कुछ भी बकाया नहीं',
   'money.nothingOverdueDesc': 'जिन कक्षाओं की फ़ीस नियत तारीख़ के बाद भी बाकी है, वे यहाँ दिखेंगी।',
   'money.expenses.title': 'इस महीने के खर्च',
   'money.expenses.note': 'वेतन महीने के अंत में पेरोल से दिया जाता है और इसमें शामिल नहीं है।',
-  'money.payroll.locked': 'वेतन: {month} का पेरोल {count} कर्मचारियों के लिए {amount} (शुद्ध) पर लॉक है · वेतन दिवस {date}',
+  'money.payroll.locked':
+    'वेतन: {month} का पेरोल {count} कर्मचारियों के लिए {amount} (शुद्ध) पर लॉक है · वेतन दिवस {date}',
   'money.defaulters.title': 'शीर्ष बकायेदार',
   'money.defaulters.aside': '{count} बकाया',
   'money.sendReminders': 'सभी बकाया वालों को रिमाइंडर भेजें',
@@ -265,16 +284,21 @@ const hi: Translation<typeof en> = {
   'money.dialog.desc': '{count} अभिभावक · WhatsApp पर ≈ {cost}',
   'money.dialog.body':
     'फ़ीस बाकी वाले हर परिवार को {event} ({date}) के बारे में रिमाइंडर मिलेगा। जो अभिभावक WhatsApp इस्तेमाल नहीं करते, उन्हें SMS मिलेगा। अनुमान फ़ीस कंसोल वाली संदेश दरों पर आधारित है।',
-  'money.dialog.bodyNoEvent': 'फ़ीस बाकी वाले हर परिवार को रिमाइंडर मिलेगा। जो अभिभावक WhatsApp इस्तेमाल नहीं करते, उन्हें SMS मिलेगा। अनुमान फ़ीस कंसोल वाली संदेश दरों पर आधारित है।',
+  'money.dialog.bodyNoEvent':
+    'फ़ीस बाकी वाले हर परिवार को रिमाइंडर मिलेगा। जो अभिभावक WhatsApp इस्तेमाल नहीं करते, उन्हें SMS मिलेगा। अनुमान फ़ीस कंसोल वाली संदेश दरों पर आधारित है।',
   'money.queue': 'रिमाइंडर कतार में डालें',
   'money.queued': 'रिमाइंडर कतार में डाले गए',
   'money.queuedDesc': '{count} अभिभावक · WhatsApp पर, और जो इसे इस्तेमाल नहीं करते उन्हें SMS',
   'fees.notShown': 'आपकी भूमिका के लिए नहीं दिखाया जाता',
-  'fees.notShownDesc': 'स्कूल ने आपकी भूमिका के लिए बकाया फ़ीस देखना बंद किया है। इसे बदलने के लिए कार्यालय से सेटिंग्स में कहें।',
+  'fees.notShownDesc':
+    'स्कूल ने आपकी भूमिका के लिए बकाया फ़ीस देखना बंद किया है। इसे बदलने के लिए कार्यालय से सेटिंग्स में कहें।',
   'money.expenses.notYet': 'खर्च अभी ZoCampus पर नहीं हैं',
   'money.expenses.notYetDesc': 'इस महीने के खर्च ZoCampus पर दर्ज होने के बाद यहाँ दिखेंगे।',
   'money.dialog.working': 'किसे रिमाइंडर जाएगा और कितना खर्च होगा, यह देखा जा रहा है…',
-  'money.remindedDesc': { one: '{count} विद्यार्थी के परिवार को रिमाइंडर भेजा गया', other: '{count} विद्यार्थियों के परिवारों को रिमाइंडर भेजे गए' },
+  'money.remindedDesc': {
+    one: '{count} विद्यार्थी के परिवार को रिमाइंडर भेजा गया',
+    other: '{count} विद्यार्थियों के परिवारों को रिमाइंडर भेजे गए',
+  },
   'money.remindNone': 'कोई रिमाइंडर नहीं भेजा गया',
   'money.remindNoneDesc': 'इन परिवारों को आज पहले ही रिमाइंडर भेजा जा चुका है, या अब कुछ भी बकाया नहीं है।',
   'money.remindFailed': 'रिमाइंडर नहीं भेजे जा सके',
@@ -284,16 +308,29 @@ const hi: Translation<typeof en> = {
   'money.whatsappOff': 'इस स्कूल के लिए WhatsApp बंद है',
   'money.dialog.titleApp': 'फ़ीस रिमाइंडर ऐप में भेजें?',
   'money.dialog.titleWhatsApp': 'फ़ीस रिमाइंडर WhatsApp पर भेजें?',
-  'money.dialog.descApp': { one: '{count} अभिभावक को यह ऐप में पुश के साथ मिलेगा', other: '{count} अभिभावकों को यह ऐप में पुश के साथ मिलेगा' },
-  'money.dialog.descWhatsApp': { one: 'WhatsApp पर {count} अभिभावक · ऐप में {inApp} · ≈ {cost}', other: 'WhatsApp पर {count} अभिभावक · ऐप में {inApp} · ≈ {cost}' },
-  'money.dialog.bodyApp': 'जिन परिवारों की फ़ीस नियत तारीख़ के बाद भी बाकी है, उन्हें ऐप में रिमाइंडर मिलेगा, फ़ोन पर पुश के साथ। यह मुफ़्त है। जिन्हें आज पहले ही रिमाइंडर भेजा जा चुका है, वे छोड़ दिए जाएँगे।',
-  'money.dialog.bodyWhatsApp': 'जिन परिवारों की फ़ीस नियत तारीख़ के बाद भी बाकी है, उनमें से हर परिवार को एक WhatsApp संदेश मिलेगा, जिसका शुल्क स्कूल की मासिक संदेश सीमा में लगेगा, और ऐप में भी रिमाइंडर मिलेगा। जो अभिभावक WhatsApp इस्तेमाल नहीं करते, उन्हें सिर्फ़ ऐप में मिलेगा। जिन्हें आज पहले ही रिमाइंडर भेजा जा चुका है, वे छोड़ दिए जाएँगे।',
+  'money.dialog.descApp': {
+    one: '{count} अभिभावक को यह ऐप में पुश के साथ मिलेगा',
+    other: '{count} अभिभावकों को यह ऐप में पुश के साथ मिलेगा',
+  },
+  'money.dialog.descWhatsApp': {
+    one: 'WhatsApp पर {count} अभिभावक · ऐप में {inApp} · ≈ {cost}',
+    other: 'WhatsApp पर {count} अभिभावक · ऐप में {inApp} · ≈ {cost}',
+  },
+  'money.dialog.bodyApp':
+    'जिन परिवारों की फ़ीस नियत तारीख़ के बाद भी बाकी है, उन्हें ऐप में रिमाइंडर मिलेगा, फ़ोन पर पुश के साथ। यह मुफ़्त है। जिन्हें आज पहले ही रिमाइंडर भेजा जा चुका है, वे छोड़ दिए जाएँगे।',
+  'money.dialog.bodyWhatsApp':
+    'जिन परिवारों की फ़ीस नियत तारीख़ के बाद भी बाकी है, उनमें से हर परिवार को एक WhatsApp संदेश मिलेगा, जिसका शुल्क स्कूल की मासिक संदेश सीमा में लगेगा, और ऐप में भी रिमाइंडर मिलेगा। जो अभिभावक WhatsApp इस्तेमाल नहीं करते, उन्हें सिर्फ़ ऐप में मिलेगा। जिन्हें आज पहले ही रिमाइंडर भेजा जा चुका है, वे छोड़ दिए जाएँगे।',
   'money.sentInApp': 'ऐप में भेजा गया',
   'money.sentWhatsApp': 'WhatsApp पर भेजा गया',
   'money.noWhatsAppWent': 'कोई WhatsApp संदेश नहीं गया, केवल ऐप में',
-  'money.dialog.whatsappHeldBack': 'अभी कोई WhatsApp संदेश नहीं जा सकता: स्कूल टेस्ट मोड में है या इस महीने की संदेश सीमा पूरी हो चुकी है। इसके बजाय ऐप में भेजें।',
+  'money.dialog.whatsappHeldBack':
+    'अभी कोई WhatsApp संदेश नहीं जा सकता: स्कूल टेस्ट मोड में है या इस महीने की संदेश सीमा पूरी हो चुकी है। इसके बजाय ऐप में भेजें।',
   'money.dialog.whatsappNoGuardian': 'इन परिवारों में किसी अभिभावक के पास WhatsApp नहीं है। इसके बजाय ऐप में भेजें।',
-  'money.unreachable': { one: '{count} परिवार तक संदेश नहीं पहुँच सकता: किसी अभिभावक के पास ऐप नहीं है, और WhatsApp व SMS बंद हैं। इसे रिमाइंडर भेजा गया नहीं माना गया है।', other: '{count} परिवारों तक संदेश नहीं पहुँच सकता: किसी अभिभावक के पास ऐप नहीं है, और WhatsApp व SMS बंद हैं। इन्हें रिमाइंडर भेजा गया नहीं माना गया है।' },
+  'money.unreachable': {
+    one: '{count} परिवार तक संदेश नहीं पहुँच सकता: किसी अभिभावक के पास ऐप नहीं है, और WhatsApp व SMS बंद हैं। इसे रिमाइंडर भेजा गया नहीं माना गया है।',
+    other:
+      '{count} परिवारों तक संदेश नहीं पहुँच सकता: किसी अभिभावक के पास ऐप नहीं है, और WhatsApp व SMS बंद हैं। इन्हें रिमाइंडर भेजा गया नहीं माना गया है।',
+  },
 
   // Ask AI
   'ask.chatLabel': 'AI से पूछें चैट',
@@ -343,7 +380,10 @@ const hi: Translation<typeof en> = {
   'native.staff.principal.byClass': 'कक्षा के अनुसार',
   'native.staff.principal.collectedTotal': '{count} रसीदों में {amount}',
   'native.staff.principal.remindTitle': 'फ़ीस रिमाइंडर',
-  'native.staff.principal.remindFamilies': { one: '{count} परिवार की फ़ीस बकाया है', other: '{count} परिवारों की फ़ीस बकाया है' },
+  'native.staff.principal.remindFamilies': {
+    one: '{count} परिवार की फ़ीस बकाया है',
+    other: '{count} परिवारों की फ़ीस बकाया है',
+  },
   'native.staff.principal.lastReminder': '{date} को याद दिलाया',
   'native.staff.principal.notReachable': 'पहुँच नहीं सकते',
   'native.staff.principal.showing': '{total} में से {shown} दिख रहे हैं',
@@ -368,10 +408,12 @@ const hi: Translation<typeof en> = {
   'native.staff.principal.today.marksFrom': '{name} से',
   'native.staff.principal.today.marksMoved': 'ये अंक पहले ही स्वीकृत या वापस भेजे जा चुके हैं। सूची ताज़ा कर दी गई है।',
   'native.staff.principal.today.sendBackTitle': 'अंक वापस भेजें',
-  'native.staff.principal.today.sendBackDesc': '{what} बदलाव के लिए शिक्षक के पास वापस जाएगा। बताएँ कि क्या दोबारा देखना है।',
+  'native.staff.principal.today.sendBackDesc':
+    '{what} बदलाव के लिए शिक्षक के पास वापस जाएगा। बताएँ कि क्या दोबारा देखना है।',
   'native.staff.principal.today.reason': 'कारण',
   'native.staff.principal.today.reasonError': 'बताएँ कि अंक वापस क्यों भेजे जा रहे हैं।',
-  'native.staff.principal.today.circularDesc': 'यह अभी भेजा जाएगा, ऐप में और चुनने पर WhatsApp या SMS पर। समय तय करने के लिए वेबसाइट का उपयोग करें।',
+  'native.staff.principal.today.circularDesc':
+    'यह अभी भेजा जाएगा, ऐप में और चुनने पर WhatsApp या SMS पर। समय तय करने के लिए वेबसाइट का उपयोग करें।',
   'native.staff.principal.today.channel': 'कैसे भेजें',
   'native.staff.principal.today.channel.app': 'केवल ऐप',
   'native.staff.principal.today.channel.whatsapp': 'ऐप + WhatsApp',
@@ -383,7 +425,10 @@ const hi: Translation<typeof en> = {
   'native.staff.principal.today.reach': '{reach} तक पहुँचेगा, इनमें से {inApp} ऐप में।',
   'native.staff.principal.today.paid': 'सशुल्क संदेश: WhatsApp पर {whatsapp}, SMS से {sms}।',
   'native.staff.principal.today.cost': 'इनकी लागत लगभग {cost} है। ऐप मुफ़्त है।',
-  'native.staff.principal.today.notReached': { one: '{count} व्यक्ति को WhatsApp या SMS नहीं मिलेगा।', other: '{count} लोगों को WhatsApp या SMS नहीं मिलेगा।' },
+  'native.staff.principal.today.notReached': {
+    one: '{count} व्यक्ति को WhatsApp या SMS नहीं मिलेगा।',
+    other: '{count} लोगों को WhatsApp या SMS नहीं मिलेगा।',
+  },
   'native.staff.principal.today.nobody': 'इस समूह में अभी किसी तक नहीं पहुँचा जा सकता।',
   'native.staff.principal.today.sentDesc': '{audience} · {reach}',
   'native.staff.principal.today.notSent': 'परिपत्र नहीं भेजा गया',

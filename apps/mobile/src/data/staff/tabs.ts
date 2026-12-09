@@ -17,7 +17,8 @@ import { useMe } from '../me'
 
 export type StaffRole = 'teacher' | 'principal' | 'staff' | 'sales_executive'
 
-export type TabName = 'today' | 'attendance' | 'class' | 'marks' | 'students' | 'me' | 'academics' | 'people' | 'money' | 'admissions'
+export type TabName =
+  'today' | 'attendance' | 'class' | 'marks' | 'students' | 'me' | 'academics' | 'people' | 'money' | 'admissions'
 
 /** Each tab's route under app/(staff), its label (shell namespace) and the module it belongs to (none: always shown). */
 export const STAFF_TABS: Record<TabName, { route: string; labelKey: string; module?: ModuleKey }> = {

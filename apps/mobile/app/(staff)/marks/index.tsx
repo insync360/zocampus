@@ -35,7 +35,8 @@ export default function StaffMarks() {
     const s = refs?.subjects.find((x) => x.id === id)
     return s?.shortName ?? s?.name ?? ''
   }
-  const paperLabel = (p: { sectionId: string; subjectId: string }) => `${sectionLabel(p.sectionId)} ${subjectName(p.subjectId)}`.trim()
+  const paperLabel = (p: { sectionId: string; subjectId: string }) =>
+    `${sectionLabel(p.sectionId)} ${subjectName(p.subjectId)}`.trim()
   const paper = exam?.papers.find((p) => p.id === paperId)
 
   return (
@@ -47,7 +48,12 @@ export default function StaffMarks() {
         <OutboxBanner />
         <Loadable status={q.status} error={q.error} retry={() => void q.refetch()}>
           {paper && exam ? (
-            <MarksPaper paperId={paper.id} examName={exam.name} label={paperLabel(paper)} onBack={() => setPaperId(null)} />
+            <MarksPaper
+              paperId={paper.id}
+              examName={exam.name}
+              label={paperLabel(paper)}
+              onBack={() => setPaperId(null)}
+            />
           ) : !exam ? (
             <EmptyState title={t('empty.noClasses.title')} description={t('empty.noClasses.desc')} />
           ) : (
@@ -78,10 +84,19 @@ export default function StaffMarks() {
               </View>
               <Text variant="label">{t('native.staff.marks.pickPaper')}</Text>
               {exam.papers.length === 0 ? (
-                <EmptyState title={t('native.staff.marks.noPapers.title', { exam: exam.name })} description={t('native.staff.marks.noPapers.desc')} />
+                <EmptyState
+                  title={t('native.staff.marks.noPapers.title', { exam: exam.name })}
+                  description={t('native.staff.marks.noPapers.desc')}
+                />
               ) : (
                 exam.papers.map((p) => (
-                  <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={paperLabel(p)} style={styles.paper} onPress={() => setPaperId(p.id)}>
+                  <Pressable
+                    key={p.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={paperLabel(p)}
+                    style={styles.paper}
+                    onPress={() => setPaperId(p.id)}
+                  >
                     <Text variant="body" weight="semibold">
                       {paperLabel(p)}
                     </Text>

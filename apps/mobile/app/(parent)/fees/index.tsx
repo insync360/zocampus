@@ -13,7 +13,16 @@ import { PayFeesSheet, PaymentStatusCard } from '../../../src/components/PayFees
 import { ReceiptSheet } from '../../../src/components/ReceiptSheet'
 import { UpdatedAt } from '../../../src/components/UpdatedAt'
 import { useChildren, useSelectedChild } from '../../../src/data/children'
-import { duePill, nextDue, paidPercent, totalDuePaise, useFeeAccount, useFeesToday, useOnlineConfig, type DuePill } from '../../../src/data/fees'
+import {
+  duePill,
+  nextDue,
+  paidPercent,
+  totalDuePaise,
+  useFeeAccount,
+  useFeesToday,
+  useOnlineConfig,
+  type DuePill,
+} from '../../../src/data/fees'
 import { useNewPaymentBlocked, useOrderStatus, type StartedPayment } from '../../../src/data/pay'
 import { useT, type TFunction } from '../../../src/i18n'
 import { usePrefs, usePrefsHydrated } from '../../../src/store/prefs'
@@ -55,7 +64,10 @@ export default function ParentFees() {
   const lang = usePrefs((s) => s.language)
   const dayMonth = useCallback((iso: string) => formatDayMonth(parseISODate(iso), lang), [lang])
   const childId = child?.id
-  const openReceipt = useCallback((r: { id: string; no: string }) => childId && setReceipt({ ...r, childId }), [childId])
+  const openReceipt = useCallback(
+    (r: { id: string; no: string }) => childId && setReceipt({ ...r, childId }),
+    [childId],
+  )
   const renderPayment = useCallback<ListRenderItem<ApiAccountPayment>>(
     ({ item }) => (
       <View style={styles.historyRow}>
@@ -137,8 +149,14 @@ export default function ParentFees() {
             </>
           ) : (
             <>
-              <Loadable status={child ? account.status : 'loading'} error={account.error} retry={() => void account.refetch()}>
-                {child && account.isSuccess ? <EmptyState title={t('fees.notAvailableTitle')} description={t('fees.notAvailableDesc')} /> : null}
+              <Loadable
+                status={child ? account.status : 'loading'}
+                error={account.error}
+                retry={() => void account.refetch()}
+              >
+                {child && account.isSuccess ? (
+                  <EmptyState title={t('fees.notAvailableTitle')} description={t('fees.notAvailableDesc')} />
+                ) : null}
               </Loadable>
               <UpdatedAt at={account.dataUpdatedAt} />
             </>
@@ -257,11 +275,15 @@ function FeeAccountView({ account, config, pending, onPay }: FeeAccountViewProps
           <View testID="pay-action" style={styles.gap}>
             {pending ? (
               <Text variant="body" tone="ink2" testID="pay-waits">
-                {pending.childName ? t('native.fees.payWaitsFor', { name: pending.childName }) : t('native.fees.payWaitsAny')}
+                {pending.childName
+                  ? t('native.fees.payWaitsFor', { name: pending.childName })
+                  : t('native.fees.payWaitsAny')}
               </Text>
             ) : null}
             <Button label={t('payAmount', { amount: rupeesOfPaise(due) })} onPress={onPay} disabled={!!pending} />
-            {pending?.onShow ? <Button tone="secondary" label={t('native.fees.showPayment')} onPress={pending.onShow} /> : null}
+            {pending?.onShow ? (
+              <Button tone="secondary" label={t('native.fees.showPayment')} onPress={pending.onShow} />
+            ) : null}
           </View>
         ) : null}
       </Card>
@@ -290,7 +312,15 @@ function pillLabel(pill: DuePill, t: TFunction, c: TFunction): string {
   return t('fees.dueIn', { count: pill.days })
 }
 
-function InstalmentRow({ inst, today, dayMonth }: { inst: ApiFeeAccountInstalment; today: string; dayMonth: (iso: string) => string }) {
+function InstalmentRow({
+  inst,
+  today,
+  dayMonth,
+}: {
+  inst: ApiFeeAccountInstalment
+  today: string
+  dayMonth: (iso: string) => string
+}) {
   const t = useT('parentCore')
   const c = useT('common')
   const paid = inst.remainingPaise === 0
@@ -301,7 +331,11 @@ function InstalmentRow({ inst, today, dayMonth }: { inst: ApiFeeAccountInstalmen
       ? t('fees.paidOn', { date: inst.paidOn ? dayMonth(inst.paidOn) : '', receipt: inst.receiptNo })
       : t('fees.paidOnNoReceipt', { date: inst.paidOn ? dayMonth(inst.paidOn) : '' })
     : partPaid
-      ? t('fees.partPaid', { paid: rupeesOfPaise(inst.paidPaise), left: rupeesOfPaise(inst.remainingPaise), date: dayMonth(inst.dueDate) })
+      ? t('fees.partPaid', {
+          paid: rupeesOfPaise(inst.paidPaise),
+          left: rupeesOfPaise(inst.remainingPaise),
+          date: dayMonth(inst.dueDate),
+        })
       : t('fees.dueOn', { date: dayMonth(inst.dueDate) })
   return (
     <View style={styles.row}>
@@ -313,7 +347,11 @@ function InstalmentRow({ inst, today, dayMonth }: { inst: ApiFeeAccountInstalmen
           {sub}
         </Text>
       </View>
-      {paid ? <Pill tone="good" label={t('fees.status.paid')} /> : pill ? <Pill tone={pill.tone} label={pillLabel(pill, t, c)} /> : null}
+      {paid ? (
+        <Pill tone="good" label={t('fees.status.paid')} />
+      ) : pill ? (
+        <Pill tone={pill.tone} label={pillLabel(pill, t, c)} />
+      ) : null}
     </View>
   )
 }
@@ -329,7 +367,9 @@ const PaymentRow = memo(function PaymentRow({
 }) {
   const t = useT('parentCore')
   const when = payment.time ? `${dayMonth(payment.date)} · ${formatTime(payment.time)}` : dayMonth(payment.date)
-  const sub = [payment.receiptNo, payment.mode ? t(`mode.${payment.mode}`) : null, payment.head].filter(Boolean).join(' · ')
+  const sub = [payment.receiptNo, payment.mode ? t(`mode.${payment.mode}`) : null, payment.head]
+    .filter(Boolean)
+    .join(' · ')
   const body = (
     <View style={styles.row}>
       <View style={styles.title}>
@@ -394,14 +434,46 @@ const styles = StyleSheet.create({
   track: { height: 10, borderRadius: 999, backgroundColor: modules.finance.tint, overflow: 'hidden' },
   bar: { height: '100%', borderRadius: 999, backgroundColor: modules.finance.color },
   nextDue: { backgroundColor: colors.paper2, borderRadius: radii.control, padding: 12 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
   pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   pressed: { opacity: 0.7 },
   target: { minHeight: sizes.control, justifyContent: 'center' },
   sections: { gap: 16 },
   // The payment history card, split around its virtualised rows: the same paper, hairline border and 16 dp padding.
-  historyTop: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderBottomWidth: 0, borderTopLeftRadius: radii.card, borderTopRightRadius: radii.card, padding: 16, paddingBottom: 0 },
-  historyRow: { backgroundColor: colors.paper, borderColor: colors.line, borderLeftWidth: 1, borderRightWidth: 1, paddingHorizontal: 16, paddingTop: 12 },
-  historyBottom: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderTopWidth: 0, borderBottomLeftRadius: radii.card, borderBottomRightRadius: radii.card, height: 16 },
+  historyTop: {
+    backgroundColor: colors.paper,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: radii.card,
+    borderTopRightRadius: radii.card,
+    padding: 16,
+    paddingBottom: 0,
+  },
+  historyRow: {
+    backgroundColor: colors.paper,
+    borderColor: colors.line,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  historyBottom: {
+    backgroundColor: colors.paper,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderBottomLeftRadius: radii.card,
+    borderBottomRightRadius: radii.card,
+    height: 16,
+  },
   updated: { paddingTop: 4 },
 })

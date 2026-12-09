@@ -27,7 +27,8 @@ type HomeworkPages = InfiniteData<HomeworkList, string | null>
 
 export const homeworkKey = (childId: string) => childKey(childId, 'homework')
 export const resultsKey = (childId: string) => childKey(childId, 'results')
-export const timetableKey = (childId: string, sectionId: string, from: string) => childKey(childId, 'timetable', sectionId, from)
+export const timetableKey = (childId: string, sectionId: string, from: string) =>
+  childKey(childId, 'timetable', sectionId, from)
 
 /** The server's date in India when it said so (GET /v1/me), else the phone's clock moved to IST. */
 export function useToday(): string {
@@ -83,8 +84,16 @@ export function useChildHomework(childId: string | null) {
 }
 
 function setDoneInCache(client: QueryClient, childId: string, homeworkId: string, done: boolean) {
-  client.setQueryData<HomeworkPages>(homeworkKey(childId), (old) =>
-    old && { ...old, pages: old.pages.map((p) => ({ ...p, homework: p.homework.map((h) => (h.id === homeworkId ? { ...h, done } : h)) })) },
+  client.setQueryData<HomeworkPages>(
+    homeworkKey(childId),
+    (old) =>
+      old && {
+        ...old,
+        pages: old.pages.map((p) => ({
+          ...p,
+          homework: p.homework.map((h) => (h.id === homeworkId ? { ...h, done } : h)),
+        })),
+      },
   )
 }
 
@@ -218,7 +227,8 @@ export function relaunchForTests() {
 }
 
 /** GET /v1/homework/:id/attachment: a short-lived signed link. */
-export const homeworkAttachmentUrl = async (homeworkId: string): Promise<string> => (await learningApi.attachmentLink(homeworkId)).url
+export const homeworkAttachmentUrl = async (homeworkId: string): Promise<string> =>
+  (await learningApi.attachmentLink(homeworkId)).url
 
 /** GET /v1/students/:id/results: the published results, each with its frozen report card. */
 export function useChildResults(childId: string | null) {

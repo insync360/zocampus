@@ -120,7 +120,10 @@ function resolveLink(link: string, children: readonly { id: string }[], session:
       if (query.tab === 'circulars') {
         const circular = id('id')
         if (circular === null) return HOME
-        return { pathname: '/(parent)/inbox', params: circular ? { tab: 'circulars', id: circular } : { tab: 'circulars' } }
+        return {
+          pathname: '/(parent)/inbox',
+          params: circular ? { tab: 'circulars', id: circular } : { tab: 'circulars' },
+        }
       }
       return HOME
     }
@@ -146,7 +149,11 @@ function resolveLink(link: string, children: readonly { id: string }[], session:
   }
 }
 
-export function routeForLink(link: string, children: readonly { id: string }[], session: LinkSession = 'parent'): LinkRoute {
+export function routeForLink(
+  link: string,
+  children: readonly { id: string }[],
+  session: LinkSession = 'parent',
+): LinkRoute {
   return resolveLink(link, children, session) ?? (session === 'staff' ? STAFF_TODAY : HOME)
 }
 

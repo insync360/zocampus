@@ -81,7 +81,13 @@ export async function runWrite<T>(write: string, send: (idempotencyKey: string) 
 /** A write's failure for the person: offline in their language, else the server's own message (as on the web). */
 export function writeErrorKind(error: unknown): 'network' | 'message' | 'generic' {
   if (error instanceof ApiError && (error.code === 'network_error' || error.code === 'timeout')) return 'network'
-  if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.code !== 'http_error' && error.message) {
+  if (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.code !== 'http_error' &&
+    error.message
+  ) {
     return 'message'
   }
   return 'generic'
@@ -115,7 +121,9 @@ export function useCirculars() {
 
 /** One child's circulars, newest first. */
 export function circularsFor(page: InboxPage | undefined, childId: string): ApiInboxCircular[] {
-  return (page?.entries ?? []).filter((c) => c.studentIds.includes(childId)).sort((a, b) => b.sentAt.localeCompare(a.sentAt))
+  return (page?.entries ?? [])
+    .filter((c) => c.studentIds.includes(childId))
+    .sort((a, b) => b.sentAt.localeCompare(a.sentAt))
 }
 
 function withRead(page: InboxPage, id: string, unread: boolean): InboxPage {
@@ -164,7 +172,11 @@ const FEE_VARS = /\{(due_amount|due_date)\}/
  * name and class, the next fee due (read from their fee account only when the text needs it) and the circular's own
  * values, dates in the translation's language. Undefined while there is nothing to show.
  */
-export function useCircularTranslation(circular: ApiInboxCircular | undefined, child: Child | undefined, lang: TranslateLang | null): string | undefined {
+export function useCircularTranslation(
+  circular: ApiInboxCircular | undefined,
+  child: Child | undefined,
+  lang: TranslateLang | null,
+): string | undefined {
   const text = circular && lang && canTranslate(circular) ? circular.translations?.[lang] : undefined
   // A staff notice (no child) has no fee to fill.
   const needsFee = Boolean(child && text && FEE_VARS.test(text))

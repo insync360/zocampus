@@ -23,7 +23,14 @@ import {
   setCrashlyticsCollectionEnabled,
   type Crashlytics,
 } from '@react-native-firebase/crashlytics'
-import { getPerformance, httpMetric, trace, type FirebasePerformance, type HttpMethod, type PerformanceTrace } from '@react-native-firebase/perf'
+import {
+  getPerformance,
+  httpMetric,
+  trace,
+  type FirebasePerformance,
+  type HttpMethod,
+  type PerformanceTrace,
+} from '@react-native-firebase/perf'
 import { APP_ROLES, type AppRole } from '@shared/app-auth'
 import { ApiError, type FetchLike } from '@shared/api/client'
 import type { OutboxFlushResult } from '@shared/outbox'
@@ -213,7 +220,9 @@ export function clearReportingContext(): void {
 
 interface PrefsLike {
   getState(): { role: AppRole | null; school: { subdomain: string } | null; language: string }
-  subscribe(listener: (s: { role: AppRole | null; school: { subdomain: string } | null; language: string }) => void): () => void
+  subscribe(
+    listener: (s: { role: AppRole | null; school: { subdomain: string } | null; language: string }) => void,
+  ): () => void
 }
 
 /** Keeps the context on the session: set after sign-in (and on a language change), cleared on any sign-out. */

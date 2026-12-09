@@ -19,13 +19,21 @@ export function CircularsCount({ items }: { items: ApiInboxCircular[] }) {
   const unread = items.filter((c) => c.unread).length
   return (
     <Text variant="label" tone="ink3">
-      {unread ? t('circulars.countUnread', { count: items.length, unread }) : t('circulars.count', { count: items.length })}
+      {unread
+        ? t('circulars.countUnread', { count: items.length, unread })
+        : t('circulars.count', { count: items.length })}
     </Text>
   )
 }
 
 /** One circular in the list (memoised: the Inbox shows a year's circulars as a virtualised list). */
-export const CircularRow = memo(function CircularRow({ c, onOpen }: { c: ApiInboxCircular; onOpen: (id: string) => void }) {
+export const CircularRow = memo(function CircularRow({
+  c,
+  onOpen,
+}: {
+  c: ApiInboxCircular
+  onOpen: (id: string) => void
+}) {
   const t = useT('parentInbox')
   const accent = useRoleAccent()
   const date = formatDayMonth(parseISODate(istLocal(c.sentAt).slice(0, 10)))
@@ -44,7 +52,12 @@ export const CircularRow = memo(function CircularRow({ c, onOpen }: { c: ApiInbo
       />
       <View style={styles.body}>
         <View style={styles.titleRow}>
-          <Text variant="body" weight={c.unread ? 'bold' : 'semibold'} tone={c.unread ? 'ink' : 'ink2'} style={styles.title}>
+          <Text
+            variant="body"
+            weight={c.unread ? 'bold' : 'semibold'}
+            tone={c.unread ? 'ink' : 'ink2'}
+            style={styles.title}
+          >
             {c.title}
           </Text>
           <Text variant="caption" tone="ink3">
@@ -84,7 +97,12 @@ export function FileCard({ name, onPress, note }: { name: string; onPress?: () =
   )
   if (!onPress) return content
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${note}: ${name}`} onPress={onPress} style={styles.target}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${note}: ${name}`}
+      onPress={onPress}
+      style={styles.target}
+    >
       {content}
     </Pressable>
   )
@@ -116,5 +134,12 @@ const styles = StyleSheet.create({
     padding: 12,
     backgroundColor: colors.paper,
   },
-  fileIcon: { width: 40, height: 40, borderRadius: radii.control, backgroundColor: colors.paper2, alignItems: 'center', justifyContent: 'center' },
+  fileIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.control,
+    backgroundColor: colors.paper2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 })

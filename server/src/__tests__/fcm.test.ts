@@ -261,4 +261,3 @@ describe('FCM_SERVICE_ACCOUNT_JSON encodings', () => {
     expect(parseServiceAccount('{')).toBeUndefined()
   })
 })
-

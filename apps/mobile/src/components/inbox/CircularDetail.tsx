@@ -20,7 +20,17 @@ const SCRIPT = { hi: 'devanagari', kn: 'kannada' } as const
  * `child`: the parent's child it is read for (a translation is filled for that family); none for a staff notice.
  * `onBack`: shows the Back row (the parent's inbox); a staff notice opens in a sheet with its own Close.
  */
-export function CircularDetail({ circular, child, today, onBack }: { circular: ApiInboxCircular; child?: Child; today: string; onBack?: () => void }) {
+export function CircularDetail({
+  circular,
+  child,
+  today,
+  onBack,
+}: {
+  circular: ApiInboxCircular
+  child?: Child
+  today: string
+  onBack?: () => void
+}) {
   const t = useT('parentInbox')
   const lang = usePrefs((s) => s.language)
   const toast = useToast()
@@ -31,7 +41,8 @@ export function CircularDetail({ circular, child, today, onBack }: { circular: A
   const translation = useCircularTranslation(circular, child, translated)
   const sent = istLocal(circular.sentAt)
 
-  const channelLabel = (ch: CircularChannel) => (ch === 'push' ? t('circulars.channel.app') : ch === 'whatsapp' ? 'WhatsApp' : 'SMS')
+  const channelLabel = (ch: CircularChannel) =>
+    ch === 'push' ? t('circulars.channel.app') : ch === 'whatsapp' ? 'WhatsApp' : 'SMS'
 
   async function openFile() {
     if (opening) return
@@ -69,7 +80,11 @@ export function CircularDetail({ circular, child, today, onBack }: { circular: A
         {canTranslate(circular) ? (
           lang !== 'en' ? (
             <LinkButton
-              label={translated ? t('circulars.translate.original') : t('circulars.translate.to', { language: LANGUAGE_NAMES[lang] })}
+              label={
+                translated
+                  ? t('circulars.translate.original')
+                  : t('circulars.translate.to', { language: LANGUAGE_NAMES[lang] })
+              }
               onPress={() => setTranslated(translated ? null : lang)}
             />
           ) : (
@@ -78,15 +93,27 @@ export function CircularDetail({ circular, child, today, onBack }: { circular: A
                 {t('circulars.translate.label')}
               </Text>
               {TRANSLATE_LANGS.map((l) => (
-                <LinkButton key={l} lang={l} label={LANGUAGE_NAMES[l]} selected={translated === l} onPress={() => setTranslated(l)} />
+                <LinkButton
+                  key={l}
+                  lang={l}
+                  label={LANGUAGE_NAMES[l]}
+                  selected={translated === l}
+                  onPress={() => setTranslated(l)}
+                />
               ))}
-              {translated ? <LinkButton label={t('circulars.translate.original')} onPress={() => setTranslated(null)} /> : null}
+              {translated ? (
+                <LinkButton label={t('circulars.translate.original')} onPress={() => setTranslated(null)} />
+              ) : null}
             </View>
           )
         ) : null}
         {circular.attachment ? (
           circular.attachment.hasFile ? (
-            <FileCard name={circular.attachment.fileName} note={t('native.inbox.openFile')} onPress={() => void openFile()} />
+            <FileCard
+              name={circular.attachment.fileName}
+              note={t('native.inbox.openFile')}
+              onPress={() => void openFile()}
+            />
           ) : (
             <FileCard name={circular.attachment.fileName} note={t('native.inbox.noFile')} />
           )

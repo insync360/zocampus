@@ -26,7 +26,18 @@ import { roleAccent } from '../../src/theme'
 import { RoleProvider, tabBarOptions } from '../../src/ui'
 
 /** Every staff tab in route order, with the web's icons (src/components/shell/nav.ts). */
-const ORDER: readonly TabName[] = ['today', 'attendance', 'class', 'marks', 'students', 'academics', 'people', 'money', 'admissions', 'me']
+const ORDER: readonly TabName[] = [
+  'today',
+  'attendance',
+  'class',
+  'marks',
+  'students',
+  'academics',
+  'people',
+  'money',
+  'admissions',
+  'me',
+]
 
 const ICONS: Record<TabName, LucideIcon> = {
   today: Sun,
@@ -71,9 +82,7 @@ function StaffTabs({ role }: { role: StaffRole }) {
   const insets = useSafeAreaInsets()
   const accent = roleAccent[role]
   return (
-    <Tabs
-      screenOptions={tabBarOptions({ accent, script, fontScale, bottomInset: insets.bottom })}
-    >
+    <Tabs screenOptions={tabBarOptions({ accent, script, fontScale, bottomInset: insets.bottom })}>
       {ORDER.map((name) => {
         const { route, labelKey } = STAFF_TABS[name]
         const Icon = ICONS[name]

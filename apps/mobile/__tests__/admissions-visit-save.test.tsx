@@ -39,7 +39,9 @@ async function outboxItems(): Promise<OutboxItem[]> {
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 
 it('agreed, photo and fix: one outbox item with ttlMs null; then a refused photo: an item with no photo and the location', async () => {
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
   const server = await signedInField({ leads: [lead()] })
   server.on('POST', '/v1/admissions/visits/upload', () => fail(503, 'service_unavailable'))
   server.on('POST', '/v1/admissions/visits', () => fail(503, 'service_unavailable'))
@@ -72,7 +74,12 @@ it('agreed, photo and fix: one outbox item with ttlMs null; then a refused photo
   expect(item).toMatchObject({ kind: 'visit', ttlMs: null, target: 'new', userId: 'u-priya', schoolId: 'aarambh' })
   expect(item!.idempotencyKey).toBe(item!.id)
   expect(body.photo).toEqual({ uri: 'file:///docs/visit-photos/p1.jpg', sizeBytes: 420_000 })
-  expect(body.input.lead).toEqual({ childName: 'Aarohi Rao', classApplying: 'Class 1', parentName: 'Kiran Rao', phone: '+919876543210' })
+  expect(body.input.lead).toEqual({
+    childName: 'Aarohi Rao',
+    classApplying: 'Class 1',
+    parentName: 'Kiran Rao',
+    phone: '+919876543210',
+  })
   expect(body.input.visit).toMatchObject({
     clientId: item!.id,
     photoUploadId: null,
@@ -115,6 +122,19 @@ it('agreed, photo and fix: one outbox item with ttlMs null; then a refused photo
   expect(d.askCameraPermission).not.toHaveBeenCalled()
   expect(second!.target).toBe(LEAD_ID)
   expect(secondBody.photo).toBeNull()
-  expect(secondBody.input.lead).toEqual({ id: LEAD_ID, childName: 'Aarohi Rao', classApplying: 'Class 1', parentName: 'Kiran Rao', phone: '+919876543210', area: 'Jayanagar' })
-  expect(secondBody.input.visit).toMatchObject({ photoUploadId: null, consent: { given: false, parentName: null }, lat: 12.9301, lng: 77.5802, outcome: 'not_home' })
+  expect(secondBody.input.lead).toEqual({
+    id: LEAD_ID,
+    childName: 'Aarohi Rao',
+    classApplying: 'Class 1',
+    parentName: 'Kiran Rao',
+    phone: '+919876543210',
+    area: 'Jayanagar',
+  })
+  expect(secondBody.input.visit).toMatchObject({
+    photoUploadId: null,
+    consent: { given: false, parentName: null },
+    lat: 12.9301,
+    lng: 77.5802,
+    outcome: 'not_home',
+  })
 })

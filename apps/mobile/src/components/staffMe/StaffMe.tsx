@@ -46,7 +46,10 @@ export function StaffMe({ initialTab }: { initialTab?: MeTab | null }) {
   }, [initialTab])
   const tab: MeTab = picked && tabs.includes(picked) ? picked : 'leave'
 
-  const items: TabItem<MeTab>[] = tabs.map((k) => ({ key: k, label: k === 'timetable' ? t('native.staff.me.tab.timetable') : t(`tabs.${k}`) }))
+  const items: TabItem<MeTab>[] = tabs.map((k) => ({
+    key: k,
+    label: k === 'timetable' ? t('native.staff.me.tab.timetable') : t(`tabs.${k}`),
+  }))
   const query = tab === 'leave' ? leave : tab === 'payslips' ? payslips : tab === 'claims' ? claims : timetable
   const person = leave.data?.staff ?? me.data?.staff ?? null
   // Admissions visits not sent yet, here too: the Admissions tab is hidden once the person's switch goes off, and a
@@ -65,7 +68,12 @@ export function StaffMe({ initialTab }: { initialTab?: MeTab | null }) {
           <Text variant="heading">{me.data?.user.name ?? ''}</Text>
           {person ? (
             <Text variant="body" tone="ink2">
-              {person.designation ? t('profile.metaNoDate', { id: person.employeeId, designation: person.designation }).replace(/ · $/, '') : person.employeeId}
+              {person.designation
+                ? t('profile.metaNoDate', { id: person.employeeId, designation: person.designation }).replace(
+                    / · $/,
+                    '',
+                  )
+                : person.employeeId}
             </Text>
           ) : null}
           {me.data ? (
@@ -96,6 +104,5 @@ export function StaffMe({ initialTab }: { initialTab?: MeTab | null }) {
     </Screen>
   )
 }
-
 
 const styles = StyleSheet.create({ stack: { gap: 16 } })

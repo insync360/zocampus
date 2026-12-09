@@ -50,7 +50,10 @@ export default {
   // Prompt 26: what the exam cell or the principal did with the paper: sent it back, or changed marks on it.
   'sentBack.note': 'Sent back by {name}, {when}. Change the marks that need it and submit again.',
   'sentBack.reason': 'Reason: {reason}',
-  'moderated.title': { one: 'The exam cell changed {count} mark on this paper', other: 'The exam cell changed {count} marks on this paper' },
+  'moderated.title': {
+    one: 'The exam cell changed {count} mark on this paper',
+    other: 'The exam cell changed {count} marks on this paper',
+  },
   'moderated.row': 'Roll {roll} · {name}: {from} → {to}',
   'moderated.noMark': 'no mark',
   'moderated.afterPublishing': 'corrected after publishing',
@@ -72,7 +75,8 @@ export default {
   'summary.averageSub': '{pct}% · {count} with marks',
 
   // Entry table
-  keyboardHint: 'Enter or ↓ next student · ↑ back · Tab to Absent · typing replaces the value · paste a column from Excel to fill down',
+  keyboardHint:
+    'Enter or ↓ next student · ↑ back · Tab to Absent · typing replaces the value · paste a column from Excel to fill down',
   continueFrom: 'Continue from roll {roll}',
   'col.marks': 'Marks (out of {max})',
   notEntered: 'Not entered',
@@ -101,7 +105,10 @@ export default {
   'toast.submittedDesc': '{exam} · {label} · sent to the HOD for moderation',
   'toast.imported': 'Valid rows imported',
   'toast.importedDesc': { one: '{count} mark filled in', other: '{count} marks filled in' },
-  'toast.importedSkipped': { one: '{count} row skipped, enter it by hand', other: '{count} rows skipped, enter those by hand' },
+  'toast.importedSkipped': {
+    one: '{count} row skipped, enter it by hand',
+    other: '{count} rows skipped, enter those by hand',
+  },
 
   // Submit dialog
   'submit.title': 'Submit {exam} marks for {label}?',
@@ -143,11 +150,14 @@ export default {
   'native.staff.marks.pickExam': 'Exam',
   'native.staff.marks.pickPaper': 'Class and subject',
   'native.staff.marks.noPapers.title': 'No papers for you in {exam}',
-  'native.staff.marks.noPapers.desc': 'The class-subjects you teach appear here once the exam cell adds them to the exam.',
+  'native.staff.marks.noPapers.desc':
+    'The class-subjects you teach appear here once the exam cell adds them to the exam.',
   'native.staff.marks.paperMeta': '{date} · {entered} of {total} entered · out of {max}',
   'native.staff.marks.back': 'All papers',
-  'native.staff.marks.needsNetwork': 'Marks are saved on the server, so saving and submitting need an internet connection.',
-  'native.staff.marks.error.offline': 'No connection. Your marks are still on this screen. Try again when you are online.',
+  'native.staff.marks.needsNetwork':
+    'Marks are saved on the server, so saving and submitting need an internet connection.',
+  'native.staff.marks.error.offline':
+    'No connection. Your marks are still on this screen. Try again when you are online.',
   'native.staff.marks.error.locked': 'This paper was locked while you were editing. It has been reloaded.',
   'native.staff.marks.error.invalid': 'The server did not accept some marks. Check the rows shown in red.',
   'native.staff.marks.error.generic': 'Something went wrong. Try again.',

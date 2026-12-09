@@ -37,7 +37,9 @@ export function PtmSheet({ entry, child, onClose }: { entry: ChildPtm; child: Ch
     try {
       const result = await book(entry, child.id, picked)
       if (result === 'booked') {
-        toast.show(`${t('ptm.bookedToast')}\n${t('ptm.bookedToastDesc', { time: formatTime(picked), name: teacher.name, date })}`)
+        toast.show(
+          `${t('ptm.bookedToast')}\n${t('ptm.bookedToastDesc', { time: formatTime(picked), name: teacher.name, date })}`,
+        )
         setPicked(null)
         onClose()
       } else {
@@ -53,7 +55,13 @@ export function PtmSheet({ entry, child, onClose }: { entry: ChildPtm; child: Ch
   }
 
   const slotLabel = (s: PtmSlotStatus, chosen: boolean) =>
-    s === 'mine' ? t('ptm.slot.mine') : s === 'taken' ? t('ptm.slot.taken') : chosen ? t('ptm.slot.selected') : t('ptm.slot.free')
+    s === 'mine'
+      ? t('ptm.slot.mine')
+      : s === 'taken'
+        ? t('ptm.slot.taken')
+        : chosen
+          ? t('ptm.slot.selected')
+          : t('ptm.slot.free')
 
   return (
     <Sheet visible onClose={onClose} title={t('ptm.title')}>
@@ -65,7 +73,9 @@ export function PtmSheet({ entry, child, onClose }: { entry: ChildPtm; child: Ch
           <View style={styles.booked}>
             <CircleCheck size={20} color={colors.good} />
             <View style={styles.flex}>
-              <Text variant="label">{t('calendar.booked', { time: formatTime(booking.time), name: teacher.name })}</Text>
+              <Text variant="label">
+                {t('calendar.booked', { time: formatTime(booking.time), name: teacher.name })}
+              </Text>
               <Text variant="caption" tone="ink3">
                 {t('ptm.once')}
               </Text>
@@ -96,7 +106,12 @@ export function PtmSheet({ entry, child, onClose }: { entry: ChildPtm; child: Ch
                   disabled && s.status === 'free' && styles.off,
                 ]}
               >
-                <Text variant="label" tone={highlight ? 'accent' : s.status === 'taken' ? 'ink3' : 'ink'} accent={accent} style={s.status === 'taken' ? styles.strike : undefined}>
+                <Text
+                  variant="label"
+                  tone={highlight ? 'accent' : s.status === 'taken' ? 'ink3' : 'ink'}
+                  accent={accent}
+                  style={s.status === 'taken' ? styles.strike : undefined}
+                >
                   {formatTime(s.time)}
                 </Text>
                 <Text variant="caption" tone="ink3">

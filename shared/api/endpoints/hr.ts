@@ -34,31 +34,43 @@ const enc = encodeURIComponent
 export function createHrApi(client: EndpointClient) {
   return {
     myLeave: () => client.get<ApiMyLeave>(`${BASE}/leave/me`),
-    applyLeave: (body: ApplyStaffLeaveBody, idempotencyKey?: string) => client.post<ApiStaffLeaveRequest>(`${BASE}/leave/requests`, body, { idempotencyKey }),
+    applyLeave: (body: ApplyStaffLeaveBody, idempotencyKey?: string) =>
+      client.post<ApiStaffLeaveRequest>(`${BASE}/leave/requests`, body, { idempotencyKey }),
     decideLeave: (id: string, body: DecideStaffLeaveBody, idempotencyKey?: string) =>
       client.post<ApiStaffLeaveRequest>(`${BASE}/leave/requests/${enc(id)}/decision`, body, { idempotencyKey }),
     cancelLeave: (id: string, body: CancelStaffLeaveBody, idempotencyKey?: string) =>
       client.post<ApiStaffLeaveRequest>(`${BASE}/leave/requests/${enc(id)}/cancel`, body, { idempotencyKey }),
     /** Every staff leave request in the school (all pages), newest first. */
     leaveRequests: (query: Omit<StaffLeaveListQuery, 'page' | 'limit'> = {}) =>
-      fetchAllPages((page, limit) => client.get<Page<ApiStaffLeaveRequest>>(`${BASE}/leave/requests`, { query: { ...query, page, limit } as Query })),
+      fetchAllPages((page, limit) =>
+        client.get<Page<ApiStaffLeaveRequest>>(`${BASE}/leave/requests`, { query: { ...query, page, limit } as Query }),
+      ),
     leaveBalances: () => client.get<ApiLeaveBalances>(`${BASE}/leave/balances`),
-    away: (from: string, to: string) => client.get<{ items: ApiStaffAway[] }>(`${BASE}/leave/away`, { query: { from, to } }),
+    away: (from: string, to: string) =>
+      client.get<{ items: ApiStaffAway[] }>(`${BASE}/leave/away`, { query: { from, to } }),
 
     holidays: () => client.get<ApiHolidayList>(`${BASE}/holidays`),
-    addHoliday: (body: HolidayBody, idempotencyKey?: string) => client.post<HolidayWriteResult>(`${BASE}/holidays`, body, { idempotencyKey }),
-    saveHoliday: (id: string, body: HolidayBody, idempotencyKey?: string) => client.put<HolidayWriteResult>(`${BASE}/holidays/${enc(id)}`, body, { idempotencyKey }),
-    removeHoliday: (id: string, idempotencyKey?: string) => client.delete<HolidayWriteResult>(`${BASE}/holidays/${enc(id)}`, { idempotencyKey }),
+    addHoliday: (body: HolidayBody, idempotencyKey?: string) =>
+      client.post<HolidayWriteResult>(`${BASE}/holidays`, body, { idempotencyKey }),
+    saveHoliday: (id: string, body: HolidayBody, idempotencyKey?: string) =>
+      client.put<HolidayWriteResult>(`${BASE}/holidays/${enc(id)}`, body, { idempotencyKey }),
+    removeHoliday: (id: string, idempotencyKey?: string) =>
+      client.delete<HolidayWriteResult>(`${BASE}/holidays/${enc(id)}`, { idempotencyKey }),
 
     requestReceiptUpload: (body: Omit<ClaimReceiptInput, 'uploadId'>, idempotencyKey?: string) =>
       client.post<ClaimReceiptTicket>(`${BASE}/claims/receipt-uploads`, body, { idempotencyKey }),
-    submitClaim: (body: SubmitClaimBody, idempotencyKey?: string) => client.post<ApiClaim>(`${BASE}/claims`, body, { idempotencyKey }),
+    submitClaim: (body: SubmitClaimBody, idempotencyKey?: string) =>
+      client.post<ApiClaim>(`${BASE}/claims`, body, { idempotencyKey }),
     myClaims: () => client.get<ApiMyClaims>(`${BASE}/claims/me`),
     /** Every claim in the school (all pages). */
     claims: (query: Omit<ClaimListQuery, 'page' | 'limit'> = {}) =>
-      fetchAllPages((page, limit) => client.get<Page<ApiClaim>>(`${BASE}/claims`, { query: { ...query, page, limit } as Query })),
-    decideClaim: (id: string, body: DecideClaimBody, idempotencyKey?: string) => client.post<ApiClaim>(`${BASE}/claims/${enc(id)}/decision`, body, { idempotencyKey }),
-    payClaim: (id: string, body: ClaimPayoutBody, idempotencyKey?: string) => client.post<ApiClaim>(`${BASE}/claims/${enc(id)}/payout`, body, { idempotencyKey }),
+      fetchAllPages((page, limit) =>
+        client.get<Page<ApiClaim>>(`${BASE}/claims`, { query: { ...query, page, limit } as Query }),
+      ),
+    decideClaim: (id: string, body: DecideClaimBody, idempotencyKey?: string) =>
+      client.post<ApiClaim>(`${BASE}/claims/${enc(id)}/decision`, body, { idempotencyKey }),
+    payClaim: (id: string, body: ClaimPayoutBody, idempotencyKey?: string) =>
+      client.post<ApiClaim>(`${BASE}/claims/${enc(id)}/payout`, body, { idempotencyKey }),
     receiptLink: (id: string) => client.get<{ url: string; expiresAt: string }>(`${BASE}/claims/${enc(id)}/receipt`),
   }
 }

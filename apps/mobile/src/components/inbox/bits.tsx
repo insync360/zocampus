@@ -25,7 +25,13 @@ export function BackRow({ onBack }: { onBack: () => void }) {
     }, [onBack]),
   )
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={common('back')} onPress={onBack} hitSlop={sizes.hitSlop} style={styles.back}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={common('back')}
+      onPress={onBack}
+      hitSlop={sizes.hitSlop}
+      style={styles.back}
+    >
       <ChevronLeft color={accent} size={20} />
       <Text variant="label" tone="accent" accent={accent}>
         {common('back')}
@@ -35,7 +41,17 @@ export function BackRow({ onBack }: { onBack: () => void }) {
 }
 
 /** A text link in the role accent, as the web's link-style buttons. */
-export function LinkButton({ label, onPress, selected, lang }: { label: string; onPress: () => void; selected?: boolean; lang?: 'hi' | 'kn' }) {
+export function LinkButton({
+  label,
+  onPress,
+  selected,
+  lang,
+}: {
+  label: string
+  onPress: () => void
+  selected?: boolean
+  lang?: 'hi' | 'kn'
+}) {
   const accent = useRoleAccent()
   return (
     <Pressable
@@ -62,8 +78,7 @@ export function LinkButton({ label, onPress, selected, lang }: { label: string; 
 export type PillTone = 'good' | 'warn' | 'bad' | 'neutral'
 
 export function Pill({ tone, label, fg, bg }: { tone?: PillTone; label: string; fg?: string; bg?: string }) {
-  const c =
-    tone && tone !== 'neutral' ? statusColors[tone] : { color: colors.ink2, tint: colors.paper2 }
+  const c = tone && tone !== 'neutral' ? statusColors[tone] : { color: colors.ink2, tint: colors.paper2 }
   return (
     <View style={[styles.pill, { backgroundColor: bg ?? c.tint }]}>
       <Text variant="caption" weight="semibold" style={{ color: fg ?? c.color }}>

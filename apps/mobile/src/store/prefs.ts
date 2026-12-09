@@ -62,7 +62,10 @@ export interface PrefsState {
 
 const STORAGE_KEY = 'zocampus.prefs'
 
-type Saved = Pick<PrefsState, 'language' | 'school' | 'deviceId' | 'role' | 'roles' | 'pushAsked' | 'selectedChildId' | 'openOrder' | 'lockEnabled'>
+type Saved = Pick<
+  PrefsState,
+  'language' | 'school' | 'deviceId' | 'role' | 'roles' | 'pushAsked' | 'selectedChildId' | 'openOrder' | 'lockEnabled'
+>
 
 /**
  * AsyncStorage as JSON, but saved prefs that can't be read (a failed read, a torn write, not JSON, not prefs) are
@@ -76,7 +79,12 @@ const safeStorage: PersistStorage<Saved> = {
       const raw = await AsyncStorage.getItem(name)
       if (raw === null) return null
       const value: unknown = JSON.parse(raw)
-      if (typeof value !== 'object' || value === null || typeof (value as { state?: unknown }).state !== 'object' || (value as { state?: unknown }).state === null) {
+      if (
+        typeof value !== 'object' ||
+        value === null ||
+        typeof (value as { state?: unknown }).state !== 'object' ||
+        (value as { state?: unknown }).state === null
+      ) {
         throw new Error('saved prefs are not prefs')
       }
       return value as StorageValue<Saved>

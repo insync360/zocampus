@@ -124,9 +124,9 @@ describe('circular translations (Translate / Show original)', () => {
   })
 
   it("the circular's values win over the family's, and an unknown name stays as written", () => {
-    expect(fillCircularTranslation('{class} {receipt_no} {nope}', family, { class: '9-B', receipt_no: 'AY26-0001' }, day)).toBe(
-      '9-B AY26-0001 {nope}',
-    )
+    expect(
+      fillCircularTranslation('{class} {receipt_no} {nope}', family, { class: '9-B', receipt_no: 'AY26-0001' }, day),
+    ).toBe('9-B AY26-0001 {nope}')
   })
 })
 

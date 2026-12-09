@@ -27,7 +27,8 @@ export function createThreadsApi(client: EndpointClient) {
     markThreadRead: (threadId: string, idempotencyKey?: string) =>
       client.post<{ id: string; unread: number }>(`/v1/threads/${threadId}/read`, {}, { idempotencyKey }),
     queries: () => client.get<ApiParentQuery[]>('/v1/queries'),
-    raiseQuery: (body: RaiseQueryBody, idempotencyKey?: string) => client.post<ApiParentQuery>('/v1/queries', body, { idempotencyKey }),
+    raiseQuery: (body: RaiseQueryBody, idempotencyKey?: string) =>
+      client.post<ApiParentQuery>('/v1/queries', body, { idempotencyKey }),
     addQueryMessage: (id: string, text: string, idempotencyKey?: string) =>
       client.post<ApiParentQuery>(`/v1/queries/${id}/messages`, { text }, { idempotencyKey }),
     replyAsSchool: (id: string, text: string, idempotencyKey?: string) =>
@@ -36,7 +37,8 @@ export function createThreadsApi(client: EndpointClient) {
       client.patch<ApiParentQuery>(`/v1/queries/${id}`, body, { idempotencyKey }),
     ptms: () => client.get<ApiPtm[]>('/v1/ptm'),
     familyPtms: () => client.get<ApiFamilyPtm[]>('/v1/ptm/family'),
-    createPtm: (body: CreatePtmBody, idempotencyKey?: string) => client.post<ApiPtm>('/v1/ptm', body, { idempotencyKey }),
+    createPtm: (body: CreatePtmBody, idempotencyKey?: string) =>
+      client.post<ApiPtm>('/v1/ptm', body, { idempotencyKey }),
     sendInvites: (eventId: string, resend: boolean, idempotencyKey?: string) =>
       client.post<PtmInvitesResult>(`/v1/ptm/${eventId}/invites`, resend ? { resend: true } : {}, { idempotencyKey }),
     book: (eventId: string, body: BookPtmBody, idempotencyKey?: string) =>

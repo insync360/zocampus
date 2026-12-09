@@ -69,7 +69,11 @@ export default function PrincipalPeople() {
     </View>
   )
   // The same component in both branches, at the same place: React keeps it (and its header) mounted.
-  return tab === 'students' ? <ListScreen {...students.list} top={top(students.head)} /> : <ListScreen {...staff.list} top={top(staff.head)} />
+  return tab === 'students' ? (
+    <ListScreen {...students.list} top={top(students.head)} />
+  ) : (
+    <ListScreen {...staff.list} top={top(staff.head)} />
+  )
 }
 
 interface Part<T> {
@@ -108,7 +112,14 @@ function useStudentsPart(active: boolean, linkFilter?: string, linkClass?: strin
   const opened = openId ? data.students.find((s) => s.id === openId) : undefined
   const { figures, absentIds } = data
   const renderItem = useCallback<ListRenderItem<ApiStudent>>(
-    ({ item }) => <StudentRow student={item} figure={figureOf(figures, item.id)} absent={absentIds.has(item.id)} onOpen={setOpenId} />,
+    ({ item }) => (
+      <StudentRow
+        student={item}
+        figure={figureOf(figures, item.id)}
+        absent={absentIds.has(item.id)}
+        onOpen={setOpenId}
+      />
+    ),
     [figures, absentIds],
   )
 
@@ -137,8 +148,16 @@ function useStudentsPart(active: boolean, linkFilter?: string, linkClass?: strin
           onChange={setFilter}
           chips={[
             { key: 'all', label: `${c('all')} ${lists.all.length}`, name: c('all') },
-            { key: 'below75', label: `${t('people.filter.below75')} ${lists.below75.length}`, name: t('people.filter.below75') },
-            { key: 'absent', label: `${t('people.filter.absent')} ${lists.absent.length}`, name: t('people.filter.absent') },
+            {
+              key: 'below75',
+              label: `${t('people.filter.below75')} ${lists.below75.length}`,
+              name: t('people.filter.below75'),
+            },
+            {
+              key: 'absent',
+              label: `${t('people.filter.absent')} ${lists.absent.length}`,
+              name: t('people.filter.absent'),
+            },
             { key: 'fees', label: `${t('people.filter.fees')} ${lists.fees.length}`, name: t('people.filter.fees') },
           ]}
         />
@@ -164,7 +183,14 @@ function useStudentsPart(active: boolean, linkFilter?: string, linkClass?: strin
         <EmptyState
           title={query.trim() ? t('people.noStudentsQuery', { query: query.trim() }) : t('people.noStudents')}
           description={t('people.noStudentsDesc')}
-          action={{ label: c('clearFilters'), onPress: () => { setQuery(''); setFilter('all'); setRawClass(null) } }}
+          action={{
+            label: c('clearFilters'),
+            onPress: () => {
+              setQuery('')
+              setFilter('all')
+              setRawClass(null)
+            },
+          }}
         />
       ),
       bottom: <UpdatedAt at={data.updatedAt} />,
@@ -201,15 +227,27 @@ const StudentRow = memo(function StudentRow({ student, figure: f, absent, onOpen
         </Text>
       </View>
       {absent ? <Pill tone="bad" label={c('att.absent')} /> : null}
-      {fee === 'paid' || fee === 'due' || fee === 'overdue' ? <Pill tone={fee === 'paid' ? 'good' : fee === 'due' ? 'warn' : 'bad'} label={c(`fee.${fee}`)} /> : null}
-      <Pill tone={known ? attendanceTone(f!.attendancePct as number) : 'neutral'} label={known ? `${f!.attendancePct}%` : '—'} />
+      {fee === 'paid' || fee === 'due' || fee === 'overdue' ? (
+        <Pill tone={fee === 'paid' ? 'good' : fee === 'due' ? 'warn' : 'bad'} label={c(`fee.${fee}`)} />
+      ) : null}
+      <Pill
+        tone={known ? attendanceTone(f!.attendancePct as number) : 'neutral'}
+        label={known ? `${f!.attendancePct}%` : '—'}
+      />
     </Pressable>
   )
 })
 
 // ── Staff ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const DAY_LABEL = { present: 'att.present', late: 'att.late', halfday: 'att.halfDay', absent: 'att.absent', leave: 'att.leave', holiday: 'att.holiday' } as const
+const DAY_LABEL = {
+  present: 'att.present',
+  late: 'att.late',
+  halfday: 'att.halfDay',
+  absent: 'att.absent',
+  leave: 'att.leave',
+  holiday: 'att.holiday',
+} as const
 
 function useStaffPart(active: boolean, linkDept?: string): Part<ApiStaff> {
   const t = useT('principal')
@@ -231,7 +269,14 @@ function useStaffPart(active: boolean, linkDept?: string): Part<ApiStaff> {
   const recent = data.requests.filter((r) => r.status !== 'pending').slice(0, 5)
   const { dayOf, attendanceOf, balances, leaveTypes } = data
   const renderItem = useCallback<ListRenderItem<ApiStaff>>(
-    ({ item }) => <StaffRow staff={item} day={dayOf(item.id)} pct={attendanceOf(item.id)?.attendancePct} leaveLeft={leaveSummary(balances, leaveTypes, item.id)} />,
+    ({ item }) => (
+      <StaffRow
+        staff={item}
+        day={dayOf(item.id)}
+        pct={attendanceOf(item.id)?.attendancePct}
+        leaveLeft={leaveSummary(balances, leaveTypes, item.id)}
+      />
+    ),
     [dayOf, attendanceOf, balances, leaveTypes],
   )
 
@@ -267,7 +312,12 @@ function useStaffPart(active: boolean, linkDept?: string): Part<ApiStaff> {
       data: rows,
       keyExtractor: idOf,
       renderItem,
-      ListEmptyComponent: <EmptyState title={query.trim() ? t('people.noStaffQuery', { query: query.trim() }) : t('people.noStaff')} description={t('people.noStaffDesc')} />,
+      ListEmptyComponent: (
+        <EmptyState
+          title={query.trim() ? t('people.noStaffQuery', { query: query.trim() }) : t('people.noStaff')}
+          description={t('people.noStaffDesc')}
+        />
+      ),
       bottom: (
         <>
           <Text variant="heading" accessibilityRole="header">
@@ -283,7 +333,9 @@ function useStaffPart(active: boolean, linkDept?: string): Part<ApiStaff> {
           ) : pending.length + recent.length === 0 ? (
             <EmptyState title={t('people.noLeaveTitle')} description={t('people.noLeaveDesc')} />
           ) : (
-            [...pending, ...recent].map((r) => <StaffLeaveCard key={r.id} request={r} myStaffId={me.data?.staffId ?? null} decision={decision} />)
+            [...pending, ...recent].map((r) => (
+              <StaffLeaveCard key={r.id} request={r} myStaffId={me.data?.staffId ?? null} decision={decision} />
+            ))
           )}
           <UpdatedAt at={data.updatedAt} />
         </>
@@ -314,7 +366,10 @@ const StaffRow = memo(function StaffRow({ staff, day, pct, leaveLeft }: StaffRow
           </Text>
         </View>
         {day ? (
-          <Pill tone={day.status === 'present' ? 'good' : day.status === 'absent' ? 'bad' : 'warn'} label={c(DAY_LABEL[day.status])} />
+          <Pill
+            tone={day.status === 'present' ? 'good' : day.status === 'absent' ? 'bad' : 'warn'}
+            label={c(DAY_LABEL[day.status])}
+          />
         ) : (
           <Pill label={t('people.notCheckedIn')} />
         )}
@@ -325,7 +380,9 @@ const StaffRow = memo(function StaffRow({ staff, day, pct, leaveLeft }: StaffRow
             {t('native.staff.principal.checkedIn', { time: day.checkIn })}
           </Text>
         ) : null}
-        {typeof pct === 'number' ? <Pill tone={staffTone(pct)} label={t('native.staff.principal.thisYear', { pct })} /> : null}
+        {typeof pct === 'number' ? (
+          <Pill tone={staffTone(pct)} label={t('native.staff.principal.thisYear', { pct })} />
+        ) : null}
         <Text variant="caption" tone="ink2">
           {t('native.staff.principal.leaveLeft', { summary: leaveLeft })}
         </Text>
@@ -340,6 +397,14 @@ const styles = StyleSheet.create({
   card: { gap: 8 },
   between: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: sizes.control + 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: sizes.control + 8,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
   pressed: { backgroundColor: colors.paper2 },
 })

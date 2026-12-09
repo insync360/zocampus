@@ -10,7 +10,14 @@ import { resetOutboxForTests } from '../src/data/staff/outbox'
 import { usePendingLink } from '../src/notificationTaps'
 import { a11yFailures, MIN_TARGET } from './helpers/a11yWalk'
 import { openRegister } from './helpers/staffFixtures'
-import { fieldTeacherServer, parentServer, principalServer, salesExecutiveServer, staffServer, teacherServer } from './helpers/a11yServers'
+import {
+  fieldTeacherServer,
+  parentServer,
+  principalServer,
+  salesExecutiveServer,
+  staffServer,
+  teacherServer,
+} from './helpers/a11yServers'
 import { goodDevice } from './helpers/admissionsFixtures'
 
 // The visit flow's camera and location (there is no phone behind Jest).
@@ -34,7 +41,9 @@ jest.setTimeout(60_000)
 type Server = ReturnType<typeof fakeServer>
 
 beforeEach(() => {
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
 })
 
 afterEach(async () => {
@@ -151,7 +160,9 @@ describe.each([
     const server = await serve()
     await renderRouter('./app', { initialUrl: '/(staff)/admissions' })
     await settle(server)
-    await fireEvent.press((await screen.findAllByRole('tab')).find((el) => (el.props.accessibilityLabel ?? '').startsWith('My leads'))!)
+    await fireEvent.press(
+      (await screen.findAllByRole('tab')).find((el) => (el.props.accessibilityLabel ?? '').startsWith('My leads'))!,
+    )
     await screen.findByLabelText('Search families')
     await settle(server)
     expect(a11yFailures(screen.root)).toEqual([])
@@ -180,9 +191,24 @@ describe('200% font size: the attendance register (Review Focus 5)', () => {
 
   it('60 students: rows wrap instead of clipping, stay 48 dp targets, and the list is virtualised', async () => {
     jest.spyOn(Dimensions, 'get').mockImplementation(() => ({ width: 360, height: 780, scale: 3, fontScale: 2 }))
-    const roster = Array.from({ length: 60 }, (_, i) => ({ id: `stu-${i + 1}`, admissionNo: `A${i + 1}`, firstName: `Student ${i + 1}`, lastName: 'Venkataramanan', rollNo: i + 1 }))
+    const roster = Array.from({ length: 60 }, (_, i) => ({
+      id: `stu-${i + 1}`,
+      admissionNo: `A${i + 1}`,
+      firstName: `Student ${i + 1}`,
+      lastName: 'Venkataramanan',
+      rollNo: i + 1,
+    }))
     const server = await teacherServer({
-      open: () => openRegister({ roster, leave: [], prefill: roster.map((s) => ({ studentId: s.id, status: s.rollNo === 7 ? 'halfday' : 'present', source: 'default' })) }),
+      open: () =>
+        openRegister({
+          roster,
+          leave: [],
+          prefill: roster.map((s) => ({
+            studentId: s.id,
+            status: s.rollNo === 7 ? 'halfday' : 'present',
+            source: 'default',
+          })),
+        }),
     })
     await renderRouter('./app', { initialUrl: '/(staff)/attendance/mark?sectionId=sec-10a&period=2' })
     await screen.findByTestId('student-stu-1')
@@ -219,7 +245,13 @@ describe('200% font size: the attendance register (Review Focus 5)', () => {
     const list = screen.getByTestId('register-list')
     await fireEvent(list, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 700 } } })
     await fireEvent(list, 'contentSizeChange', 360, 9600)
-    await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: 9000 }, contentSize: { width: 360, height: 9600 }, layoutMeasurement: { width: 360, height: 700 } } })
+    await fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 9000 },
+        contentSize: { width: 360, height: 9600 },
+        layoutMeasurement: { width: 360, height: 700 },
+      },
+    })
     expect(await screen.findByTestId('student-stu-60')).toBeTruthy()
   })
 })

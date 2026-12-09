@@ -105,7 +105,8 @@ export default {
   'gallery.keys': 'Use ← and → to move between photos.',
 
   // Queries
-  'queries.intro': 'Questions about fees, transport or academics go to the right team. Most are answered within 2 school days.',
+  'queries.intro':
+    'Questions about fees, transport or academics go to the right team. Most are answered within 2 school days.',
   'queries.raise': 'Raise a query',
   'queries.tableLabel': 'My queries',
   'queries.col.ticket': 'Ticket',

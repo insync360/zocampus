@@ -148,9 +148,10 @@ describe('Create exam and open marks entry (the exam cell)', () => {
       mark(roster.own[1]!, 999.5),
     ])
     expect(saved).toBeTruthy()
-    const rows = await q<{ marks: string }>(`SELECT m.marks::text AS marks FROM marks m WHERE m.paper_id = $1 ORDER BY m.marks`, [
-      r.body.papers[0]!.id,
-    ])
+    const rows = await q<{ marks: string }>(
+      `SELECT m.marks::text AS marks FROM marks m WHERE m.paper_id = $1 ORDER BY m.marks`,
+      [r.body.papers[0]!.id],
+    )
     expect(rows.map((x) => x.marks)).toEqual(['999.5', '1000.0'])
   })
 
@@ -212,7 +213,9 @@ describe('Create exam and open marks entry (the exam cell)', () => {
 
   it('refuses the same subject twice (by name, or by name and id), a blank name, and both id and name', async () => {
     const admin = await p.as('admin')
-    const before = (await q<{ n: number }>(`SELECT count(*)::int AS n FROM subjects WHERE school_id = $1`, [p.h.a.id]))[0]!.n
+    const before = (
+      await q<{ n: number }>(`SELECT count(*)::int AS n FROM subjects WHERE school_id = $1`, [p.h.a.id])
+    )[0]!.n
     const bodies = [
       [
         { subjectName: 'Drawing', maxMarks: 50, date: '2026-10-05' },
@@ -237,7 +240,9 @@ describe('Create exam and open marks entry (the exam cell)', () => {
       subjects: [{ subjectName: 'Pottery', maxMarks: 50, date: '2026-10-04' }],
     })
     expect((await admin.post('/api/v1/exams', sunday, key())).status).toBe(400)
-    const after = (await q<{ n: number }>(`SELECT count(*)::int AS n FROM subjects WHERE school_id = $1`, [p.h.a.id]))[0]!.n
+    const after = (
+      await q<{ n: number }>(`SELECT count(*)::int AS n FROM subjects WHERE school_id = $1`, [p.h.a.id])
+    )[0]!.n
     expect(after).toBe(before)
   })
 

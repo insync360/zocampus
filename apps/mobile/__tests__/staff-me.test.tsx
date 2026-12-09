@@ -8,7 +8,14 @@ import type { ApiClaim, ApiLeaveBalance, ApiMyClaims, ApiMyLeave, ApiStaffLeaveR
 import { computePayslip, type ApiMyPayslips, type ApiPayslip } from '@shared/payroll'
 import { clearTokens, saveTokens } from '../src/api/tokens'
 import { StaffMe } from '../src/components/staffMe/StaffMe'
-import { canCancelLeave, claimAmountPaise, claimFileProblem, claimFileType, draftDays, leaveApplyProblem } from '../src/data/staff/me-hr'
+import {
+  canCancelLeave,
+  claimAmountPaise,
+  claimFileProblem,
+  claimFileType,
+  draftDays,
+  leaveApplyProblem,
+} from '../src/data/staff/me-hr'
 import { usePrefs } from '../src/store/prefs'
 import { RoleProvider, ToastProvider } from '../src/ui'
 import { fakeServer, appTokens } from './helpers/fakeServer'
@@ -27,7 +34,13 @@ jest.setTimeout(60_000)
 const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
 const TODAY = '2026-12-07' // a Monday
 const UPLOAD_URL = 'https://api.staging.zocampus.in/api/upload/r1'
-const STAFF = { id: 'st1', employeeId: 'APS-T-001', name: 'Priya Sharma', designation: 'Mathematics teacher', department: 'Mathematics' }
+const STAFF = {
+  id: 'st1',
+  employeeId: 'APS-T-001',
+  name: 'Priya Sharma',
+  designation: 'Mathematics teacher',
+  department: 'Mathematics',
+}
 
 const meBody = (role: 'teacher' | 'staff') => ({
   user: { id: 'u1', name: 'Priya Sharma', phone: null, email: null },
@@ -81,7 +94,14 @@ function myLeave(over: Partial<ApiMyLeave> = {}): ApiMyLeave {
     today: TODAY,
     types: [
       { code: 'CL', name: 'Casual leave', paid: true, quotaHalfDays: 24, carryForwardMaxHalfDays: 0, sortOrder: 1 },
-      { code: 'LOP', name: 'Leave without pay', paid: false, quotaHalfDays: null, carryForwardMaxHalfDays: 0, sortOrder: 4 },
+      {
+        code: 'LOP',
+        name: 'Leave without pay',
+        paid: false,
+        quotaHalfDays: null,
+        carryForwardMaxHalfDays: 0,
+        sortOrder: 4,
+      },
     ],
     calendar: { workingDays: [1, 2, 3, 4, 5, 6], holidays: [] },
     staff: STAFF,
@@ -138,7 +158,28 @@ async function setup(role: 'teacher' | 'staff', mine: ApiMyLeave = myLeave()) {
   server.on('GET', '/v1/payroll/payslips/me', () => ({ status: 200, body: { staff: STAFF, items: [] } }))
   server.on('GET', '/v1/timetable/me', () => ({
     status: 200,
-    body: { teacherId: 'st1', bells: [{ period: 1, startTime: '08:30', endTime: '09:15' }], sections: [{ id: 's1', className: '10', sectionName: 'A', room: null, classTeacherId: 'st1' }], subjects: [{ id: 'sub1', name: 'Mathematics', code: 'MAT', shortName: 'Maths' }], teachers: [], slots: [{ id: 'sl1', sectionId: 's1', day: 1, period: 1, subjectId: 'sub1', teacherId: 'st1', room: 'R12', startTime: '08:30', endTime: '09:15' }], coverSlots: [], substitutions: [] },
+    body: {
+      teacherId: 'st1',
+      bells: [{ period: 1, startTime: '08:30', endTime: '09:15' }],
+      sections: [{ id: 's1', className: '10', sectionName: 'A', room: null, classTeacherId: 'st1' }],
+      subjects: [{ id: 'sub1', name: 'Mathematics', code: 'MAT', shortName: 'Maths' }],
+      teachers: [],
+      slots: [
+        {
+          id: 'sl1',
+          sectionId: 's1',
+          day: 1,
+          period: 1,
+          subjectId: 'sub1',
+          teacherId: 'st1',
+          room: 'R12',
+          startTime: '08:30',
+          endTime: '09:15',
+        },
+      ],
+      coverSlots: [],
+      substitutions: [],
+    },
   }))
   const base = server.fetch
   // The picked file's uri and the signed upload link are not the API's host: answer them here.
@@ -233,7 +274,10 @@ describe('Me: leave', () => {
 
   it('apply leave validates, then sends one request with a key', async () => {
     await setup('teacher')
-    server.on('POST', '/v1/hr/leave/requests', (call) => ({ status: 201, body: request('r-new', call.body as Partial<ApiStaffLeaveRequest>) }))
+    server.on('POST', '/v1/hr/leave/requests', (call) => ({
+      status: 201,
+      body: request('r-new', call.body as Partial<ApiStaffLeaveRequest>),
+    }))
     await open('teacher')
     await screen.findByText('Casual leave (CL)')
     await press('Apply leave')
@@ -263,12 +307,19 @@ describe('Me: leave', () => {
     await fireEvent.changeText(screen.getByLabelText('Reason'), 'Doctor')
     await press('Apply leave', 'last')
     await waitFor(() => expect(server.callsTo('POST', '/v1/hr/leave/requests')).toHaveLength(1))
-    expect(server.callsTo('POST', '/v1/hr/leave/requests')[0]!.body).toMatchObject({ halfDay: true, from: '2026-12-08', to: '2026-12-08' })
+    expect(server.callsTo('POST', '/v1/hr/leave/requests')[0]!.body).toMatchObject({
+      halfDay: true,
+      from: '2026-12-08',
+      to: '2026-12-08',
+    })
   })
 
   it('cancels a pending request after a confirmation', async () => {
     await setup('teacher')
-    server.on('POST', '/v1/hr/leave/requests/r-pending/cancel', () => ({ status: 200, body: request('r-pending', { status: 'cancelled' }) }))
+    server.on('POST', '/v1/hr/leave/requests/r-pending/cancel', () => ({
+      status: 200,
+      body: request('r-pending', { status: 'cancelled' }),
+    }))
     await open('teacher')
     await screen.findByText('Casual leave (CL)')
     await press('Cancel request')
@@ -342,8 +393,20 @@ describe('Me: claims', () => {
 
   it('claim receipt type and size checked before upload', async () => {
     await setup('teacher')
-    server.on('POST', '/v1/hr/claims/receipt-uploads', () => ({ status: 201, body: { uploadId: 'u1', method: 'PUT', url: UPLOAD_URL, headers: { 'Content-Type': 'application/pdf' }, expiresAt: '2026-12-07T10:00:00Z' } }))
-    server.on('POST', '/v1/hr/claims', (call) => ({ status: 201, body: claim({ amountPaise: (call.body as { amountPaise: number }).amountPaise }) }))
+    server.on('POST', '/v1/hr/claims/receipt-uploads', () => ({
+      status: 201,
+      body: {
+        uploadId: 'u1',
+        method: 'PUT',
+        url: UPLOAD_URL,
+        headers: { 'Content-Type': 'application/pdf' },
+        expiresAt: '2026-12-07T10:00:00Z',
+      },
+    }))
+    server.on('POST', '/v1/hr/claims', (call) => ({
+      status: 201,
+      body: claim({ amountPaise: (call.body as { amountPaise: number }).amountPaise }),
+    }))
     await open('teacher', 'claims')
     await screen.findByRole('button', { name: 'Submit reimbursement' })
     await press('Submit reimbursement')
@@ -366,15 +429,32 @@ describe('Me: claims', () => {
     await waitFor(() => expect(server.callsTo('POST', '/v1/hr/claims')).toHaveLength(1))
     expect(uploads).toEqual([{ url: UPLOAD_URL, method: 'PUT' }])
     const call = server.callsTo('POST', '/v1/hr/claims')[0]!
-    expect(call.body).toMatchObject({ type: 'travel', amountPaise: 64_050, description: 'Auto fare to the science fair', receipt: { uploadId: 'u1', fileName: 'bill.pdf', contentType: 'application/pdf', sizeBytes: 2048 } })
+    expect(call.body).toMatchObject({
+      type: 'travel',
+      amountPaise: 64_050,
+      description: 'Auto fare to the science fair',
+      receipt: { uploadId: 'u1', fileName: 'bill.pdf', contentType: 'application/pdf', sizeBytes: 2048 },
+    })
     expect(idempotencyKey(call)).toBeTruthy()
   })
 
   it('a refused claim drops the cached upload: the retry gets a fresh ticket and key', async () => {
     await setup('teacher')
     let tickets = 0
-    server.on('POST', '/v1/hr/claims/receipt-uploads', () => ({ status: 201, body: { uploadId: `u${++tickets}`, method: 'PUT', url: UPLOAD_URL, headers: {}, expiresAt: '2026-12-07T10:00:00Z' } }))
-    server.on('POST', '/v1/hr/claims', () => ({ status: 422, body: { error: { code: 'validation_failed', message: 'no' } } }))
+    server.on('POST', '/v1/hr/claims/receipt-uploads', () => ({
+      status: 201,
+      body: {
+        uploadId: `u${++tickets}`,
+        method: 'PUT',
+        url: UPLOAD_URL,
+        headers: {},
+        expiresAt: '2026-12-07T10:00:00Z',
+      },
+    }))
+    server.on('POST', '/v1/hr/claims', () => ({
+      status: 422,
+      body: { error: { code: 'validation_failed', message: 'no' } },
+    }))
     await open('teacher', 'claims')
     await screen.findByRole('button', { name: 'Submit reimbursement' })
     await press('Submit reimbursement')
@@ -398,7 +478,10 @@ describe('Me: claims', () => {
   it('lists claims and opens a receipt through its signed link', async () => {
     await setup('teacher')
     server.on('GET', '/v1/hr/claims/me', () => ({ status: 200, body: { ...noClaims, items: [claim()] } }))
-    server.on('GET', '/v1/hr/claims/c-1/receipt', () => ({ status: 200, body: { url: 'https://files.example.test/bill.pdf?sig=1', expiresAt: '2026-12-07T10:05:00Z' } }))
+    server.on('GET', '/v1/hr/claims/c-1/receipt', () => ({
+      status: 200,
+      body: { url: 'https://files.example.test/bill.pdf?sig=1', expiresAt: '2026-12-07T10:05:00Z' },
+    }))
     const open_ = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined)
     await open('teacher', 'claims')
     expect(await screen.findByText('CLM-0037 · Travel')).toBeTruthy()

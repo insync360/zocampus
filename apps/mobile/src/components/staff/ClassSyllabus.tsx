@@ -18,7 +18,8 @@ interface ClassSyllabusProps {
   days: Pick<SyllabusPlanList, 'today'>
 }
 
-const range = (c: Pick<ApiChapter, 'targetStart' | 'targetEnd'>) => `${formatDayMonth(parseISODate(c.targetStart))} – ${formatDayMonth(parseISODate(c.targetEnd))}`
+const range = (c: Pick<ApiChapter, 'targetStart' | 'targetEnd'>) =>
+  `${formatDayMonth(parseISODate(c.targetStart))} – ${formatDayMonth(parseISODate(c.targetEnd))}`
 
 export function ClassSyllabus({ plan, label, days }: ClassSyllabusProps) {
   const t = useT('teacher')
@@ -29,7 +30,8 @@ export function ClassSyllabus({ plan, label, days }: ClassSyllabusProps) {
 
   const behind = isBehind(plan.gap)
   const stale = isStale(plan.lastUpdated, days.today)
-  const gapLabel = plan.gap > 0 ? t('gap.behind', { n: plan.gap }) : plan.gap < 0 ? t('gap.ahead', { n: -plan.gap }) : t('gap.onTrack')
+  const gapLabel =
+    plan.gap > 0 ? t('gap.behind', { n: plan.gap }) : plan.gap < 0 ? t('gap.ahead', { n: -plan.gap }) : t('gap.onTrack')
 
   return (
     <View style={styles.list}>
@@ -41,7 +43,12 @@ export function ClassSyllabus({ plan, label, days }: ClassSyllabusProps) {
         <Text variant="body" weight="semibold">
           {t('native.staff.class.progressNow', { actual: plan.actualPct, expected: plan.expectedPct })}
         </Text>
-        <View style={styles.track} accessible accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: plan.actualPct }}>
+        <View
+          style={styles.track}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: 100, now: plan.actualPct }}
+        >
           <View style={[styles.fill, { width: `${plan.actualPct}%`, backgroundColor: accent }]} />
           <View style={[styles.mark, { left: `${plan.expectedPct}%` }]} />
         </View>
@@ -87,7 +94,14 @@ const styles = StyleSheet.create({
   list: { gap: 10 },
   summary: { gap: 10 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  track: { height: 10, borderRadius: 5, backgroundColor: colors.paper2, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  track: {
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.paper2,
+    borderWidth: 1,
+    borderColor: colors.line,
+    overflow: 'hidden',
+  },
   fill: { height: '100%' },
   mark: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.ink },
   row: {

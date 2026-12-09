@@ -70,7 +70,10 @@ describe('mark attendance', () => {
     const server = await signedInStaff()
     server.on('POST', '/v1/attendance/registers', () => {
       if (!online) throw new TypeError('Network request failed')
-      return { status: 201, body: submittedRegister({ markedBy: { staffId: 'st-priya', employeeId: 'T1', name: 'Priya Sharma' } }) }
+      return {
+        status: 201,
+        body: submittedRegister({ markedBy: { staffId: 'st-priya', employeeId: 'T1', name: 'Priya Sharma' } }),
+      }
     })
     await renderStaff(<MarkAttendanceScreen />)
     await signedIn()
@@ -83,7 +86,12 @@ describe('mark attendance', () => {
 
     expect(await screen.findByText('Saved on this phone, will send when online')).toBeTruthy()
     expect(mockBack).toHaveBeenCalled()
-    const saved = JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]') as { kind: string; target: string; idempotencyKey: string; body: unknown }[]
+    const saved = JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]') as {
+      kind: string
+      target: string
+      idempotencyKey: string
+      body: unknown
+    }[]
     expect(saved).toHaveLength(1)
     expect(saved[0]).toMatchObject({
       kind: 'register',
@@ -112,12 +120,20 @@ describe('mark attendance', () => {
 
   it('already submitted shows marked by', async () => {
     let theirs = false
-    const server = await signedInStaff({ open: () => (theirs ? openRegister({ register: submittedRegister() }) : openRegister()) })
+    const server = await signedInStaff({
+      open: () => (theirs ? openRegister({ register: submittedRegister() }) : openRegister()),
+    })
     server.on('POST', '/v1/attendance/registers', () => {
       theirs = true
       return {
         status: 409,
-        body: { error: { code: 'conflict', message: 'This register was already submitted.', details: { reason: 'already_submitted', registerId: 'reg-1', markedBy: 'Ravi Kumar', markedAt: '09:20' } } },
+        body: {
+          error: {
+            code: 'conflict',
+            message: 'This register was already submitted.',
+            details: { reason: 'already_submitted', registerId: 'reg-1', markedBy: 'Ravi Kumar', markedAt: '09:20' },
+          },
+        },
       }
     })
     await renderStaff(<MarkAttendanceScreen />)
@@ -137,7 +153,10 @@ describe('mark attendance', () => {
 
   it('correction requires reason', async () => {
     const server = await signedInStaff({ open: () => openRegister({ register: submittedRegister() }) })
-    server.on('POST', '/v1/attendance/registers/reg-1/corrections', () => ({ status: 200, body: submittedRegister({ corrections: 1 }) }))
+    server.on('POST', '/v1/attendance/registers/reg-1/corrections', () => ({
+      status: 200,
+      body: submittedRegister({ corrections: 1 }),
+    }))
     await renderStaff(<MarkAttendanceScreen />)
     await signedIn()
     expect(await screen.findByText('This register is submitted and read-only. Use Edit to correct it.')).toBeTruthy()
@@ -196,9 +215,15 @@ describe('mark attendance', () => {
     await fireEvent.press(await row('Aarav K'))
     await fireEvent.press(screen.getByRole('button', { name: 'Submit attendance (3)' }))
     await act(async () => fireEvent.press(await screen.findByRole('button', { name: 'Submit' })))
-    await waitFor(async () => expect(JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]')).toHaveLength(2))
+    await waitFor(async () =>
+      expect(JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]')).toHaveLength(2),
+    )
 
-    const saved = JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]') as { target: string; idempotencyKey: string; label: string }[]
+    const saved = JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]') as {
+      target: string
+      idempotencyKey: string
+      label: string
+    }[]
     expect(saved.map((i) => [i.target, i.label])).toEqual([
       ['sec-9b:2026-12-07:3', '9-B · Period 3'],
       ['sec-10a:2026-12-07:2', '10-A · Period 2'],

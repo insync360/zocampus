@@ -37,7 +37,11 @@ export function useMyRequests() {
 export function useMergeRequest(): (r: PrivacyRequest) => void {
   const client = useQueryClient()
   return useCallback(
-    (r) => client.setQueryData<PrivacyRequest[]>(MY_REQUESTS_KEY, (current) => [r, ...(current ?? []).filter((x) => x.id !== r.id)]),
+    (r) =>
+      client.setQueryData<PrivacyRequest[]>(MY_REQUESTS_KEY, (current) => [
+        r,
+        ...(current ?? []).filter((x) => x.id !== r.id),
+      ]),
     [client],
   )
 }
@@ -61,7 +65,8 @@ export function pendingQuestions(me: MyPrivacy): Question[] {
   const out: Question[] = []
   for (const child of me.children) {
     for (const purpose of me.purposes.filter(isChildPurpose)) {
-      if (open(child.consents[purpose])) out.push({ key: `${purpose}:${child.studentId}`, purpose, studentId: child.studentId, child: child.name })
+      if (open(child.consents[purpose]))
+        out.push({ key: `${purpose}:${child.studentId}`, purpose, studentId: child.studentId, child: child.name })
     }
   }
   for (const purpose of me.purposes.filter((p) => !isChildPurpose(p))) {

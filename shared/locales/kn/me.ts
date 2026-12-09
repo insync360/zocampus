@@ -162,7 +162,8 @@ const kn: Translation<typeof en> = {
   'native.staff.me.title': 'ನಾನು',
   'native.staff.me.tab.timetable': 'ವೇಳಾಪಟ್ಟಿ',
   'native.staff.me.noRecord': 'ಇನ್ನೂ ಸಿಬ್ಬಂದಿ ದಾಖಲೆ ಇಲ್ಲ',
-  'native.staff.me.noRecordBody': 'ಕಚೇರಿ ನಿಮ್ಮನ್ನು ಸಿಬ್ಬಂದಿ ಪಟ್ಟಿಗೆ ಸೇರಿಸಿದಾಗ ನಿಮ್ಮ ರಜೆ, ವೇತನ ಪಟ್ಟಿ ಮತ್ತು ಕ್ಲೇಮ್‌ಗಳು ಇಲ್ಲಿ ಕಾಣುತ್ತವೆ.',
+  'native.staff.me.noRecordBody':
+    'ಕಚೇರಿ ನಿಮ್ಮನ್ನು ಸಿಬ್ಬಂದಿ ಪಟ್ಟಿಗೆ ಸೇರಿಸಿದಾಗ ನಿಮ್ಮ ರಜೆ, ವೇತನ ಪಟ್ಟಿ ಮತ್ತು ಕ್ಲೇಮ್‌ಗಳು ಇಲ್ಲಿ ಕಾಣುತ್ತವೆ.',
   'native.staff.me.needsNetwork': 'ಇದಕ್ಕೆ ಆನ್‌ಲೈನ್ ಇರಬೇಕು. ಫೋನ್‌ಗೆ ಸಂಪರ್ಕ ಸಿಕ್ಕಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'native.staff.me.failed': 'ಅದು ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'native.staff.me.problem.bad_dates': 'ರಜೆಯ ಮೊದಲ ಮತ್ತು ಕೊನೆಯ ದಿನವನ್ನು ಅದೇ ಕ್ರಮದಲ್ಲಿ ಆರಿಸಿ.',

@@ -74,7 +74,9 @@ export const createExamBody = z
   .refine((b) => new Set(b.sectionIds).size === b.sectionIds.length, 'A class is chosen twice.')
   .refine((b) => {
     // By id, and by typed name ignoring case (the server also refuses a name that turns out to be a chosen id).
-    const keys = b.subjects.map((s) => ('subjectId' in s ? `id:${s.subjectId}` : `name:${subjectNameKey(s.subjectName)}`))
+    const keys = b.subjects.map((s) =>
+      'subjectId' in s ? `id:${s.subjectId}` : `name:${subjectNameKey(s.subjectName)}`,
+    )
     return new Set(keys).size === keys.length
   }, 'A subject is chosen twice.')
 

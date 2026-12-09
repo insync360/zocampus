@@ -20,7 +20,10 @@ export default function MarkAttendanceScreen() {
   const sectionId = params.sectionId ?? ''
   const open = useOpenRegister(sectionId && date ? { sectionId, date, ...(period ? { period } : {}) } : null)
   const timetable = useMyTimetable(date)
-  const slot = period && date && timetable.data ? teacherPeriodsOn(timetable.data, date).find((p) => p.sectionId === sectionId && p.period === period) : undefined
+  const slot =
+    period && date && timetable.data
+      ? teacherPeriodsOn(timetable.data, date).find((p) => p.sectionId === sectionId && p.period === period)
+      : undefined
   const subject = slot ? labelsFrom(timetable.data, undefined).subject(slot.subjectId) : undefined
   const notFound = open.isError && (open.error as { status?: number } | null)?.status === 404
 
@@ -30,7 +33,13 @@ export default function MarkAttendanceScreen() {
       {!sectionId || notFound || (open.data && open.data.roster.length === 0) ? (
         <EmptyState title={t('mark.notFoundTitle')} description={t('mark.notFoundDesc')} />
       ) : (
-        <Loadable status={open.status === 'success' && today && me.data ? 'success' : open.status === 'error' ? 'error' : 'pending'} error={open.error} retry={() => void open.refetch()}>
+        <Loadable
+          status={
+            open.status === 'success' && today && me.data ? 'success' : open.status === 'error' ? 'error' : 'pending'
+          }
+          error={open.error}
+          retry={() => void open.refetch()}
+        >
           {open.data && today && me.data ? (
             <MarkRegister
               // Fresh local state (marks, Idempotency-Keys) for every register, and again when the register itself changes

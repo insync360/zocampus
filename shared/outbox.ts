@@ -93,7 +93,11 @@ export async function drainQueue<I, R>(items: readonly I[], steps: DrainSteps<I,
 }
 
 /** The drain proper; returns the index it stopped at (items.length when it went through them all). */
-async function drainUntilKept<I, R>(items: readonly I[], steps: DrainSteps<I, R>, outcomes: DrainOutcome<I, R>[]): Promise<number> {
+async function drainUntilKept<I, R>(
+  items: readonly I[],
+  steps: DrainSteps<I, R>,
+  outcomes: DrainOutcome<I, R>[],
+): Promise<number> {
   for (const [index, item] of items.entries()) {
     if (steps.expired(item)) {
       await steps.remove(item)
@@ -176,7 +180,8 @@ export interface OutboxItem {
 }
 
 /** An item as enqueued: createdAt (now) and attempts (0) are filled in when left out. */
-export type NewOutboxItem = Omit<OutboxItem, 'createdAt' | 'attempts'> & Partial<Pick<OutboxItem, 'createdAt' | 'attempts'>>
+export type NewOutboxItem = Omit<OutboxItem, 'createdAt' | 'attempts'> &
+  Partial<Pick<OutboxItem, 'createdAt' | 'attempts'>>
 
 /** Where the outbox lives on the device: the whole list, read and written at once. */
 export interface OutboxStore {
@@ -225,13 +230,26 @@ export interface OutboxDeps {
 
 /** Whether an enqueue repeats the waiting item's write exactly (key, kind, target and body). */
 export function sameBody(a: OutboxItem, b: NewOutboxItem): boolean {
-  return a.idempotencyKey === b.idempotencyKey && a.kind === b.kind && a.target === b.target && JSON.stringify(a.body) === JSON.stringify(b.body)
+  return (
+    a.idempotencyKey === b.idempotencyKey &&
+    a.kind === b.kind &&
+    a.target === b.target &&
+    JSON.stringify(a.body) === JSON.stringify(b.body)
+  )
 }
 
 const DONE = new Set(['sent', 'taken', 'resolved'])
 const FAILED = new Set(['refused', 'expired'])
 
-export function createOutbox({ store, send, now = Date.now, confirm, strict = true, lane = () => 0, ready = () => true }: OutboxDeps) {
+export function createOutbox({
+  store,
+  send,
+  now = Date.now,
+  confirm,
+  strict = true,
+  lane = () => 0,
+  ready = () => true,
+}: OutboxDeps) {
   // Every read-modify-write of the store runs one at a time, so an enqueue during a flush is never lost.
   let chain: Promise<unknown> = Promise.resolve()
   const locked = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -254,7 +272,9 @@ export function createOutbox({ store, send, now = Date.now, confirm, strict = tr
     await update((all) => all.filter((i) => own(i) || !expired(i)))
     // An item made in another of this person's roles is held (kept, unsent) until a session in that role flushes.
     // An item backing off (ready false) is held too, unless it has expired (it then leaves as usual).
-    const items = (await mine(who)).filter((i) => (!i.role || !who.role || i.role === who.role || expired(i)) && (ready(i) || expired(i)))
+    const items = (await mine(who)).filter(
+      (i) => (!i.role || !who.role || i.role === who.role || expired(i)) && (ready(i) || expired(i)),
+    )
     const steps: DrainSteps<OutboxItem, unknown> = {
       expired,
       confirm,
@@ -264,7 +284,13 @@ export function createOutbox({ store, send, now = Date.now, confirm, strict = tr
     }
     const lanes = [...new Set(items.map(lane))].sort((a, b) => a - b)
     const outcomes: DrainOutcome<OutboxItem>[] = []
-    for (const l of lanes) outcomes.push(...(await drainQueue(items.filter((i) => lane(i) === l), steps)))
+    for (const l of lanes)
+      outcomes.push(
+        ...(await drainQueue(
+          items.filter((i) => lane(i) === l),
+          steps,
+        )),
+      )
     const sent = outcomes.filter((o) => DONE.has(o.kind)).map((o) => o.item.id)
     const failed = outcomes.filter((o) => FAILED.has(o.kind)).map((o) => o.item.id)
     const left = new Set([...sent, ...failed])
@@ -282,9 +308,14 @@ export function createOutbox({ store, send, now = Date.now, confirm, strict = tr
       update((all) => {
         const waiting = all.find((x) => x.id === item.id)
         if (waiting && strict && !sameBody(waiting, item)) {
-          throw new Error(`Outbox item ${item.id} is already waiting with another write: use a new Idempotency-Key for a changed body.`)
+          throw new Error(
+            `Outbox item ${item.id} is already waiting with another write: use a new Idempotency-Key for a changed body.`,
+          )
         }
-        return [...all.filter((x) => x.id !== item.id), { ...item, createdAt: item.createdAt ?? now(), attempts: item.attempts ?? 0 }]
+        return [
+          ...all.filter((x) => x.id !== item.id),
+          { ...item, createdAt: item.createdAt ?? now(), attempts: item.attempts ?? 0 },
+        ]
       }),
     /** This person's waiting items, oldest first. */
     pending: (who: OutboxIdentity): Promise<OutboxItem[]> => mine(who),

@@ -140,6 +140,7 @@ export default {
   'native.learning.tt.cover': 'Cover: {name}',
   'native.learning.tt.period': 'Period {n}',
   'native.learning.tt.nowA11y': '{subject}, period {n}, in progress now',
-  'native.learning.tt.noSection': 'The school has not placed {name} in a class yet. The timetable appears once it does.',
+  'native.learning.tt.noSection':
+    'The school has not placed {name} in a class yet. The timetable appears once it does.',
   'native.learning.tt.dayLabel': '{weekday} {date}',
 } satisfies Dict

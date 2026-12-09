@@ -273,7 +273,10 @@ export function rangesOverlap(a: { from: string; to: string }, b: { from: string
 /** Which rule a leave request's dates break on `today` (the screens translate it), or null. */
 export type LeaveDatesProblemKind = 'order' | 'span' | 'past' | 'future'
 
-export function leaveDatesProblemKind(range: { from: string; to: string }, today: string): LeaveDatesProblemKind | null {
+export function leaveDatesProblemKind(
+  range: { from: string; to: string },
+  today: string,
+): LeaveDatesProblemKind | null {
   if (range.to < range.from) return 'order'
   if (daysBetween(range.from, range.to) > LEAVE_MAX_SPAN_DAYS) return 'span'
   if (daysBetween(range.from, today) > LEAVE_PAST_DAYS) return 'past'

@@ -13,18 +13,22 @@ export function OutboxBanner() {
   if (!pending.length) return <OutboxReports />
   return (
     <>
-    <OutboxReports />
-    <View style={styles.banner} accessibilityRole="summary" accessibilityLiveRegion="polite">
-      <View style={styles.text}>
-        <Text variant="body" weight="semibold">
-          {t('native.staff.outbox.waiting', { count: pending.length })}
-        </Text>
-        <Text variant="caption" tone="ink2">
-          {t('native.staff.outbox.waitingDesc')}
-        </Text>
+      <OutboxReports />
+      <View style={styles.banner} accessibilityRole="summary" accessibilityLiveRegion="polite">
+        <View style={styles.text}>
+          <Text variant="body" weight="semibold">
+            {t('native.staff.outbox.waiting', { count: pending.length })}
+          </Text>
+          <Text variant="caption" tone="ink2">
+            {t('native.staff.outbox.waitingDesc')}
+          </Text>
+        </View>
+        <Button
+          label={t('native.staff.outbox.sendNow')}
+          tone="secondary"
+          onPress={() => void flushNow().catch(() => undefined)}
+        />
       </View>
-      <Button label={t('native.staff.outbox.sendNow')} tone="secondary" onPress={() => void flushNow().catch(() => undefined)} />
-    </View>
     </>
   )
 }

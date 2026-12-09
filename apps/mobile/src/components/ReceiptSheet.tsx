@@ -38,7 +38,10 @@ export function ReceiptSheet({ childId, receipt, onClose }: ReceiptSheetProps) {
                   {t('native.fees.cancelledReceipt')}
                 </Text>
               ) : null}
-              <Row label={t('native.fees.studentLabel')} value={r.student.sectionLabel ? `${r.student.name} · ${r.student.sectionLabel}` : r.student.name} />
+              <Row
+                label={t('native.fees.studentLabel')}
+                value={r.student.sectionLabel ? `${r.student.name} · ${r.student.sectionLabel}` : r.student.name}
+              />
               <Row
                 label={t('native.fees.issuedOn')}
                 value={`${formatDate(parseISODate(r.issuedOn), { year: true, lang })}, ${formatTime(istClock(r.issuedAt))}`}
@@ -46,9 +49,13 @@ export function ReceiptSheet({ childId, receipt, onClose }: ReceiptSheetProps) {
               <Row label={t('pay.paidBy')} value={t(`mode.${r.mode}`)} />
               <Row label={t('pay.towards')} value={r.head} />
               {r.lines.length > 1
-                ? r.lines.map((line) => <Row key={line.label} label={line.label} value={rupeesOfPaise(line.amountPaise)} />)
+                ? r.lines.map((line) => (
+                    <Row key={line.label} label={line.label} value={rupeesOfPaise(line.amountPaise)} />
+                  ))
                 : null}
-              {r.balanceAfterPaise !== undefined ? <Row label={t('pay.balanceDue')} value={rupeesOfPaise(Math.max(0, r.balanceAfterPaise))} /> : null}
+              {r.balanceAfterPaise !== undefined ? (
+                <Row label={t('pay.balanceDue')} value={rupeesOfPaise(Math.max(0, r.balanceAfterPaise))} />
+              ) : null}
               <Row label={t('native.fees.collectedBy')} value={r.collectedByName} />
             </View>
           ) : null}

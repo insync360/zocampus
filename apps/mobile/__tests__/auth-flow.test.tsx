@@ -50,7 +50,6 @@ async function signedInAs(role: 'parent' | 'teacher', name: string) {
   server.on('GET', '/v1/me', () => ({ status: 200, body: me(name, role) }))
 }
 
-
 /** Staff land on Today (app/(staff)); the person and Sign out are on the Me tab. */
 async function openStaffMe() {
   await fireEvent.press(await screen.findByRole('button', { name: /^Me/ }))

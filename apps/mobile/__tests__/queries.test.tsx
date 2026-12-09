@@ -13,7 +13,15 @@ const NEW_QUERY = query({
   status: 'open',
   raisedAt: '2026-09-10T07:40:00.000Z',
   updatedAt: '2026-09-10T07:40:00.000Z',
-  messages: [{ id: 'q31-m1', from: 'parent', author: 'Suresh Sharma', text: 'The bus was late three days this week.', sentAt: '2026-09-10T07:40:00.000Z' }],
+  messages: [
+    {
+      id: 'q31-m1',
+      from: 'parent',
+      author: 'Suresh Sharma',
+      text: 'The bus was late three days this week.',
+      sentAt: '2026-09-10T07:40:00.000Z',
+    },
+  ],
 })
 
 async function raise(text = 'The bus was late three days this week.') {
@@ -48,7 +56,11 @@ describe('queries', () => {
     // It opens, as on the web.
     expect(await screen.findByText('Q-1031 · Transport')).toBeTruthy()
     const [call] = server.callsTo('POST', '/v1/queries')
-    expect(call?.body).toEqual({ studentId: 'c1', category: 'Transport', text: 'The bus was late three days this week.' })
+    expect(call?.body).toEqual({
+      studentId: 'c1',
+      category: 'Transport',
+      text: 'The bus was late three days this week.',
+    })
     expect(call?.headers['idempotency-key']).toBeTruthy()
 
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }))
@@ -68,7 +80,13 @@ describe('queries', () => {
 
   it('reply appends', async () => {
     server.on('POST', '/v1/queries/q24/messages', () => {
-      const message = { id: 'q24-m2', from: 'parent' as const, author: 'Suresh Sharma', text: 'Any update on this?', sentAt: '2026-09-10T07:40:00.000Z' }
+      const message = {
+        id: 'q24-m2',
+        from: 'parent' as const,
+        author: 'Suresh Sharma',
+        text: 'Any update on this?',
+        sentAt: '2026-09-10T07:40:00.000Z',
+      }
       const q = server.state.queries.find((x) => x.id === 'q24')!
       q.messages.push(message)
       q.updatedAt = message.sentAt

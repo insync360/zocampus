@@ -60,7 +60,11 @@ export function Question({
 }
 
 /** What a parent is told about an optional use for a child: on or off, and why (the web's consentEffectLines). */
-export function consentEffectLines(t: TFunction, view: ChildConsentView | undefined, own: ConsentState | undefined): string[] {
+export function consentEffectLines(
+  t: TFunction,
+  view: ChildConsentView | undefined,
+  own: ConsentState | undefined,
+): string[] {
   if (!view) return []
   if (view.allowed) return [t('effect.on')]
   const lines: string[] = []

@@ -24,13 +24,26 @@ import type { OutboxItem } from '@shared/outbox'
 import { admissionsApi } from '../client'
 import { asyncStorageOutboxStore, discardOutboxItem, enqueueOutbox, flushOutbox, useOutboxState } from './outbox'
 import { cameraLeftovers, deletePhoto, keptPhotos } from './visitDevice'
-import { clearBackoff, forgetUpload, loadRefusedVisits, markDiscarded, peekRefusedVisit, takeRefusedVisit, useRefusedVisits, visitBodyOf, type RefusedReason, type RefusedVisit, type VisitOutboxBody } from './visitOutbox'
+import {
+  clearBackoff,
+  forgetUpload,
+  loadRefusedVisits,
+  markDiscarded,
+  peekRefusedVisit,
+  takeRefusedVisit,
+  useRefusedVisits,
+  visitBodyOf,
+  type RefusedReason,
+  type RefusedVisit,
+  type VisitOutboxBody,
+} from './visitOutbox'
 
 export const ADMISSIONS_KEY = ['admissions'] as const
 export const myLeadsKey = [...ADMISSIONS_KEY, 'leads', 'mine'] as const
 export const leadKey = (id: string) => [...ADMISSIONS_KEY, 'lead', id] as const
 export const leadVisitsKey = (id: string) => [...ADMISSIONS_KEY, 'lead', id, 'visits'] as const
-export const myVisitsKey = (staffId: string | null, date: string) => [...ADMISSIONS_KEY, 'visits', staffId, date] as const
+export const myVisitsKey = (staffId: string | null, date: string) =>
+  [...ADMISSIONS_KEY, 'visits', staffId, date] as const
 
 /** GET /leads?mine=1: only what the server says is mine (one page: a field person's own leads stay well under it). */
 export function useMyLeads() {
@@ -96,7 +109,8 @@ export function useMoveLead(id: string) {
   const client = useQueryClient()
   const key = useRef(newIdempotencyKey())
   return useMutation({
-    mutationFn: (change: { stage: 'contacted' } | { stage: 'lost'; lostReason: string }) => admissionsApi.updateLead(id, change, key.current),
+    mutationFn: (change: { stage: 'contacted' } | { stage: 'lost'; lostReason: string }) =>
+      admissionsApi.updateLead(id, change, key.current),
     onSuccess: (lead) => {
       key.current = newIdempotencyKey()
       client.setQueryData(leadKey(id), lead)
@@ -142,13 +156,20 @@ export interface VisitDraft {
 }
 
 /** The outbox item a visit is saved as: kind 'visit', never expiring, keyed by its clientId. */
-export function visitOutboxDraft(d: VisitDraft): Omit<OutboxItem, 'userId' | 'schoolId' | 'role' | 'createdAt' | 'attempts'> {
+export function visitOutboxDraft(
+  d: VisitDraft,
+): Omit<OutboxItem, 'userId' | 'schoolId' | 'role' | 'createdAt' | 'attempts'> {
   const input: VisitInput = {
     lead: d.lead,
     visit: {
       clientId: d.clientId,
       photoUploadId: null,
-      consent: { given: d.consent.given, parentName: d.consent.given ? d.consent.parentName : null, version: CONSENT_VERSION, lang: d.consent.lang },
+      consent: {
+        given: d.consent.given,
+        parentName: d.consent.given ? d.consent.parentName : null,
+        version: CONSENT_VERSION,
+        lang: d.consent.lang,
+      },
       lat: d.fix.lat,
       lng: d.fix.lng,
       accuracyM: d.fix.accuracyM,
@@ -192,7 +213,8 @@ export async function saveVisit(d: VisitDraft): Promise<void> {
   const draft = visitOutboxDraft(d)
   const { input } = draft.body as VisitOutboxBody
   const checked = visitBody.safeParse(input)
-  if (!checked.success) throw new VisitInvalidError(checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`))
+  if (!checked.success)
+    throw new VisitInvalidError(checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`))
   await enqueueOutbox(draft)
   void flushOutbox().catch(() => undefined)
 }
@@ -213,10 +235,17 @@ export interface WaitingVisit {
 export const isStuck = (item: Pick<OutboxItem, 'createdAt'>, now: number) => now - item.createdAt > VISIT_STUCK_AFTER_MS
 
 /** The signed-in person's visits not on the server yet: refused ones first, then the oldest. */
-export function waitingVisits(pending: readonly OutboxItem[], refused: readonly RefusedVisit[], who: { userId: string; schoolId: string } | null, now: number): WaitingVisit[] {
+export function waitingVisits(
+  pending: readonly OutboxItem[],
+  refused: readonly RefusedVisit[],
+  who: { userId: string; schoolId: string } | null,
+  now: number,
+): WaitingVisit[] {
   if (!who) return []
   const mine = (i: OutboxItem) => i.userId === who.userId && i.schoolId === who.schoolId
-  const stuckOnes: WaitingVisit[] = refused.filter((r) => mine(r.item)).map((r) => ({ id: r.item.id, item: r.item, state: 'refused', reason: r.reason }))
+  const stuckOnes: WaitingVisit[] = refused
+    .filter((r) => mine(r.item))
+    .map((r) => ({ id: r.item.id, item: r.item, state: 'refused', reason: r.reason }))
   const queued: WaitingVisit[] = pending
     .filter((i) => i.kind === 'visit' && mine(i) && !stuckOnes.some((s) => s.id === i.id))
     .map((i) => ({ id: i.id, item: i, state: isStuck(i, now) ? 'stuck' : 'waiting', reason: null }))
@@ -245,7 +274,16 @@ export async function retryVisit(id: string): Promise<void> {
   const refused = await peekRefusedVisit(id)
   if (refused) {
     const { item } = refused
-    await enqueueOutbox({ id: item.id, kind: item.kind, idempotencyKey: item.idempotencyKey, body: item.body, target: item.target, label: item.label, ttlMs: null, createdAt: item.createdAt })
+    await enqueueOutbox({
+      id: item.id,
+      kind: item.kind,
+      idempotencyKey: item.idempotencyKey,
+      body: item.body,
+      target: item.target,
+      label: item.label,
+      ttlMs: null,
+      createdAt: item.createdAt,
+    })
     // Only the entry read: if the resend was refused again meanwhile, that newer refusal stays.
     await takeRefusedVisit(id, refused.at)
   }

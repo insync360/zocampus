@@ -72,7 +72,10 @@ export const CIRCULARS: ApiInboxCircular[] = [
     attachment: { fileName: 'PTM-schedule.pdf', contentType: 'application/pdf', sizeBytes: 1000, hasFile: true },
     templateId: 'tpl-ptm-invite',
     templateVars: { date: '2026-09-12' },
-    translations: { hi: '{student_name} ({class}) की PTM {date} को है।', kn: '{student_name} ({class}) ಅವರ PTM {date} ರಂದು.' },
+    translations: {
+      hi: '{student_name} ({class}) की PTM {date} को है।',
+      kn: '{student_name} ({class}) ಅವರ PTM {date} ರಂದು.',
+    },
   }),
   circular({ id: 'cir-2', title: 'Class 6 picnic', studentIds: ['c2'], sentAt: '2026-09-08T05:30:00.000Z' }),
   circular({ id: 'cir-3', title: 'Sports day', sentAt: '2026-09-01T05:30:00.000Z' }),
@@ -90,8 +93,22 @@ export const THREADS: ApiThread[] = [
     unread: 1,
     lastMessageAt: '2026-09-09T04:00:00.000Z',
     messages: [
-      { id: 'm1', from: 'parent', authorId: 'g1', authorName: 'Suresh Sharma', text: 'Is the test on Monday?', sentAt: '2026-09-09T03:30:00.000Z' },
-      { id: 'm2', from: 'staff', authorId: 's1', authorName: 'Priya Sharma', text: 'Yes, chapters 3 and 4.', sentAt: '2026-09-09T04:00:00.000Z' },
+      {
+        id: 'm1',
+        from: 'parent',
+        authorId: 'g1',
+        authorName: 'Suresh Sharma',
+        text: 'Is the test on Monday?',
+        sentAt: '2026-09-09T03:30:00.000Z',
+      },
+      {
+        id: 'm2',
+        from: 'staff',
+        authorId: 's1',
+        authorName: 'Priya Sharma',
+        text: 'Yes, chapters 3 and 4.',
+        sentAt: '2026-09-09T04:00:00.000Z',
+      },
     ],
   }),
   thread({ student: ANANYA, staff: FARAH }),
@@ -110,7 +127,15 @@ export function query(over: Partial<ApiParentQuery> & { id: string; number: numb
     resolvedAt: null,
     ageHours: 20,
     pill: 'good',
-    messages: [{ id: `${over.id}-m1`, from: 'parent', author: 'Suresh Sharma', text: 'Term 3 receipt is missing.', sentAt: '2026-09-07T05:00:00.000Z' }],
+    messages: [
+      {
+        id: `${over.id}-m1`,
+        from: 'parent',
+        author: 'Suresh Sharma',
+        text: 'Term 3 receipt is missing.',
+        sentAt: '2026-09-07T05:00:00.000Z',
+      },
+    ],
     ...over,
   }
 }
@@ -122,11 +147,61 @@ export const QUERIES: ApiParentQuery[] = [
 ]
 
 export const CALENDAR: ApiCalendarEntry[] = [
-  { id: 'ev-ptm', title: 'Parent-teacher meeting', date: '2026-09-12', endDate: null, type: 'ptm', audience: 'All parents', source: 'event', addedHere: false, holidayKind: null },
-  { id: 'hol-1', title: 'Ganesh Chaturthi', date: '2026-09-14', endDate: null, type: 'holiday', audience: 'Whole school', source: 'holiday', addedHere: false, holidayKind: 'festival' },
-  { id: 'ev-ut2', title: 'Unit Test 2', date: '2026-09-15', endDate: null, type: 'exam', audience: 'Whole school', source: 'event', addedHere: false, holidayKind: null },
-  { id: 'ev-fee', title: 'Term 3 fee due', date: '2026-09-15', endDate: null, type: 'fee_due', audience: 'All parents', source: 'event', addedHere: false, holidayKind: null },
-  { id: 'hol-2', title: 'Dussehra holidays', date: '2026-10-19', endDate: '2026-10-24', type: 'holiday', audience: 'Whole school', source: 'holiday', addedHere: false, holidayKind: 'festival' },
+  {
+    id: 'ev-ptm',
+    title: 'Parent-teacher meeting',
+    date: '2026-09-12',
+    endDate: null,
+    type: 'ptm',
+    audience: 'All parents',
+    source: 'event',
+    addedHere: false,
+    holidayKind: null,
+  },
+  {
+    id: 'hol-1',
+    title: 'Ganesh Chaturthi',
+    date: '2026-09-14',
+    endDate: null,
+    type: 'holiday',
+    audience: 'Whole school',
+    source: 'holiday',
+    addedHere: false,
+    holidayKind: 'festival',
+  },
+  {
+    id: 'ev-ut2',
+    title: 'Unit Test 2',
+    date: '2026-09-15',
+    endDate: null,
+    type: 'exam',
+    audience: 'Whole school',
+    source: 'event',
+    addedHere: false,
+    holidayKind: null,
+  },
+  {
+    id: 'ev-fee',
+    title: 'Term 3 fee due',
+    date: '2026-09-15',
+    endDate: null,
+    type: 'fee_due',
+    audience: 'All parents',
+    source: 'event',
+    addedHere: false,
+    holidayKind: null,
+  },
+  {
+    id: 'hol-2',
+    title: 'Dussehra holidays',
+    date: '2026-10-19',
+    endDate: '2026-10-24',
+    type: 'holiday',
+    audience: 'Whole school',
+    source: 'holiday',
+    addedHere: false,
+    holidayKind: 'festival',
+  },
 ]
 
 export const PTM: ApiFamilyPtm = {
@@ -154,12 +229,20 @@ export interface FamilyState {
 export type Server = ReturnType<typeof fakeServer> & { state: FamilyState }
 
 /** A signed-in parent with both children and the Inbox's data; Rahul is selected. */
-export async function setUpFamily(opts: { language?: 'en' | 'hi' | 'kn'; canMessageNow?: boolean } = {}): Promise<Server> {
+export async function setUpFamily(
+  opts: { language?: 'en' | 'hi' | 'kn'; canMessageNow?: boolean } = {},
+): Promise<Server> {
   await AsyncStorage.clear()
   await clearTokens()
   queryClient.clear()
   usePendingLink.setState({ link: null })
-  usePrefs.setState({ language: opts.language ?? 'en', school: AARAMBH, role: 'parent', roles: ['parent'], selectedChildId: 'c1' })
+  usePrefs.setState({
+    language: opts.language ?? 'en',
+    school: AARAMBH,
+    role: 'parent',
+    roles: ['parent'],
+    selectedChildId: 'c1',
+  })
   await saveTokens(appTokens(1, 'parent'))
   const server = fakeServer()
   server.on('GET', '/v1/app/config', () => ({ status: 200, body: { minVersionCode: 1 } }))
@@ -192,12 +275,14 @@ export async function setUpFamily(opts: { language?: 'en' | 'hi' | 'kn'; canMess
       limit: 100,
     },
   }))
-  const state: FamilyState = JSON.parse(JSON.stringify({
-    inbox: { entries: CIRCULARS, unread: CIRCULARS.filter((c) => c.unread).length },
-    threads: { threads: THREADS, canMessageNow: opts.canMessageNow ?? true },
-    queries: QUERIES,
-    ptms: [PTM],
-  })) as FamilyState
+  const state: FamilyState = JSON.parse(
+    JSON.stringify({
+      inbox: { entries: CIRCULARS, unread: CIRCULARS.filter((c) => c.unread).length },
+      threads: { threads: THREADS, canMessageNow: opts.canMessageNow ?? true },
+      queries: QUERIES,
+      ptms: [PTM],
+    }),
+  ) as FamilyState
   server.on('GET', '/v1/circulars/inbox', () => ({ status: 200, body: state.inbox }))
   server.on('GET', '/v1/threads', () => ({ status: 200, body: state.threads }))
   server.on('POST', '/v1/threads/th1/read', () => ({ status: 200, body: { id: 'th1', unread: 0 } }))

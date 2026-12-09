@@ -40,15 +40,28 @@ function TabLabel({ color, children, script }: { color: ColorValue; children: st
  * screenOptions for a role's Tabs. At the default font size the bar is the navigator's own; with a larger font it is
  * taller by the label's extra line height (the safe-area inset is added back, as the navigator would).
  */
-export function tabBarOptions(opts: { accent: string; script: Script; fontScale: number; bottomInset: number }): BottomTabNavigationOptions {
+export function tabBarOptions(opts: {
+  accent: string
+  script: Script
+  fontScale: number
+  bottomInset: number
+}): BottomTabNavigationOptions {
   const scale = Math.min(Math.max(opts.fontScale, 1), TAB_LABEL_MAX_SCALE)
   const extra = Math.ceil(LABEL_LINE * (scale - 1))
   return {
     headerShown: false,
     tabBarActiveTintColor: opts.accent,
     tabBarInactiveTintColor: colors.ink3,
-    tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line, ...(extra > 0 ? { height: BAR_HEIGHT + extra + opts.bottomInset } : null) },
-    tabBarLabel: ({ color, children }) => <TabLabel color={color} script={opts.script}>{children}</TabLabel>,
+    tabBarStyle: {
+      backgroundColor: colors.paper,
+      borderTopColor: colors.line,
+      ...(extra > 0 ? { height: BAR_HEIGHT + extra + opts.bottomInset } : null),
+    },
+    tabBarLabel: ({ color, children }) => (
+      <TabLabel color={color} script={opts.script}>
+        {children}
+      </TabLabel>
+    ),
     tabBarButton: TabButton,
     sceneStyle: { backgroundColor: colors.paper2 },
   }

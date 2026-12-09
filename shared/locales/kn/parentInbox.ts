@@ -16,7 +16,10 @@ const kn: Translation<typeof en> = {
   'circulars.empty.title': 'ಇನ್ನೂ ಯಾವುದೇ ಸುತ್ತೋಲೆ ಇಲ್ಲ',
   'circulars.empty.description': 'ಶಾಲೆಯ ಸೂಚನೆಗಳು ಕಳುಹಿಸಿದ ತಕ್ಷಣ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'circulars.count': { one: '{count} ಸುತ್ತೋಲೆ', other: '{count} ಸುತ್ತೋಲೆಗಳು' },
-  'circulars.countUnread': { one: '{count} ಸುತ್ತೋಲೆ · {unread} ಓದಿಲ್ಲ', other: '{count} ಸುತ್ತೋಲೆಗಳು · {unread} ಓದಿಲ್ಲ' },
+  'circulars.countUnread': {
+    one: '{count} ಸುತ್ತೋಲೆ · {unread} ಓದಿಲ್ಲ',
+    other: '{count} ಸುತ್ತೋಲೆಗಳು · {unread} ಓದಿಲ್ಲ',
+  },
   'circulars.unreadSr': 'ಓದಿಲ್ಲ: ',
   'circulars.from': '{name} ಅವರಿಂದ · {when}',
   'circulars.fromName': '{name} ಅವರಿಂದ',
@@ -97,7 +100,8 @@ const kn: Translation<typeof en> = {
   'gallery.downloadedDesc': '{album}, ಫೋಟೋ {n}',
   'gallery.keys': 'ಫೋಟೋಗಳ ನಡುವೆ ಸಾಗಲು ← ಮತ್ತು → ಬಳಸಿ.',
 
-  'queries.intro': 'ಶುಲ್ಕ, ಸಾರಿಗೆ ಅಥವಾ ಶೈಕ್ಷಣಿಕ ಪ್ರಶ್ನೆಗಳು ಸರಿಯಾದ ತಂಡಕ್ಕೆ ತಲುಪುತ್ತವೆ. ಹೆಚ್ಚಿನವುಗಳಿಗೆ 2 ಶಾಲಾ ದಿನಗಳಲ್ಲಿ ಉತ್ತರ ಸಿಗುತ್ತದೆ.',
+  'queries.intro':
+    'ಶುಲ್ಕ, ಸಾರಿಗೆ ಅಥವಾ ಶೈಕ್ಷಣಿಕ ಪ್ರಶ್ನೆಗಳು ಸರಿಯಾದ ತಂಡಕ್ಕೆ ತಲುಪುತ್ತವೆ. ಹೆಚ್ಚಿನವುಗಳಿಗೆ 2 ಶಾಲಾ ದಿನಗಳಲ್ಲಿ ಉತ್ತರ ಸಿಗುತ್ತದೆ.',
   'queries.raise': 'ಪ್ರಶ್ನೆ ಕೇಳಿ',
   'queries.tableLabel': 'ನನ್ನ ಪ್ರಶ್ನೆಗಳು',
   'queries.col.ticket': 'ಟಿಕೆಟ್',

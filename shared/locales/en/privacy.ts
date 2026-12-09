@@ -62,9 +62,11 @@ export default {
   'kind.correction': 'Correct my data',
   'kind.erasure': 'Delete my child’s data',
   'kind.grievance': 'Complaint',
-  'kindHelp.access': 'The school prepares a file with everything it holds about you and your children. You download it here.',
+  'kindHelp.access':
+    'The school prepares a file with everything it holds about you and your children. You download it here.',
   'kindHelp.correction': 'Tell the school what is wrong and what it should be.',
-  'kindHelp.erasure': 'Ask the school to delete a child’s records. The school reviews every request, and will tell you what it has to keep and why.',
+  'kindHelp.erasure':
+    'Ask the school to delete a child’s records. The school reviews every request, and will tell you what it has to keep and why.',
   'kindHelp.grievance': 'Tell the school what went wrong. The grievance officer will look into it.',
 
   'status.open': 'Sent',

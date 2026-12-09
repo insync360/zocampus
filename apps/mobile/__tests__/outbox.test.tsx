@@ -69,7 +69,9 @@ afterEach(() => {
   resetOutboxForTests()
   queryClient.clear()
   // RN's Jest mock of AppState is a bare jest.fn: put a no-op back rather than restoring it.
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
 })
 
 /** Sets who is signed in and waits for the flush that starts (so it doesn't pick up items enqueued next). */
@@ -78,17 +80,27 @@ async function signedIn(identity: { userId: string; schoolId: string; role?: str
   await act(async () => void (await flushOutbox()))
 }
 
-const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+)
 
 const keysSent = () => server.callsTo('POST', '/v1/attendance/registers').map((c) => c.headers['idempotency-key'])
-const saved = async () => JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]') as { id: string; userId: string }[]
+const saved = async () =>
+  JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]') as { id: string; userId: string }[]
 
 describe('staff outbox', () => {
   it('queued register sends once on reconnect with the same key', async () => {
     online = false
     const { result } = await renderHook(() => useOutbox(), { wrapper })
     await waitFor(() => expect(useOutboxState.getState().identity).toEqual(PRIYA))
-    await act(() => result.current.enqueue({ kind: 'register', idempotencyKey: 'k-reg', body: REGISTER, target: 'sec-10a:2026-12-07:morning' }))
+    await act(() =>
+      result.current.enqueue({
+        kind: 'register',
+        idempotencyKey: 'k-reg',
+        body: REGISTER,
+        target: 'sec-10a:2026-12-07:morning',
+      }),
+    )
     expect(result.current.pending.map((i) => i.id)).toEqual(['k-reg'])
     expect((await saved()).map((i) => i.id)).toEqual(['k-reg'])
 
@@ -114,8 +126,28 @@ describe('staff outbox', () => {
     await AsyncStorage.setItem(
       OUTBOX_STORAGE_KEY,
       JSON.stringify([
-        { id: 'ravi-1', kind: 'register', userId: 'u-ravi', schoolId: 'aarambh', idempotencyKey: 'ravi-1', body: REGISTER, target: 't', createdAt: Date.now(), attempts: 0 },
-        { id: 'vidya-1', kind: 'register', userId: 'u-priya', schoolId: 'vidya', idempotencyKey: 'vidya-1', body: REGISTER, target: 't', createdAt: Date.now(), attempts: 0 },
+        {
+          id: 'ravi-1',
+          kind: 'register',
+          userId: 'u-ravi',
+          schoolId: 'aarambh',
+          idempotencyKey: 'ravi-1',
+          body: REGISTER,
+          target: 't',
+          createdAt: Date.now(),
+          attempts: 0,
+        },
+        {
+          id: 'vidya-1',
+          kind: 'register',
+          userId: 'u-priya',
+          schoolId: 'vidya',
+          idempotencyKey: 'vidya-1',
+          body: REGISTER,
+          target: 't',
+          createdAt: Date.now(),
+          attempts: 0,
+        },
       ]),
     )
     await signedIn(PRIYA)
@@ -137,7 +169,9 @@ describe('staff outbox', () => {
     await act(async () => usePrefs.getState().clearSession())
     expect(useOutboxState.getState().identity).toBeNull()
     expect(await flushOutbox()).toBeNull()
-    await expect(enqueueOutbox({ kind: 'checkOut', idempotencyKey: 'k-out', body: {}, target: '2026-12-07' })).rejects.toThrow()
+    await expect(
+      enqueueOutbox({ kind: 'checkOut', idempotencyKey: 'k-out', body: {}, target: '2026-12-07' }),
+    ).rejects.toThrow()
     expect((await saved()).map((i) => i.id)).toEqual(['k-in'])
   })
 
@@ -145,12 +179,26 @@ describe('staff outbox', () => {
     server.on('POST', '/v1/attendance/staff-days/me/check-in', () => ({ status: 200, body: {} }))
     server.on('POST', '/v1/attendance/registers/reg-9/corrections', () => ({ status: 200, body: {} }))
     await signedIn(PRIYA)
-    await enqueueOutbox({ kind: 'checkIn', idempotencyKey: 'k-in', body: { date: '2026-12-07' }, target: '2026-12-07', createdAt: Date.now() - 2 })
-    await enqueueOutbox({ kind: 'correction', idempotencyKey: 'k-cor', body: { reason: 'wrong', changes: [] }, target: 'reg-9', createdAt: Date.now() - 1 })
+    await enqueueOutbox({
+      kind: 'checkIn',
+      idempotencyKey: 'k-in',
+      body: { date: '2026-12-07' },
+      target: '2026-12-07',
+      createdAt: Date.now() - 2,
+    })
+    await enqueueOutbox({
+      kind: 'correction',
+      idempotencyKey: 'k-cor',
+      body: { reason: 'wrong', changes: [] },
+      target: 'reg-9',
+      createdAt: Date.now() - 1,
+    })
     await act(async () => void (await flushOutbox()))
     const checkIn = server.callsTo('POST', '/v1/attendance/staff-days/me/check-in')
     expect(checkIn.map((c) => [c.headers['idempotency-key'], c.body])).toEqual([['k-in', { date: '2026-12-07' }]])
-    expect(server.callsTo('POST', '/v1/attendance/registers/reg-9/corrections').map((c) => c.headers['idempotency-key'])).toEqual(['k-cor'])
+    expect(
+      server.callsTo('POST', '/v1/attendance/registers/reg-9/corrections').map((c) => c.headers['idempotency-key']),
+    ).toEqual(['k-cor'])
   })
 
   it('a successful API response flushes waiting items', async () => {
@@ -221,6 +269,8 @@ describe('staff outbox', () => {
     await signedIn(PRIYA)
     online = false
     await enqueueOutbox({ kind: 'register', idempotencyKey: 'k-same', body: REGISTER, target: 't' })
-    await expect(enqueueOutbox({ kind: 'register', idempotencyKey: 'k-same', body: { ...REGISTER, period: 2 }, target: 't' })).rejects.toThrow(/new Idempotency-Key/)
+    await expect(
+      enqueueOutbox({ kind: 'register', idempotencyKey: 'k-same', body: { ...REGISTER, period: 2 }, target: 't' }),
+    ).rejects.toThrow(/new Idempotency-Key/)
   })
 })

@@ -113,7 +113,12 @@ function mergeQuery(list: ApiParentQuery[], fresh: ApiParentQuery): ApiParentQue
   return list.map((q) => (q.id === fresh.id ? { ...known, ...fresh, messages } : q))
 }
 
-export function useRaiseQuery(): (body: { studentId: string; category: QueryCategory; text: string; draft: string }) => Promise<ApiParentQuery> {
+export function useRaiseQuery(): (body: {
+  studentId: string
+  category: QueryCategory
+  text: string
+  draft: string
+}) => Promise<ApiParentQuery> {
   const client = useQueryClient()
   return useCallback(
     async ({ studentId, category, text, draft }) => {
@@ -157,7 +162,10 @@ export function useCalendar(today: string) {
 }
 
 /** Each event once, on its first day in the month ("2026-09"), grouped by that day in date order. */
-export function agendaByDay(entries: ApiCalendarEntry[] | undefined, month: string): { day: string; events: ApiCalendarEntry[] }[] {
+export function agendaByDay(
+  entries: ApiCalendarEntry[] | undefined,
+  month: string,
+): { day: string; events: ApiCalendarEntry[] }[] {
   const first = `${month}-01`
   const last = `${month}-31`
   const byDay = new Map<string, ApiCalendarEntry[]>()
@@ -206,8 +214,12 @@ export function useBookPtm(): (entry: ChildPtm, childId: string, time: string) =
     async ({ ptm, teacher }, childId, time) => {
       const body = { studentId: childId, staffId: teacher.id, time }
       try {
-        const fresh = await runWrite(`book ${ptm.eventId} ${childId} ${teacher.id} ${time}`, (key) => threadsApi.book(ptm.eventId, body, key))
-        client.setQueryData<ApiFamilyPtm[]>(INBOX_KEYS.ptms, (list) => list?.map((p) => (p.eventId === fresh.eventId ? fresh : p)))
+        const fresh = await runWrite(`book ${ptm.eventId} ${childId} ${teacher.id} ${time}`, (key) =>
+          threadsApi.book(ptm.eventId, body, key),
+        )
+        client.setQueryData<ApiFamilyPtm[]>(INBOX_KEYS.ptms, (list) =>
+          list?.map((p) => (p.eventId === fresh.eventId ? fresh : p)),
+        )
         return 'booked'
       } catch (error) {
         if (isTaken(error)) return 'taken'

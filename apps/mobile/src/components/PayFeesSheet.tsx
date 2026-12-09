@@ -6,7 +6,14 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { ApiError } from '@shared/api/client'
 import { MIN_ONLINE_PAISE } from '@shared/fee-online'
 import { rupeesOfPaise } from '@shared/fee-ledger'
-import { amountError, OpenOrderPendingError, parseAmountPaise, startPayment, type OrderStatus, type StartedPayment } from '../data/pay'
+import {
+  amountError,
+  OpenOrderPendingError,
+  parseAmountPaise,
+  startPayment,
+  type OrderStatus,
+  type StartedPayment,
+} from '../data/pay'
 import { useT } from '../i18n'
 import { CheckoutUnavailableError } from '../payments/razorpay'
 import { colors, modules, radii, sizes } from '../theme'
@@ -15,7 +22,8 @@ import { Button, Card, Sheet, Text, TextField } from '../ui'
 /** Paise as the amount field shows it: "20000", or "20000.50". */
 const fieldText = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2))
 
-const isOffline = (error: unknown) => error instanceof ApiError && (error.code === 'network_error' || error.code === 'timeout')
+const isOffline = (error: unknown) =>
+  error instanceof ApiError && (error.code === 'network_error' || error.code === 'timeout')
 /** No answer reached us (offline, a timeout, the server busy): a retry must reuse the same Idempotency-Key. */
 const unanswered = (error: unknown) =>
   error instanceof ApiError && (isOffline(error) || error.status >= 500 || error.status === 429 || error.status === 0)
@@ -118,7 +126,8 @@ export function PayFeesSheet(props: PayFeesSheetProps) {
   }
 
   const chips: [string, number][] = [[t('pay.fullDue'), duePaise]]
-  if (nextInstalment && nextInstalment.remainingPaise !== duePaise) chips.push([nextInstalment.name, nextInstalment.remainingPaise])
+  if (nextInstalment && nextInstalment.remainingPaise !== duePaise)
+    chips.push([nextInstalment.name, nextInstalment.remainingPaise])
 
   return (
     <Sheet visible={visible} onClose={() => (pending ? undefined : onClose())} title={t('pay.title.pay')}>
@@ -148,7 +157,12 @@ export function PayFeesSheet(props: PayFeesSheetProps) {
                   onPress={() => change(fieldText(value))}
                   style={[styles.chip, on && styles.chipOn]}
                 >
-                  <Text variant="caption" weight="semibold" tone={on ? 'accent' : 'ink2'} accent={modules.finance.color}>
+                  <Text
+                    variant="caption"
+                    weight="semibold"
+                    tone={on ? 'accent' : 'ink2'}
+                    accent={modules.finance.color}
+                  >
                     {`${label} · ${rupeesOfPaise(value)}`}
                   </Text>
                 </Pressable>
@@ -174,7 +188,9 @@ export function PayFeesSheet(props: PayFeesSheetProps) {
             </Text>
           ) : null}
           <Button
-            label={pending ? t('pay.starting') : paise ? t('payAmount', { amount: rupeesOfPaise(paise) }) : t('pay.pay')}
+            label={
+              pending ? t('pay.starting') : paise ? t('payAmount', { amount: rupeesOfPaise(paise) }) : t('pay.pay')
+            }
             onPress={() => void submit()}
             loading={pending}
           />
@@ -245,7 +261,11 @@ export function PaymentStatusCard({ status, childName, onDismiss, onViewReceipt 
           ) : null}
         </View>
         {order.receiptId && order.receiptNo ? (
-          <Button tone="secondary" label={t('pay.viewReceipt')} onPress={() => onViewReceipt(order.receiptId as string, order.receiptNo as string)} />
+          <Button
+            tone="secondary"
+            label={t('pay.viewReceipt')}
+            onPress={() => onViewReceipt(order.receiptId as string, order.receiptNo as string)}
+          />
         ) : null}
         <Button tone="secondary" label={c('done')} onPress={onDismiss} />
       </Card>
@@ -280,7 +300,15 @@ export function PaymentStatusCard({ status, childName, onDismiss, onViewReceipt 
 const styles = StyleSheet.create({
   body: { gap: 16, paddingBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  chip: { borderWidth: 1, borderColor: colors.line, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, minHeight: sizes.control, justifyContent: 'center' },
+  chip: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: sizes.control,
+    justifyContent: 'center',
+  },
   chipOn: { borderColor: modules.finance.color, backgroundColor: modules.finance.tint },
   note: { gap: 4, backgroundColor: colors.paper2, borderRadius: radii.control, padding: 12 },
   card: { gap: 12 },

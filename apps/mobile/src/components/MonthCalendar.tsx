@@ -18,13 +18,26 @@ export function Dot({ kind, size = 10, testID }: { kind: DayKind; size?: number;
       <View
         testID={testID}
         accessible={false}
-        style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: colors.good, overflow: 'hidden' }}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: 1,
+          borderColor: colors.good,
+          overflow: 'hidden',
+        }}
       >
         <View style={{ width: size / 2, height: size, backgroundColor: colors.good }} />
       </View>
     )
   }
-  return <View testID={testID} accessible={false} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: DOT_COLOR[dot] }} />
+  return (
+    <View
+      testID={testID}
+      accessible={false}
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: DOT_COLOR[dot] }}
+    />
+  )
 }
 
 export interface MonthCalendarProps {
@@ -64,7 +77,13 @@ export function MonthCalendar({ month, today, days, leaves, holidays, selected, 
           const isToday = iso === today
           const name = formatDate(date, { lang })
           const inner = (
-            <View style={[styles.day, isToday && { borderColor: accent, borderWidth: 2 }, selected === iso && styles.selected]}>
+            <View
+              style={[
+                styles.day,
+                isToday && { borderColor: accent, borderWidth: 2 },
+                selected === iso && styles.selected,
+              ]}
+            >
               <Text variant="label" tone={kind ? 'ink' : 'ink3'} style={styles.center}>
                 {date.getDate()}
               </Text>

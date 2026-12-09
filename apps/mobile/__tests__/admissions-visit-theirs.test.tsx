@@ -35,25 +35,41 @@ afterEach(async () => {
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 
 it("someone else's family: no family questions, the parent said no, saved as the lead's id alone", async () => {
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
   const server = await signedInField()
   server.on('GET', `/v1/admissions/leads/${LEAD_ID}`, () => ({
     status: 200,
-    body: { id: LEAD_ID, childName: 'Aarohi Rao', classApplying: 'Class 1', ownerName: 'Ravi Kumar', readOnly: true, visits: [visit()] },
+    body: {
+      id: LEAD_ID,
+      childName: 'Aarohi Rao',
+      classApplying: 'Class 1',
+      ownerName: 'Ravi Kumar',
+      readOnly: true,
+      visits: [visit()],
+    },
   }))
   server.on('POST', '/v1/admissions/visits', () => fail(503, 'service_unavailable'))
   goodDevice()
   await renderRouter('./app', { initialUrl: `/admissions/visit?leadId=${LEAD_ID}` })
-  expect(await screen.findByText('This family is with someone else at the school. Your visit is added to it; its details stay as they are.')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'This family is with someone else at the school. Your visit is added to it; its details stay as they are.',
+    ),
+  ).toBeTruthy()
   await settle(server)
-  for (const label of ["Child's name", "Parent's name", "Parent's mobile"]) expect(screen.queryByLabelText(label)).toBeNull()
+  for (const label of ["Child's name", "Parent's name", "Parent's mobile"])
+    expect(screen.queryByLabelText(label)).toBeNull()
   await fireEvent.press(button('Continue'))
   await screen.findByTestId('consent-text')
   await fireEvent.press(button('Parent said no to the photo'))
   await screen.findByText('How did the visit go?')
   await fireEvent.press(button('Not at home'))
   await fireEvent.press(button('Save visit'))
-  await waitFor(async () => expect(JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]')).toHaveLength(1))
+  await waitFor(async () =>
+    expect(JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY)) ?? '[]')).toHaveLength(1),
+  )
   const [item] = JSON.parse((await AsyncStorage.getItem(OUTBOX_STORAGE_KEY))!) as OutboxItem[]
   expect((item!.body as VisitOutboxBody).input.lead).toEqual({ id: LEAD_ID })
   expect(item!.label).toBe('Aarohi Rao · Class 1')

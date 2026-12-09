@@ -4,7 +4,14 @@
 import { useRouter } from 'expo-router'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { formatDate, formatDateLong, formatDayMonth, formatTime, parseISODate } from '@shared/format'
-import { canMarkAttendance, registerTarget, useMyLeave, useMyThreads, useSchoolClock, useUpcomingEvents } from '../../data/staff/attendance'
+import {
+  canMarkAttendance,
+  registerTarget,
+  useMyLeave,
+  useMyThreads,
+  useSchoolClock,
+  useUpcomingEvents,
+} from '../../data/staff/attendance'
 import type { StaffMe } from '../../data/staff/me'
 import { findRegister, useTodayRegisters } from '../../data/staff/registers'
 import { useT } from '../../i18n'
@@ -66,7 +73,8 @@ export function TeacherToday({ me }: { me: StaffMe }) {
             </Text>
             {day.schoolDay && day.periods.length ? (
               day.periods.map((p) => {
-                const state = p.endTime && p.endTime <= now ? 'past' : p.startTime && p.startTime <= now ? 'now' : 'next'
+                const state =
+                  p.endTime && p.endTime <= now ? 'past' : p.startTime && p.startTime <= now ? 'now' : 'next'
                 const register = today ? findRegister(day.summaries, p.sectionId, today, p.period) : undefined
                 const queued = today ? day.waiting.has(registerTarget(p.sectionId, today, p.period)) : false
                 const title = `${day.labels.section(p.sectionId)} · ${day.labels.subject(p.subjectId)}`
@@ -75,13 +83,21 @@ export function TeacherToday({ me }: { me: StaffMe }) {
                   <View
                     key={`${p.sectionId}:${p.period}`}
                     testID={`period-${p.period}`}
-                    style={[styles.period, state === 'now' && { borderLeftColor: accent, borderLeftWidth: 4 }, state === 'past' && styles.past]}
+                    style={[
+                      styles.period,
+                      state === 'now' && { borderLeftColor: accent, borderLeftWidth: 4 },
+                      state === 'past' && styles.past,
+                    ]}
                   >
                     <View style={styles.periodHead}>
                       <Text variant="caption" tone="ink3">
                         {`${c('periodN', { n: p.period })} · ${p.startTime ? formatTime(p.startTime) : ''}${p.endTime ? `–${formatTime(p.endTime)}` : ''}`}
                       </Text>
-                      {state === 'now' ? <Pill tone="good">{c('now')}</Pill> : state === 'past' ? <Pill tone="neutral">{t('today.done')}</Pill> : null}
+                      {state === 'now' ? (
+                        <Pill tone="good">{c('now')}</Pill>
+                      ) : state === 'past' ? (
+                        <Pill tone="neutral">{t('today.done')}</Pill>
+                      ) : null}
                     </View>
                     <Text variant="body" weight="bold">
                       {title}
@@ -91,20 +107,34 @@ export function TeacherToday({ me }: { me: StaffMe }) {
                         {p.room}
                       </Text>
                     ) : null}
-                    {p.subFor ? <Pill tone="neutral">{t('today.subFor', { name: day.labels.teacher(p.subFor) || t('today.aColleague') })}</Pill> : null}
+                    {p.subFor ? (
+                      <Pill tone="neutral">
+                        {t('today.subFor', { name: day.labels.teacher(p.subFor) || t('today.aColleague') })}
+                      </Pill>
+                    ) : null}
                     {register ? (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={t('today.attMarkedAria', { present: register.counts.present, total: register.counts.total })}
+                        accessibilityLabel={t('today.attMarkedAria', {
+                          present: register.counts.present,
+                          total: register.counts.total,
+                        })}
                         onPress={open}
                         style={styles.pillTarget}
                       >
-                        <Pill tone="good">{t('today.attMarked', { present: register.counts.present, total: register.counts.total })}</Pill>
+                        <Pill tone="good">
+                          {t('today.attMarked', { present: register.counts.present, total: register.counts.total })}
+                        </Pill>
                       </Pressable>
                     ) : queued ? (
                       <Pill tone="warn">{t('mark.queued')}</Pill>
                     ) : canMark ? (
-                      <Button tone={state === 'next' ? 'secondary' : 'primary'} label={t('today.markAttendance')} accessibilityHint={title} onPress={open} />
+                      <Button
+                        tone={state === 'next' ? 'secondary' : 'primary'}
+                        label={t('today.markAttendance')}
+                        accessibilityHint={title}
+                        onPress={open}
+                      />
                     ) : null}
                   </View>
                 )
@@ -137,7 +167,10 @@ export function TeacherToday({ me }: { me: StaffMe }) {
               />
             ) : null}
             {pendingLeave ? (
-              <ListRow title={t('native.staff.today.leaveWaiting', { count: pendingLeave })} onPress={() => router.push({ pathname: '/(staff)/me', params: { tab: 'leave' } })} />
+              <ListRow
+                title={t('native.staff.today.leaveWaiting', { count: pendingLeave })}
+                onPress={() => router.push({ pathname: '/(staff)/me', params: { tab: 'leave' } })}
+              />
             ) : null}
             {approvedAhead.map((r) => (
               <ListRow

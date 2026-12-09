@@ -29,7 +29,8 @@ export function daysBetween(today: string, iso: string): number {
 }
 
 /** The web's rule: bad when overdue, warn on the day and up to 7 days before, nothing further out. */
-export type DuePill = { tone: 'bad'; kind: 'overdue' } | { tone: 'warn'; kind: 'today' } | { tone: 'warn'; kind: 'soon'; days: number }
+export type DuePill =
+  { tone: 'bad'; kind: 'overdue' } | { tone: 'warn'; kind: 'today' } | { tone: 'warn'; kind: 'soon'; days: number }
 
 export function duePill(dueDate: string, today: string): DuePill | null {
   const days = daysBetween(today, dueDate)

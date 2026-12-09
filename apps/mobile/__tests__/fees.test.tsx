@@ -20,7 +20,14 @@ beforeAll(() => prefsReady())
 beforeEach(async () => {
   await AsyncStorage.clear()
   await clearTokens()
-  usePrefs.setState({ language: 'en', school: AARAMBH, role: 'parent', roles: ['parent'], selectedChildId: null, openOrder: null })
+  usePrefs.setState({
+    language: 'en',
+    school: AARAMBH,
+    role: 'parent',
+    roles: ['parent'],
+    selectedChildId: null,
+    openOrder: null,
+  })
   await saveTokens(appTokens(1, 'parent'))
   server = fakeServer()
   globalThis.fetch = server.fetch as unknown as typeof fetch
@@ -114,7 +121,20 @@ describe('fees screen', () => {
   })
 
   it('nothing due shows all fees paid', async () => {
-    serveParent(server, account({ instalments: [instalment({ name: 'Term 3', dueDate: '2026-12-08', remainingPaise: 0, paidPaise: 2_000_000, status: 'paid' })] }))
+    serveParent(
+      server,
+      account({
+        instalments: [
+          instalment({
+            name: 'Term 3',
+            dueDate: '2026-12-08',
+            remainingPaise: 0,
+            paidPaise: 2_000_000,
+            status: 'paid',
+          }),
+        ],
+      }),
+    )
     await renderScreen(<ParentFees />)
     expect(await screen.findByText('All fees paid')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Pay / })).toBeNull()
@@ -129,7 +149,14 @@ describe('fees screen', () => {
 
   it('long Kannada text wraps without hiding the pay action', async () => {
     usePrefs.setState({ language: 'kn' })
-    serveParent(server, account({ instalments: [instalment({ name: 'Term 3 — ಶಾಲಾ ಶುಲ್ಕದ ಮೂರನೇ ಕಂತು ಮತ್ತು ಸಾರಿಗೆ ಶುಲ್ಕ ಸೇರಿ', dueDate: '2026-12-08' })] }))
+    serveParent(
+      server,
+      account({
+        instalments: [
+          instalment({ name: 'Term 3 — ಶಾಲಾ ಶುಲ್ಕದ ಮೂರನೇ ಕಂತು ಮತ್ತು ಸಾರಿಗೆ ಶುಲ್ಕ ಸೇರಿ', dueDate: '2026-12-08' }),
+        ],
+      }),
+    )
     await renderScreen(<ParentFees />)
     expect(within(await screen.findByTestId('pay-action')).getByRole('button')).toBeTruthy()
     // No text on the screen is cut to a fixed number of lines.

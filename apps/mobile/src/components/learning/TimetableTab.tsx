@@ -45,7 +45,12 @@ export function TimetableTab({ child }: { child: Child }) {
   const now = useSchoolNow()
   const query = useSectionTimetable(child.id, child.sectionId, today)
   if (!child.sectionId) {
-    return <EmptyState title={t('timetable.empty.title')} description={t('native.learning.tt.noSection', { name: child.name })} />
+    return (
+      <EmptyState
+        title={t('timetable.empty.title')}
+        description={t('native.learning.tt.noSection', { name: child.name })}
+      />
+    )
   }
   return (
     <Loadable status={query.status} error={query.error} retry={() => void query.refetch()}>
@@ -72,7 +77,10 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
   const weekMonday = week === 0 ? monday : dateOfDay(monday, 8)
   const date = dateOfDay(weekMonday, day)
 
-  const slots = useMemo(() => data.slots.filter((s) => s.day === day).sort((a, b) => a.period - b.period), [data.slots, day])
+  const slots = useMemo(
+    () => data.slots.filter((s) => s.day === day).sort((a, b) => a.period - b.period),
+    [data.slots, day],
+  )
   const current = date === now.date ? periodAt(data.bells, now.time) : null
 
   if (data.slots.length === 0) {
@@ -111,7 +119,10 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
           const iso = dateOfDay(weekMonday, d)
           const selected = d === day
           const isToday = iso === now.date
-          const label = t('native.learning.tt.dayLabel', { weekday: weekdayName(d, 'long', lang), date: formatDate(parseISODate(iso), { lang }) })
+          const label = t('native.learning.tt.dayLabel', {
+            weekday: weekdayName(d, 'long', lang),
+            date: formatDate(parseISODate(iso), { lang }),
+          })
           return (
             <Pressable
               key={d}
@@ -127,18 +138,27 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
               <Text variant="label" weight="bold" tone={selected ? 'onAccent' : 'ink'}>
                 {Number(iso.slice(8, 10))}
               </Text>
-              {isToday ? <View style={[styles.dot, { backgroundColor: selected ? colors.paper : accent }]} accessible={false} /> : null}
+              {isToday ? (
+                <View style={[styles.dot, { backgroundColor: selected ? colors.paper : accent }]} accessible={false} />
+              ) : null}
             </Pressable>
           )
         })}
       </View>
 
       {slots.length === 0 ? (
-        <EmptyState title={t('native.learning.tt.none', { day: weekdayName(day, 'long', lang) })} description={t('native.learning.tt.noneBody')} />
+        <EmptyState
+          title={t('native.learning.tt.none', { day: weekdayName(day, 'long', lang) })}
+          description={t('native.learning.tt.noneBody')}
+        />
       ) : (
         slots.map((s) => {
-          const cover = data.substitutions.find((x) => x.date === date && x.period === s.period && x.sectionId === s.sectionId)
-          const teacher = cover ? t('native.learning.tt.cover', { name: teacherName(cover.substituteId) }) : teacherName(s.teacherId)
+          const cover = data.substitutions.find(
+            (x) => x.date === date && x.period === s.period && x.sectionId === s.sectionId,
+          )
+          const teacher = cover
+            ? t('native.learning.tt.cover', { name: teacherName(cover.substituteId) })
+            : teacherName(s.teacherId)
           const isNow = current === s.period
           const subject = subjectName(s.subjectId)
           const roomText = room(s.room)
@@ -146,13 +166,14 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
           const end = s.endTime || data.bells.find((b) => b.period === s.period)?.endTime
           const time = start && end ? `${formatTime(start)} – ${formatTime(end)}` : ''
           return (
-            <Card
-              key={s.id}
-              style={[styles.period, isNow && { borderColor: accent, borderWidth: 2 }]}
-            >
+            <Card key={s.id} style={[styles.period, isNow && { borderColor: accent, borderWidth: 2 }]}>
               <View
                 accessible
-                accessibilityLabel={isNow ? t('native.learning.tt.nowA11y', { subject, n: s.period }) : `${t('native.learning.tt.period', { n: s.period })}, ${subject}, ${teacher}, ${time}`}
+                accessibilityLabel={
+                  isNow
+                    ? t('native.learning.tt.nowA11y', { subject, n: s.period })
+                    : `${t('native.learning.tt.period', { n: s.period })}, ${subject}, ${teacher}, ${time}`
+                }
                 style={styles.periodBody}
               >
                 <View style={styles.line}>

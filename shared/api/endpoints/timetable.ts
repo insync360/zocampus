@@ -25,13 +25,18 @@ export interface Range {
 export function createTimetableApi(client: EndpointClient) {
   return {
     school: (range: Range) => client.get<SchoolTimetable>('/v1/timetable', { query: { ...range } }),
-    section: (id: string, range: Range) => client.get<SectionTimetable>(`/v1/timetable/sections/${id}`, { query: { ...range } }),
+    section: (id: string, range: Range) =>
+      client.get<SectionTimetable>(`/v1/timetable/sections/${id}`, { query: { ...range } }),
     mine: (range: Range) => client.get<TeacherTimetable>('/v1/timetable/me', { query: { ...range } }),
     substitutions: (date: string) => client.get<ApiSubstitution[]>('/v1/timetable/substitutions', { query: { date } }),
     freeTeachers: (date: string, period: number, subjectId: string) =>
       client.get<FreeTeacher[]>('/v1/timetable/free-teachers', { query: { date, period, subjectId } }),
     saveCells: (body: CellsBody) => client.put<CellsSaved>('/v1/timetable/cells', body),
-    setSubjectTeacher: (body: SubjectTeacherBody) => client.put<ApiSubjectTeacher | (Omit<ApiSubjectTeacher, 'teacherId'> & { teacherId: null })>('/v1/timetable/subject-teachers', body),
+    setSubjectTeacher: (body: SubjectTeacherBody) =>
+      client.put<ApiSubjectTeacher | (Omit<ApiSubjectTeacher, 'teacherId'> & { teacherId: null })>(
+        '/v1/timetable/subject-teachers',
+        body,
+      ),
     saveSettings: (body: TimetableSettingsBody) => client.put<TimetableSettingsBody>('/v1/timetable/settings', body),
     assignSubstitute: (body: NewSubstitutionBody) => client.post<ApiSubstitution>('/v1/timetable/substitutions', body),
     removeSubstitute: (id: string) => client.delete<{ id: string }>(`/v1/timetable/substitutions/${id}`),

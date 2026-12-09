@@ -35,7 +35,11 @@ const natural = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: tr
 /** "1,250 parents" / "72 staff" / "3 numbers". */
 export function reachText(reach: Pick<CircularReach, 'unit' | 'recipients'>, t: TFunction): string {
   const count = formatNumber(reach.recipients)
-  return reach.unit === 'staff' ? t('circular.reach.staff', { count }) : reach.unit === 'numbers' ? t('circular.reach.numbers', { count: reach.recipients }) : t('circular.reach.parents', { count: reach.recipients })
+  return reach.unit === 'staff'
+    ? t('circular.reach.staff', { count })
+    : reach.unit === 'numbers'
+      ? t('circular.reach.numbers', { count: reach.recipients })
+      : t('circular.reach.parents', { count: reach.recipients })
 }
 
 export function SendCircularSheet({ onClose }: { onClose: () => void }) {
@@ -53,7 +57,8 @@ export function SendCircularSheet({ onClose }: { onClose: () => void }) {
   // The channel is set once, when the school's channels are in (WhatsApp, as the web panel, when the school has it;
   // else the app), and then only the person changes it: it never switches by itself to a paid channel.
   useEffect(() => {
-    if (channelPick === null && channelsQuery.data) setChannelPick(channelChoices(channelsQuery.data).includes('whatsapp') ? 'whatsapp' : 'app')
+    if (channelPick === null && channelsQuery.data)
+      setChannelPick(channelChoices(channelsQuery.data).includes('whatsapp') ? 'whatsapp' : 'app')
   }, [channelPick, channelsQuery.data])
   const channel: ChannelChoice = channelPick ?? 'app'
   const [title, setTitle] = useState('')
@@ -74,7 +79,10 @@ export function SendCircularSheet({ onClose }: { onClose: () => void }) {
   const audienceChips = [
     { key: 'all_parents' as AudienceChoice, label: t('circular.audience.allParents') },
     { key: 'all_staff' as AudienceChoice, label: t('circular.audience.allStaff') },
-    ...sections.map((s) => ({ key: `section:${s.id}` as AudienceChoice, label: t('circular.audience.class', { section: s.label }) })),
+    ...sections.map((s) => ({
+      key: `section:${s.id}` as AudienceChoice,
+      label: t('circular.audience.class', { section: s.label }),
+    })),
   ]
   const shownAudience = audienceChips.find((a) => a.key === audience)?.label ?? (spec ? audienceLabel(spec) : '')
 
@@ -90,10 +98,18 @@ export function SendCircularSheet({ onClose }: { onClose: () => void }) {
     if (sending.current || !spec) return
     sending.current = true
     try {
-      const sent = await send.mutateAsync({ body: { title: title.trim(), body: body.trim(), audience: spec, channels }, key: key.current() })
+      const sent = await send.mutateAsync({
+        body: { title: title.trim(), body: body.trim(), audience: spec, channels },
+        key: key.current(),
+      })
       onClose()
-      const reach = estimate.data ? { unit: estimate.data.unit, recipients: sent.stats?.recipients ?? estimate.data.recipients } : null
-      toast.show(`${t('circular.sent')}\n${t('native.staff.principal.today.sentDesc', { audience: shownAudience, reach: reach ? reachText(reach, t) : '' })}`, 'success')
+      const reach = estimate.data
+        ? { unit: estimate.data.unit, recipients: sent.stats?.recipients ?? estimate.data.recipients }
+        : null
+      toast.show(
+        `${t('circular.sent')}\n${t('native.staff.principal.today.sentDesc', { audience: shownAudience, reach: reach ? reachText(reach, t) : '' })}`,
+        'success',
+      )
     } catch (error) {
       key.failed(error)
       toast.show(`${t('native.staff.principal.today.notSent')}\n${writeError(error)}`, 'error')
@@ -139,7 +155,10 @@ export function SendCircularSheet({ onClose }: { onClose: () => void }) {
               <ChipRow
                 label={t('native.staff.principal.today.channel')}
                 // The chosen channel stays offered even if a later read of the school's channels leaves it out.
-                chips={[...new Set<ChannelChoice>([...choices, channelPick])].map((k) => ({ key: k, label: t(`native.staff.principal.today.channel.${k}`) }))}
+                chips={[...new Set<ChannelChoice>([...choices, channelPick])].map((k) => ({
+                  key: k,
+                  label: t(`native.staff.principal.today.channel.${k}`),
+                }))}
                 active={channel}
                 onChange={(k) => {
                   edited()
@@ -195,14 +214,21 @@ export function SendCircularSheet({ onClose }: { onClose: () => void }) {
             </Text>
             <Text variant="label">{t('native.staff.principal.estimate')}</Text>
             <EstimateLines estimate={estimate.data} error={estimate.isError ? writeError(estimate.error) : null} />
-            {estimate.isError ? <Button tone="secondary" label={c('retry')} onPress={() => void estimate.refetch()} /> : null}
+            {estimate.isError ? (
+              <Button tone="secondary" label={c('retry')} onPress={() => void estimate.refetch()} />
+            ) : null}
             <Button
               label={t('native.staff.principal.today.sendNow')}
               loading={send.isPending}
               disabled={!estimate.data || estimate.data.recipients === 0}
               onPress={() => void sendNow()}
             />
-            <Button tone="secondary" label={t('native.staff.principal.today.edit')} disabled={send.isPending} onPress={() => setStep('compose')} />
+            <Button
+              tone="secondary"
+              label={t('native.staff.principal.today.edit')}
+              disabled={send.isPending}
+              onPress={() => setStep('compose')}
+            />
           </>
         )}
       </ScrollView>
@@ -218,9 +244,19 @@ function EstimateLines({ estimate: e, error }: { estimate: CircularReach | undef
   const paid = e.whatsapp + e.sms
   return (
     <View style={styles.lines}>
-      <Text variant="body">{t('native.staff.principal.today.reach', { reach: reachText(e, t), inApp: formatNumber(e.inApp) })}</Text>
-      {paid > 0 ? <Text variant="body">{t('native.staff.principal.today.paid', { whatsapp: formatNumber(e.whatsapp), sms: formatNumber(e.sms) })}</Text> : null}
-      <Text variant="body">{e.estimatedPaise > 0 ? t('native.staff.principal.today.cost', { cost: formatINRPaise(e.estimatedPaise / 100) }) : t('circular.costFree')}</Text>
+      <Text variant="body">
+        {t('native.staff.principal.today.reach', { reach: reachText(e, t), inApp: formatNumber(e.inApp) })}
+      </Text>
+      {paid > 0 ? (
+        <Text variant="body">
+          {t('native.staff.principal.today.paid', { whatsapp: formatNumber(e.whatsapp), sms: formatNumber(e.sms) })}
+        </Text>
+      ) : null}
+      <Text variant="body">
+        {e.estimatedPaise > 0
+          ? t('native.staff.principal.today.cost', { cost: formatINRPaise(e.estimatedPaise / 100) })
+          : t('circular.costFree')}
+      </Text>
       {e.notReached > 0 ? (
         <Text variant="caption" tone="ink3">
           {t('native.staff.principal.today.notReached', { count: e.notReached })}
@@ -266,7 +302,14 @@ function WriteWithAi({
         prompt: ask,
         language: languages.includes(lang) ? lang : 'en',
         audience: audience || undefined,
-        ...(current.title.trim() && current.body.trim() ? { current: { title: current.title.slice(0, MAX_CIRCULAR_TITLE), body: current.body.slice(0, MAX_CIRCULAR_BODY) } } : {}),
+        ...(current.title.trim() && current.body.trim()
+          ? {
+              current: {
+                title: current.title.slice(0, MAX_CIRCULAR_TITLE),
+                body: current.body.slice(0, MAX_CIRCULAR_BODY),
+              },
+            }
+          : {}),
       })
       onDraft({ title: result.title, body: result.body })
       setWritten(true)
@@ -281,8 +324,19 @@ function WriteWithAi({
       <Text variant="caption" tone="ink3">
         {writer === 'sample' ? t('native.staff.principal.today.ai.sample') : t('native.staff.principal.today.ai.note')}
       </Text>
-      <TextField label={t('native.staff.principal.today.ai.prompt')} value={prompt} onChangeText={setPrompt} maxLength={MAX_DRAFT_PROMPT} error={error} />
-      <Button tone="secondary" label={t('native.staff.principal.today.ai.write')} loading={draft.isPending} onPress={() => void write()} />
+      <TextField
+        label={t('native.staff.principal.today.ai.prompt')}
+        value={prompt}
+        onChangeText={setPrompt}
+        maxLength={MAX_DRAFT_PROMPT}
+        error={error}
+      />
+      <Button
+        tone="secondary"
+        label={t('native.staff.principal.today.ai.write')}
+        loading={draft.isPending}
+        onPress={() => void write()}
+      />
       {written && !error ? (
         <Text variant="caption" tone="ink2">
           {t('native.staff.principal.today.ai.written')}
@@ -297,7 +351,16 @@ const styles = StyleSheet.create({
   lines: { gap: 4 },
   field: { gap: 6 },
   ai: { gap: 8, padding: 12, borderRadius: radii.card, borderWidth: 1, borderColor: colors.brand },
-  multiline: { minHeight: 120, borderWidth: 1, borderColor: colors.line, borderRadius: radii.control, padding: 12, fontSize: 16, color: colors.ink, textAlignVertical: 'top' },
+  multiline: {
+    minHeight: 120,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.control,
+    padding: 12,
+    fontSize: 16,
+    color: colors.ink,
+    textAlignVertical: 'top',
+  },
   invalid: { borderColor: colors.bad },
   error: { color: colors.bad },
 })

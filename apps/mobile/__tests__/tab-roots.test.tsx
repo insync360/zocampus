@@ -27,7 +27,9 @@ const { mounts } = jest.requireMock<{ mounts: { count: number } }>('../src/ui/Ta
 jest.setTimeout(60_000)
 
 beforeEach(() => {
-  jest.mocked(AppState.addEventListener).mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((() => ({ remove: () => undefined })) as unknown as typeof AppState.addEventListener)
   mounts.count = 0
 })
 

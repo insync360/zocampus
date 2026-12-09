@@ -3,7 +3,13 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { formatDateTime } from '@shared/format'
-import { MAX_MESSAGE_LENGTH, QUERY_CATEGORIES, type ApiParentQuery, type QueryCategory, type QueryStatus } from '@shared/threads'
+import {
+  MAX_MESSAGE_LENGTH,
+  QUERY_CATEGORIES,
+  type ApiParentQuery,
+  type QueryCategory,
+  type QueryStatus,
+} from '@shared/threads'
 import type { Child } from '../../data/children'
 import { istLocal, newDraft } from '../../data/inbox'
 import { useRaiseQuery, useReplyToQuery } from '../../data/inboxThreads'
@@ -95,12 +101,21 @@ export function QueryView({ query, today, onBack }: { query: ApiParentQuery; tod
         {`${query.ref} · ${t(CATEGORY_KEY[query.category])}`}
       </Text>
       <Text variant="caption" tone="ink3">
-        {t('queries.raisedMeta', { child: query.student.firstName, when: formatDateTime(istLocal(query.raisedAt), today) })}
+        {t('queries.raisedMeta', {
+          child: query.student.firstName,
+          when: formatDateTime(istLocal(query.raisedAt), today),
+        })}
       </Text>
       <StatusPill status={query.status} />
       <ChatThread
         today={today}
-        items={query.messages.map((m) => ({ id: m.id, mine: m.from === 'parent', author: m.author, text: m.text, at: istLocal(m.sentAt) }))}
+        items={query.messages.map((m) => ({
+          id: m.id,
+          mine: m.from === 'parent',
+          author: m.author,
+          text: m.text,
+          at: istLocal(m.sentAt),
+        }))}
       />
       <Composer
         sendLabel={t('queries.sendReply')}
@@ -230,7 +245,13 @@ export function RaiseQuerySheet({
           placeholderTextColor={colors.ink3}
           multiline
           textAlignVertical="top"
-          style={[styles.input, { fontFamily: fontFamily[script].regular, borderColor: submitted && errors.text ? colors.bad : colors.line }]}
+          style={[
+            styles.input,
+            {
+              fontFamily: fontFamily[script].regular,
+              borderColor: submitted && errors.text ? colors.bad : colors.line,
+            },
+          ]}
         />
         {submitted && errors.text ? (
           <Text variant="caption" tone="bad" accessibilityRole="alert">
@@ -247,7 +268,13 @@ export function RaiseQuerySheet({
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
   flex: { flex: 1, flexShrink: 1 },
-  row: { gap: 4, minHeight: sizes.control, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  row: {
+    gap: 4,
+    minHeight: sizes.control,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
   pressed: { backgroundColor: colors.paper2 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   form: { gap: 10 },

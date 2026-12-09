@@ -22,13 +22,21 @@ export function StaffThreadList({ threads, onOpen }: { threads: ApiThread[]; onO
   const accent = useRoleAccent()
   const list = teacherThreads({ threads, canMessageNow: true })
   if (list.length === 0) {
-    return <EmptyState title={t('native.staff.students.noMessages.title')} description={t('native.staff.students.noMessages.desc')} />
+    return (
+      <EmptyState
+        title={t('native.staff.students.noMessages.title')}
+        description={t('native.staff.students.noMessages.desc')}
+      />
+    )
   }
   return (
     <View>
       {list.map((th) => {
         const name = parentName(th, teacher('today.messages.parent'))
-        const about = teacher('today.messages.about', { child: th.student.firstName, class: th.student.sectionLabel ?? '' })
+        const about = teacher('today.messages.about', {
+          child: th.student.firstName,
+          class: th.student.sectionLabel ?? '',
+        })
         const last = th.messages.at(-1)
         return (
           <Pressable
@@ -51,7 +59,11 @@ export function StaffThreadList({ threads, onOpen }: { threads: ApiThread[]; onO
                 </Text>
               ) : null}
             </View>
-            {th.unread ? <Pill label={String(th.unread)} fg={colors.paper} bg={accent} /> : th.waiting ? <Pill tone="warn" label={t('native.staff.students.waitingReply')} /> : null}
+            {th.unread ? (
+              <Pill label={String(th.unread)} fg={colors.paper} bg={accent} />
+            ) : th.waiting ? (
+              <Pill tone="warn" label={t('native.staff.students.waitingReply')} />
+            ) : null}
           </Pressable>
         )
       })}
@@ -59,7 +71,17 @@ export function StaffThreadList({ threads, onOpen }: { threads: ApiThread[]; onO
   )
 }
 
-export function StaffThreadView({ thread, canMessageNow, today, onBack }: { thread: ApiThread; canMessageNow: boolean; today: string; onBack: () => void }) {
+export function StaffThreadView({
+  thread,
+  canMessageNow,
+  today,
+  onBack,
+}: {
+  thread: ApiThread
+  canMessageNow: boolean
+  today: string
+  onBack: () => void
+}) {
   const t = useT('teacher')
   const toast = useToast()
   const errorText = useWriteError()
@@ -88,7 +110,13 @@ export function StaffThreadView({ thread, canMessageNow, today, onBack }: { thre
       </View>
       <ChatThread
         today={today}
-        items={thread.messages.map((m) => ({ id: m.id, mine: m.from === 'staff', author: m.authorName || name, text: m.text, at: istLocal(m.sentAt) }))}
+        items={thread.messages.map((m) => ({
+          id: m.id,
+          mine: m.from === 'staff',
+          author: m.authorName || name,
+          text: m.text,
+          at: istLocal(m.sentAt),
+        }))}
       />
       <Composer
         placeholder={t('today.messages.placeholder', { name })}
@@ -113,6 +141,14 @@ export function StaffThreadView({ thread, canMessageNow, today, onBack }: { thre
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
   flex: { flex: 1, flexShrink: 1 },
-  row: { minHeight: sizes.control, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  row: {
+    minHeight: sizes.control,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
   pressed: { backgroundColor: colors.paper2 },
 })

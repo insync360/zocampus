@@ -35,12 +35,18 @@ export function createPrivacyApi(client: EndpointClient) {
     raise: (body: RaiseRequestInput, idempotencyKey?: string) =>
       client.post<PrivacyRequest>('/v1/privacy/me/requests', body, { idempotencyKey }),
     withdraw: (id: string) => client.post<PrivacyRequest>(`/v1/privacy/me/requests/${id}/withdraw`, {}),
-    myExportLink: (id: string, part = 0) => client.post<SignedLink>(`/v1/privacy/me/requests/${id}/export-link`, { part }),
+    myExportLink: (id: string, part = 0) =>
+      client.post<SignedLink>(`/v1/privacy/me/requests/${id}/export-link`, { part }),
     // The school's leaders.
     consents: (
-      query: { q?: string; filter?: 'all' | 'waiting' | 'refused'; includeLeft?: 'true'; page?: number; pageSize?: number } = {},
-    ) =>
-      client.get<ConsentOverview>('/v1/privacy/consents', { query: { ...query } }),
+      query: {
+        q?: string
+        filter?: 'all' | 'waiting' | 'refused'
+        includeLeft?: 'true'
+        page?: number
+        pageSize?: number
+      } = {},
+    ) => client.get<ConsentOverview>('/v1/privacy/consents', { query: { ...query } }),
     paperForm: (body: { fileName: string; contentType: string; sizeBytes: number }) =>
       client.post<{ uploadId: string; url: string; headers: Record<string, string> }>('/v1/privacy/paper-forms', body),
     recordPaper: (body: PaperConsentInput, idempotencyKey?: string) =>
