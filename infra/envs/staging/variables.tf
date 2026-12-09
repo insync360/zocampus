@@ -246,6 +246,12 @@ variable "promote_from_environment" {
   default     = null
 }
 
+variable "github_subject_repository" {
+  description = "The repository as GitHub's OIDC sub claim names it (owner@id/name@id with immutable subjects); empty = github_repository."
+  type        = string
+  default     = ""
+}
+
 variable "github_repository" {
   description = "owner/repo whose GitHub environment of the same name may assume this environment's deploy role."
   type        = string

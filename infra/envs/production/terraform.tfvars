@@ -53,9 +53,11 @@ dns_zone_name   = "zocampus.in"
 ses_domain_name = null
 
 # Deploy role trusted only by repo:insync360/zocampus:environment:production.
-github_repository        = "insync360/zocampus"
-github_subject_mode      = "environment"
-github_allowed_workflows = ["deploy.yml"]
+github_repository = "insync360/zocampus"
+# GitHub sends immutable OIDC subjects for this repository (owner/repo ids; checked 9 Dec 2026).
+github_subject_repository = "insync360@248216871/zocampus@1401248614"
+github_subject_mode       = "environment"
+github_allowed_workflows  = ["deploy.yml"]
 # Promote the exact archives staging verified (read-only access to staging's
 # deploy bucket: server/server-*.tgz and app/app-*.tgz).
 promote_from_environment = "staging"

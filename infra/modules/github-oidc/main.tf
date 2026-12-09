@@ -16,13 +16,15 @@ locals {
   # customised sub claim (include_claim_keys repo, context, job_workflow_ref;
   # see README), which also pins the reusable workflow file and the branch it
   # was loaded from.
+  subject_repository = var.subject_repository != "" ? var.subject_repository : var.repository
+
   subjects = {
     for env, cfg in var.environments : env => (
       var.subject_mode == "environment"
-      ? ["repo:${var.repository}:environment:${env}"]
+      ? ["repo:${local.subject_repository}:environment:${env}"]
       : [
         for wf in cfg.allowed_workflows :
-        "repo:${var.repository}:environment:${env}:job_workflow_ref:${var.repository}/.github/workflows/${wf}@${var.workflow_ref}"
+        "repo:${local.subject_repository}:environment:${env}:job_workflow_ref:${var.repository}/.github/workflows/${wf}@${var.workflow_ref}"
       ]
     )
   }

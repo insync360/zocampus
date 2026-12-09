@@ -56,8 +56,10 @@ dns_zone_name   = "zocampus.in"
 ses_domain_name = null
 
 # Deploy role trusted only by repo:insync360/zocampus:environment:staging.
-github_repository   = "insync360/zocampus"
-github_subject_mode = "environment"
+github_repository = "insync360/zocampus"
+# GitHub sends immutable OIDC subjects for this repository (owner/repo ids; checked 9 Dec 2026).
+github_subject_repository = "insync360@248216871/zocampus@1401248614"
+github_subject_mode       = "environment"
 # Used only in workflow_ref mode: the deploy job and promote-production's
 # "read staging's verified build" job both run in the staging environment.
 github_allowed_workflows = ["deploy.yml", "promote-production.yml"]

@@ -227,6 +227,7 @@ module "github_oidc" {
   source = "../../modules/github-oidc"
 
   repository           = var.github_repository
+  subject_repository   = var.github_subject_repository
   name_prefix          = "school-os"
   create_oidc_provider = false
   oidc_provider_arn    = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"

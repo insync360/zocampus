@@ -80,6 +80,32 @@ run "one_role_per_environment_trusting_only_that_environment" {
   }
 }
 
+run "immutable_subjects_trust_the_repository_by_id" {
+  command = plan
+
+  variables {
+    subject_repository = "insync360@248216871/zocampus@1401248614"
+  }
+
+  assert {
+    condition = (
+      jsondecode(data.aws_iam_policy_document.trust["staging"].json).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]
+      == "repo:insync360@248216871/zocampus@1401248614:environment:staging"
+    )
+    error_message = "with subject_repository set, the staging role must trust the immutable subject only"
+  }
+}
+
+run "subject_repository_must_carry_ids" {
+  command = plan
+
+  variables {
+    subject_repository = "insync360/zocampus"
+  }
+
+  expect_failures = [var.subject_repository]
+}
+
 run "permissions_are_scoped_to_the_environment_resources" {
   command = plan
 

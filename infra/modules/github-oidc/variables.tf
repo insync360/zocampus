@@ -1,3 +1,18 @@
+variable "subject_repository" {
+  description = <<-EOT
+    The repository as it appears in the OIDC sub claim, when that differs from owner/name. A repository using GitHub's
+    immutable subjects (use_immutable_subject) sends owner@<owner id>/name@<repo id>, which survives renames and can't be
+    claimed by a recreated repository of the same name. Empty means var.repository.
+  EOT
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.subject_repository == "" || can(regex("^[A-Za-z0-9_.-]+@[0-9]+/[A-Za-z0-9_.-]+@[0-9]+$", var.subject_repository))
+    error_message = "subject_repository must be empty or look like owner@<id>/name@<id>."
+  }
+}
+
 variable "repository" {
   description = "GitHub repository (owner/name) whose deploy jobs may assume the roles."
   type        = string
