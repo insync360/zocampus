@@ -56,9 +56,14 @@ export function isSchoolRole(value: unknown): value is SchoolRole {
 
 export type SignInMethod = 'otp' | 'password'
 
-/** Parents sign in with a code; the code proves the phone only, so it never unlocks a staff role. */
+/**
+ * The roles a sign-in method opens. A code proves the phone only, so it never unlocks a staff role. A password never
+ * opens the parent side ("parent side by code only", owner, 9 Dec 2026): a person who is staff and a parent uses the
+ * password for staff and the phone code for the parent side, so a password set on someone's account (a copied invite
+ * link, say) can't reach that family's children anywhere.
+ */
 export function rolesAllowedFor(method: SignInMethod, held: readonly SchoolRole[]): SchoolRole[] {
-  return method === 'otp' ? held.filter((r) => r === 'parent') : [...held]
+  return method === 'otp' ? held.filter((r) => r === 'parent') : held.filter((r) => r !== 'parent')
 }
 
 export const OTP_LENGTH = 6

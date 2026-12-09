@@ -3,7 +3,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { sql } from 'drizzle-orm'
 import { isAppRole } from '@shared/app-auth'
-import { TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInMethod } from '@shared/auth'
+import { rolesAllowedFor, TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInMethod } from '@shared/auth'
 import type { Database } from '../db/pool'
 import { withSchool } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
@@ -183,6 +183,9 @@ export async function entitlement(db: Database, row: SessionRow): Promise<{ enti
   if (row.state === 'mfa_pending') return { entitled: true, schoolOpen: true }
   // An app session carries only the app's roles (migration 0040 holds the same rule).
   if (row.client === 'app' && !isAppRole(row.activeRole)) return { entitled: false, schoolOpen: true }
+  // A session's role must be one its sign-in method opens: a password session never holds the parent role (owner,
+  // 9 Dec 2026), including one started before that rule.
+  if (!rolesAllowedFor(row.method, [row.activeRole]).length) return { entitled: false, schoolOpen: true }
   const { held, requiresTotp, state } = await withSchool(db, row.schoolId, async ({ tx }) => {
     const result = await tx.execute<{ held: boolean; requires_totp: boolean; state: string | null }>(
       sql`SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id = ${row.userId} AND role = ${row.activeRole}) AS held,

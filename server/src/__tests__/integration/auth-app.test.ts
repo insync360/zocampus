@@ -435,3 +435,33 @@ describe('where they are served', () => {
     expect((await browser.post('/api/v1/auth/app/otp/request', { phone: h.phoneA })).status).toBe(404)
   })
 })
+
+describe('parent side by code only (owner, 9 Dec 2026)', () => {
+  it('an app password sign-in never carries the parent role; a parent-only account has no password sign-in', async () => {
+    await seedSchoolUsers(
+      h.appDb,
+      h.a.id,
+      [
+        {
+          name: 'Teacher Parent',
+          email: 'teacher.parent@app.example',
+          roles: ['parent', 'teacher'],
+          password: PASSWORD,
+        },
+        { name: 'Only Parent', email: 'only.parent@app.example', roles: ['parent'], password: PASSWORD },
+      ],
+      { hasher: h.runtime.deps.auth.hasher },
+    )
+    const both = await appCall(h.app, 'POST', '/api/v1/auth/app/password/sign-in', {
+      school: school(),
+      body: { identifier: 'teacher.parent@app.example', password: PASSWORD },
+    })
+    expect(both.status).toBe(200)
+    expect(both.body).toMatchObject({ role: 'teacher', roles: ['teacher'] })
+    const parentOnly = await appCall(h.app, 'POST', '/api/v1/auth/app/password/sign-in', {
+      school: school(),
+      body: { identifier: 'only.parent@app.example', password: PASSWORD },
+    })
+    expect(parentOnly.status).toBe(401)
+  })
+})

@@ -502,3 +502,119 @@ describe("a copied link onto someone's existing account (review fix, 9 Dec 2026)
     expect(kinds).toEqual([{ delivery: 'link' }])
   })
 })
+
+describe('parent side by code only (owner, 9 Dec 2026)', () => {
+  /** A guardian at `schoolId` with this phone (linked to one of its students), with no account yet. */
+  async function guardianWithPhone(schoolId: string, phone: string) {
+    await h.db.pool.query(
+      `WITH g AS (
+         INSERT INTO guardians (id, school_id, name, phone, language)
+         VALUES (gen_random_uuid(), $1, 'Fresh Guardian', $2, 'en') RETURNING id, school_id)
+       INSERT INTO student_guardians (school_id, student_id, guardian_id, relation)
+       SELECT g.school_id, (SELECT id FROM students WHERE school_id = $1 LIMIT 1), g.id, 'father' FROM g`,
+      [schoolId, phone],
+    )
+  }
+  async function staffAtA(phone: string) {
+    const { rows } = await h.db.pool.query(
+      `INSERT INTO staff (id, school_id, employee_id, name, staff_type, phone, joining_date)
+       VALUES (gen_random_uuid(), $1, $2, 'Copied Link Person', 'teaching', $3, '2026-06-01') RETURNING id`,
+      [h.a.id, `T-P${phone.slice(-4)}`, phone],
+    )
+    return rows[0].id as string
+  }
+  async function codeSignIn(school: string, phone: string) {
+    const b = new Browser(h.app, school)
+    await b.open()
+    expect((await b.post('/api/v1/auth/otp/request', { phone })).status).toBe(202)
+    const r = await b.post('/api/v1/auth/otp/verify', { phone, code: lastCode(h, phone)! })
+    return { browser: b, body: r.body }
+  }
+  async function passwordSignIn(school: string, identifier: string, password: string) {
+    const b = new Browser(h.app, school)
+    await b.open()
+    const r = await b.post('/api/v1/auth/password/sign-in', { identifier, password })
+    return { browser: b, status: r.status, body: r.body }
+  }
+
+  it("the attack: a copied link for a fresh phone, then the real parent signs in by code at B: the link's password opens no parent role", async () => {
+    const phone = '+919811100011'
+    await guardianWithPhone(h.b.id, phone)
+    // School A copies a link for a staff record with that phone; whoever holds it sets a password (no account yet).
+    const admin = await signedIn('auth-a', officeEmail)
+    const token = tokenOf((await copyLink(admin, await staffAtA(phone))).body.link)
+    const holder = new Browser(h.app, 'auth-a')
+    await holder.open()
+    expect(
+      (await holder.post('/api/v1/auth/invites/accept', { token, password: 'holder chosen pw 77' })).body,
+    ).toMatchObject({ status: 'signed_in', activeRole: 'teacher' })
+    // The real parent signs in at B by code, which joins the same account (same phone).
+    const parent = await codeSignIn('auth-b', phone)
+    expect(parent.body).toMatchObject({ status: 'signed_in', activeRole: 'parent' })
+    // The holder's password at B: refused, exactly like an unknown name.
+    const atB = await passwordSignIn('auth-b', phone, 'holder chosen pw 77')
+    expect(atB.status).toBe(401)
+    expect(atB.body).toMatchObject({ error: { code: 'invalid_credentials' } })
+    // At A the password opens the staff side only.
+    const atA = await passwordSignIn('auth-a', phone, 'holder chosen pw 77')
+    expect(atA.body).toMatchObject({ status: 'signed_in', activeRole: 'teacher' })
+    // The app's password sign-in goes through the same check (checkStaffPassword): auth-app.test.ts covers it.
+  })
+
+  it('a teacher who is also a parent at the same school: the password gives the staff side, the code the parent side', async () => {
+    const phone = '+919811100022'
+    await guardianWithPhone(h.a.id, phone)
+    const admin = await signedIn('auth-a', officeEmail)
+    const staffId = await staffAtA(phone)
+    await admin.post(
+      '/api/v1/auth/invites',
+      { staffId, roles: ['teacher'], channel: 'phone' },
+      { headers: { 'idempotency-key': newKey() } },
+    )
+    const invitee = new Browser(h.app, 'auth-a')
+    await invitee.open()
+    expect(
+      (
+        await invitee.post('/api/v1/auth/invites/accept', {
+          token: tokenOf(lastLink(h, phone)!),
+          password: 'teacher parent pw 5',
+        })
+      ).body,
+    ).toMatchObject({ status: 'signed_in', activeRole: 'teacher' })
+    // The parent side, by code: the account now holds both roles here.
+    const byCode = await codeSignIn('auth-a', phone)
+    expect(byCode.body).toMatchObject({ status: 'signed_in', activeRole: 'parent' })
+    const codeMe = await byCode.browser.get<{ roles: { role: string }[] }>('/api/v1/me')
+    expect(codeMe.body.roles.map((r) => r.role)).toEqual(['parent'])
+    // By password: staff only; switching into parent needs the code sign-in.
+    const byPassword = await passwordSignIn('auth-a', phone, 'teacher parent pw 5')
+    expect(byPassword.body).toMatchObject({ status: 'signed_in', activeRole: 'teacher' })
+    const me = await byPassword.browser.get<{ roles: { role: string }[] }>('/api/v1/me')
+    expect(me.body.roles.map((r) => r.role)).toEqual(['teacher'])
+    expect((await byPassword.browser.post('/api/v1/auth/switch-role', { role: 'parent' })).status).toBe(403)
+  })
+
+  it('a password session already on the parent role (from before this rule) is signed out', async () => {
+    const phone = '+919811100033'
+    await guardianWithPhone(h.a.id, phone)
+    const byCode = await codeSignIn('auth-a', phone)
+    expect(byCode.body).toMatchObject({ activeRole: 'parent' })
+    expect((await byCode.browser.get('/api/v1/me')).status).toBe(200)
+    // Turn that session into a password one, as an older release could have made.
+    await h.db.pool.query(
+      `UPDATE sessions SET method = 'password' WHERE user_id = (SELECT id FROM users WHERE phone = $1)`,
+      [phone],
+    )
+    expect((await byCode.browser.get('/api/v1/me')).status).toBe(401)
+  })
+
+  it('a server without the copy-link route answers 404 (what the old release does with the new button)', async () => {
+    const admin = await signedIn('auth-a', officeEmail)
+    const r = await admin.post(
+      '/api/v1/auth/invites/not-a-route',
+      { staffId: await staffIdByEmployee(h, h.a.id, 'T-001'), roles: ['teacher'] },
+      { headers: { 'idempotency-key': newKey() } },
+    )
+    expect(r.status).toBe(404)
+  })
+})
