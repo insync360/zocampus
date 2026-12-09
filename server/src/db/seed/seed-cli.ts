@@ -11,7 +11,7 @@
 // --demo-school-only (APP_ENV=staging); never in production. DEMO_PLATFORM_PASSWORD adds a platform owner, locally only
 // (anywhere else it stops the seed: a real environment's first owner comes from scripts/ops/create-platform-owner.sh).
 // DEMO_PLATFORM_PASSWORD also adds, locally, the Usage & cost demo (./usage-demo.ts): a paying "Pilot School One", made-up
-// messages for two months and last month's bills.
+// messages for two months and last month's bills; and the Admissions field visits sample (./admissions-demo.ts) there.
 // Re-running is safe (upserts on stable ids). --reset deletes each seeded school's rows and loads them again in one
 // transaction (the schools row and the append-only audit_log stay): the demo school's reset (PLAT-8).
 import { fileURLToPath } from 'node:url'
@@ -31,7 +31,8 @@ import { toPaymentsConfig } from '../../payments/payments-config'
 import { placeholderFilesDir, writePlaceholderFiles } from './placeholder-files'
 import { seedSettings, type SeedSettings } from './seed-settings'
 import { ensureEnvValues, newLocalPassword, seedSupportDemo } from './support-demo'
-import { seedUsageDemo, usageDemoAllowed } from './usage-demo'
+import { PILOT_SCHOOL_KEY, seedUsageDemo, usageDemoAllowed } from './usage-demo'
+import { seedAdmissionsDemo } from './admissions-demo'
 import { seedBillingDemo } from './billing-demo'
 import { seedPlatformUser, seedSchoolUsers } from './users'
 
@@ -239,6 +240,25 @@ async function main() {
           pilotSchoolId: String(usage.pilotSchoolId),
         })
         log.info(billing, 'billing demo ready (placeholder supplier details: not a real company)')
+        // Admissions field visits (native app Phase 4): the pilot school, a real-data school people can sign in to,
+        // gets Admissions on, Kiran (sales executive), Teacher One's "Admissions visits" switch, leads and visits
+        // (./admissions-demo). Never the demo school, which stays on its mock data.
+        const pilotId = String(usage.pilotSchoolId)
+        const admissions = await seedAdmissionsDemo(app, {
+          schoolId: pilotId,
+          schoolKey: PILOT_SCHOOL_KEY,
+          now: systemClock.now(),
+          hasher,
+          staffPassword: demo ? staffPassword : undefined,
+        })
+        log.info(admissions, 'admissions field demo ready (Pilot School One: leads, visits, Kiran and Teacher One)')
+        if (filesDir) {
+          const files = await writePlaceholderFiles(app, pilotId, filesDir)
+          log.info(
+            { school: 'Pilot School One', dir: filesDir, ...files },
+            'placeholder files ready (visit photos too)',
+          )
+        }
       }
     }
   } catch (error) {

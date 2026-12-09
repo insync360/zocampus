@@ -21,9 +21,26 @@ import { withPlatform, withSchool, type PlatformDatabase } from '../school-scope
 import { seedId } from './ids'
 import { loadSchool, schoolIdFor } from './load'
 import { syntheticSchool } from './synthetic'
+import { withAdmissionsStaff } from './admissions-demo'
+import type { SeedData } from './data'
 import { seedSchoolUsers } from './users'
 
 export const PILOT_SCHOOL_KEY = 'pilot-one'
+
+/**
+ * Pilot School One as loaded: a synthetic school in UAT on the ₹10,000 plan, with the people Admissions field visits
+ * need (./admissions-demo: a front office executive, a counsellor and Kiran, the sales executive).
+ */
+export function pilotSchool(): SeedData {
+  const pilot = withAdmissionsStaff(
+    syntheticSchool({ key: PILOT_SCHOOL_KEY, name: 'Pilot School One', students: 60, lifecycleState: 'uat' }),
+  )
+  // The address is made up (Prompt 32: an invoice needs the recipient's address).
+  return {
+    ...pilot,
+    school: { ...pilot.school, plan: 'monthly', monthlyPricePaise: 1_000_000, address: '000 Placeholder Road' },
+  }
+}
 
 /** Only a developer's own machine: development or test, a local database, no tunnel. */
 export function usageDemoAllowed(input: { nodeEnv: string | undefined; onRds: boolean; remote: boolean }): boolean {
@@ -158,22 +175,7 @@ export async function seedUsageDemo(
   const lastMonthStart = istDayStart(monthFirstDay(lastMonth))
 
   // 1. The paying school.
-  const pilot = syntheticSchool({
-    key: PILOT_SCHOOL_KEY,
-    name: 'Pilot School One',
-    students: 60,
-    lifecycleState: 'uat',
-  })
-  const { schoolId: pilotId } = await loadSchool(
-    app,
-    platform,
-    // The address is made up (Prompt 32: an invoice needs the recipient's address).
-    {
-      ...pilot,
-      school: { ...pilot.school, plan: 'monthly', monthlyPricePaise: 1_000_000, address: '000 Placeholder Road' },
-    },
-    { now },
-  )
+  const { schoolId: pilotId } = await loadSchool(app, platform, pilotSchool(), { now })
   // Its office administrator, as loaded (the loader normalises the phone), becomes the admin who signs the handover.
   const { rows: staffRows } = await withPlatform(platform, (tx) =>
     tx.execute<{ id: string; name: string; phone: string | null; email: string | null }>(

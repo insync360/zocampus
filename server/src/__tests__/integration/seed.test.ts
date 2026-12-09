@@ -19,6 +19,7 @@ import { takesPeriod } from '../../attendance/teaching'
 import { approvedLeave } from '../../attendance/leave'
 import { overviewOn } from '../../attendance/office'
 import { sectionsMarked } from '@shared/attendance-office'
+import { istDayOf } from '@shared/usage'
 import { placeholderFilesDir, writePlaceholderFiles } from '../../db/seed/placeholder-files'
 import { fixedClock } from '../../lib/clock'
 import { isUuid } from '../../lib/uuid'
@@ -1172,4 +1173,138 @@ describe('payroll with the sealing key (Prompt 29)', () => {
     expect(form16).toMatchObject({ fy: '2026-27', monthsCovered: ['2026-07', '2026-08', '2026-09'] })
     expect(form16.rows.filter((r) => r.status === 'pan_missing').map((r) => r.staff.name)).toEqual(['Joseph Mathew'])
   }, 60_000) // re-seeds the whole demo school (about 12 s alone on the dev machine, Dec 2026), then a payroll run
+})
+
+describe('admissions field visits sample (native app Phase 4; local only, src/db/seed/admissions-demo.ts)', () => {
+  const counts = async (schoolId: string) =>
+    (
+      await db.pool.query(
+        `SELECT (SELECT count(*) FROM admission_leads WHERE school_id = $1)::int AS leads,
+                (SELECT count(*) FROM admission_lead_notes WHERE school_id = $1)::int AS notes,
+                (SELECT count(*) FROM admission_visits WHERE school_id = $1)::int AS visits,
+                (SELECT settings::text FROM schools WHERE id = $1) AS settings`,
+        [schoolId],
+      )
+    ).rows[0]
+
+  it('Pilot School One: Admissions on, Kiran, Teacher One’s switch, leads and flagged visits; no other school touched', async () => {
+    const { pilotSchool, PILOT_SCHOOL_KEY } = await import('../../db/seed/usage-demo')
+    const { seedAdmissionsDemo } = await import('../../db/seed/admissions-demo')
+    const { PasswordHasher } = await import('../../auth/password')
+    const hasher = new PasswordHasher({ params: { ln: 10, r: 8, p: 1 } })
+    const aarambhId = schoolIdFor('aarambh')
+    const bId = schoolIdFor('test-school-b')
+    const before = { aarambh: await counts(aarambhId), b: await counts(bId) }
+
+    // The demo school is refused before anything is written (it stays on its mock data).
+    await expect(
+      seedAdmissionsDemo(app(), { schoolId: aarambhId, schoolKey: 'aarambh', now: NOW, hasher }),
+    ).rejects.toThrow(/demo school/)
+
+    const { schoolId } = await loadSchool(app(), platform(), pilotSchool(), { now: NOW })
+    const input = { schoolId, schoolKey: PILOT_SCHOOL_KEY, now: NOW, hasher, staffPassword: 'demo-password-123' }
+    expect(await seedAdmissionsDemo(app(), input)).toEqual({ leads: 14, visits: 9, notes: 4, photos: 2 })
+    const first = await counts(schoolId)
+    expect(first).toMatchObject({ leads: 14, notes: 4, visits: 9 })
+    expect(JSON.parse(first.settings).modules).toMatchObject({ adm: true })
+    // Idempotent: a second run leaves the same rows.
+    await seedAdmissionsDemo(app(), input)
+    expect(await counts(schoolId)).toEqual(first)
+    // Nothing reached the other schools.
+    expect({ aarambh: await counts(aarambhId), b: await counts(bId) }).toEqual(before)
+    for (const other of [aarambhId, bId]) {
+      const seen = await withSchool(app(), other, ({ tx }) =>
+        tx.execute<{ n: number }>(
+          sql`SELECT ((SELECT count(*) FROM admission_leads WHERE school_id = ${schoolId}) +
+                      (SELECT count(*) FROM admission_visits WHERE school_id = ${schoolId}))::int AS n`,
+        ),
+      )
+      expect(seen.rows[0]!.n).toBe(0)
+    }
+
+    // The people: who signs in as what, Teacher One's switch on, Teacher Two's off.
+    const { rows: people } = await db.pool.query(
+      `SELECT s.employee_id, s.admissions_field AS field, s.admissions_field_off_at IS NOT NULL AS switched_off,
+              string_agg(r.role, ',' ORDER BY r.role) AS roles, u.phone, u.email
+         FROM staff s JOIN users u ON u.id = s.user_id
+         JOIN user_roles r ON r.school_id = s.school_id AND r.user_id = s.user_id
+        WHERE s.school_id = $1 GROUP BY 1, 2, 3, 5, 6 ORDER BY 1`,
+      [schoolId],
+    )
+    expect(people.map((p) => [p.employee_id, p.roles, p.field, p.switched_off])).toEqual([
+      ['N-001', 'admin', false, false],
+      ['N-002', 'front_office', false, false],
+      ['N-003', 'counsellor', false, false],
+      ['N-004', 'sales_executive', false, false],
+      ['P-001', 'principal', false, false],
+      ['T-001', 'teacher', true, false],
+      ['T-002', 'teacher', false, true],
+    ])
+    expect(people.find((p) => p.employee_id === 'N-004')).toMatchObject({
+      phone: '+915555590003',
+      email: 'stf-kiran@pilot-one.example.com',
+    })
+
+    // Cross-school clean: every person a lead, note or visit names is this school's.
+    const { rows: foreign } = await db.pool.query(
+      `SELECT 'lead' AS kind, l.id FROM admission_leads l
+         WHERE l.school_id = $1 AND NOT EXISTS (SELECT 1 FROM user_roles r WHERE r.school_id = $1 AND r.user_id = l.created_by)
+       UNION ALL
+       SELECT 'note', n.id FROM admission_lead_notes n
+         WHERE n.school_id = $1 AND NOT EXISTS (SELECT 1 FROM user_roles r WHERE r.school_id = $1 AND r.user_id = n.author_id)
+       UNION ALL
+       SELECT 'visit', v.id FROM admission_visits v
+         WHERE v.school_id = $1 AND (v.photo_key IS NOT NULL AND v.photo_key NOT LIKE 'schools/' || $1 || '/admissions/%')`,
+      [schoolId],
+    )
+    expect(foreign).toEqual([])
+
+    // The pipeline: every stage but Test, the credit on the admitted lead, a reason on the lost one, owners split.
+    const { rows: leads } = await db.pool.query(
+      `SELECT l.stage, l.lost_reason, l.next_follow_up::text AS follow_up, l.admitted_owner_id = l.owner_id AS credited,
+              coalesce(s.employee_id, 'unassigned') AS owner
+         FROM admission_leads l LEFT JOIN staff s ON s.id = l.owner_id WHERE l.school_id = $1`,
+      [schoolId],
+    )
+    expect(new Set(leads.map((l) => l.stage))).toEqual(
+      new Set(['new', 'contacted', 'visit', 'applied', 'offered', 'admitted', 'lost']),
+    )
+    expect(leads.filter((l) => l.stage === 'admitted')).toMatchObject([{ credited: true, owner: 'N-004' }])
+    // The Scoreboard credits it by the office's audit entry: one per seed day, however often it runs.
+    const { rows: admittedMoves } = await db.pool.query(
+      `SELECT count(*)::int AS n FROM audit_log WHERE school_id = $1 AND action = 'admission_lead.stage'`,
+      [schoolId],
+    )
+    expect(admittedMoves[0].n).toBe(1)
+    expect(leads.find((l) => l.stage === 'lost')?.lost_reason).toBeTruthy()
+    expect(new Set(leads.map((l) => l.owner))).toEqual(new Set(['N-004', 'T-001', 'N-003', 'unassigned']))
+    const today = istDayOf(NOW)
+    expect(leads.some((l) => l.follow_up === today)).toBe(true)
+    expect(leads.some((l) => l.follow_up && l.follow_up < today)).toBe(true)
+
+    // The visits: consent recorded, one refused (no photo), two photos, and every flag the office can see.
+    const { rows: visits } = await db.pool.query(
+      `SELECT consent_given, photo_key, flags, captured_at <= received_at AS ordered, received_at <= $2 AS past
+         FROM admission_visits WHERE school_id = $1`,
+      [schoolId, NOW],
+    )
+    expect(visits.filter((v) => !v.consent_given)).toMatchObject([{ photo_key: null }])
+    expect(visits.filter((v) => v.photo_key)).toHaveLength(2)
+    expect(new Set(visits.flatMap((v) => v.flags))).toEqual(
+      new Set(['late_upload', 'mock_location', 'duplicate_place', 'after_switch_off']),
+    )
+    expect(visits.every((v) => v.ordered && v.past)).toBe(true)
+
+    // Locally, the photos get placeholder JPEGs, so the photo endpoint's signed link opens.
+    const dir = mkdtempSync(join(tmpdir(), 'school-os-seed-adm-'))
+    try {
+      await writePlaceholderFiles(app(), schoolId, dir)
+      const store = new LocalFileStore(dir, fixedClock(NOW))
+      const photo = await store.read(visits.find((v) => v.photo_key)!.photo_key)
+      expect(photo?.contentType).toBe('image/jpeg')
+      expect(photo?.data.subarray(0, 3).toString('hex')).toBe('ffd8ff')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60_000)
 })
