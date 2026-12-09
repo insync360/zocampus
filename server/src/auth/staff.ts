@@ -14,8 +14,8 @@ import { totpUnavailable } from './totp-keys'
 import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { decryptSecret, encryptSecret, keyIdOfSealed, newTotpSecret, totpUri, verifyTotp } from './crypto'
-import { limitCodeRequest, limitVerify } from './limits'
-import { assertNotLocked, clearFailures, reserveAttempt } from './lockout'
+import { limitCodeRequest, limitPasswordAttempt } from './limits'
+import { assertNotLocked, clearFailures, PASSWORD_MAX_FAILURES, reserveAttempt } from './lockout'
 import { deviceOf, setSessionCookie, startSession } from './middleware'
 import { checkCode, newCode } from './parent'
 import { maskPhone, normalizeIdentifier } from './phone'
@@ -93,22 +93,25 @@ export async function checkStaffPassword(
   input: { identifier: string; password: string },
 ): Promise<{ user: UserRow; roles: SchoolRole[]; credentials: CredentialRow | undefined }> {
   const { db, clock, auth } = c.var.deps
-  await limitVerify(c)
+  // Per person: the lockouts below (10 failed passwords per sign-in name and per account). Per network address only
+  // failed attempts count, as a backstop: 60 staff behind one school router all sign in at 8 am.
+  const attempt = await limitPasswordAttempt(c)
   const id = normalizeIdentifier(input.identifier)
   const subject = auth.secrets.subject(`login:${id?.value ?? input.identifier.trim().toLowerCase()}`)
   const user = id ? await findUserBy(db, id.kind === 'email' ? { email: id.value } : { phone: id.value }) : undefined
   // Reserved before the check (parallel guesses can't outrun the lockout): per sign-in name, and per account, so the
-  // email and the phone don't each get their own 5 tries. A name nobody has gets an "account" of its own, so both
+  // email and the phone don't each get their own 10 tries. A name nobody has gets an "account" of its own, so both
   // cases make the same reservations and the same queries (Prompt 36: no timing difference to tell them apart).
   const account = auth.secrets.subject(user ? `account:${user.id}` : `account:none:${id?.value ?? input.identifier}`)
-  const { locks: nameLocks } = await reserveAttempt(db, subject, clock.now())
+  const tries = { maxFailures: PASSWORD_MAX_FAILURES }
+  const { locks: nameLocks } = await reserveAttempt(db, subject, clock.now(), tries)
   // The sign-in name's own lock answers "locked" (it is the same for a name nobody has). The ACCOUNT's lock, reached
   // through another of its names, is answered like a wrong password: "locked" there would tell whoever locked the
   // email that this phone is the same person's.
   let accountLocked = false
   let locks = nameLocks
   try {
-    locks = (await reserveAttempt(db, account, clock.now())).locks || locks
+    locks = (await reserveAttempt(db, account, clock.now(), tries)).locks || locks
   } catch (error) {
     if (!(error instanceof AppError && error.code === 'account_locked')) throw error
     accountLocked = true
@@ -138,7 +141,8 @@ export async function checkStaffPassword(
     throw invalidCredentials()
   }
   await clearFailures(db, subject)
-  if (account) await clearFailures(db, account)
+  await clearFailures(db, account)
+  await attempt.succeeded(`password:${user.id}`)
   if (check.needsRehash) await setPasswordHash(db, user.id, await auth.hasher.hash(input.password), clock.now())
   return { user, roles, credentials }
 }
@@ -171,7 +175,7 @@ export async function verifyStaffTotp(c: Context<AppEnv>, code: string): Promise
   }
   const session = pending(c)
   const now = clock.now()
-  await limitVerify(c)
+  const attempt = await limitPasswordAttempt(c)
   const subject = auth.secrets.subject(`totp:${session.userId}`)
   const { locks } = await reserveAttempt(db, subject, now)
   const credentials = await credentialsOf(db, session.userId)
@@ -190,6 +194,7 @@ export async function verifyStaffTotp(c: Context<AppEnv>, code: string): Promise
     throw new AppError('invalid_code', 'That code is wrong. Check the time on your phone and try the newest code.')
   }
   await clearFailures(db, subject)
+  await attempt.succeeded(`totp:${session.userId}`)
   // Sealed under a key from before a rotation: re-seal it under the current one, so the old key can be retired.
   if (keyIdOfSealed(credentials.totpSecret) !== auth.secrets.keyId) {
     const plain = decryptSecret(auth.secrets, credentials.totpSecret)

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Context } from 'hono'
 import { afterEach, describe, expect, it } from 'vitest'
 import { clientIp } from '../http/client-ip'
-import { fixedWindow, rateLimit, rateLimitKey, type RateLimitStore } from '../http/rate-limit'
+import { fixedWindow, MemoryRateLimitStore, rateLimit, rateLimitKey, type RateLimitStore } from '../http/rate-limit'
 import type { AppEnv } from '../http/types'
 import { buildTestApp, testConfig } from './helpers'
 
@@ -112,6 +112,7 @@ describe('rateLimit()', () => {
       hit: async () => {
         throw new Error('connection refused')
       },
+      release: async () => {},
       deleteExpired: async () => 0,
     }
     const built = buildTestApp(
@@ -146,5 +147,21 @@ describe('rateLimit()', () => {
 
   it('rejects a nonsense rule at startup', () => {
     expect(() => rateLimit({ name: 'x', limit: 0, windowSeconds: 60, by: 'ip' })).toThrow(/Invalid rate limit rule/)
+  })
+})
+
+describe('MemoryRateLimitStore.release', () => {
+  it('takes one hit back from the same window, never below zero, and leaves other windows alone', async () => {
+    const store = new MemoryRateLimitStore()
+    const w1 = fixedWindow(0, 900)
+    const w2 = fixedWindow(900_000, 900)
+    await store.hit('k', w1.start, w1.end)
+    await store.hit('k', w1.start, w1.end)
+    await store.hit('k', w2.start, w2.end)
+    await store.release('k', w1.start)
+    expect(await store.hit('k', w1.start, w1.end)).toBe(2)
+    await store.release('k', w2.start)
+    await store.release('k', w2.start)
+    expect(await store.hit('k', w2.start, w2.end)).toBe(1)
   })
 })

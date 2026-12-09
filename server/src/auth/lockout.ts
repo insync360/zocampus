@@ -1,6 +1,7 @@
-// Account lockout (AUTH-6): 5 failed attempts in a row (within 15 minutes) lock the subject for 15 minutes. A subject
-// is an HMAC of what was attacked: a phone ("phone:+91..."), a sign-in name ("login:..."), an authenticator
-// ("totp:<user id>"), a platform account. Everything is in Postgres (auth_lockouts), so a database the API can't reach
+// Account lockout (AUTH-6): 5 failed attempts in a row (within 15 minutes) lock the subject for 15 minutes; 10 for
+// staff passwords (PASSWORD_MAX_FAILURES; owner decision 9 Dec 2026: sign-in is limited per person, and the network
+// address is only a backstop, limits.ts). A subject is an HMAC of what was attacked: a phone ("phone:+91..."), a
+// sign-in name ("login:..."), an authenticator ("totp:<user id>"), a platform account. Everything is in Postgres (auth_lockouts), so a database the API can't reach
 // fails the sign-in itself: lockouts fail closed by construction.
 //
 // Every check *reserves* its attempt first, counting it as a failure under a row lock, and success clears the count.
@@ -13,6 +14,8 @@ import { AppError } from '../lib/errors'
 import type { SubjectKey } from './crypto'
 
 export const MAX_FAILURES = 5
+/** Staff passwords: failed attempts per sign-in name and per account before the lock (the platform keeps 5). */
+export const PASSWORD_MAX_FAILURES = 10
 export const FAILURE_WINDOW_MS = 15 * 60_000
 export const LOCK_MS = 15 * 60_000
 
@@ -34,7 +37,12 @@ export async function assertNotLocked(db: Database, subject: SubjectKey, now: Da
  * before a rotation); otherwise counts the attempt as a failure on the current key's row (cleared by clearFailures
  * on success) and returns whether this attempt is the one that locks the subject.
  */
-export async function reserveAttempt(db: Database, subject: SubjectKey, now: Date): Promise<{ locks: boolean }> {
+export async function reserveAttempt(
+  db: Database,
+  subject: SubjectKey,
+  now: Date,
+  { maxFailures = MAX_FAILURES }: { maxFailures?: number } = {},
+): Promise<{ locks: boolean }> {
   const windowStart = new Date(now.getTime() - FAILURE_WINDOW_MS)
   return db.transaction(async (tx) => {
     const t = authLockouts
@@ -49,7 +57,7 @@ export async function reserveAttempt(db: Database, subject: SubjectKey, now: Dat
     // A failure long after the last one, or after a lock ended, starts a new run.
     const fresh = row.lockedUntil !== null || row.lastFailureAt <= windowStart
     const failures = (fresh ? 0 : row.failures) + 1
-    const locks = failures >= MAX_FAILURES
+    const locks = failures >= maxFailures
     await tx
       .update(t)
       .set({

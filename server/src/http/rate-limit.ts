@@ -21,6 +21,8 @@ export interface RateLimitRule {
 export interface RateLimitStore {
   /** Adds one to the counter for `key` in the window starting at `windowStart` and returns the new count. */
   hit(key: string, windowStart: Date, expiresAt: Date): Promise<number>
+  /** Takes one back from the counter for `key` in that window (a hit that turned out not to count), never below 0. */
+  release(key: string, windowStart: Date): Promise<void>
   /** Deletes counters whose window has ended. Returns how many went. */
   deleteExpired(now: Date): Promise<number>
 }
@@ -75,14 +77,36 @@ export async function countHit(
   c: Context<AppEnv>,
   rule: LimitRule,
   subject: string,
-  { failClosed }: { failClosed: boolean },
+  options: { failClosed: boolean },
 ): Promise<void> {
+  await reserveHit(c, rule, subject, options)
+}
+
+/**
+ * countHit that can be handed back: counts the hit first (so parallel requests can't all slip under the limit), and
+ * returns `release`, which takes it back out of the same window. Sign-in releases on success, so only failures
+ * count. A release that fails only leaves the count one too high, so it is logged and never fails the request.
+ */
+export async function reserveHit(
+  c: Context<AppEnv>,
+  rule: LimitRule,
+  subject: string,
+  { failClosed }: { failClosed: boolean },
+): Promise<() => Promise<void>> {
   const { clock, config, stores } = c.var.deps
   const nowMs = clock.now().getTime()
   const window = fixedWindow(nowMs, rule.windowSeconds)
+  const key = rateLimitKey(config.ipHashSecret, rule, subject)
+  const release = async () => {
+    try {
+      await stores.rateLimit.release(key, window.start)
+    } catch (error) {
+      c.var.log.warn({ err: error, rule: rule.name }, 'releasing a rate limit hit failed')
+    }
+  }
   let count: number
   try {
-    count = await stores.rateLimit.hit(rateLimitKey(config.ipHashSecret, rule, subject), window.start, window.end)
+    count = await stores.rateLimit.hit(key, window.start, window.end)
   } catch (error) {
     if (failClosed) {
       c.var.log.error({ err: error, rule: rule.name }, 'rate limit check failed; refusing the request (fail closed)')
@@ -91,7 +115,7 @@ export async function countHit(
       })
     }
     c.var.log.warn({ err: error, rule: rule.name }, 'rate limit check failed; allowing the request')
-    return
+    return async () => {}
   }
   if (count > rule.limit) {
     const retryAfter = Math.max(1, Math.ceil((window.end.getTime() - nowMs) / 1000))
@@ -99,6 +123,7 @@ export async function countHit(
       headers: { 'retry-after': String(retryAfter) },
     })
   }
+  return release
 }
 
 /** For tests and local experiments: the same contract in memory. */
@@ -111,6 +136,11 @@ export class MemoryRateLimitStore implements RateLimitStore {
     counter.count += 1
     this.counters.set(id, counter)
     return counter.count
+  }
+
+  async release(key: string, windowStart: Date): Promise<void> {
+    const counter = this.counters.get(`${key}@${windowStart.toISOString()}`)
+    if (counter && counter.count > 0) counter.count -= 1
   }
 
   async deleteExpired(now: Date): Promise<number> {

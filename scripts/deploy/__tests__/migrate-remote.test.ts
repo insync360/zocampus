@@ -183,6 +183,8 @@ function run(
     timeout: 60_000,
     env: {
       ...process.env,
+      // Not on a GitHub runner unless the test says so: there `warn` prints ::warning:: to stdout, not stderr.
+      GITHUB_ACTIONS: '',
       FAKE_BIN: bin,
       FAKE_LOG: join(dir, 'log'),
       FAKE_INSTANCE: 'i-0abc123',

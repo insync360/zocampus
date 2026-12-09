@@ -34,7 +34,11 @@ afterAll(() => rmSync(outdir, { recursive: true, force: true }))
 
 /** Static and dynamic import specifiers in an esbuild ESM output file. */
 function importsOf(code: string): string[] {
-  const found = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!)
+  // A bare `import "x"` counts only at the start of a statement, so a string such as 'import' inside an array
+  // (the admissions lead sources) isn't read as an import.
+  const found = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|(?:^|[;\n{}])\s*import\s*)["']([^"']+)["']/g)].map(
+    (m) => m[1]!,
+  )
   return [...new Set(found)]
 }
 

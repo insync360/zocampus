@@ -221,6 +221,7 @@ describe('parent sign-in with a code', () => {
       hit: async () => {
         throw new Error('connection refused')
       },
+      release: async () => {},
       deleteExpired: async () => 0,
     }
     const browser = new Browser(h.app, 'auth-a')

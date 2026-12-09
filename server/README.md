@@ -440,8 +440,12 @@ same-origin`.
   (the send isn't awaited). Wrong codes, wrong passwords, unknown people and people without a role here all fail alike
   (`invalid_code`, `invalid_credentials`).
 - **Limits, failing closed:** codes 3 per number per 15 minutes and 10 a day; per IP (an HMAC) 20 per 15 minutes and
-  100 a day; checking codes and passwords 30 per IP per 15 minutes. 5 failures in a row lock the number, sign-in name,
-  account (its email and phone share the count), authenticator or platform account for 15 minutes (`auth_lockouts`).
+  100 a day; checking parent codes (and invite and enrolment links) 30 per IP per 15 minutes. Staff passwords and
+  authenticator codes are limited per person (owner decision, 9 Dec 2026): per IP, failed checks are limited to 300
+  per 15 minutes as a backstop (a success hands its hit back, the first 3 per account per window), and all checks to
+  1,000 (`limitPasswordAttempt`). 10 failed staff passwords (5 failed codes or platform passwords) in a row lock the sign-in
+  name, account (its email and phone share the count), number, authenticator or platform account for 15 minutes
+  (`auth_lockouts`); a name nobody has counts and locks the same way. The platform console keeps 30 checks per IP.
   Each check reserves its attempt under a row lock before comparing (and a code's try is claimed on the challenge
   first), so parallel requests get no more tries than sequential ones.
 - **Audit:** every sign-in, failure, lockout, reset, role switch, sign-out, invite and authenticator set-up goes to the

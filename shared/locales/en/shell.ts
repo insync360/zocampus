@@ -127,6 +127,9 @@ export default {
   'notice.ticketReply': 'ZoCampus support replied to ticket {number}',
   'notice.ticketResolved': 'Ticket {number} was marked resolved',
   'notice.admissionsAssigned': 'New families to visit: {count}',
+  // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
+  'notice.studentLeaveApproved': 'Leave for {name} from {date} was approved',
+  'notice.studentLeaveDeclined': 'Leave for {name} from {date} was not approved',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

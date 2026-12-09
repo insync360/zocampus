@@ -129,6 +129,14 @@ export class PgRateLimitStore implements RateLimitStore {
     return row!.count
   }
 
+  async release(key: string, windowStart: Date): Promise<void> {
+    const t = rateLimitCounters
+    await this.db
+      .update(t)
+      .set({ count: sql`greatest(${t.count} - 1, 0)` })
+      .where(and(eq(t.key, key), eq(t.windowStart, windowStart)))
+  }
+
   async deleteExpired(now: Date): Promise<number> {
     const result = await this.db.delete(rateLimitCounters).where(lte(rateLimitCounters.expiresAt, now))
     return result.rowCount ?? 0
