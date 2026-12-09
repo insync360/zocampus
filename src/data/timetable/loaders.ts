@@ -113,11 +113,15 @@ function sectionApiId(appId: string): string | undefined {
 
 // ── Hooks ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** /admin/timetable: the whole school's week. */
-export function useAdminTimetableLoader(): Loader {
+/**
+ * /admin/timetable: the whole school's week. `enabled` false (a role without academics.view, on a screen that only
+ * wants names from it) asks for nothing and is ready at once.
+ */
+export function useAdminTimetableLoader(enabled = true): Loader {
   const source = useDataSource()
-  const school = useQuery({ queryKey: timetableKeys.school, queryFn: () => loadSchoolTimetable(), enabled: source === 'api' })
-  return source === 'api' ? fromQuery(school) : READY
+  const on = source === 'api' && enabled
+  const school = useQuery({ queryKey: timetableKeys.school, queryFn: () => loadSchoolTimetable(), enabled: on })
+  return on ? fromQuery(school) : READY
 }
 
 /** A section's week (parent Learning → Timetable, the print view). */

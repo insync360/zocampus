@@ -123,6 +123,9 @@ const hi: Translation<typeof en> = {
   'notice.ticketReply': 'ZoCampus सहायता टीम ने टिकट {number} का उत्तर दिया',
   'notice.ticketResolved': 'टिकट {number} हल के रूप में चिह्नित किया गया',
   'notice.admissionsAssigned': 'मिलने के लिए नए परिवार: {count}',
+  // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
+  'notice.studentLeaveApproved': '{name} की {date} से छुट्टी स्वीकृत हो गई',
+  'notice.studentLeaveDeclined': '{name} की {date} से छुट्टी स्वीकृत नहीं हुई',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

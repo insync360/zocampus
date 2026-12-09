@@ -68,6 +68,9 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.ticketResolved': 'support_ticket',
   // Phase 4: leads assigned to a field person, to their app ("New families to visit").
   'notice.admissionsAssigned': 'admissions_assigned',
+  // Launch fix: a child's leave request decided by the class teacher, to the family's devices.
+  'notice.studentLeaveApproved': 'student_leave',
+  'notice.studentLeaveDeclined': 'student_leave',
 }
 
 export type PushOutcome = {

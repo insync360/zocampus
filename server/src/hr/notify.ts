@@ -16,7 +16,7 @@ import {
   type ApiStaffLeaveRequest,
 } from '@shared/hr'
 import type { ModuleKey } from '@shared/modules'
-import type { NotificationKey } from '@shared/notifications'
+import type { NotificationKey, PushLanguage } from '@shared/notifications'
 import { staffAccounts } from '../auth/circular-accounts'
 import { deciderAccounts } from '../auth/hr-accounts'
 import type { Database } from '../db/pool'
@@ -39,6 +39,8 @@ export interface Notice {
   link: string
   /** One per person per event: a replayed write adds nothing. */
   dedupe: string
+  /** The push's language (a parent's guardian record's); staff notices are English. */
+  language?: PushLanguage
 }
 
 /** Writes the bell items, under `module` (HR's by default; admissions passes 'adm'); returns the ids actually added. */
@@ -52,7 +54,7 @@ export async function writeNotices(
   const now = clock.now()
   const values = notices.map(
     (n) => sql`(${uuidv7(now.getTime())}::uuid, ${scope.schoolId}::uuid, ${n.userId}::uuid, ${n.key},
-                ${JSON.stringify(n.vars)}::jsonb, ${JSON.stringify(n.params)}::jsonb, ${n.link}, ${module}, 'en',
+                ${JSON.stringify(n.vars)}::jsonb, ${JSON.stringify(n.params)}::jsonb, ${n.link}, ${module}, ${n.language ?? 'en'},
                 ${n.dedupe}, ${now.toISOString()}::timestamptz)`,
   )
   const { rows } = await scope.tx.execute<{ id: string }>(sql`

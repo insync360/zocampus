@@ -7,11 +7,13 @@
 //                                                                               sections', or the whole school's
 //   POST /attendance/leave                  attendance.leave.apply (parents)   apply for an own child: 201 (audited)
 //   POST /attendance/leave/:id/decision     attendance.leave.decide (teachers) approve or decline a pending request of
-//                                                                               her own class (audited); once
+//                                                                               her own class (audited); once. The
+//                                                                               child's parents hear (bell + push)
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { leaveDatesProblem } from '@shared/attendance-office'
 import { audit, auditContextOf } from '../audit/audit'
+import { signedIn } from '../auth/middleware'
 import { findUserById } from '../auth/users'
 import {
   applicantFor,
@@ -22,8 +24,10 @@ import {
   listLeave,
   type LeaveFilter,
 } from '../attendance/leave'
+import { noticeStudentLeaveDecided } from '../attendance/leave-notify'
 import { attendanceActor } from '../attendance/register-writes'
 import { isDemoSchool } from '../attendance/teaching'
+import { pushStaffNotices, queueStaffPush } from '../hr/notify'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, authorizeList, permission, withSchoolFor, type ListScope } from '../http/permission'
 import type { AppEnv } from '../http/types'
@@ -106,10 +110,10 @@ export function attendanceLeaveRoutes() {
     async (c) => {
       const { id } = c.req.valid('param')
       const { decision } = c.req.valid('json')
-      const { clock } = c.var.deps
+      const { clock, db, jobs, messaging } = c.var.deps
       const ctx = auditContextOf(c)
       const accountName = (await accountOf(c))?.name ?? ''
-      const decided = await withSchoolFor(c, async (scope) => {
+      const { decided, queued, ids } = await withSchoolFor(c, async (scope) => {
         const leave = await getLeave(scope, id)
         // Her own class's requests only (the student's section this year): 403 otherwise, whether or not it exists.
         await authorize(c, 'attendance.leave.decide', { sectionId: leave?.student.sectionId ?? null })
@@ -124,11 +128,17 @@ export function attendanceLeaveRoutes() {
           { status: before.status },
           { status: after.status, studentId: after.student.id, from: after.from, to: after.to },
         )
-        // TODO(Prompt 21): tell the parent about the decision (a message through src/messaging/). Prompt 14 notifies
-        // nobody: the parent sees the status on their calendar.
+        // The child's parents hear (bell + push, src/attendance/leave-notify.ts). decideLeave refuses a request that was
+        // already decided (409) and a replay is answered from the idempotency store, so a no-op never gets here.
+        const ids = before.status !== after.status ? await noticeStudentLeaveDecided(scope, clock, after) : []
+        const queued = await queueStaffPush(scope, jobs.enqueue, ids)
         await completeIdempotentIn(c, scope.tx, 200, after)
-        return after
+        return { decided: after, queued, ids }
       })
+      // The queue isn't running: push after the commit (never fails the decision; the bell items are in either way).
+      if (queued === 'inline') {
+        await pushStaffNotices({ db, clock, gateway: messaging.gateway, log: c.var.log }, signedIn(c).schoolId, ids)
+      }
       return c.json(decided)
     },
   )

@@ -40,6 +40,10 @@ import type { ModuleKey } from './modules'
  * person who raised it. They carry the ticket's number, never its text.
  * notice.admissionsAssigned (Phase 4, admissions field visits): the office assigned leads to a field person; one item
  * per person per assign call, with how many. Never a family's name, phone or place.
+ * notice.studentLeaveApproved and notice.studentLeaveDeclined (launch fix, ATT-5): the class teacher decided a leave
+ * request for the person's child; for the child's guardians (every parent account behind them, as homework and the
+ * absent alert reach), in the bell and pushed. They carry the child's first name and the leave's first day, never the
+ * reason or the family's note (often about health).
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
@@ -67,6 +71,8 @@ export const NOTIFICATION_KEYS = [
   'notice.ticketReply',
   'notice.ticketResolved',
   'notice.admissionsAssigned',
+  'notice.studentLeaveApproved',
+  'notice.studentLeaveDeclined',
 ] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
@@ -151,6 +157,11 @@ export function feePaymentLink(studentId: string): string {
 
 /** Where an absent alert opens: the parent's attendance, on that child. */
 export function absentAlertLink(studentId: string): string {
+  return `/parent/attendance?child=${encodeURIComponent(studentId)}`
+}
+
+/** Where a student leave decision opens: the parent's attendance (its leave requests), on that child. */
+export function studentLeaveLink(studentId: string): string {
   return `/parent/attendance?child=${encodeURIComponent(studentId)}`
 }
 
@@ -352,6 +363,17 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Admissions', body: 'New families to visit: {count}' },
     hi: { title: 'प्रवेश', body: 'मिलने के लिए नए परिवार: {count}' },
     kn: { title: 'ಪ್ರವೇಶ', body: 'ಭೇಟಿ ಮಾಡಬೇಕಾದ ಹೊಸ ಕುಟುಂಬಗಳು: {count}' },
+  },
+  // Launch fix: a child's leave request decided by the class teacher. The child's first name and the first day only.
+  'notice.studentLeaveApproved': {
+    en: { title: 'Leave approved', body: 'Leave for {name} from {date} was approved' },
+    hi: { title: 'छुट्टी स्वीकृत', body: '{name} की {date} से छुट्टी स्वीकृत हो गई' },
+    kn: { title: 'ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ', body: '{date} ರಿಂದ ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ: {name}' },
+  },
+  'notice.studentLeaveDeclined': {
+    en: { title: 'Leave not approved', body: 'Leave for {name} from {date} was not approved' },
+    hi: { title: 'छुट्टी अस्वीकृत', body: '{name} की {date} से छुट्टी स्वीकृत नहीं हुई' },
+    kn: { title: 'ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ', body: '{date} ರಿಂದ ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ: {name}' },
   },
   'notice.message': {
     en: { title: 'New message', body: 'New message from {name}' },

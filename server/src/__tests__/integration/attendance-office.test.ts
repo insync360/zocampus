@@ -20,8 +20,11 @@ import {
   type ApiStudentDays,
 } from '@shared/attendance-office'
 import type { Page } from '@shared/people'
+import { randomBytes } from 'node:crypto'
+import { guardians, studentGuardians } from '../../db/core-schema'
+import { withSchool } from '../../db/school-scope'
 import { uuidv7 } from '../../lib/uuid'
-import type { Browser } from './auth-harness'
+import { Browser, lastCode } from './auth-harness'
 import { createPeopleHarness, type PeopleHarness } from './people-harness'
 
 let p: PeopleHarness
@@ -447,6 +450,151 @@ describe('student leave (ATT-5): the parent applies, the class teacher decides',
       ['2026-10-05', 'approved'],
       ['2026-10-01', 'approved'],
     ])
+  })
+})
+
+describe('the decision reaches the family (bell + push; launch fix)', () => {
+  // Every parent account behind the child's guardians hears, as homework and the absent alert reach them: the parent
+  // who applied (phoneA) and a second guardian (Hindi) who signed in too.
+  let secondPhone: string
+  const DECIDED = ['notice.studentLeaveApproved', 'notice.studentLeaveDeclined']
+  const userOf = async (phone: string) =>
+    (await p.h.db.pool.query<{ id: string }>('SELECT id FROM users WHERE phone = $1', [phone])).rows[0]!.id
+  const noticesFor = async (requestId: string) =>
+    (
+      await p.h.db.pool.query<{
+        school_id: string
+        user_id: string
+        title_key: string
+        title_vars: Record<string, string>
+        params: Record<string, string>
+        link: string
+        module: string
+        language: string
+      }>(
+        `SELECT school_id, user_id, title_key, title_vars, params, link, module, language FROM notifications
+          WHERE params ->> 'requestId' = $1 AND title_key = ANY($2::text[]) ORDER BY user_id`,
+        [requestId, DECIDED],
+      )
+    ).rows
+  const logged = async () =>
+    (
+      await p.h.db.pool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM message_log WHERE school_id = $1 AND purpose = 'student_leave'`,
+        [p.h.a.id],
+      )
+    ).rows[0]!.n
+  // Every channel the decision was ever logged on: push only, never a paid SMS or WhatsApp.
+  const channels = async () =>
+    (
+      await p.h.db.pool.query<{ channel: string }>(
+        `SELECT DISTINCT channel FROM message_log WHERE school_id = $1 AND purpose = 'student_leave'`,
+        [p.h.a.id],
+      )
+    ).rows.map((r) => r.channel)
+  async function apply(from: string) {
+    const parent = await p.asParent()
+    const r = await parent.post<ApiLeaveRequest>(
+      '/api/v1/attendance/leave',
+      { studentId: child(), from, to: from, reason: 'Sick', note: 'Fever since Sunday' },
+      key(),
+    )
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    return r.body
+  }
+
+  beforeAll(async () => {
+    // A second guardian of the child, with their own phone and Hindi, signed in once (so they have an account).
+    secondPhone = `${p.h.phoneA.slice(0, -5)}88888`
+    await withSchool(p.h.appDb, p.h.a.id, async ({ tx, schoolId }) => {
+      const id = uuidv7()
+      await tx.insert(guardians).values({ id, schoolId, name: 'Second Guardian', phone: secondPhone, language: 'hi' })
+      await tx.insert(studentGuardians).values({ schoolId, studentId: child(), guardianId: id, relation: 'mother' })
+    })
+    const browser = new Browser(p.h.app, p.h.a.subdomain)
+    await browser.open()
+    expect((await browser.post('/api/v1/auth/otp/request', { phone: secondPhone })).status).toBe(202)
+    const r = await browser.post('/api/v1/auth/otp/verify', { phone: secondPhone, code: lastCode(p.h, secondPhone) })
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    // The applying parent's phone has a device, so the push is sent and logged.
+    await p.asParent()
+    const parentUser = await userOf(p.h.phoneA)
+    const { rows } = await p.h.db.pool.query<{ id: string }>(
+      'SELECT id FROM sessions WHERE user_id = $1 AND school_id = $2 ORDER BY created_at DESC LIMIT 1',
+      [parentUser, p.h.a.id],
+    )
+    await p.h.db.pool.query(
+      `INSERT INTO push_subscriptions (id, school_id, user_id, session_id, endpoint, p256dh, auth, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, now(), now())`,
+      [
+        uuidv7(),
+        p.h.a.id,
+        parentUser,
+        rows[0]!.id,
+        `https://fcm.googleapis.com/fcm/send/${randomBytes(24).toString('base64url')}`,
+        randomBytes(65).toString('base64url'),
+        randomBytes(16).toString('base64url'),
+      ],
+    )
+  })
+
+  it('an approval: one notice per parent account of the child, in their language, without the reason; pushed', async () => {
+    const before = await logged()
+    const request = await apply('2026-10-12')
+    // Applying tells nobody.
+    expect(await noticesFor(request.id)).toEqual([])
+    const teacher = await p.as('teacher')
+    const same = key()
+    const path = `/api/v1/attendance/leave/${request.id}/decision`
+    expect((await teacher.post(path, { decision: 'approved' }, same)).status).toBe(200)
+    const told = await noticesFor(request.id)
+    const parentUser = await userOf(p.h.phoneA)
+    const secondUser = await userOf(secondPhone)
+    expect(told.map((n) => n.user_id).sort()).toEqual([parentUser, secondUser].sort())
+    for (const n of told) {
+      expect(n).toMatchObject({
+        school_id: p.h.a.id,
+        title_key: 'notice.studentLeaveApproved',
+        title_vars: { name: expect.any(String), date: '2026-10-12' },
+        params: { requestId: request.id, studentId: child() },
+        link: `/parent/attendance?child=${child()}`,
+        module: 'att',
+      })
+      expect(Object.keys(n.title_vars).sort()).toEqual(['date', 'name'])
+      // Neither the reason nor the note reaches the notice.
+      expect(JSON.stringify(n)).not.toContain('Sick')
+      expect(JSON.stringify(n)).not.toContain('Fever')
+    }
+    expect(told.find((n) => n.user_id === secondUser)!.language).toBe('hi')
+    // The push went out once, to the applying parent's device, through the gateway (the job queue is running).
+    await expect.poll(logged, { timeout: 10_000 }).toBe(before + 1)
+    expect(await channels()).toEqual(['push'])
+
+    // No-ops tell nobody: a resend replays, a second decision is refused, and the other side can't decide at all.
+    expect((await teacher.post(path, { decision: 'approved' }, same)).headers.get('idempotent-replayed')).toBe('true')
+    expect((await teacher.post(path, { decision: 'declined' }, key())).status).toBe(409)
+    expect((await (await p.as('otherTeacher')).post(path, { decision: 'declined' }, key())).status).toBe(403)
+    expect((await (await p.as('adminB')).post(path, { decision: 'declined' }, key())).status).toBeGreaterThanOrEqual(
+      403,
+    )
+    expect(await noticesFor(request.id)).toHaveLength(2)
+    expect(await logged()).toBe(before + 1)
+  })
+
+  it('a decline says so; nothing is ever written at school B', async () => {
+    const request = await apply('2026-10-13')
+    const teacher = await p.as('teacher')
+    const r = await teacher.post(`/api/v1/attendance/leave/${request.id}/decision`, { decision: 'declined' }, key())
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    const told = await noticesFor(request.id)
+    expect(told).toHaveLength(2)
+    expect(new Set(told.map((n) => n.title_key))).toEqual(new Set(['notice.studentLeaveDeclined']))
+    expect(new Set(told.map((n) => n.school_id))).toEqual(new Set([p.h.a.id]))
+    const atB = await p.h.db.pool.query(
+      `SELECT 1 FROM notifications WHERE school_id = $1 AND title_key = ANY($2::text[])`,
+      [p.h.b.id, DECIDED],
+    )
+    expect(atB.rowCount).toBe(0)
   })
 })
 

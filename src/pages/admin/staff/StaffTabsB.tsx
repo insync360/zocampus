@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
+import { allowRefused, type Loader } from '@/data/loader'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, Pencil, Plus, Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -20,8 +21,6 @@ import {
   lunchBreak,
   PERIOD_NORM,
   salaryFromTemplate,
-  sectionLabel,
-  subjectShort,
   TODAY,
   TODAY_ISO,
   type LineItem,
@@ -32,7 +31,7 @@ import {
   type SyllabusGapRow,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
-import { DataTable, EmptyState, MoneyText, SectionCard, SidePanel, Skeleton, StatusPill, toast, type Column } from '@/components/app'
+import { DataTable, EmptyState, ErrorFallback, MoneyText, PageSkeleton, SectionCard, SidePanel, Skeleton, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -46,13 +45,34 @@ import { useStaffPayrollStatus } from '@/data/payroll/loaders'
 import { cachedEffectiveMonths, formatPay, hasStructure, salarySetupLoaded, salarySetupRefused } from '@/data/payroll/read'
 import { SalariesHidden } from '@/pages/admin/hr/SalariesHidden'
 import { Field, useStaffName } from '../students/studentsUi'
+import { sectionName, subjectName, useStaffNameLoads } from './staffUi'
 
 const day = (iso: string) => formatDate(parseISODate(iso))
 const sum = (items: LineItem[]) => items.reduce((s, i) => s + i.amount, 0)
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 // ── Timetable & workload ──────────────────────────────────────────────────────
+/**
+ * The school's timetable from the API before the tab shows (a real school's periods and their names). A role without
+ * academics.view asks for nothing, and a refusal (403) counts as no timetable: both get the tab's empty state. Any
+ * other failure (5xx, network) shows the usual error with Retry.
+ */
 export function TimetableTab({ member }: { member: Staff }) {
+  const { timetable } = useStaffNameLoads()
+  const view = timetableTabView(timetable)
+  if (view === 'loading') return <PageSkeleton />
+  if (view === 'error') return <ErrorFallback onRetry={timetable.retry} />
+  return <TimetableGrid member={member} />
+}
+
+/** What the Timetable tab shows for its load: a 403 counts as "no timetable" (the grid's empty state), as allowRefused. */
+export function timetableTabView(loader: Loader): 'loading' | 'error' | 'grid' {
+  const l = allowRefused(loader)
+  return l.status === 'pending' ? 'loading' : l.status === 'error' ? 'error' : 'grid'
+}
+
+function TimetableGrid({ member }: { member: Staff }) {
+  useLiveData()
   const navigate = useNavigate()
   if (member.type !== 'teaching') {
     return <EmptyState module="aca" title="No teaching timetable" description="Non-teaching staff don't take periods. Their duty roster is kept in HR." />
@@ -128,9 +148,9 @@ export function TimetableTab({ member }: { member: Staff }) {
                       <td key={d} className={cn('border-b border-line px-2 py-1.5 align-top', i + 1 === todayCol && 'bg-role-tint/40')}>
                         {s ? (
                           <span className="block rounded-control bg-aca-tint px-2 py-1.5">
-                            <span className="block text-xs font-bold text-aca">{sectionLabel(s.sectionId)}</span>
+                            <span className="block text-xs font-bold text-aca">{sectionName(s.sectionId) ?? '—'}</span>
                             <span className="block text-xs text-ink2">
-                              {subjectShort(s.subjectId)} · {s.room}
+                              {[subjectName(s.subjectId) ?? '—', s.room].filter(Boolean).join(' · ')}
                             </span>
                           </span>
                         ) : (
@@ -501,6 +521,8 @@ const gapVariant = (gap: number): StatusKey => (gap > 10 ? 'bad' : gap >= 5 ? 'w
 export function AppraisalTab({ member }: { member: Staff }) {
   useLiveData()
   useSyllabusPlansLoader()
+  // The plans' subject names (the school's timetable), without holding up the tab.
+  useStaffNameLoads()
   const navigate = useNavigate()
   const [adding, setAdding] = useState(false)
   const observations = getStaffObservations(member.id)
@@ -524,7 +546,7 @@ export function AppraisalTab({ member }: { member: Staff }) {
     { id: 'notes', header: 'Notes', cell: (o) => <span className="block py-1 text-ink2">{o.notes}</span> },
   ]
   const planColumns: Column<SyllabusGapRow>[] = [
-    { id: 'class', header: 'Class · subject', cell: (r) => <span className="font-semibold">{`${sectionLabel(r.sectionId)} · ${subjectShort(r.subjectId)}`}</span> },
+    { id: 'class', header: 'Class · subject', cell: (r) => <span className="font-semibold">{`${sectionName(r.sectionId) ?? '—'} · ${subjectName(r.subjectId) ?? '—'}`}</span> },
     { id: 'expected', header: 'Expected', align: 'right', cell: (r) => <span className="text-ink2 tabular-nums">{r.expectedPct}%</span> },
     { id: 'actual', header: 'Actual', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{r.actualPct}%</span> },
     {
@@ -604,16 +626,20 @@ export function AppraisalTab({ member }: { member: Staff }) {
 function AddObservationPanel({ member, open, onOpenChange }: { member: Staff; open: boolean; onOpenChange: (open: boolean) => void }) {
   const add = useDataStore((s) => s.addStaffObservation)
   const by = useStaffName()
-  const contexts = [...member.sectionIds.map((sec) => `${sectionLabel(sec)}${member.subjectIds[0] ? ` ${subjectShort(member.subjectIds[0])}` : ''}`), 'General']
+  const subject = member.subjectIds.map(subjectName).find(Boolean)
+  const contexts = [...member.sectionIds.map(sectionName).filter((sec): sec is string => Boolean(sec)).map((sec) => `${sec}${subject ? ` ${subject}` : ''}`), 'General']
   const [date, setDate] = useState(TODAY_ISO)
-  const [context, setContext] = useState(contexts[0])
+  // The person's pick, else the first class: worked out on each render, so the default follows the section names
+  // when they arrive after the panel first rendered.
+  const [picked, setContext] = useState<string | null>(null)
+  const context = picked !== null && contexts.includes(picked) ? picked : contexts[0]!
   const [rating, setRating] = useState<StaffObservation['rating']>('Good')
   const [notes, setNotes] = useState('')
   const [submitted, setSubmitted] = useState(false)
   useEffect(() => {
     if (!open) return
     setDate(TODAY_ISO)
-    setContext(contexts[0])
+    setContext(null)
     setRating('Good')
     setNotes('')
     setSubmitted(false)

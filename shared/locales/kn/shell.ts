@@ -123,6 +123,9 @@ const kn: Translation<typeof en> = {
   'notice.ticketReply': 'ZoCampus ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ',
   'notice.ticketResolved': 'ಟಿಕೆಟ್ {number} ಪರಿಹರಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ',
   'notice.admissionsAssigned': 'ಭೇಟಿ ಮಾಡಬೇಕಾದ ಹೊಸ ಕುಟುಂಬಗಳು: {count}',
+  // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
+  'notice.studentLeaveApproved': '{date} ರಿಂದ ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ: {name}',
+  'notice.studentLeaveDeclined': '{date} ರಿಂದ ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ: {name}',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

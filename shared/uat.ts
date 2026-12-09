@@ -71,6 +71,8 @@ export const MESSAGE_PURPOSES = [
   'support_ticket',
   // Phase 4: leads assigned to a field person ("New families to visit"), pushed to their app.
   'admissions_assigned',
+  // Launch fix: a child's leave request decided by the class teacher, pushed to the family (migration 0047).
+  'student_leave',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

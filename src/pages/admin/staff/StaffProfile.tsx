@@ -10,7 +10,7 @@ import { useHrOfficeStatus } from '@/data/hr/loaders'
 import { Avatar, EmptyState, PageHeader, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { AttendanceTab, DocumentsTab, OverviewTab, StaffLeaveTab } from './StaffTabsA'
 import { AppraisalTab, PayrollTab, TimetableTab } from './StaffTabsB'
-import { EMPLOYMENT_STATUS, yearsOfService } from './staffUi'
+import { EMPLOYMENT_STATUS, useStaffNameLoads, yearsOfService } from './staffUi'
 
 const TABS = [
   ['overview', 'Overview'],
@@ -39,6 +39,9 @@ function StaffProfileScreen({ id }: { id: string }) {
   useStaffFiguresStatus()
   // Prompt 28: the school's leave requests and balances (this person's Leave tab), without holding up the page.
   useHrOfficeStatus()
+  // The Teaches card's names (the school's sections, the timetable's subjects), without holding up the page, each
+  // only when the role may read it.
+  useStaffNameLoads()
   const navigate = useNavigate()
   const [tab, setTab] = useTabParam('overview')
   const member = getStaff(id)

@@ -15,7 +15,7 @@ import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, Status
 import { Button } from '@/components/ui/button'
 import { AddStaffPanel } from './AddStaffPanel'
 import { ServerImportDialog } from '../imports/ServerImportDialog'
-import { EMPLOYMENT_STATUS, leaveCompact, staffUrl, TeachesChips } from './staffUi'
+import { EMPLOYMENT_STATUS, leaveCompact, staffUrl, TeachesChips, useStaffNameLoads } from './staffUi'
 
 interface Row {
   staff: Staff
@@ -42,6 +42,9 @@ function StaffListScreen() {
   useLiveData()
   // Prompt 27: each person's attendance this year from the API (fills in when it arrives).
   useStaffFiguresStatus()
+  // The "Subjects & sections" names: the school's sections and its timetable's subjects, without holding up the page
+  // (a chip shows once its name is known, never an id), each only when the role may read it.
+  useStaffNameLoads()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [filters, setFilters] = useState<FilterValues>({})
