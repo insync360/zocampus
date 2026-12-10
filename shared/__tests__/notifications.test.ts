@@ -107,12 +107,18 @@ describe('push text', () => {
     expect(kn.body.endsWith(': Ananya')).toBe(true)
     // English digits in every language.
     expect(kn.body).toMatch(/^10 /)
+    const te = renderPush('notice.absent', vars, 'te')
+    expect(te.title).toBe('హాజరు హెచ్చరిక')
+    expect(te.body.endsWith(': Ananya')).toBe(true)
+    expect(te.body).toMatch(/^10 /)
+    expect(te.body).not.toContain('Sep')
   })
 
   it('falls back to English for a language the app doesn’t have', () => {
     expect(pushLanguageOf('ta')).toBe('en')
     expect(pushLanguageOf(null)).toBe('en')
     expect(pushLanguageOf('kn')).toBe('kn')
+    expect(pushLanguageOf('te')).toBe('te')
   })
 
   it('leaves an unknown placeholder as written', () => {

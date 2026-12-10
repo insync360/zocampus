@@ -11,6 +11,7 @@
   "dependencies": {
     "@expo-google-fonts/noto-sans-devanagari": "0.4.2",
     "@expo-google-fonts/noto-sans-kannada": "0.4.3",
+    "@expo-google-fonts/noto-sans-telugu": "0.4.2",
     "@expo-google-fonts/plus-jakarta-sans": "0.4.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",

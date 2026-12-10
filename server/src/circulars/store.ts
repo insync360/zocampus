@@ -372,7 +372,10 @@ export async function inboxOf(
       studentIds: children ? row.student_ids.filter((s) => children.has(s)) : [],
       templateId: row.template_key,
       templateVars: strings(row.template_vars),
-      translations: row.template_key && bodies.hi && bodies.kn ? { hi: bodies.hi, kn: bodies.kn } : null,
+      translations:
+        row.template_key && bodies.hi && bodies.kn
+          ? { hi: bodies.hi, kn: bodies.kn, ...(bodies.te ? { te: bodies.te } : {}) }
+          : null,
     }
   })
   const { rows: count } = await scope.tx.execute<{ n: number }>(sql`

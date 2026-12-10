@@ -15,6 +15,7 @@ const source: TranslationSource = {
     en: {},
     hi: { t: { greeting: 'नमस्ते {name}', blank: '  ' } },
     kn: { t: {} },
+    te: { t: { greeting: 'నమస్తే {name}' } },
   },
 }
 
@@ -67,6 +68,19 @@ describe('translate (real locales)', () => {
     expect(key).toBeDefined()
     expect(translate('kn', 'common', key!)).toBe((LOCALES.kn.common as Record<string, string>)[key!])
     expect(translate('kn', 'common', key!)).not.toBe(EN.common[key as keyof typeof EN.common])
+  })
+
+  it('returns the Telugu string for an existing key, and English where Telugu has none', () => {
+    expect(translateFrom(source, 'te', 't', 'greeting', { name: 'Priya' })).toBe('నమస్తే Priya')
+    expect(translateFrom(source, 'te', 't', 'onlyEnglish')).toBe('Only English')
+    const key = Object.keys(EN.common).find(
+      (k) =>
+        typeof EN.common[k as keyof typeof EN.common] === 'string' &&
+        typeof (LOCALES.te.common as Record<string, unknown>)[k] === 'string',
+    )
+    expect(key).toBeDefined()
+    expect(translate('te', 'common', key!)).toBe((LOCALES.te.common as Record<string, string>)[key!])
+    expect(translate('te', 'common', key!)).toMatch(/\p{Script=Telugu}/u)
   })
 
   it('returns the key for an unknown key', () => {

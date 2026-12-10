@@ -259,7 +259,12 @@ export const seedDataSchema = z.object({
         use: z.string().max(200),
         title: z.string().min(1).max(120),
         variables: z.array(z.string().regex(/^\w{1,40}$/)).max(20),
-        bodies: z.object({ en: z.string().min(1), hi: z.string().min(1), kn: z.string().min(1) }),
+        bodies: z.object({
+          en: z.string().min(1),
+          hi: z.string().min(1),
+          kn: z.string().min(1),
+          te: z.string().min(1),
+        }),
       }),
     )
     .default([]),

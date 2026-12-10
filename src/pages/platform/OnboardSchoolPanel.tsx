@@ -589,7 +589,7 @@ export function OnboardSchoolPanel({ open, onOpenChange }: { open: boolean; onOp
               <li>
                 {seedPreview.holidays} holidays for {form.state}
               </li>
-              <li>{DEFAULT_MESSAGE_TEMPLATES.length} message templates in English, Hindi and Kannada</li>
+              <li>{DEFAULT_MESSAGE_TEMPLATES.length} message templates in English, Hindi, Kannada and Telugu</li>
               <li>The default roles and permissions, and receipt, TC and invoice number series</li>
             </ul>
           </section>

@@ -90,7 +90,7 @@ export interface Student {
   status?: 'active' | 'withdrawn' | 'graduated'
 }
 
-export type Language = 'en' | 'hi' | 'kn'
+export type Language = 'en' | 'hi' | 'kn' | 'te'
 
 export interface Guardian {
   id: string
@@ -321,7 +321,7 @@ export interface Announcement {
   attachmentName?: string
   /** Unread for the signed-in parent. */
   unread: boolean
-  /** A circular written from a message template: parents can "Translate" it to the template's Hindi or Kannada body. */
+  /** A circular written from a message template: parents can "Translate" it to the template's Hindi, Kannada or Telugu body. */
   templateId?: string
   /** Fixed template values (e.g. { date: '2026-09-12' }); the child's name, class and dues are filled per family. */
   templateVars?: Record<string, string>
@@ -604,14 +604,14 @@ export interface ScheduledCircular {
   /** "2026-09-11T08:00" */
   scheduledFor: string
   reach: { recipients: number; whatsapp: number; sms: number }
-  /** Set when it was written from a message template, so parents can read it in Hindi or Kannada. */
+  /** Set when it was written from a message template, so parents can read it in Hindi, Kannada or Telugu. */
   templateId?: string
   templateVars?: Record<string, string>
 }
 
-export type TemplateLang = 'en' | 'hi' | 'kn'
+export type TemplateLang = 'en' | 'hi' | 'kn' | 'te'
 
-/** A reusable message (Communication → Templates) with English, Hindi and Kannada bodies. */
+/** A reusable message (Communication → Templates) with English, Hindi, Kannada and Telugu bodies. */
 export interface MessageTemplate {
   id: string
   name: string

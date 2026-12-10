@@ -13,6 +13,7 @@ export const LANGUAGES: { value: Lang; name: string; short: string; english: str
   { value: 'en', name: 'English', short: 'EN', english: 'English' },
   { value: 'hi', name: 'हिन्दी', short: 'हि', english: 'Hindi' },
   { value: 'kn', name: 'ಕನ್ನಡ', short: 'ಕ', english: 'Kannada' },
+  { value: 'te', name: 'తెలుగు', short: 'తె', english: 'Telugu' },
 ]
 
 export const LANGUAGE_NAME = Object.fromEntries(LANGUAGES.map((l) => [l.value, l.name])) as Record<Lang, string>

@@ -222,14 +222,15 @@ describe('POST /api/platform/schools (CBSE, Karnataka, Nursery–10 × 2)', () =
     expect(holidays[0]).toEqual({ date: '2026-04-14', name: 'Ambedkar Jayanti', kind: 'national' })
   })
 
-  it('seeds the EN/HI/KN templates, the number series, and the default permission table', async () => {
+  it('seeds the EN/HI/KN/TE templates, the number series, and the default permission table', async () => {
     const { rows: templates } = await h.db.pool.query(
       `SELECT key, bodies FROM message_templates WHERE school_id = $1 ORDER BY key`,
       [pilot.schoolId],
     )
     expect(templates).toHaveLength(6)
     const absent = templates.find((t) => t.key === 'tpl-absent')!
-    expect(Object.keys(absent.bodies).sort()).toEqual(['en', 'hi', 'kn'])
+    expect(Object.keys(absent.bodies).sort()).toEqual(['en', 'hi', 'kn', 'te'])
+    expect(absent.bodies.te).toContain('{student_name}')
     expect(absent.bodies.hi).toContain('{student_name}')
     const { rows: series } = await h.db.pool.query(
       `SELECT kind, financial_year, next_value::int FROM number_series WHERE school_id = $1 ORDER BY kind`,
@@ -692,7 +693,7 @@ describe('per-school settings (platform side)', () => {
       branding: { accent: 'teacher' },
       gradingScheme: 'state',
       numberFormats: { receipt: 'PS1/{FY}/{SEQ5}', tc: 'TC/{YYYY}/{SEQ3}', invoice: 'INV/{FY}/{SEQ4}' },
-      languages: ['en', 'kn'],
+      languages: ['en', 'kn', 'te'],
       channels: ['sms'],
       messagingCapPaise: 500_000,
       markupPct: 25,

@@ -206,6 +206,35 @@ describe('a code WhatsApp could not take', () => {
     }
   })
 
+  // TODO(owner): Meta has no Telugu zocampus_otp yet (migration 0049 names it; meta-whatsapp.ts
+  // WHATSAPP_LANGUAGES_PENDING). Until the owner's Telugu template is approved, a Telugu parent's code goes on WhatsApp
+  // in English.
+  it('a Telugu parent’s code resolves the Telugu row, and goes to Meta on the approved English template', async () => {
+    const languages: string[] = []
+    useWhatsApp(
+      new MetaWhatsAppTransport(
+        async (_url, body) => {
+          languages.push((body as { template: { language: { code: string } } }).template.language.code)
+          return { status: 200, json: { messages: [{ id: 'wamid.te' }] } }
+        },
+        { phoneNumberId: '109876543210987', accessToken: 'token' },
+      ),
+    )
+    await h.db.pool.query(`UPDATE guardians SET language = 'te' WHERE school_id = $1 AND phone = $2`, [
+      h.a.id,
+      h.phoneA,
+    ])
+    try {
+      expect((await webRequest(h.phoneA)).status).toBe(202)
+      expect(languages).toEqual(['en'])
+    } finally {
+      await h.db.pool.query(`UPDATE guardians SET language = 'en' WHERE school_id = $1 AND phone = $2`, [
+        h.a.id,
+        h.phoneA,
+      ])
+    }
+  })
+
   it('without WhatsApp wired (today), never waits: the send is not awaited', async () => {
     expect((await webRequest(h.phoneA)).status).toBe(202)
     expect(waited).toEqual([])

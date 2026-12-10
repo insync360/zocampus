@@ -5,7 +5,7 @@
 // Server code: the active language below is module-level, so on a server it is shared by every request.
 // Always pass `lang` explicitly to the date helpers, and never call setFormatLanguage outside the browser.
 
-export type FormatLang = 'en' | 'hi' | 'kn'
+export type FormatLang = 'en' | 'hi' | 'kn' | 'te'
 
 interface Names {
   weekdays: string[]
@@ -86,6 +86,29 @@ const NAMES: Record<FormatLang, Names> = {
     today: 'ಇಂದು',
     yesterday: 'ನಿನ್ನೆ',
     relative: { today: 'ಇಂದು', tomorrow: 'ನಾಳೆ', yesterday: 'ನಿನ್ನೆ' },
+  },
+  // Telugu: machine-written (as te-IN Intl output), needs a native speaker's review.
+  te: {
+    weekdays: ['ఆది', 'సోమ', 'మంగళ', 'బుధ', 'గురు', 'శుక్ర', 'శని'],
+    weekdaysLong: ['ఆదివారం', 'సోమవారం', 'మంగళవారం', 'బుధవారం', 'గురువారం', 'శుక్రవారం', 'శనివారం'],
+    months: ['జన', 'ఫిబ్ర', 'మార్చి', 'ఏప్రి', 'మే', 'జూన్', 'జులై', 'ఆగ', 'సెప్టెం', 'అక్టో', 'నవం', 'డిసెం'],
+    monthsLong: [
+      'జనవరి',
+      'ఫిబ్రవరి',
+      'మార్చి',
+      'ఏప్రిల్',
+      'మే',
+      'జూన్',
+      'జులై',
+      'ఆగస్టు',
+      'సెప్టెంబర్',
+      'అక్టోబర్',
+      'నవంబర్',
+      'డిసెంబర్',
+    ],
+    today: 'ఈరోజు',
+    yesterday: 'నిన్న',
+    relative: { today: 'ఈరోజు', tomorrow: 'రేపు', yesterday: 'నిన్న' },
   },
 }
 

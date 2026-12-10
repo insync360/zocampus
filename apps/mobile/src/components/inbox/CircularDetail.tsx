@@ -1,11 +1,18 @@
-// One circular: who sent it and when, the body (or its Hindi / Kannada translation), the file, and who it went to.
+// One circular: who sent it and when, the body (or its Hindi / Kannada / Telugu translation), the file, and who it went
+// to.
 import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { ApiInboxCircular, CircularChannel } from '@shared/circulars'
 import { formatDate, formatDateTime, parseISODate } from '@shared/format'
 import type { Child } from '../../data/children'
-import { canTranslate, circularFileLink, istLocal, useCircularTranslation, type TranslateLang } from '../../data/inbox'
+import {
+  circularFileLink,
+  istLocal,
+  translateLangs,
+  useCircularTranslation,
+  type TranslateLang,
+} from '../../data/inbox'
 import { LANGUAGE_NAMES, useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
 import { colors } from '../../theme'
@@ -13,8 +20,7 @@ import { Card, Text, useToast } from '../../ui'
 import { BackRow, LinkButton, useWriteError } from './bits'
 import { FileCard } from './CircularsTab'
 
-const TRANSLATE_LANGS: TranslateLang[] = ['hi', 'kn']
-const SCRIPT = { hi: 'devanagari', kn: 'kannada' } as const
+const SCRIPT = { hi: 'devanagari', kn: 'kannada', te: 'telugu' } as const
 
 /**
  * `child`: the parent's child it is read for (a translation is filled for that family); none for a staff notice.
@@ -39,6 +45,7 @@ export function CircularDetail({
   const [translated, setTranslated] = useState<TranslateLang | null>(null)
   const [opening, setOpening] = useState(false)
   const translation = useCircularTranslation(circular, child, translated)
+  const available = translateLangs(circular)
   const sent = istLocal(circular.sentAt)
 
   const channelLabel = (ch: CircularChannel) =>
@@ -77,7 +84,7 @@ export function CircularDetail({
             {t('circulars.translate.note')}
           </Text>
         ) : null}
-        {canTranslate(circular) ? (
+        {(lang === 'en' ? available.length > 0 : available.includes(lang)) ? (
           lang !== 'en' ? (
             <LinkButton
               label={
@@ -92,7 +99,7 @@ export function CircularDetail({
               <Text variant="label" tone="ink3">
                 {t('circulars.translate.label')}
               </Text>
-              {TRANSLATE_LANGS.map((l) => (
+              {available.map((l) => (
                 <LinkButton
                   key={l}
                   lang={l}

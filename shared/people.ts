@@ -60,7 +60,7 @@ export type StudentStatus = (typeof STUDENT_STATUSES)[number]
 export const GUARDIAN_RELATIONS = ['father', 'mother', 'guardian'] as const
 export type GuardianRelation = (typeof GUARDIAN_RELATIONS)[number]
 
-export const GUARDIAN_LANGUAGES = ['en', 'hi', 'kn'] as const
+export const GUARDIAN_LANGUAGES = ['en', 'hi', 'kn', 'te'] as const
 
 /** A guardian as linked to one student. */
 export interface ApiGuardian {

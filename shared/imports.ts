@@ -204,7 +204,7 @@ const STUDENT_FIELDS: readonly ImportFieldDef[] = [
   f(
     'language',
     'Parents’ language',
-    'Language (English/Hindi/Kannada)',
+    'Language (English/Hindi/Kannada/Telugu)',
     ['Language', 'Preferred language', 'Parent language'],
     'English',
   ),

@@ -131,6 +131,7 @@ describe('templates', () => {
     { key: 'otp', language: 'en', body: '{code} is your code' },
     { key: 'otp', language: 'hi', body: '{code} आपका कोड है' },
     { key: 'otp', language: 'kn', body: '{code} ನಿಮ್ಮ ಕೋಡ್' },
+    { key: 'otp', language: 'te', body: '{code} మీ కోడ్' },
     { key: 'circular', language: 'en', body: '{school}: {title}' },
   ]
 
@@ -138,10 +139,12 @@ describe('templates', () => {
     expect(findTemplate(rows, 'otp', 'en')?.body).toBe('{code} is your code')
     expect(findTemplate(rows, 'otp', 'hi')?.body).toBe('{code} आपका कोड है')
     expect(findTemplate(rows, 'otp', 'kn')?.body).toBe('{code} ನಿಮ್ಮ ಕೋಡ್')
+    expect(findTemplate(rows, 'otp', 'te')?.body).toBe('{code} మీ కోడ్')
   })
 
   it('falls back to English when the language has none, or is unknown', () => {
     expect(findTemplate(rows, 'circular', 'kn')?.language).toBe('en')
+    expect(findTemplate(rows, 'circular', 'te')?.language).toBe('en')
     expect(findTemplate(rows, 'otp', 'ta')?.language).toBe('en')
     expect(findTemplate(rows, 'otp', null)?.language).toBe('en')
     expect(findTemplate(rows, 'absent_alert', 'en')).toBeUndefined()

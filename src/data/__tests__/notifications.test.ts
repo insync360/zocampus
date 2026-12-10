@@ -7,6 +7,7 @@ import type { ApiClient } from '@/lib/api'
 import en from '@shared/locales/en/shell'
 import hi from '@shared/locales/hi/shell'
 import kn from '@shared/locales/kn/shell'
+import te from '@shared/locales/te/shell'
 import { createNotificationsApi } from '@/data/notifications/api'
 import { urlBase64ToUint8Array } from '@/data/notifications/device'
 import { istLocal, istToday, toNotificationItem } from '@/data/notifications/normalize'
@@ -52,7 +53,7 @@ describe('server notifications in the bell', () => {
   })
 
   it('the bell and the push say the same thing, in every language', () => {
-    const shell: Record<string, Record<string, unknown>> = { en, hi, kn }
+    const shell: Record<string, Record<string, unknown>> = { en, hi, kn, te }
     for (const lang of PUSH_LANGUAGES) {
       // Every kind the server writes has its bell text (Prompt 28 added staff leave and claims), word for word.
       for (const key of NOTIFICATION_KEYS) {

@@ -377,7 +377,7 @@ describe('templates and Translate', () => {
     expect((await admin.request('PUT', '/api/v1/templates/tpl-ptm-invite', broken, key())).status).toBe(400)
   })
 
-  it('a circular from a template carries it: the parent gets its Hindi and Kannada text', async () => {
+  it('a circular from a template carries it: the parent gets its Hindi, Kannada and Telugu text', async () => {
     const admin = await p.as('admin')
     const templates = (await admin.get<ApiMessageTemplate[]>('/api/v1/templates')).body
     const ptm = templates.find((t) => t.id === 'tpl-ptm-invite')!
@@ -391,7 +391,8 @@ describe('templates and Translate', () => {
     expect(c).toMatchObject({ templateId: 'tpl-ptm-invite', templateVars: { date: '2026-10-10' } })
     const entry = (await inbox(await p.asParent())).entries.find((e) => e.id === c.id)!
     expect(entry.templateId).toBe('tpl-ptm-invite')
-    expect(entry.translations).toEqual({ hi: ptm.bodies.hi, kn: ptm.bodies.kn })
+    expect(entry.translations).toEqual({ hi: ptm.bodies.hi, kn: ptm.bodies.kn, te: ptm.bodies.te })
+    expect(entry.translations!.te).toContain('{date}')
     expect(entry.translations!.kn).toContain('ದಯವಿಟ್ಟು ಬನ್ನಿ.')
     // A circular written freely has none.
     const free = await send(admin, { title: 'Free text', audience: { kind: 'class', className: '1' } })

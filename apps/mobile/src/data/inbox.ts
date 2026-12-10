@@ -160,15 +160,20 @@ export function useMarkCircularRead(): (id: string) => Promise<void> {
   )
 }
 
-export type TranslateLang = 'hi' | 'kn'
+export type TranslateLang = 'hi' | 'kn' | 'te'
+export const TRANSLATE_LANGS: readonly TranslateLang[] = ['hi', 'kn', 'te']
 
-/** Whether a circular can be read in Hindi or Kannada (it was written from a message template). */
+/** Whether a circular can be read in Hindi, Kannada or Telugu (it was written from a message template). */
 export const canTranslate = (c: ApiInboxCircular) => Boolean(c.templateId && c.translations)
+
+/** The languages a circular can be read in: no Telugu from a server before Dec 2026, which sends only hi and kn. */
+export const translateLangs = (c: ApiInboxCircular): TranslateLang[] =>
+  canTranslate(c) ? TRANSLATE_LANGS.filter((l) => Boolean(c.translations?.[l])) : []
 
 const FEE_VARS = /\{(due_amount|due_date)\}/
 
 /**
- * The circular in Hindi or Kannada, filled for this child's family (as the web's getCircularTranslation): the child's
+ * The circular in Hindi, Kannada or Telugu, filled for this child's family (as the web's getCircularTranslation): the child's
  * name and class, the next fee due (read from their fee account only when the text needs it) and the circular's own
  * values, dates in the translation's language. Undefined while there is nothing to show.
  */

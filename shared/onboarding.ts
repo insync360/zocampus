@@ -258,9 +258,14 @@ export const BRAND_ACCENT_LABEL: Record<BrandAccent, string> = {
 }
 
 /** The languages the app and messages come in (the template languages). English is always on. */
-export const SCHOOL_LANGUAGES = ['en', 'hi', 'kn'] as const satisfies readonly TemplateLanguage[]
+export const SCHOOL_LANGUAGES = ['en', 'hi', 'kn', 'te'] as const satisfies readonly TemplateLanguage[]
 export type SchoolLanguage = (typeof SCHOOL_LANGUAGES)[number]
-export const SCHOOL_LANGUAGE_LABEL: Record<SchoolLanguage, string> = { en: 'English', hi: 'Hindi', kn: 'Kannada' }
+export const SCHOOL_LANGUAGE_LABEL: Record<SchoolLanguage, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  kn: 'Kannada',
+  te: 'Telugu',
+}
 
 /** Paid channels; push and in-app messages are always on and free. */
 export const MESSAGING_CHANNELS = ['sms', 'whatsapp'] as const

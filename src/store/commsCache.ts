@@ -12,8 +12,8 @@ import type { Announcement, CalendarEvent, Holiday, MessageTemplate, ScheduledCi
 export interface InboxCircular extends Announcement {
   /** The caller's children it is addressed to (API ids); empty for a staff notice. */
   studentIds: string[]
-  /** The template's Hindi and Kannada text (unfilled), for "Translate". */
-  translations?: { hi: string; kn: string }
+  /** The template's Hindi, Kannada and Telugu text (unfilled), for "Translate" (no te from a pre-Telugu server). */
+  translations?: { hi: string; kn: string; te?: string }
   /** A stored file the reader may download (seeded circulars name a file without one). */
   hasFile: boolean
 }

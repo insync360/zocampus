@@ -29,7 +29,7 @@ import { Textarea } from '@/components/ui/textarea'
 const STATUS_VARIANT = { open: 'warn', in_progress: 'warn', completed: 'good', rejected: 'neutral', withdrawn: 'neutral' } as const
 const POLL_MS = 5_000
 
-function day(iso: string, lang: 'en' | 'hi' | 'kn'): string {
+function day(iso: string, lang: 'en' | 'hi' | 'kn' | 'te'): string {
   return formatDate(new Date(iso), { year: true, lang })
 }
 

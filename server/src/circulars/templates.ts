@@ -1,7 +1,8 @@
 // The school's message templates (Prompt 22; Communication → Templates, migration 0008's message_templates): six
-// templates in English, Hindi and Kannada every school starts with (shared/message-templates.ts). Their key
-// ("tpl-ptm-invite") is their id in the API and the app. The office edits the title and the three bodies; a circular
-// written from one keeps its template, so parents can read it in Hindi or Kannada ("Translate").
+// templates in English, Hindi, Kannada and Telugu every school starts with (shared/message-templates.ts; migration
+// 0049 gave existing schools the Telugu). Their key ("tpl-ptm-invite") is their id in the API and the app. The office
+// edits the title and the four bodies; a circular written from one keeps its template, so parents can read it in
+// Hindi, Kannada or Telugu ("Translate").
 import { sql } from 'drizzle-orm'
 import { TEMPLATE_LANGS, type ApiMessageTemplate, type TemplateLang, type TemplateUpdateBody } from '@shared/circulars'
 import type { SchoolScope } from '../db/school-scope'

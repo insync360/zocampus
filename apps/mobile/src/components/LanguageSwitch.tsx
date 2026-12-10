@@ -5,7 +5,7 @@ import { usePrefs } from '../store/prefs'
 import { colors, radii, sizes } from '../theme'
 import { Text, useRoleAccent } from '../ui'
 
-const LANGS: Lang[] = ['en', 'hi', 'kn']
+const LANGS: Lang[] = ['en', 'hi', 'kn', 'te']
 
 /** English / हिन्दी / ಕನ್ನಡ, each name in its own script. */
 export function LanguageSwitch() {

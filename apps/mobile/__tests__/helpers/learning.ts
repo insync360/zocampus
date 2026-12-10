@@ -68,7 +68,7 @@ export interface Setup {
 }
 
 /** Signs a parent in on a fake server; each test adds its own routes with server.on. */
-export async function setupLearning(language: 'en' | 'hi' | 'kn' = 'en'): Promise<Setup> {
+export async function setupLearning(language: 'en' | 'hi' | 'kn' | 'te' = 'en'): Promise<Setup> {
   await AsyncStorage.clear()
   await clearTokens()
   queryClient.clear()

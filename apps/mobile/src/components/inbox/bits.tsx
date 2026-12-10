@@ -50,7 +50,7 @@ export function LinkButton({
   label: string
   onPress: () => void
   selected?: boolean
-  lang?: 'hi' | 'kn'
+  lang?: 'hi' | 'kn' | 'te'
 }) {
   const accent = useRoleAccent()
   return (
@@ -66,7 +66,7 @@ export function LinkButton({
         variant="label"
         tone="accent"
         accent={accent}
-        script={lang === 'hi' ? 'devanagari' : lang === 'kn' ? 'kannada' : undefined}
+        script={lang === 'hi' ? 'devanagari' : lang === 'kn' ? 'kannada' : lang === 'te' ? 'telugu' : undefined}
         style={selected ? styles.underline : undefined}
       >
         {label}

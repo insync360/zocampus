@@ -12,7 +12,7 @@ export interface TranslationSource {
   locales: Record<Lang, Record<string, Record<string, Entry | undefined>>>
 }
 
-const LOCALE_TAG: Record<Lang, string> = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' }
+const LOCALE_TAG: Record<Lang, string> = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN', te: 'te-IN' }
 
 // Built on first use, not at import: a runtime without Intl.PluralRules (Hermes on some phones) must still be able to
 // load this module. Without it, plurals follow English's rule: exactly 1 is "one", everything else "other".

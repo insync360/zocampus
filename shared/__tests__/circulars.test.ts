@@ -84,6 +84,7 @@ describe('templateProblem', () => {
     en: 'Dear {student_name}, see you on {date}.',
     hi: '{student_name} {date} हिन्दी',
     kn: '{date} ಕನ್ನಡ: {student_name}',
+    te: '{date} తెలుగు: {student_name}',
   }
   it('accepts a template whose translations keep the English variables', () => {
     expect(templateProblem({ title: 'PTM', bodies })).toBeNull()
@@ -91,6 +92,10 @@ describe('templateProblem', () => {
   it('refuses an empty title, an empty language, or a dropped variable', () => {
     expect(templateProblem({ title: ' ', bodies })).toBe('Add a title.')
     expect(templateProblem({ title: 'PTM', bodies: { ...bodies, kn: ' ' } })).toBe('Write the kn message.')
+    expect(templateProblem({ title: 'PTM', bodies: { ...bodies, te: ' ' } })).toBe('Write the te message.')
+    expect(templateProblem({ title: 'PTM', bodies: { ...bodies, te: 'ఏదో {date}' } })).toBe(
+      'The te message is missing {student_name}.',
+    )
     expect(templateProblem({ title: 'PTM', bodies: { ...bodies, hi: 'कोई {date}' } })).toBe(
       'The hi message is missing {student_name}.',
     )

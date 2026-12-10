@@ -12,10 +12,10 @@ import { formatDateLong, parseISODate } from './format'
 
 export const DRAFT_TONES = ['standard', 'shorter', 'formal', 'friendly'] as const
 export type DraftTone = (typeof DRAFT_TONES)[number]
-export const DRAFT_LANGUAGES = ['en', 'hi', 'kn'] as const
+export const DRAFT_LANGUAGES = ['en', 'hi', 'kn', 'te'] as const
 export type DraftLanguage = (typeof DRAFT_LANGUAGES)[number]
 
-/** The languages a model writes well enough to offer: gpt-oss is not reliable in Kannada. */
+/** The languages a model writes well enough to offer: gpt-oss is not reliable in Kannada or Telugu. */
 export function draftLanguages(model: string): DraftLanguage[] {
   return model.includes('gpt-oss') ? ['en', 'hi'] : [...DRAFT_LANGUAGES]
 }

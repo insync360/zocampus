@@ -130,7 +130,7 @@ export interface ComposeSeed {
   nonce: number
 }
 
-/** Compose: form (60%) and a live preview in English, Hindi and Kannada (40%). Send now or schedule. */
+/** Compose: form (60%) and a live preview in English, Hindi, Kannada and Telugu (40%). Send now or schedule. */
 export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; focusTitle?: boolean; onSent: (id: string) => void }) {
   const yearLock = useYearWriteBlock()
   const data = useLiveData()

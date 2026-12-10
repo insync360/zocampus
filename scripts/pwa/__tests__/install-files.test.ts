@@ -99,10 +99,12 @@ describe('the offline page', () => {
     for (const src of images) expect(SHELL_FILES).toContain(src)
   })
 
-  it('speaks the three app languages', () => {
+  it('speaks the four app languages', () => {
     expect(html).toContain('You’re offline')
     expect(html).toContain('lang="hi"')
     expect(html).toContain('lang="kn"')
+    expect(html).toContain('lang="te"')
+    expect(html).toContain("'Noto Sans Telugu'")
   })
 })
 

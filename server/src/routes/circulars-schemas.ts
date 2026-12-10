@@ -110,7 +110,7 @@ export const templateKey = z.strictObject({ key: z.string().regex(/^[a-z0-9-]{1,
 const body = z.string().max(2000)
 export const templateBody = z.strictObject({
   title: z.string().trim().min(1, 'Add a title.').max(120),
-  bodies: z.strictObject({ en: body, hi: body, kn: body }),
+  bodies: z.strictObject({ en: body, hi: body, kn: body, te: body }),
 })
 
 const isoDate = z.iso.date()

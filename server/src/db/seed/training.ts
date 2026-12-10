@@ -45,7 +45,7 @@ export interface TrainingPeople {
 const FIRST_BOYS = ['Aarav', 'Charan', 'Eshan', 'Gaurav', 'Imran', 'Kabir', 'Manoj', 'Omkar', 'Rohit', 'Tarun', 'Varun']
 const FIRST_GIRLS = ['Bhavna', 'Deepa', 'Farah', 'Hema', 'Jaya', 'Lata', 'Nisha', 'Pooja', 'Sneha', 'Uma', 'Yamini']
 const SURNAMES = ['Acharya', 'Bhandari', 'Chawla', 'Dutta', 'Gokhale', 'Hiremath', 'Jain', 'Kulkarni', 'Mathur', 'Naik']
-const LANGUAGES = ['en', 'hi', 'kn']
+const LANGUAGES = ['en', 'hi', 'kn', 'te']
 
 /** At most this many students in a sandbox, whatever its number of sections. */
 export const TRAINING_MAX_STUDENTS = 400

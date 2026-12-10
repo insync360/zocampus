@@ -128,7 +128,7 @@ describe('the notice', () => {
     expect(notice.status).toBe('draft')
     expect(noticeByVersion('nope')).toBeUndefined()
     expect(new Set(PRIVACY_NOTICES.map((n) => n.version)).size).toBe(PRIVACY_NOTICES.length)
-    for (const lang of ['en', 'hi', 'kn'] as const) {
+    for (const lang of ['en', 'hi', 'kn', 'te'] as const) {
       const text = notice.text[lang]
       expect(text.draftLabel.length, lang).toBeGreaterThan(5)
       for (const purpose of CONSENT_PURPOSES) {
@@ -138,6 +138,7 @@ describe('the notice', () => {
     }
     expect(notice.text.en.draftLabel).toBe('Draft: needs lawyer review')
     expect(noticeLanguage('kn')).toBe('kn')
+    expect(noticeLanguage('te')).toBe('te')
     expect(noticeLanguage('ta')).toBe('en')
     expect(noticeLanguage(null)).toBe('en')
   })

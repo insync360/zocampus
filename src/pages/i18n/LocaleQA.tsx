@@ -4,14 +4,15 @@ import { EN, LOCALES, type Namespace } from '@/locales'
 import type { Entry } from '@/locales/types'
 import { PageHeader, SectionCard, StatTileLight, StatusPill } from '@/components/app'
 
-// Locale QA (/i18n, Prompt 31): every English key must have a Hindi and a Kannada translation with the same
+// Locale QA (/i18n, Prompt 31): every English key must have a Hindi, a Kannada and a Telugu translation with the same
 // placeholders. Also lists wording that is identical to English (brand words are fine) and, as a heuristic,
 // text in the parent and staff source files that doesn't go through t().
 
-type Target = 'hi' | 'kn'
+type Target = 'hi' | 'kn' | 'te'
 const TARGETS: { lang: Target; name: string }[] = [
   { lang: 'hi', name: 'Hindi' },
   { lang: 'kn', name: 'Kannada' },
+  { lang: 'te', name: 'Telugu' },
 ]
 
 type Problem = 'missing' | 'placeholders' | 'plural' | 'extra'
@@ -41,7 +42,7 @@ function audit() {
   const namespaces = (Object.keys(EN) as Namespace[]).map((ns) => {
     const english = EN[ns] as Record<string, Entry>
     const keys = Object.keys(english)
-    const missing: Record<Target, number> = { hi: 0, kn: 0 }
+    const missing: Record<Target, number> = { hi: 0, kn: 0, te: 0 }
     for (const { lang } of TARGETS) {
       const tr = LOCALES[lang][ns] as Record<string, Entry | undefined>
       for (const key of keys) {
@@ -144,11 +145,11 @@ export default function LocaleQA() {
       <div className="mx-auto flex max-w-[1200px] flex-col gap-6">
         <PageHeader
           title="Locale QA"
-          subtitle={`English, Hindi and Kannada for the parent and staff portals · ${formatNumber(totalKeys)} keys in ${namespaces.length} namespaces. The admin console stays in English.`}
+          subtitle={`English, Hindi, Kannada and Telugu for the parent and staff portals · ${formatNumber(totalKeys)} keys in ${namespaces.length} namespaces. The admin console stays in English.`}
           back={{ to: '/switch', label: 'Role switcher' }}
         />
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <StatTileLight module="rep" label="Keys" value={formatNumber(totalKeys)} sub={`${namespaces.length} namespaces`} />
           {TARGETS.map((t) => (
             <StatTileLight
@@ -166,7 +167,7 @@ export default function LocaleQA() {
           {issues.length === 0 ? (
             <p className="flex items-center gap-2 px-5 py-4 text-sm text-ink2">
               <StatusPill variant="good">0 missing</StatusPill>
-              Every English key has a Hindi and a Kannada translation with the same placeholders.
+              Every English key has a Hindi, a Kannada and a Telugu translation with the same placeholders.
             </p>
           ) : (
             <IssueTable issues={issues} />
@@ -181,7 +182,8 @@ export default function LocaleQA() {
                   <th className="px-5 py-2">Namespace</th>
                   <th className="px-3 py-2 text-right">Keys</th>
                   <th className="px-3 py-2 text-right">Missing in Hindi</th>
-                  <th className="px-5 py-2 text-right">Missing in Kannada</th>
+                  <th className="px-3 py-2 text-right">Missing in Kannada</th>
+                  <th className="px-5 py-2 text-right">Missing in Telugu</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -190,7 +192,8 @@ export default function LocaleQA() {
                     <td className="px-5 py-2 font-semibold text-ink">{n.ns}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{n.keys}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{n.missing.hi ? <StatusPill variant="bad">{String(n.missing.hi)}</StatusPill> : '0'}</td>
-                    <td className="px-5 py-2 text-right tabular-nums">{n.missing.kn ? <StatusPill variant="bad">{String(n.missing.kn)}</StatusPill> : '0'}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{n.missing.kn ? <StatusPill variant="bad">{String(n.missing.kn)}</StatusPill> : '0'}</td>
+                    <td className="px-5 py-2 text-right tabular-nums">{n.missing.te ? <StatusPill variant="bad">{String(n.missing.te)}</StatusPill> : '0'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -44,7 +44,7 @@ import { ATTENDANCE_OPTIONS, attendanceLabel, attendanceVariant, Field, profileU
 
 // The school's day and clock (Prompt 27): the real date for a real school, the demo's fixed day otherwise.
 const thisMonth = () => attendanceToday().slice(0, 7)
-const LANGUAGE_LABEL: Record<Guardian['language'], string> = { en: 'English', hi: 'Hindi', kn: 'Kannada' }
+const LANGUAGE_LABEL: Record<Guardian['language'], string> = { en: 'English', hi: 'Hindi', kn: 'Kannada', te: 'Telugu' }
 
 // ── Overview ──────────────────────────────────────────────────────────────────
 export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTab: (tab: string) => void }) {

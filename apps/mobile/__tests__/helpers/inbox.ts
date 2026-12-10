@@ -230,7 +230,7 @@ export type Server = ReturnType<typeof fakeServer> & { state: FamilyState }
 
 /** A signed-in parent with both children and the Inbox's data; Rahul is selected. */
 export async function setUpFamily(
-  opts: { language?: 'en' | 'hi' | 'kn'; canMessageNow?: boolean } = {},
+  opts: { language?: 'en' | 'hi' | 'kn' | 'te'; canMessageNow?: boolean } = {},
 ): Promise<Server> {
   await AsyncStorage.clear()
   await clearTokens()

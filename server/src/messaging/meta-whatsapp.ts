@@ -6,8 +6,10 @@
 //    the copy-code button's parameter. It is built over an injected MetaSend, so tests never reach Meta; the live
 //    sender (makeMetaSend) is only ever built by messaging/index.ts, in production, when WHATSAPP_PROVIDER=meta is
 //    configured and approved (messaging-config.ts). ONLY the gateway may use it (messaging-boundary.test.ts).
-//    - Language: the parent's (en, hi, kn). Meta error 132001 (no template in that language: Hindi or Kannada not yet
-//      approved) is retried ONCE in English. That is the only second request this adapter ever makes.
+//    - Language: the parent's (en, hi, kn, te). A language listed in WHATSAPP_LANGUAGES_PENDING (Telugu, Dec 2026: Meta
+//      has no Telugu zocampus_otp yet) goes straight out in English, without a request Meta would refuse. Meta error
+//      132001 (no template in that language: Hindi or Kannada not yet approved) is retried ONCE in English. That is the
+//      only second request this adapter ever makes.
 //    - Errors map onto the transport errors the gateway knows:
 //        131026, 131047, 131051, 133010 (not a WhatsApp user, undeliverable)   DeliveryRefusedError 'recipient', never
 //                                                                              retried: the only refusal sign-in tells a
@@ -45,6 +47,16 @@ export const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`
 
 /** The language the 132001 fallback retries in (the otp template's English row). */
 const FALLBACK_LANGUAGE = 'en'
+
+/**
+ * Template languages Meta has not approved zocampus_otp in: a code for a person in one of these is sent in English
+ * (FALLBACK_LANGUAGE) from the start. Migration 0049 already names the Telugu row's WhatsApp language 'te'.
+ *
+ * TODO(owner): submit a Telugu ('te') version of the zocampus_otp Authentication template in Meta's WhatsApp Manager.
+ * Once Meta approves it, remove 'te' from this set (and its test in meta-whatsapp.test.ts), so Telugu parents get
+ * their code in Telugu.
+ */
+export const WHATSAPP_LANGUAGES_PENDING: ReadonlySet<string> = new Set(['te'])
 const SEND_TIMEOUT_MS = 10_000
 
 /** One POST to the Graph API: the HTTP status and the parsed JSON body (null when the body isn't JSON). */
@@ -105,9 +117,12 @@ export class MetaWhatsAppTransport implements Transport {
     const to = message.to.replace(/^\+/, '')
     if (!/^[1-9][0-9]{7,14}$/.test(to)) throw new DeliveryRefusedError('meta: not an E.164 phone number')
 
-    const first = await this.post(to, template.whatsappTemplateName, template.whatsappLanguage, code)
+    const language = WHATSAPP_LANGUAGES_PENDING.has(template.whatsappLanguage)
+      ? FALLBACK_LANGUAGE
+      : template.whatsappLanguage
+    const first = await this.post(to, template.whatsappTemplateName, language, code)
     const answer =
-      graphErrorCode(first.json) === TEMPLATE_LANGUAGE_MISSING && template.whatsappLanguage !== FALLBACK_LANGUAGE
+      graphErrorCode(first.json) === TEMPLATE_LANGUAGE_MISSING && language !== FALLBACK_LANGUAGE
         ? // Hindi or Kannada not approved (yet): the code in English beats no code. Once, never more.
           await this.post(to, template.whatsappTemplateName, FALLBACK_LANGUAGE, code)
         : first

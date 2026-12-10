@@ -302,6 +302,15 @@ describe('context keys', () => {
       jest.clearAllMocks()
       usePrefs.getState().clearSession() // what every sign-out path ends with (appApi.endSession)
       expect(crashlytics.setAttributes).toHaveBeenLastCalledWith(mockCrashlytics, { role: '', school: '' })
+      // Telugu is a locale the app has, so it is reported as it is.
+      usePrefs.getState().setLanguage('te')
+      jest.clearAllMocks()
+      usePrefs.getState().setSession('teacher', ['teacher'])
+      expect(crashlytics.setAttributes).toHaveBeenLastCalledWith(mockCrashlytics, {
+        role: 'teacher',
+        school: 'aarambh',
+        locale: 'te',
+      })
     } finally {
       stop()
       usePrefs.getState().setLanguage('en')

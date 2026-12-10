@@ -157,6 +157,28 @@ describe("the parent's inbox", () => {
     const [a] = getInboxFor('stu-rahul')
     expect(getCircularTranslation(a!, 'kn', 'stu-rahul')).toMatch(/^ಕನ್ನಡ: ತರಗತಿ 10-A, /)
     expect(getCircularTranslation(a!, 'hi', 'stu-rahul')).toMatch(/^हिन्दी: कक्षा 10-A, /)
+    // A server from before Telugu sends no te: Translate isn't offered in Telugu.
+    expect(getCircularTranslation(a!, 'te', 'stu-rahul')).toBeUndefined()
+  })
+
+  it('Translate fills the Telugu template text the inbox carries', async () => {
+    signInServer()
+    usePeopleCache.setState({ apiId: { 'stu-rahul': RAHUL_API } })
+    const { api } = stub({
+      '/circulars/inbox': {
+        entries: [
+          inboxEntry({
+            templateId: 'tpl-ptm-invite',
+            templateVars: { date: '2026-09-12' },
+            translations: { hi: 'हिन्दी {class}', kn: 'ಕನ್ನಡ {class}', te: 'తెలుగు: తరగతి {class}, {date}' },
+          }),
+        ],
+        unread: 1,
+      },
+    })
+    await loadInbox(api)
+    const [a] = getInboxFor('stu-rahul')
+    expect(getCircularTranslation(a!, 'te', 'stu-rahul')).toMatch(/^తెలుగు: తరగతి 10-A, .*12 సెప్టెం/)
   })
 
   it('marking one read updates the inbox at once and records it on the server', async () => {
@@ -190,7 +212,7 @@ describe('the console', () => {
     signInServer('aarambh', 'admin')
     const created = circular({ id: U(300), title: 'Class 10 picnic', audience: { kind: 'section', label: 'Class 10-A parents' } })
     const { api, calls } = stub({ '/circulars': created, '/circulars/estimate': {} })
-    useCommsCache.setState({ templates: [{ id: 'tpl-ptm-invite', name: 'PTM', use: '', title: 'PTM', variables: [], bodies: { en: '', hi: '', kn: '' } }], loaded: { console: true, inbox: false, templates: true, calendar: false } })
+    useCommsCache.setState({ templates: [{ id: 'tpl-ptm-invite', name: 'PTM', use: '', title: 'PTM', variables: [], bodies: { en: '', hi: '', kn: '', te: '' } }], loaded: { console: true, inbox: false, templates: true, calendar: false } })
     const a = await apiActions(api, queryClient).sendCircular(
       {
         title: 'Class 10 picnic',
@@ -233,7 +255,7 @@ describe('templates and the calendar', () => {
     expect(getTemplates()).toHaveLength(6)
     signInServer('pilot-one', 'admin')
     expect(getTemplates()).toEqual([])
-    const template: ApiMessageTemplate = { id: 'tpl-absent', name: 'Absent', use: '', title: 'Absent', variables: ['student_name'], bodies: { en: 'a', hi: 'b', kn: 'c' } }
+    const template: ApiMessageTemplate = { id: 'tpl-absent', name: 'Absent', use: '', title: 'Absent', variables: ['student_name'], bodies: { en: 'a', hi: 'b', kn: 'c', te: 'd' } }
     useCommsCache.getState().ingestTemplates([template])
     expect(getTemplates()).toEqual([template])
   })

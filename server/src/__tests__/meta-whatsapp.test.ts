@@ -11,6 +11,7 @@ import {
   MetaCallbackVerifier,
   MetaWhatsAppTransport,
   makeMetaSend,
+  WHATSAPP_LANGUAGES_PENDING,
   type MetaSend,
 } from '../messaging/meta-whatsapp'
 import type { ResolvedTemplate } from '../messaging/templates'
@@ -19,7 +20,7 @@ import { DeliveryRefusedError, type Transmission } from '../messaging/transports
 const TOKEN = 'EAAG-system-user-token-secret-value'
 const PHONE_NUMBER_ID = '109876543210987'
 
-const otp = (language: 'en' | 'hi' | 'kn'): ResolvedTemplate => ({
+const otp = (language: 'en' | 'hi' | 'kn' | 'te'): ResolvedTemplate => ({
   id: '00000000-0000-4000-8000-000000000001',
   key: 'otp',
   language,
@@ -30,7 +31,7 @@ const otp = (language: 'en' | 'hi' | 'kn'): ResolvedTemplate => ({
   whatsappLanguage: language,
 })
 
-const message = (language: 'en' | 'hi' | 'kn' = 'hi'): Transmission => ({
+const message = (language: 'en' | 'hi' | 'kn' | 'te' = 'hi'): Transmission => ({
   channel: 'whatsapp',
   to: '+919845022187',
   purpose: 'sign_in_code',
@@ -104,6 +105,23 @@ describe('MetaWhatsAppTransport', () => {
     const en = fakeMeta(graphError(404, 132001))
     await expect(transport(en.send).transmit(message('en'))).rejects.toBeInstanceOf(DeliveryRefusedError)
     expect(en.calls).toHaveLength(1)
+  })
+
+  // TODO(owner): Meta has no Telugu zocampus_otp yet. Once the owner's Telugu template is approved, 'te' leaves
+  // WHATSAPP_LANGUAGES_PENDING and this test changes to expect 'te' on the wire.
+  it('a Telugu code goes out on the approved English template, in one request', async () => {
+    expect(WHATSAPP_LANGUAGES_PENDING.has('te')).toBe(true)
+    const meta = fakeMeta(ok)
+    const receipt = await transport(meta.send).transmit(message('te'))
+    expect(receipt).toEqual({ provider: 'meta', providerMessageId: 'wamid.HBgM123', costPaise: 0 })
+    expect(meta.calls).toHaveLength(1)
+    expect(meta.calls[0]!.body).toEqual(expectedBody('en'))
+    // English refused too: no second request (it was English already).
+    const none = fakeMeta(graphError(404, 132001))
+    await expect(transport(none.send).transmit(message('te'))).rejects.toBeInstanceOf(DeliveryRefusedError)
+    expect(none.calls).toHaveLength(1)
+    // Approved languages are untouched.
+    for (const lang of ['en', 'hi', 'kn'] as const) expect(WHATSAPP_LANGUAGES_PENDING.has(lang)).toBe(false)
   })
 
   it('not a whatsapp user is refused', async () => {

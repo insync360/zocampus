@@ -199,7 +199,7 @@ export const PUSH_AUTH_PATTERN = /^[A-Za-z0-9_-]{22,24}$/
 
 // ── Languages and text ──────────────────────────────────────────────────────────────────────────────────────────────
 
-export const PUSH_LANGUAGES = ['en', 'hi', 'kn'] as const satisfies readonly FormatLang[]
+export const PUSH_LANGUAGES = ['en', 'hi', 'kn', 'te'] as const satisfies readonly FormatLang[]
 export type PushLanguage = (typeof PUSH_LANGUAGES)[number]
 
 /** A guardian's language as stored (any two letters) → one the app has; anything else gets English. */
@@ -209,54 +209,63 @@ export function pushLanguageOf(language: string | null | undefined): PushLanguag
 
 /**
  * The push text per kind and language. `body` is the bell's title for the same item (the shell locale's
- * `notice.absent`, a test checks they match). Hindi and Kannada are machine-written and need a native speaker's review.
- * Kannada: no case ending straight after a word placeholder (CLAUDE.md), so the name comes after a colon.
+ * `notice.absent`, a test checks they match). Hindi, Kannada and Telugu are machine-written and need a native speaker's
+ * review. Kannada and Telugu: no case ending straight after a word placeholder (CLAUDE.md), so the name comes after a
+ * colon.
  */
 export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: string; body: string }>> = {
   'notice.absent': {
     en: { title: 'Attendance alert', body: '{name} was marked absent on {date}' },
     hi: { title: 'उपस्थिति सूचना', body: '{name} को {date} को अनुपस्थित दर्ज किया गया' },
     kn: { title: 'ಹಾಜರಾತಿ ಸೂಚನೆ', body: '{date} ರಂದು ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: {name}' },
+    te: { title: 'హాజరు హెచ్చరిక', body: '{date} న గైర్హాజరుగా నమోదు చేయబడింది: {name}' },
   },
   'notice.messagingCap': {
     en: { title: 'Messaging cap', body: 'SMS and WhatsApp have used {percent}% of this month’s cap ({cap})' },
     hi: { title: 'संदेश सीमा', body: 'SMS और WhatsApp ने इस महीने की सीमा ({cap}) का {percent}% उपयोग कर लिया है' },
     kn: { title: 'ಸಂದೇಶ ಮಿತಿ', body: 'SMS ಮತ್ತು WhatsApp ಈ ತಿಂಗಳ ಮಿತಿಯ ಶೇ. {percent} ಬಳಸಿವೆ (ಮಿತಿ: {cap})' },
+    te: { title: 'సందేశ పరిమితి', body: 'SMS, WhatsApp ఈ నెల పరిమితిలో {percent}% వాడేశాయి (పరిమితి: {cap})' },
   },
   // The circular's title is data: it stays as the school wrote it, in every language.
   'notice.circular': {
     en: { title: 'New circular', body: '{title}' },
     hi: { title: 'नया परिपत्र', body: '{title}' },
     kn: { title: 'ಹೊಸ ಸುತ್ತೋಲೆ', body: '{title}' },
+    te: { title: 'కొత్త సర్క్యులర్', body: '{title}' },
   },
   // Prompt 24. The homework's title and subject are data, as the teacher wrote them.
   'notice.homework': {
     en: { title: 'New homework', body: '{subject}: {title}' },
     hi: { title: 'नया गृहकार्य', body: '{subject}: {title}' },
     kn: { title: 'ಹೊಸ ಮನೆಗೆಲಸ', body: '{subject}: {title}' },
+    te: { title: 'కొత్త హోంవర్క్', body: '{subject}: {title}' },
   },
   'notice.syllabusNudge': {
     en: { title: 'Syllabus update', body: 'Please update syllabus progress for {class}' },
     hi: { title: 'पाठ्यक्रम अपडेट', body: 'कृपया {class} की पाठ्यक्रम प्रगति अपडेट करें' },
     kn: { title: 'ಪಠ್ಯಕ್ರಮ ನವೀಕರಣ', body: 'ದಯವಿಟ್ಟು ಪಠ್ಯಕ್ರಮದ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ: {class}' },
+    te: { title: 'సిలబస్ అప్‌డేట్', body: 'దయచేసి సిలబస్ పురోగతిని అప్‌డేట్ చేయండి: {class}' },
   },
   // Prompt 26. The child's first name and the exam's name; the marks stay in the app.
   'notice.results': {
     en: { title: 'Results published', body: '{exam} results are out for {name}' },
     hi: { title: 'परिणाम प्रकाशित', body: '{name} के {exam} के परिणाम आ गए हैं' },
     kn: { title: 'ಫಲಿತಾಂಶ ಪ್ರಕಟವಾಗಿದೆ', body: '{exam} ಫಲಿತಾಂಶ ಪ್ರಕಟವಾಗಿದೆ: {name}' },
+    te: { title: 'ఫలితాలు ప్రకటించబడ్డాయి', body: '{exam} ఫలితాలు వచ్చాయి: {name}' },
   },
   // Prompt 20. The amount is written as the app writes money (₹18,400), the same in every language.
   'notice.feeReminder': {
     en: { title: 'Fee reminder', body: '{amount} of school fees is overdue for {name}' },
     hi: { title: 'फ़ीस अनुस्मारक', body: '{name} की {amount} की स्कूल फ़ीस बकाया है' },
     kn: { title: 'ಶುಲ್ಕ ಜ್ಞಾಪನೆ', body: 'ಶಾಲಾ ಶುಲ್ಕ {amount} ಬಾಕಿ ಇದೆ: {name}' },
+    te: { title: 'ఫీజు గుర్తుచేయడం', body: 'స్కూల్ ఫీజు {amount} గడువు దాటింది: {name}' },
   },
   // Prompt 19: an online fee payment. The amount is written as the app writes money (₹20,000) in every language.
   'notice.feePaid': {
     en: { title: 'Fee payment received', body: '{amount} received for {name}. Receipt {receipt}' },
     hi: { title: 'शुल्क भुगतान प्राप्त', body: '{name} के लिए {amount} प्राप्त हुए। रसीद {receipt}' },
     kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ಸ್ವೀಕೃತ', body: '{amount} ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}. ರಸೀದಿ {receipt}' },
+    te: { title: 'ఫీజు చెల్లింపు అందింది', body: '{amount} అందింది. విద్యార్థి: {name}. రసీదు {receipt}' },
   },
   'notice.feePaymentFailed': {
     en: {
@@ -268,11 +277,19 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
       body: '{name} के लिए {amount} का भुगतान नहीं हो सका। शुल्क में कुछ नहीं जोड़ा गया',
     },
     kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ವಿಫಲ', body: '{amount} ಪಾವತಿ ಆಗಲಿಲ್ಲ. ವಿದ್ಯಾರ್ಥಿ: {name}. ಶುಲ್ಕದಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ' },
+    te: {
+      title: 'ఫీజు చెల్లింపు విఫలమైంది',
+      body: '{amount} చెల్లింపు జరగలేదు. విద్యార్థి: {name}. ఫీజులో ఏమీ మారలేదు',
+    },
   },
   'notice.feePaymentHeld': {
     en: { title: 'Fee payment being checked', body: 'The school office is checking a payment of {amount} for {name}' },
     hi: { title: 'शुल्क भुगतान की जाँच', body: 'विद्यालय कार्यालय {name} के लिए {amount} के भुगतान की जाँच कर रहा है' },
     kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ಪರಿಶೀಲನೆ', body: 'ಶಾಲಾ ಕಚೇರಿ {amount} ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}' },
+    te: {
+      title: 'ఫీజు చెల్లింపు పరిశీలనలో ఉంది',
+      body: 'స్కూల్ ఆఫీసు {amount} చెల్లింపును పరిశీలిస్తోంది. విద్యార్థి: {name}',
+    },
   },
   // Prompt 28: staff leave. {type} is the leave type's name for a request (the bell translates the code it also
   // carries) and its code (CL) for a decision; codes stay as they are in every language. Never the reason.
@@ -280,42 +297,50 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Leave request', body: '{name} requested {type}' },
     hi: { title: 'छुट्टी का अनुरोध', body: '{name} ने {type} का अनुरोध किया' },
     kn: { title: 'ರಜೆ ವಿನಂತಿ', body: '{name} ಅವರು {type} ಕೋರಿದ್ದಾರೆ' },
+    te: { title: 'సెలవు అభ్యర్థన', body: '{name} {type} కోరారు' },
   },
   'notice.leaveApproved': {
     en: { title: 'Leave approved', body: 'Your {type} leave from {date} was approved' },
     hi: { title: 'छुट्टी स्वीकृत', body: '{date} से आपकी {type} छुट्टी स्वीकृत हो गई' },
     kn: { title: 'ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ', body: '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ' },
+    te: { title: 'సెలవు ఆమోదించబడింది', body: '{date} నుండి మీ {type} సెలవు ఆమోదించబడింది' },
   },
   'notice.leaveRejected': {
     en: { title: 'Leave not approved', body: 'Your {type} leave from {date} was not approved' },
     hi: { title: 'छुट्टी अस्वीकृत', body: '{date} से आपकी {type} छुट्टी स्वीकृत नहीं हुई' },
     kn: { title: 'ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ', body: '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ' },
+    te: { title: 'సెలవు ఆమోదించబడలేదు', body: '{date} నుండి మీ {type} సెలవు ఆమోదించబడలేదు' },
   },
   'notice.leaveCancelled': {
     en: { title: 'Leave cancelled', body: 'Your {type} leave from {date} was cancelled by the school office' },
     hi: { title: 'छुट्टी रद्द', body: '{date} से आपकी {type} छुट्टी विद्यालय कार्यालय ने रद्द कर दी' },
     kn: { title: 'ರಜೆ ರದ್ದಾಗಿದೆ', body: '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆಯನ್ನು ಶಾಲಾ ಕಚೇರಿ ರದ್ದುಪಡಿಸಿದೆ' },
+    te: { title: 'సెలవు రద్దయింది', body: '{date} నుండి మీ {type} సెలవును స్కూల్ ఆఫీసు రద్దు చేసింది' },
   },
   // Prompt 28: reimbursement claims. The amount is written as the app writes money (₹1,250) in every language.
   'notice.claim': {
     en: { title: 'Reimbursement claim', body: '{name} submitted a claim of {amount}' },
     hi: { title: 'प्रतिपूर्ति दावा', body: '{name} ने {amount} का दावा जमा किया' },
     kn: { title: 'ಮರುಪಾವತಿ ಕ್ಲೇಮ್', body: '{amount} ಕ್ಲೇಮ್ ಸಲ್ಲಿಸಲಾಗಿದೆ: {name}' },
+    te: { title: 'రీయింబర్స్‌మెంట్ క్లెయిమ్', body: '{amount} క్లెయిమ్ సమర్పించారు: {name}' },
   },
   'notice.claimApproved': {
     en: { title: 'Claim approved', body: 'Your claim {number} of {amount} was approved' },
     hi: { title: 'दावा स्वीकृत', body: '{amount} का आपका दावा {number} स्वीकृत हो गया' },
     kn: { title: 'ಕ್ಲೇಮ್ ಅನುಮೋದಿಸಲಾಗಿದೆ', body: '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದಿಸಲಾಗಿದೆ' },
+    te: { title: 'క్లెయిమ్ ఆమోదించబడింది', body: '{amount} విలువైన మీ క్లెయిమ్ {number} ఆమోదించబడింది' },
   },
   'notice.claimRejected': {
     en: { title: 'Claim not approved', body: 'Your claim {number} of {amount} was not approved' },
     hi: { title: 'दावा अस्वीकृत', body: '{amount} का आपका दावा {number} स्वीकृत नहीं हुआ' },
     kn: { title: 'ಕ್ಲೇಮ್ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ', body: '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದನೆಯಾಗಿಲ್ಲ' },
+    te: { title: 'క్లెయిమ్ ఆమోదించబడలేదు', body: '{amount} విలువైన మీ క్లెయిమ్ {number} ఆమోదించబడలేదు' },
   },
   'notice.claimPaid': {
     en: { title: 'Claim paid', body: 'Your claim {number} of {amount} was paid' },
     hi: { title: 'दावे का भुगतान', body: '{amount} के आपके दावे {number} का भुगतान हो गया' },
     kn: { title: 'ಕ್ಲೇಮ್ ಪಾವತಿಸಲಾಗಿದೆ', body: '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಪಾವತಿಸಲಾಗಿದೆ' },
+    te: { title: 'క్లెయిమ్ చెల్లించబడింది', body: '{amount} విలువైన మీ క్లెయిమ్ {number} చెల్లించబడింది' },
   },
   // Prompt 29: a payslip is ready. {monthName} is the month in English ("September 2026"); the bell writes {month}
   // ("2026-09") in the reader's language. Never an amount: a push can be read on a locked screen.
@@ -323,6 +348,7 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Payslip ready', body: 'Your payslip for {monthName} is ready' },
     hi: { title: 'वेतन पर्ची तैयार', body: '{monthName} की आपकी वेतन पर्ची तैयार है' },
     kn: { title: 'ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ', body: '{monthName} ತಿಂಗಳ ನಿಮ್ಮ ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ' },
+    te: { title: 'పే స్లిప్ సిద్ధంగా ఉంది', body: '{monthName} నెల మీ పేస్లిప్ సిద్ధంగా ఉంది' },
   },
   // Prompt 33: support access (for the school's admins: who asks, never why) and tickets (for whoever raised it).
   'notice.supportRequest': {
@@ -332,6 +358,10 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
       body: 'ZoCampus सहायता टीम के {name} आपके विद्यालय का डेटा देखने की अनुमति चाहते हैं',
     },
     kn: { title: 'ಬೆಂಬಲ ಪ್ರವೇಶ ವಿನಂತಿ', body: 'ZoCampus ಬೆಂಬಲ ತಂಡವು ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿ ನೋಡಲು ಅನುಮತಿ ಕೇಳಿದೆ: {name}' },
+    te: {
+      title: 'సపోర్ట్ యాక్సెస్ అభ్యర్థన',
+      body: 'ZoCampus సపోర్ట్ బృందం మీ స్కూల్ వివరాలు చూడటానికి అనుమతి కోరుతోంది: {name}',
+    },
   },
   'notice.supportBreakGlass': {
     en: {
@@ -346,16 +376,22 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
       title: 'ಬೆಂಬಲ ಪ್ರವೇಶ ಆರಂಭವಾಗಿದೆ',
       body: 'ZoCampus ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
     },
+    te: {
+      title: 'సపోర్ట్ యాక్సెస్ ప్రారంభమైంది',
+      body: 'ZoCampus సపోర్ట్ బృందం ఆమోదం కోసం ఆగకుండా మీ స్కూల్‌కు చూడటానికి-మాత్రమే యాక్సెస్ తెరిచింది: {name}',
+    },
   },
   'notice.ticketReply': {
     en: { title: 'Support replied', body: 'ZoCampus support replied to ticket {number}' },
     hi: { title: 'सहायता टीम का उत्तर', body: 'ZoCampus सहायता टीम ने टिकट {number} का उत्तर दिया' },
     kn: { title: 'ಬೆಂಬಲ ತಂಡದ ಉತ್ತರ', body: 'ZoCampus ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ' },
+    te: { title: 'సపోర్ట్ బృందం సమాధానం', body: 'ZoCampus సపోర్ట్ టికెట్ {number} కి సమాధానం ఇచ్చింది' },
   },
   'notice.ticketResolved': {
     en: { title: 'Ticket resolved', body: 'Ticket {number} was marked resolved' },
     hi: { title: 'टिकट हल हुआ', body: 'टिकट {number} हल के रूप में चिह्नित किया गया' },
     kn: { title: 'ಟಿಕೆಟ್ ಪರಿಹಾರವಾಗಿದೆ', body: 'ಟಿಕೆಟ್ {number} ಪರಿಹರಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ' },
+    te: { title: 'టికెట్ పరిష్కరించబడింది', body: 'టికెట్ {number} పరిష్కరించబడినట్లు గుర్తించబడింది' },
   },
   // A new message: who wrote (a teacher's or a parent's name), never the message (personal data stays in the app).
   // Phase 4: leads assigned to a field person, batched per assign call. Only how many: never a family's name or phone.
@@ -363,22 +399,26 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Admissions', body: 'New families to visit: {count}' },
     hi: { title: 'प्रवेश', body: 'मिलने के लिए नए परिवार: {count}' },
     kn: { title: 'ಪ್ರವೇಶ', body: 'ಭೇಟಿ ಮಾಡಬೇಕಾದ ಹೊಸ ಕುಟುಂಬಗಳು: {count}' },
+    te: { title: 'ప్రవేశాలు', body: 'కలవాల్సిన కొత్త కుటుంబాలు: {count}' },
   },
   // Launch fix: a child's leave request decided by the class teacher. The child's first name and the first day only.
   'notice.studentLeaveApproved': {
     en: { title: 'Leave approved', body: 'Leave for {name} from {date} was approved' },
     hi: { title: 'छुट्टी स्वीकृत', body: '{name} की {date} से छुट्टी स्वीकृत हो गई' },
     kn: { title: 'ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ', body: '{date} ರಿಂದ ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ: {name}' },
+    te: { title: 'సెలవు ఆమోదించబడింది', body: '{date} నుండి సెలవు ఆమోదించబడింది: {name}' },
   },
   'notice.studentLeaveDeclined': {
     en: { title: 'Leave not approved', body: 'Leave for {name} from {date} was not approved' },
     hi: { title: 'छुट्टी अस्वीकृत', body: '{name} की {date} से छुट्टी स्वीकृत नहीं हुई' },
     kn: { title: 'ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ', body: '{date} ರಿಂದ ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ: {name}' },
+    te: { title: 'సెలవు ఆమోదించబడలేదు', body: '{date} నుండి సెలవు ఆమోదించబడలేదు: {name}' },
   },
   'notice.message': {
     en: { title: 'New message', body: 'New message from {name}' },
     hi: { title: 'नया संदेश', body: '{name} का नया संदेश' },
     kn: { title: 'ಹೊಸ ಸಂದೇಶ', body: 'ಹೊಸ ಸಂದೇಶ: {name}' },
+    te: { title: 'కొత్త సందేశం', body: 'కొత్త సందేశం: {name}' },
   },
 }
 

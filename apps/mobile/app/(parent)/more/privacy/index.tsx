@@ -34,7 +34,7 @@ import { usePrefs } from '../../../../src/store/prefs'
 import { colors, fontFamily, radii, sizes } from '../../../../src/theme'
 import { Button, Card, Screen, Sheet, Text, useToast } from '../../../../src/ui'
 
-function day(iso: string, lang: 'en' | 'hi' | 'kn'): string {
+function day(iso: string, lang: 'en' | 'hi' | 'kn' | 'te'): string {
   return formatDate(new Date(iso), { year: true, lang })
 }
 

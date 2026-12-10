@@ -295,7 +295,7 @@ function MiniMonth({ studentId, records }: { studentId: string; records: Attenda
     halfday: c('att.halfDay'),
     holiday: c('att.holiday'),
   }
-  // English keeps the one-letter header (M T W …); Hindi and Kannada show the short day name.
+  // English keeps the one-letter header (M T W …); Hindi, Kannada and Telugu show the short day name.
   const dayHead = (d: number) => (t.lang === 'en' ? weekdayName(d).charAt(0) : weekdayName(d))
 
   return (
