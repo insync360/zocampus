@@ -192,14 +192,14 @@ Principal indigo `#4338CA` · Teacher/staff teal `#0F766E` · Parent rose `#BE12
 
 ### Rules
 - Light theme only (`dark:` only matches inside a `.dark` ancestor, which is never rendered). Colourful, but every colour means something: module identity, status or role. No decorative gradients.
-- Font: **Plus Jakarta Sans** (400–800), falling back to **Noto Sans** (plus Noto Sans Devanagari/Kannada/Tamil) so Hindi, Kannada and Tamil render. Loaded in `index.html`. Stat tiles use big numbers (`text-3xl font-extrabold tabular-nums`).
-- **Languages (English / हिन्दी / ಕನ್ನಡ):** the parent and staff portals are translated; the admin console stays English.
-  - Every new parent or staff string goes through `useT(namespace)` (`src/i18n/`), with the English, Hindi and Kannada keys added together in `src/locales/`. A deliberate English literal gets `// i18n-ignore`.
+- Font: **Plus Jakarta Sans** (400–800), falling back to **Noto Sans** (plus Noto Sans Devanagari/Kannada/Telugu/Tamil) so Hindi, Kannada, Telugu and Tamil render. Loaded in `index.html`. Stat tiles use big numbers (`text-3xl font-extrabold tabular-nums`).
+- **Languages (English / हिन्दी / ಕನ್ನಡ / తెలుగు):** the parent and staff portals are translated; the admin console stays English.
+  - Every new parent or staff string goes through `useT(namespace)` (`src/i18n/`), with the English, Hindi, Kannada and Telugu keys added together in `shared/locales/`. A deliberate English literal gets `// i18n-ignore`.
   - Data values stay as they are: names, subjects, circular and event titles, fee heads and grades.
   - Check `/i18n` for missing keys, placeholder or plural errors, and untranslated source strings.
-  - Kannada: a case ending right after a word placeholder comes out wrong, so reword it (e.g. "{language} ಭಾಷೆಗೆ"). After numbers, dates and codes it's fine.
-  - Notification titles translate through `NotificationItem.titleKey` / `titleVars`; circular and event titles stay as data. Ask AI answers are still English, and the page says so in Hindi and Kannada.
-  - The Hindi and Kannada were machine-written and still need a native speaker's review.
+  - Kannada and Telugu: a case ending right after a word placeholder comes out wrong, so reword it (e.g. "{language} ಭಾಷೆಗೆ"). After numbers, dates and codes it's fine.
+  - Notification titles translate through `NotificationItem.titleKey` / `titleVars`; circular and event titles stay as data. Ask AI answers are still English, and the page says so in Hindi, Kannada and Telugu.
+  - The Hindi, Kannada and Telugu were machine-written and still need a native speaker's review.
 - **Indian formatting, always**, through `src/lib/format.ts`: `formatINR` (₹6,20,000) · `formatINRShort` (₹6.2L, ₹2.45Cr; below one lakh prints the full amount) · `formatNumber` · `formatDate` (Thu, 10 Sep; `{ year: true }` adds 2026) · `formatDateTime` ("2026-09-09T17:30" → "Yesterday, 5:30 PM" when given `TODAY_ISO`) · `formatDayMonth` (15 Sep) · `formatMonthYear` ("2026-09" → September 2026) · `formatRelativeDay` (today / tomorrow / yesterday / Tue, 15 Sep) · grades via `cbseGrade(pct)` in `src/lib/grades.ts` · `formatDateLong` (Thursday, 10 September 2026) · `formatTime` (Date or "08:55" → 8:55 AM) · `pct` (0.945 → 94.5%) · `amountInWords` (Rupees twenty thousand only) · `parseISODate` ("2026-09-15" → a local Date). For translated UI: `weekdayName`, `monthName` and a `lang` option on the date helpers. Compare `relativeDay`, never the translated text. ₹, lakh grouping and English digits stay the same in every language.
 - Visible keyboard focus everywhere (global `:focus-visible` outline in the role accent; shadcn primitives draw a ring). `prefers-reduced-motion` disables animations and transitions.
 - Web patterns: left sidebar nav · page header with actions on the right · master-detail splits · 480px right-side panels for forms · centred dialogs for confirmations · data tables with sort/filter/selection · keyboard shortcuts where entry is repetitive (attendance, marks).
@@ -242,7 +242,7 @@ All are demonstrated on `/styleguide`.
 | `ErrorBoundary`, `ErrorFallback` | Every page, plus the app root, sits in a boundary that shows "Something went wrong" with "Try again". |
 | `BestOnLarger` | Phone-only notice for console screens that need a bigger window (the timetable builder and the payroll run). |
 | `useRoleAccent(role)` | Sets the active role accent. |
-| `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ; it applies to the parent and staff portals, and the console stays English with a note), "Switch role" (dev mode only, `isDevMode()`), and "Sign out" → `/switch`. |
+| `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ / తెలుగు; it applies to the parent and staff portals, and the console stays English with a note), "Switch role" (dev mode only, `isDevMode()`), and "Sign out" → `/switch`. |
 
 **Shell layout:** top bar 60px (logo + school name + academic-year select · global search, where "/" focuses it · date, notification bell with the 5 latest, user menu). Sidebar 240px, collapsible to a 64px rail (collapsed rows get tooltips); the state is remembered. Content area uses 28px padding, max 1440px, centred; it scrolls, not the window. Active nav item = `bg-role-tint` + `text-role` + a 3px `bg-role` bar on the left. The admin and accountant menus are grouped by suite, with a square module-colour dot instead of an icon. The Ask AI item uses the `bg-ai` gradient icon. Page transitions: none.
 
