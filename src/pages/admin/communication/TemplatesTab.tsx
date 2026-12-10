@@ -69,7 +69,10 @@ function TemplatePanel({ template, open, onOpenChange }: { template: MessageTemp
   const { saveTemplate } = useCommsActions()
   const [saving, setSaving] = useState(false)
   const [title, setTitle] = useState(template.title)
-  const [bodies, setBodies] = useState(template.bodies)
+  // `te ?? ''`: a server from before Telugu sends no Telugu body.
+  const [bodies, setBodies] = useState({ ...template.bodies, te: template.bodies.te ?? '' })
+  // A template that has no Telugu yet (one the school changed before Telugu came) can be saved without it.
+  const teOptional = !template.bodies.te
   const [lang, setLang] = useState<TemplateLang>('en')
   const [tried, setTried] = useState(false)
 
@@ -77,6 +80,7 @@ function TemplatePanel({ template, open, onOpenChange }: { template: MessageTemp
   const problems = Object.fromEntries(
     LANGS.map((l) => {
       const text = bodies[l.id]
+      if (l.id === 'te' && teOptional && !text.trim()) return [l.id, '']
       if (!text.trim()) return [l.id, `Write the ${l.name} message.`]
       const missing = [...enVars].filter((v) => !varsIn(text).has(v))
       return [l.id, missing.length ? `The ${l.name} message is missing ${missing.map((v) => `{${v}}`).join(', ')}.` : '']

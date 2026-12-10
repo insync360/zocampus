@@ -15,12 +15,14 @@
 --    The otp row names the WhatsApp template zocampus_otp in Telugu ('te'), like 0042 did for the others. Meta has NOT
 --    approved a Telugu zocampus_otp yet (the owner must submit one), so the WhatsApp adapter sends a Telugu parent's
 --    code in English until it is (server/src/messaging/meta-whatsapp.ts, WHATSAPP_LANGUAGES_PENDING).
---    The previous release reads 'te' as English (templateLanguageOf) and picks a key's first English-looking row; the
---    Telugu rows are inserted after every existing row, so a heap scan of this small table still meets the real
---    English row first during the deploy. Nothing goes out by SMS yet (no DLT ids), so the window is harmless.
+--    Rollback caveat: the previous release reads 'te' as English (templateLanguageOf) and takes whichever row of a key
+--    it meets first, which row order does not decide (0038 and 0042 updated rows, so freed space may hold the Telugu
+--    rows). Run against this database, an old release may pick the Telugu row for an English parent. On WhatsApp
+--    that is the otp row, whose 'te' template Meta refuses with 132001, and the adapter retries in English. Nothing
+--    goes out by SMS yet (no DLT ids), so it is harmless now; re-check this before DLT ids are added.
 -- 3. Every school's message templates (0008, Communication → Templates) get a Telugu body where they have none
---    (shared/message-templates.ts; new schools get it from the onboarding seed). A body a school already wrote in
---    Telugu is kept, so running this again changes nothing.
+--    (shared/message-templates.ts; new schools get it from the onboarding seed), when their English is still the stock
+--    text. A body a school already wrote in Telugu is kept, so running this again changes nothing.
 SET LOCAL ROLE migrator;
 SET lock_timeout = '5s';
 
@@ -57,22 +59,31 @@ VALUES
 ON CONFLICT (key, language) DO NOTHING;
 
 -- ── 3. Every school's templates: a Telugu body where there is none ──────────────────────────────────────────────────
--- The same text as shared/message-templates.ts (a unit test keeps the two the same).
+-- The same text as shared/message-templates.ts (a unit test keeps the two the same). Only a template whose English is
+-- still the stock text gets the stock Telugu: a school that changed its English would otherwise get a Telugu that says
+-- something else. Such a template stays without Telugu (the apps then offer no Telugu for it) until the office writes
+-- one in Communication → Templates.
 
 UPDATE message_templates m
-   SET bodies = m.bodies || jsonb_build_object('te', t.body)
+   SET bodies = m.bodies || jsonb_build_object('te', t.te)
   FROM (VALUES
     ('tpl-absent',
+     'Dear parent, {student_name} of Class {class} was marked absent today ({date}). If you did not expect this, please call the school office.',
      'ప్రియమైన తల్లిదండ్రులకు, తరగతి {class} విద్యార్థి {student_name} ఈరోజు ({date}) గైర్హాజరుగా నమోదయ్యారు. ఇది మీకు తెలియకపోతే, దయచేసి పాఠశాల కార్యాలయానికి ఫోన్ చేయండి.'),
     ('tpl-fee-reminder',
+     'Dear parent, {due_amount} is due for {student_name} (Class {class}) on {due_date}. Pay from the Fees page in the app or at the school counter.',
      'ప్రియమైన తల్లిదండ్రులకు, విద్యార్థి: {student_name} (తరగతి {class}). {due_amount} రుసుము {due_date} లోగా చెల్లించాలి. యాప్‌లోని ఫీజు పేజీ నుండి లేదా పాఠశాల కౌంటర్ వద్ద చెల్లించండి.'),
     ('tpl-fee-receipt',
+     'Thank you. We have received {due_amount} for {student_name} (Class {class}). Receipt {receipt_no} is on the Fees page of the app.',
      'ధన్యవాదాలు. {due_amount} అందింది. విద్యార్థి: {student_name} (తరగతి {class}). రసీదు {receipt_no} యాప్‌లోని ఫీజు పేజీలో ఉంది.'),
     ('tpl-monthly-report',
+     'The {month} progress report for {student_name} (Class {class}) is ready. Open Learning → Reports in the app to read the class teacher''s remarks.',
      '{month} ప్రగతి నివేదిక సిద్ధంగా ఉంది. విద్యార్థి: {student_name} (తరగతి {class}). తరగతి ఉపాధ్యాయుల వ్యాఖ్యలు చదవడానికి యాప్‌లో Learning → Reports తెరవండి.'),
     ('tpl-ptm-invite',
+     'Dear parent, the parent-teacher meeting for Class {class} is on {date}. Book a 15-minute slot with the class teacher from Inbox → Calendar in the app.',
      'ప్రియమైన తల్లిదండ్రులకు, తరగతి {class} తల్లిదండ్రులు-ఉపాధ్యాయుల సమావేశం {date} న జరుగుతుంది. యాప్‌లోని Inbox → Calendar నుండి తరగతి ఉపాధ్యాయులతో 15 నిమిషాల సమయాన్ని బుక్ చేసుకోండి.'),
     ('tpl-emergency',
+     'Urgent: because of heavy rain, school closes early today. Please collect {student_name} from the main gate by 1:30 PM. School buses leave at 1:15 PM.',
      'అత్యవసరం: భారీ వర్షం కారణంగా ఈరోజు పాఠశాల త్వరగా మూసివేయబడుతుంది. దయచేసి మధ్యాహ్నం 1:30 లోపు ప్రధాన గేటు వద్ద నుండి మీ బిడ్డను తీసుకువెళ్లండి: {student_name}. పాఠశాల బస్సులు 1:15 కి బయలుదేరుతాయి.')
-  ) AS t(key, body)
- WHERE m.key = t.key AND NOT (m.bodies ? 'te');
+  ) AS t(key, en, te)
+ WHERE m.key = t.key AND m.bodies->>'en' = t.en AND NOT (m.bodies ? 'te');

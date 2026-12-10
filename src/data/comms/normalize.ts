@@ -91,7 +91,7 @@ export function recipientFrom(r: ApiCircularRecipient): CircularRecipient {
 }
 
 export function templateFrom(t: ApiMessageTemplate): MessageTemplate {
-  return { id: t.id, name: t.name, use: t.use, title: t.title, variables: t.variables, bodies: t.bodies }
+  return { id: t.id, name: t.name, use: t.use, title: t.title, variables: t.variables, bodies: { ...t.bodies, te: t.bodies.te ?? '' } }  // a server from before Telugu sends none
 }
 
 const HOLIDAY_KIND: Record<string, Holiday['kind']> = { national: 'National', state: 'State', festival: 'Festival', school: 'School' }

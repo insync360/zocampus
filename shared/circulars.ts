@@ -319,7 +319,8 @@ export interface ApiMessageTemplate {
 
 export interface TemplateUpdateBody {
   title: string
-  bodies: Record<TemplateLang, string>
+  /** `te` may be left out (a client from before Telugu): the template keeps the Telugu it has. */
+  bodies: { en: string; hi: string; kn: string; te?: string }
 }
 
 const varsOf = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))
@@ -333,6 +334,8 @@ export function templateProblem(body: TemplateUpdateBody): string | null {
   const en = varsOf(body.bodies.en)
   for (const lang of TEMPLATE_LANGS) {
     const text = body.bodies[lang]
+    // A language left out of the edit is not changed, so there is nothing of it to check.
+    if (text === undefined) continue
     if (!text.trim()) return `Write the ${lang} message.`
     const missing = [...en].filter((v) => !varsOf(text).has(v))
     if (missing.length) return `The ${lang} message is missing ${missing.map((v) => `{${v}}`).join(', ')}.`

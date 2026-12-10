@@ -8,11 +8,13 @@ import { readMigrationFiles } from '../db/migration-files'
 const files = readMigrationFiles()
 const telugu = files.find((f) => f.filename === '0049_telugu.sql')!
 
-/** The ('key', 'body') pairs of the backfill's VALUES list. */
-function backfill(sql: string): Map<string, string> {
+/** The ('key', 'en', 'te') rows of the backfill's VALUES list. */
+function backfill(sql: string): Map<string, { en: string; te: string }> {
   const section = sql.slice(sql.indexOf('UPDATE message_templates'))
-  const pairs = [...section.matchAll(/\('(tpl-[a-z-]+)',\s*'((?:[^']|'')*)'\)/g)]
-  return new Map(pairs.map((m) => [m[1]!, m[2]!.replace(/''/g, "'")]))
+  const text = `'((?:[^']|'')*)'`
+  const rows = [...section.matchAll(new RegExp(String.raw`\('(tpl-[a-z-]+)',\s*${text},\s*${text}\)`, 'g'))]
+  const unquote = (s: string) => s.replace(/''/g, "'")
+  return new Map(rows.map((m) => [m[1]!, { en: unquote(m[2]!), te: unquote(m[3]!) }]))
 }
 
 describe('0049_telugu', () => {
@@ -23,11 +25,17 @@ describe('0049_telugu', () => {
   it('backfills each default template with the same Telugu body new schools get', () => {
     const rows = backfill(telugu.sql)
     expect([...rows.keys()].sort()).toEqual(DEFAULT_MESSAGE_TEMPLATES.map((t) => t.id).sort())
-    for (const t of DEFAULT_MESSAGE_TEMPLATES) expect(rows.get(t.id), t.id).toBe(t.bodies.te)
+    for (const t of DEFAULT_MESSAGE_TEMPLATES) expect(rows.get(t.id)?.te, t.id).toBe(t.bodies.te)
+  })
+
+  it('matches each template on the stock English new schools get, so a changed template gets no Telugu', () => {
+    const rows = backfill(telugu.sql)
+    for (const t of DEFAULT_MESSAGE_TEMPLATES) expect(rows.get(t.id)?.en, t.id).toBe(t.bodies.en)
+    expect(telugu.sql).toMatch(/AND m\.bodies->>'en' = t\.en AND/)
   })
 
   it('only fills a template that has no Telugu yet (a school’s own Telugu is kept)', () => {
-    expect(telugu.sql).toMatch(/WHERE m\.key = t\.key AND NOT \(m\.bodies \? 'te'\);/)
+    expect(telugu.sql).toMatch(/WHERE m\.key = t\.key AND .* AND NOT \(m\.bodies \? 'te'\);/)
   })
 
   it('widens every language CHECK that an earlier migration wrote as en, hi, kn', () => {

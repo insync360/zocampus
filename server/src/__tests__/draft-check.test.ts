@@ -57,6 +57,13 @@ describe('dates', () => {
     expect(check('ఈరోజు సెలవు', 'ఈరోజు, 1 డిసెంబర్ 2026, పాఠశాలకు సెలవు.', { language: 'te' })).toBe('ok')
     expect(check('holiday today', 'పాఠశాల 4 డిసెంబర్ 2026 న తిరిగి తెరుచుకుంటుంది.', { language: 'te' })).toBe('date')
     expect(check('holiday tomorrow', '2 డిసెంబర్ 2026, శుక్రవారం సెలవు.', { language: 'te' })).toBe('weekday')
+    // The -రు spellings are as common as the -ర్ ones.
+    expect(check('రేపు సెలవు', '2 డిసెంబరు 2026, బుధవారం సెలవు.', { language: 'te' })).toBe('ok')
+    expect(check('holiday today', 'పాఠశాల 4 డిసెంబరు 2026 న తిరిగి తెరుచుకుంటుంది.', { language: 'te' })).toBe('date')
+    expect(check('PTM 10 December', 'PTM 10 నవంబరు 2026 న.', { language: 'te' })).toBe('date')
+    expect(check('PTM 10 October', 'PTM 10 అక్టోబరు 2026 న.', { language: 'te' })).toBe('ok')
+    expect(check('PTM 10 September', 'PTM 10 సెప్టెంబరు 2026 న.', { language: 'te' })).toBe('ok')
+    expect(check('PTM 10 August', 'PTM 10 ఆగస్ట్ 2026 న.', { language: 'te' })).toBe('ok')
   })
   it('refuses the rest, whole', () => {
     const bad: [string, string, string][] = [

@@ -110,7 +110,8 @@ export const templateKey = z.strictObject({ key: z.string().regex(/^[a-z0-9-]{1,
 const body = z.string().max(2000)
 export const templateBody = z.strictObject({
   title: z.string().trim().min(1, 'Add a title.').max(120),
-  bodies: z.strictObject({ en: body, hi: body, kn: body, te: body }),
+  // Telugu is optional: a client from before Telugu (Dec 2026) sends en, hi and kn only, and the saved Telugu is kept.
+  bodies: z.strictObject({ en: body, hi: body, kn: body, te: body.optional() }),
 })
 
 const isoDate = z.iso.date()

@@ -59,7 +59,13 @@ export async function updateTemplate(
 ): Promise<{ before: ApiMessageTemplate; after: ApiMessageTemplate } | null> {
   const before = await findTemplate(scope, key)
   if (!before) return null
-  const bodies = Object.fromEntries(TEMPLATE_LANGS.map((l) => [l, body.bodies[l].trim()]))
+  // A language the edit left out (Telugu, from a client from before it) keeps its saved text; one never saved stays out.
+  const bodies = Object.fromEntries(
+    TEMPLATE_LANGS.flatMap((l) => {
+      const text = body.bodies[l]?.trim() ?? before.bodies[l]
+      return text ? [[l, text]] : []
+    }),
+  )
   const { rows } = await scope.tx.execute<TemplateRow>(sql`
     UPDATE message_templates SET title = ${body.title.trim()}, bodies = ${JSON.stringify(bodies)}::jsonb
      WHERE key = ${key}

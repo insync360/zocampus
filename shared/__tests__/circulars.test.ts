@@ -89,6 +89,10 @@ describe('templateProblem', () => {
   it('accepts a template whose translations keep the English variables', () => {
     expect(templateProblem({ title: 'PTM', bodies })).toBeNull()
   })
+  it('accepts an edit with no Telugu (an app from before Telugu): that language is left as it is', () => {
+    const { te: _te, ...old } = bodies
+    expect(templateProblem({ title: 'PTM', bodies: old })).toBeNull()
+  })
   it('refuses an empty title, an empty language, or a dropped variable', () => {
     expect(templateProblem({ title: ' ', bodies })).toBe('Add a title.')
     expect(templateProblem({ title: 'PTM', bodies: { ...bodies, kn: ' ' } })).toBe('Write the kn message.')

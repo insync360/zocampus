@@ -331,8 +331,9 @@ const te: Translation<typeof en> = {
   'native.staff.today.timeOnArrival': 'ఇది పాఠశాలకు చేరినప్పుడు సమయం నమోదవుతుంది.',
   'native.staff.today.unread': 'చదవనివి',
   'native.staff.outbox.aRegister': 'ఒక రిజిస్టర్',
-  'native.staff.outbox.taken': '{register}ను {name} ఇప్పటికే {time}కి నమోదు చేశారు. మీ నమోదు సేవ్ కాలేదు.',
-  'native.staff.outbox.correctionRefused': '{register}లో మార్పులు సేవ్ కాలేదు.',
+  'native.staff.outbox.taken':
+    'రిజిస్టర్: {register}. దీన్ని {name} ఇప్పటికే {time}కి నమోదు చేశారు. మీ నమోదు సేవ్ కాలేదు.',
+  'native.staff.outbox.correctionRefused': 'రిజిస్టర్: {register}. మార్పులు సేవ్ కాలేదు.',
   'native.staff.outbox.expired': 'కనెక్షన్ లేకుండా ఇది ఈ ఫోన్‌లో వారం కంటే ఎక్కువ వేచి ఉంది.',
   'native.staff.outbox.checkInNotToday':
     '{date} నాటి మీ చెక్ ఇన్ పంపబడలేదు: అదే రోజు మాత్రమే చెక్ ఇన్ చేయగలరు. నమోదు చేయమని ఆఫీసును అడగండి.',

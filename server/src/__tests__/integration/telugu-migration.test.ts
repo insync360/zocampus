@@ -1,5 +1,6 @@
 // Migration 0049 (Telugu) on a database that already has schools: every school's six templates gain the Telugu body
-// (a Telugu body the school already wrote is kept, and a template that isn't one of the six is left alone), every
+// (a Telugu body the school already wrote is kept; one whose English the school changed, and a template that isn't one
+// of the six, are left alone), every
 // language CHECK takes 'te', and the platform's templates have their Telugu rows.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_MESSAGE_TEMPLATES } from '@shared/message-templates'
@@ -10,6 +11,12 @@ import { createTestSchema, type TestDatabase } from './test-db'
 const SCHOOL = '0192f3a4-5b6c-7d8e-9f01-23456789ab49'
 const absent = DEFAULT_MESSAGE_TEMPLATES.find((t) => t.id === 'tpl-absent')!
 const ptm = DEFAULT_MESSAGE_TEMPLATES.find((t) => t.id === 'tpl-ptm-invite')!
+const receipt = DEFAULT_MESSAGE_TEMPLATES.find((t) => t.id === 'tpl-fee-receipt')!
+const CHANGED = {
+  en: 'Thanks! {due_amount} received for {student_name}.',
+  hi: receipt.bodies.hi,
+  kn: receipt.bodies.kn,
+}
 
 let fresh: TestDatabase
 beforeAll(async () => {
@@ -32,6 +39,7 @@ beforeAll(async () => {
   await template('tpl-absent', absentBefore)
   await template('tpl-ptm-invite', { ...ptmBefore, te: 'పాఠశాల స్వంత తెలుగు {date}' })
   await template('tpl-own', { en: 'Our own template' })
+  await template('tpl-fee-receipt', CHANGED)
   await migrate(fresh.pool, all, () => {})
 }, 60_000)
 afterAll(async () => {
@@ -54,6 +62,10 @@ describe('0049_telugu on a database with schools', () => {
   it('keeps a Telugu body the school already wrote, and leaves its own templates alone', async () => {
     expect((await bodiesOf('tpl-ptm-invite')).te).toBe('పాఠశాల స్వంత తెలుగు {date}')
     expect(await bodiesOf('tpl-own')).toEqual({ en: 'Our own template' })
+  })
+
+  it('gives no Telugu to a template whose English the school changed (the stock Telugu would say something else)', async () => {
+    expect(await bodiesOf('tpl-fee-receipt')).toEqual(CHANGED)
   })
 
   it('lets a school offer Telugu, and refuses a language the app doesn’t have', async () => {

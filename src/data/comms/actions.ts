@@ -175,7 +175,9 @@ export function apiActions(api: CommsApi = commsApi, client: QueryClient = appQu
 
     async saveTemplate(id, edit) {
       const generation = cache().generation
-      const saved = await api.saveTemplate(id, { title: edit.title, bodies: edit.bodies })
+      // An empty Telugu (a template with none yet) is left out, so the server keeps what it has.
+      const { te, ...rest } = edit.bodies
+      const saved = await api.saveTemplate(id, { title: edit.title, bodies: { ...rest, ...(te ? { te } : {}) } })
       if (cache().generation === generation) cache().ingestTemplate(templateFrom(saved))
       await client.invalidateQueries({ queryKey: commsKeys.templates })
     },

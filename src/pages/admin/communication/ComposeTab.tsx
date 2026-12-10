@@ -259,7 +259,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     : GENERIC_VALUES
   const template = templates.find((t) => t.id === templateId)
   const fromTemplate = Boolean(template && body === template.bodies.en)
-  const previewText = lang === 'en' || !fromTemplate || !template ? body : template.bodies[lang]
+  const previewText = lang === 'en' || !fromTemplate || !template ? body : template.bodies[lang] || body
   const langName = LANGS.find((l) => l.id === lang)?.name
   const used = [...new Set([...body.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))]
 
