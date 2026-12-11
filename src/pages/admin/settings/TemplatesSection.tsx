@@ -11,6 +11,7 @@ const UI_LANGUAGES: { value: UiLanguage; label: string }[] = [
   { value: 'en', label: 'English' },
   { value: 'hi', label: 'हिन्दी (Hindi)' },
   { value: 'kn', label: 'ಕನ್ನಡ (Kannada)' },
+  { value: 'te', label: 'తెలుగు (Telugu)' },
 ]
 
 /** Message templates (they live in Communication) and the school's languages. */

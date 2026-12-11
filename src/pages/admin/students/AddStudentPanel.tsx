@@ -19,6 +19,7 @@ const LANGUAGES: { value: Guardian['language']; label: string }[] = [
   { value: 'en', label: 'English' },
   { value: 'hi', label: 'Hindi' },
   { value: 'kn', label: 'Kannada' },
+  { value: 'te', label: 'Telugu' },
 ]
 
 interface GuardianForm {

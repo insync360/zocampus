@@ -19,11 +19,11 @@ export function t(ns: Namespace, key: string, vars?: Vars): string {
 }
 
 /** Which font family a language's text needs (Text's `script`). */
-export const SCRIPT_OF: Record<Lang, Script> = { en: 'latin', hi: 'devanagari', kn: 'kannada' }
+export const SCRIPT_OF: Record<Lang, Script> = { en: 'latin', hi: 'devanagari', kn: 'kannada', te: 'telugu' }
 
 export function useScript(): Script {
   return SCRIPT_OF[usePrefs((s) => s.language)]
 }
 
 /** Each language's name in itself, for the language switch. */
-export const LANGUAGE_NAMES: Record<Lang, string> = { en: 'English', hi: 'हिन्दी', kn: 'ಕನ್ನಡ' }
+export const LANGUAGE_NAMES: Record<Lang, string> = { en: 'English', hi: 'हिन्दी', kn: 'ಕನ್ನಡ', te: 'తెలుగు' }

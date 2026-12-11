@@ -31,6 +31,7 @@ export function plain(text: string): string {
     .replace(/[   ]/g, ' ')
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
     .replace(/[೦-೯]/g, (d) => String(d.charCodeAt(0) - 0xce6))
+    .replace(/[౦-౯]/g, (d) => String(d.charCodeAt(0) - 0xc66))
     .replace(/[^\S\n]+/g, ' ')
 }
 
@@ -38,6 +39,7 @@ const SCRIPTS: Record<DraftLanguage, RegExp> = {
   en: /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u,
   hi: /[^\p{Script=Devanagari}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u,
   kn: /[^\p{Script=Kannada}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u,
+  te: /[^\p{Script=Telugu}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u,
 }
 
 const BLANK = /\[[^\]\n]*\]|X{3,}|_{3,}/g
@@ -49,18 +51,18 @@ const ONLY_A_BLANK = /^[^\p{L}\p{N}]*(?:\[[^\]\n]*\]|X{3,}|_{3,})[^\p{L}\p{N}]*$
 // ── Dates ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const MONTH_NAMES: string[][] = [
-  ['january', 'jan', 'जनवरी', 'ಜನವರಿ'],
-  ['february', 'feb', 'फरवरी', 'फ़रवरी', 'ಫೆಬ್ರವರಿ'],
-  ['march', 'mar', 'मार्च', 'ಮಾರ್ಚ್'],
-  ['april', 'apr', 'अप्रैल', 'ಏಪ್ರಿಲ್'],
-  ['may', 'मई', 'ಮೇ'],
-  ['june', 'jun', 'जून', 'ಜೂನ್'],
-  ['july', 'jul', 'जुलाई', 'ಜುಲೈ'],
-  ['august', 'aug', 'अगस्त', 'ಆಗಸ್ಟ್'],
-  ['september', 'sept', 'sep', 'सितंबर', 'सितम्बर', 'ಸೆಪ್ಟೆಂಬರ್'],
-  ['october', 'oct', 'अक्टूबर', 'अक्तूबर', 'ಅಕ್ಟೋಬರ್'],
-  ['november', 'nov', 'नवंबर', 'नवम्बर', 'ನವೆಂಬರ್'],
-  ['december', 'dec', 'दिसंबर', 'दिसम्बर', 'ಡಿಸೆಂಬರ್'],
+  ['january', 'jan', 'जनवरी', 'ಜನವರಿ', 'జనవరి'],
+  ['february', 'feb', 'फरवरी', 'फ़रवरी', 'ಫೆಬ್ರವರಿ', 'ఫిబ్రవరి'],
+  ['march', 'mar', 'मार्च', 'ಮಾರ್ಚ್', 'మార్చి'],
+  ['april', 'apr', 'अप्रैल', 'ಏಪ್ರಿಲ್', 'ఏప్రిల్', 'ఎప్రిల్'],
+  ['may', 'मई', 'ಮೇ', 'మే'],
+  ['june', 'jun', 'जून', 'ಜೂನ್', 'జూన్'],
+  ['july', 'jul', 'जुलाई', 'ಜುಲೈ', 'జులై', 'జూలై'],
+  ['august', 'aug', 'अगस्त', 'ಆಗಸ್ಟ್', 'ఆగస్టు', 'ఆగష్టు', 'ఆగస్ట్'],
+  ['september', 'sept', 'sep', 'सितंबर', 'सितम्बर', 'ಸೆಪ್ಟೆಂಬರ್', 'సెప్టెంబర్', 'సెప్టెంబరు'],
+  ['october', 'oct', 'अक्टूबर', 'अक्तूबर', 'ಅಕ್ಟೋಬರ್', 'అక్టోబర్', 'అక్టోబరు'],
+  ['november', 'nov', 'नवंबर', 'नवम्बर', 'ನವೆಂಬರ್', 'నవంబర్', 'నవంబరు'],
+  ['december', 'dec', 'दिसंबर', 'दिसम्बर', 'ಡಿಸೆಂಬರ್', 'డిసెంబర్', 'డిసెంబరు'],
 ]
 const MONTH_OF = new Map(MONTH_NAMES.flatMap((names, i) => names.map((n) => [n, i + 1] as const)))
 const MONTH = [...MONTH_OF.keys()].sort((a, b) => b.length - a.length).join('|')
@@ -69,18 +71,18 @@ const START = '(?<![\\p{L}\\p{M}])'
 // "may" is also a verb: a month only before a year, punctuation, the end or a word that can follow a date.
 const MONTH_WORD = `(${MONTH})${END}(?<!${START}may(?! ?(?:\\d{4}|[,.;:!?)\\n-]|$|at|from|to|till|for|in|the|onwards|and)(?![\\p{L}])))`
 const WEEKDAYS: string[][] = [
-  ['sunday', 'sun', 'रविवार', 'ಭಾನುವಾರ'],
-  ['monday', 'mon', 'सोमवार', 'ಸೋಮವಾರ'],
-  ['tuesday', 'tues', 'tue', 'मंगलवार', 'ಮಂಗಳವಾರ'],
-  ['wednesday', 'weds', 'wed', 'बुधवार', 'ಬುಧವಾರ'],
-  ['thursday', 'thurs', 'thur', 'thu', 'गुरुवार', 'गुरूवार', 'ಗುರುವಾರ'],
-  ['friday', 'fri', 'शुक्रवार', 'ಶುಕ್ರವಾರ'],
-  ['saturday', 'sat', 'शनिवार', 'ಶನಿವಾರ'],
+  ['sunday', 'sun', 'रविवार', 'ಭಾನುವಾರ', 'ఆదివారం'],
+  ['monday', 'mon', 'सोमवार', 'ಸೋಮವಾರ', 'సోమవారం'],
+  ['tuesday', 'tues', 'tue', 'मंगलवार', 'ಮಂಗಳವಾರ', 'మంగళవారం'],
+  ['wednesday', 'weds', 'wed', 'बुधवार', 'ಬುಧವಾರ', 'బుధవారం'],
+  ['thursday', 'thurs', 'thur', 'thu', 'गुरुवार', 'गुरूवार', 'ಗುರುವಾರ', 'గురువారం'],
+  ['friday', 'fri', 'शुक्रवार', 'ಶುಕ್ರವಾರ', 'శుక్రవారం'],
+  ['saturday', 'sat', 'शनिवार', 'ಶನಿವಾರ', 'శనివారం'],
 ]
 const WEEKDAY = WEEKDAYS.flat().join('|')
 const TO = '(?:to|till|until|through|upto|up to|-|से)'
 const DAY = '\\d{1,2}(?:st|nd|rd|th)?'
-const JOIN = `(?: ?(?:,|and|&|और|ಮತ್ತು|${TO}) ?(?:and )?(?:(?:${WEEKDAY}),? )?)`
+const JOIN = `(?: ?(?:,|and|&|और|ಮತ್ತು|మరియు|${TO}) ?(?:and )?(?:(?:${WEEKDAY}),? )?)`
 /** "4 December 2026", "3rd to 5th of December", "2 and Friday, 3 दिसंबर". */
 const DAY_MONTH = new RegExp(
   `(?<![\\d:./])(${DAY}(?:${JOIN}${DAY}){0,6}) (?:of )?${MONTH_WORD}\\.?(?:,? ?(\\d{4})(?!\\d))?`,
@@ -100,7 +102,7 @@ const NUMERIC = /(?<![\d/])(\d{1,2})(?:[/.-](\d{1,2})[/.-](\d{4}|\d{2})|\/(\d{1,
 const ISO = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g
 /** Classes aren't days: "classes 1 to 5", "कक्षा 10". */
 const CLASSES = new RegExp(
-  `${START}(?:class(?:es)?|grades?|std|standards?|कक्षा(?:ओं|एँ)?|ತರಗತಿ(?:ಗಳು)?)[ :]+\\d{1,2}(?:${JOIN}\\d{1,2}(?![\\d]|[:.]\\d| ?[ap]\\.?m|(?:st|nd|rd|th)| (?:of )?(?:${MONTH})${END})){0,12}`,
+  `${START}(?:class(?:es)?|grades?|std|standards?|कक्षा(?:ओं|एँ)?|ತರಗತಿ(?:ಗಳು)?|తరగతి(?:లు)?)[ :]+\\d{1,2}(?:${JOIN}\\d{1,2}(?![\\d]|[:.]\\d| ?[ap]\\.?m|(?:st|nd|rd|th)| (?:of )?(?:${MONTH})${END})){0,12}`,
   'giu',
 )
 
@@ -167,9 +169,9 @@ const addDays = (iso: string, n: number) => {
   return d
 }
 
-const TOMORROW = /\b(?:tomorrow|tmrw|tmr|kal|naale)\b|कल(?![\p{L}\p{M}])|ನಾಳೆ/iu
-const DAY_AFTER = /\bday after\b|\bparso(?:n|m)?\b|परसों|ನಾಡಿದ್ದು/iu
-const TODAY = /\b(?:today|aaj|ivattu)\b|आज|ಇಂದು|ಇವತ್ತು/iu
+const TOMORROW = /\b(?:tomorrow|tmrw|tmr|kal|naale)\b|कल(?![\p{L}\p{M}])|ನಾಳೆ|రేపు/iu
+const DAY_AFTER = /\bday after\b|\bparso(?:n|m)?\b|परसों|ನಾಡಿದ್ದು|ఎల్లుండి/iu
+const TODAY = /\b(?:today|aaj|ivattu)\b|आज|ಇಂದು|ಇವತ್ತು|ఈరోజు|ఈ రోజు|ఇవాళ|నేడు/iu
 
 /** The dates that follow from what was given: today, "tomorrow", "Saturday", "Thursday to Saturday", "the 20th". */
 function impliedDates(given: string, todayISO: string): Date[] {
@@ -177,7 +179,8 @@ function impliedDates(given: string, todayISO: string): Date[] {
   const out = [day(0)]
   if (TOMORROW.test(given)) out.push(day(1))
   if (DAY_AFTER.test(given)) out.push(day(1), day(2))
-  if (/\bweek\b|सप्ताह|हफ्त|ವಾರ(?![\p{L}\p{M}])/iu.test(given)) for (let n = 1; n <= 13; n++) out.push(day(n))
+  if (/\bweek\b|सप्ताह|हफ्त|ವಾರ(?![\p{L}\p{M}])|వారం(?![\p{L}\p{M}])/iu.test(given))
+    for (let n = 1; n <= 13; n++) out.push(day(n))
   // "the 20th": the next 20th.
   for (const [, d] of datesIn(given).rest.matchAll(/(?<!\d)(\d{1,2})(?:st|nd|rd|th)\b/gi)) {
     for (let n = 0; n <= 62; n++) {

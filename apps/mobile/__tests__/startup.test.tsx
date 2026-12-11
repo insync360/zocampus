@@ -19,9 +19,21 @@ describe('launch fonts', () => {
       'NotoSansDevanagari_400Regular',
     ])
     expect(Object.keys(launchFonts('kannada'))).toEqual(['PlusJakartaSans_400Regular', 'NotoSansKannada_400Regular'])
+    expect(Object.keys(launchFonts('telugu'))).toEqual(['PlusJakartaSans_400Regular', 'NotoSansTelugu_400Regular'])
   })
 
-  it.each(['latin', 'devanagari', 'kannada'] as const)(
+  it('bundles every Telugu weight the theme asks for', () => {
+    for (const face of [
+      'NotoSansTelugu_400Regular',
+      'NotoSansTelugu_500Medium',
+      'NotoSansTelugu_600SemiBold',
+      'NotoSansTelugu_700Bold',
+    ]) {
+      expect(fontAssets).toHaveProperty(face)
+    }
+  })
+
+  it.each(['latin', 'devanagari', 'kannada', 'telugu'] as const)(
     '%s: launch and later fonts together are every face, once',
     (script) => {
       const launch = Object.keys(launchFonts(script))
@@ -65,6 +77,15 @@ describe('the launch set follows the saved language (Lane 3d review I2)', () => 
       'NotoSansKannada_400Regular',
     ])
     expect(Object.keys(load.mock.calls[1]![0] as object)).toEqual(Object.keys(laterFonts('kannada')))
+  })
+
+  it('a Telugu user waits for Telugu regular', async () => {
+    await launch('te')
+    expect(Object.keys(load.mock.calls[0]![0] as object)).toEqual([
+      'PlusJakartaSans_400Regular',
+      'NotoSansTelugu_400Regular',
+    ])
+    expect(Object.keys(load.mock.calls[1]![0] as object)).toEqual(Object.keys(laterFonts('telugu')))
   })
 
   it('a Hindi user waits for Devanagari regular', async () => {

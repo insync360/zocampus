@@ -51,6 +51,19 @@ describe('dates', () => {
     expect(check('tomorrow holiday', '2 दिसम्बर 2026, बुधवार को अवकाश है।', { language: 'hi' })).toBe('ok')
     expect(check('kal school band rahega', '2 दिसंबर 2026, बुधवार को बंद।', { language: 'hi' })).toBe('ok')
     expect(check('tomorrow holiday', '२ दिसंबर 2026 को अवकाश है।', { language: 'hi' })).toBe('ok')
+    // Telugu: the office's own words ("రేపు" tomorrow), Telugu month and weekday names, Telugu digits.
+    expect(check('రేపు సెలవు', '2 డిసెంబర్ 2026, బుధవారం సెలవు.', { language: 'te' })).toBe('ok')
+    expect(check('tomorrow holiday', '౨ డిసెంబర్ 2026 సెలవు.', { language: 'te' })).toBe('ok')
+    expect(check('ఈరోజు సెలవు', 'ఈరోజు, 1 డిసెంబర్ 2026, పాఠశాలకు సెలవు.', { language: 'te' })).toBe('ok')
+    expect(check('holiday today', 'పాఠశాల 4 డిసెంబర్ 2026 న తిరిగి తెరుచుకుంటుంది.', { language: 'te' })).toBe('date')
+    expect(check('holiday tomorrow', '2 డిసెంబర్ 2026, శుక్రవారం సెలవు.', { language: 'te' })).toBe('weekday')
+    // The -రు spellings are as common as the -ర్ ones.
+    expect(check('రేపు సెలవు', '2 డిసెంబరు 2026, బుధవారం సెలవు.', { language: 'te' })).toBe('ok')
+    expect(check('holiday today', 'పాఠశాల 4 డిసెంబరు 2026 న తిరిగి తెరుచుకుంటుంది.', { language: 'te' })).toBe('date')
+    expect(check('PTM 10 December', 'PTM 10 నవంబరు 2026 న.', { language: 'te' })).toBe('date')
+    expect(check('PTM 10 October', 'PTM 10 అక్టోబరు 2026 న.', { language: 'te' })).toBe('ok')
+    expect(check('PTM 10 September', 'PTM 10 సెప్టెంబరు 2026 న.', { language: 'te' })).toBe('ok')
+    expect(check('PTM 10 August', 'PTM 10 ఆగస్ట్ 2026 న.', { language: 'te' })).toBe('ok')
   })
   it('refuses the rest, whole', () => {
     const bad: [string, string, string][] = [
@@ -166,6 +179,8 @@ describe('the name and the script', () => {
     expect(check('holiday today', 'Closed today.', { school: 'ಆರಂಭ ಶಾಲೆ' })).toBe('ok')
     expect(check('holiday today', 'आज Closed.')).toBe('script')
     expect(check('holiday today', 'संस્कृति अवकाश', { language: 'hi' })).toBe('script')
+    expect(check('holiday today', 'ఈరోజు సెలవు.', { language: 'te' })).toBe('ok')
+    expect(check('holiday today', 'ఈరోజు ರಜೆ.', { language: 'te' })).toBe('script')
   })
   it('stays fast on a very long line', () => {
     const started = Date.now()

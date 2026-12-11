@@ -25,7 +25,7 @@ import { SendCircularSheet } from './SendCircularSheet'
 import { StaffNotices } from './StaffNotices'
 import { greetingKey } from './TeacherToday'
 
-type Lang = 'en' | 'hi' | 'kn'
+type Lang = 'en' | 'hi' | 'kn' | 'te'
 type Href = { pathname: '/(staff)/academics' | '/(staff)/people' | '/(staff)/money'; params?: Record<string, string> }
 
 /** Where each alert lands (the web's ALERT_ROUTE), and the tab it needs. */

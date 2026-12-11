@@ -42,6 +42,7 @@ export const LANGS: { id: TemplateLang; label: string; name: string }[] = [
   { id: 'en', label: 'EN', name: 'English' },
   { id: 'hi', label: 'हि', name: 'हिन्दी' },
   { id: 'kn', label: 'ಕ', name: 'ಕನ್ನಡ' },
+  { id: 'te', label: 'తె', name: 'తెలుగు' },
 ]
 
 /** Whole-school classes, highest first. */

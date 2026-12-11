@@ -15,7 +15,7 @@ export type AppRole = AccentRole | 'staff'
 
 export const accentOf = (role: AppRole): AccentRole => (role === 'staff' ? 'teacher' : role)
 
-export type UiLanguage = 'en' | 'hi' | 'kn'
+export type UiLanguage = 'en' | 'hi' | 'kn' | 'te'
 
 export interface CurrentUser {
   id: string

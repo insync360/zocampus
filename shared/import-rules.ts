@@ -427,6 +427,8 @@ const LANGUAGES: Record<string, string> = {
   hindi: 'hi',
   kn: 'kn',
   kannada: 'kn',
+  te: 'te',
+  telugu: 'te',
 }
 
 function relationOf(raw: string, fallback: GuardianRelation): Check<GuardianRelation> {
@@ -505,7 +507,7 @@ function studentRow(row: RawImportRow, ctx: StudentImportContext): ImportRowResu
   if (!language)
     problem(
       'language',
-      `${cellOf(row, 'language')} is not a language ZoCampus offers parents (English, Hindi or Kannada).`,
+      `${cellOf(row, 'language')} is not a language ZoCampus offers parents (English, Hindi, Kannada or Telugu).`,
     )
 
   const guardians: ImportGuardian[] = []

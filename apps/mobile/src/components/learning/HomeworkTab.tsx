@@ -263,7 +263,7 @@ interface DetailProps {
   refs: LearningRefs
   today: string
   busy: boolean
-  lang: 'en' | 'hi' | 'kn'
+  lang: 'en' | 'hi' | 'kn' | 'te'
   dueText: (h: ApiHomework) => string
   onBack: () => void
   onToggle: () => void

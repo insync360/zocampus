@@ -130,7 +130,7 @@ export interface ComposeSeed {
   nonce: number
 }
 
-/** Compose: form (60%) and a live preview in English, Hindi and Kannada (40%). Send now or schedule. */
+/** Compose: form (60%) and a live preview in English, Hindi, Kannada and Telugu (40%). Send now or schedule. */
 export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; focusTitle?: boolean; onSent: (id: string) => void }) {
   const yearLock = useYearWriteBlock()
   const data = useLiveData()
@@ -259,7 +259,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     : GENERIC_VALUES
   const template = templates.find((t) => t.id === templateId)
   const fromTemplate = Boolean(template && body === template.bodies.en)
-  const previewText = lang === 'en' || !fromTemplate || !template ? body : template.bodies[lang]
+  const previewText = lang === 'en' || !fromTemplate || !template ? body : template.bodies[lang] || body
   const langName = LANGS.find((l) => l.id === lang)?.name
   const used = [...new Set([...body.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))]
 

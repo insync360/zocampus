@@ -170,10 +170,10 @@ describe('the catalogue', () => {
     expect(holidaysFor('Karnataka', '2027-28')).toEqual([])
   })
 
-  it('message templates: six, each in English, Hindi and Kannada, variables used in every language', () => {
+  it('message templates: six, each in English, Hindi, Kannada and Telugu, variables used in every language', () => {
     expect(DEFAULT_MESSAGE_TEMPLATES).toHaveLength(6)
     for (const t of DEFAULT_MESSAGE_TEMPLATES) {
-      for (const lang of ['en', 'hi', 'kn'] as const) {
+      for (const lang of ['en', 'hi', 'kn', 'te'] as const) {
         const body = t.bodies[lang]
         expect(body.length).toBeGreaterThan(10)
         const used = [...body.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1])

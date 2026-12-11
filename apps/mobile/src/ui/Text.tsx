@@ -24,7 +24,7 @@ const TONES: Record<Exclude<Tone, 'accent'>, string> = {
   bad: colors.bad,
 }
 
-/** The script of the app's language (set once at the root), so Hindi and Kannada get their Noto faces. */
+/** The script of the app's language (set once at the root), so Hindi, Kannada and Telugu get their Noto faces. */
 export const ScriptContext = createContext<Script>('latin')
 
 /**

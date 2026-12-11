@@ -17,7 +17,7 @@ import { blankHealth } from '@/mock/data/studentRecords'
 import type { IdPair, StaffBundle, StaffCore, StaffProfileCore, StudentBundle, StudentCore } from '@/store/peopleCache'
 import type { Bridge } from './bridge'
 
-const LANGUAGES: readonly Language[] = ['en', 'hi', 'kn']
+const LANGUAGES: readonly Language[] = ['en', 'hi', 'kn', 'te']
 
 export const EMPLOYMENT_TYPE_LABEL: Record<EmploymentTypeName, EmploymentType> = { permanent: 'Permanent', probation: 'Probation', contract: 'Contract' }
 /** The app has no "left" state: people who left show as on notice with their last day (lists leave them out). */

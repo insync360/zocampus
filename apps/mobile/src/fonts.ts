@@ -17,6 +17,12 @@ import {
   NotoSansKannada_600SemiBold,
   NotoSansKannada_700Bold,
 } from '@expo-google-fonts/noto-sans-kannada'
+import {
+  NotoSansTelugu_400Regular,
+  NotoSansTelugu_500Medium,
+  NotoSansTelugu_600SemiBold,
+  NotoSansTelugu_700Bold,
+} from '@expo-google-fonts/noto-sans-telugu'
 import { loadAsync } from 'expo-font'
 import { useEffect, useState } from 'react'
 import { SCRIPT_OF } from './i18n'
@@ -38,15 +44,20 @@ export const fontAssets = {
   NotoSansKannada_500Medium,
   NotoSansKannada_600SemiBold,
   NotoSansKannada_700Bold,
+  NotoSansTelugu_400Regular,
+  NotoSansTelugu_500Medium,
+  NotoSansTelugu_600SemiBold,
+  NotoSansTelugu_700Bold,
 }
 
 type FontName = keyof typeof fontAssets
 
 const BASE: Record<Script, FontName[]> = {
   latin: ['PlusJakartaSans_400Regular'],
-  // Hindi and Kannada screens still show Latin text (numbers, names typed in English) in Plus Jakarta.
+  // Hindi, Kannada and Telugu screens still show Latin text (numbers, names typed in English) in Plus Jakarta.
   devanagari: ['PlusJakartaSans_400Regular', 'NotoSansDevanagari_400Regular'],
   kannada: ['PlusJakartaSans_400Regular', 'NotoSansKannada_400Regular'],
+  telugu: ['PlusJakartaSans_400Regular', 'NotoSansTelugu_400Regular'],
 }
 
 const pick = (names: FontName[]) =>
@@ -68,7 +79,7 @@ export const fontTiming = { launchTimeoutMs: 3000 }
 
 /**
  * The app's fonts at start-up. The language is the saved one, so this waits for the saved prefs before choosing the
- * launch set (a Hindi or Kannada user gets their script's regular before the splash goes, not the default English
+ * launch set (a Hindi, Kannada or Telugu user gets their script's regular before the splash goes, not the default English
  * set). `launched`: the launch set is in (or failed: the system font stands in), so the splash can go. `ready`: every
  * other face has loaded or failed too, so Text can ask for each weight by name.
  */

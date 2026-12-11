@@ -201,7 +201,7 @@ export function initReporting(ctx: { variant: Variant; enabled: boolean; appVers
 // ---- Context keys ------------------------------------------------------------------------------------------------
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-const LOCALES = new Set(['en', 'hi', 'kn'])
+const LOCALES = new Set(['en', 'hi', 'kn', 'te'])
 
 /** The signed-in context: exactly role, school (slug) and locale. Anything else passed in is ignored. */
 export function setReportingContext(ctx: { role: AppRole | null; school: string | null; locale: string }): void {

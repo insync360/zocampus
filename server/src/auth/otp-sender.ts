@@ -26,7 +26,7 @@ export interface OutgoingMessage {
   code?: string
   link?: string
   schoolName?: string
-  /** The person's language for the code's template (en, hi, kn; anything else is English). */
+  /** The person's language for the code's template (en, hi, kn, te; anything else is English). */
   language?: string
   /**
    * The schools this message is about: the school of the request, or for a parent at the root address every school

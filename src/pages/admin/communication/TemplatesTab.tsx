@@ -13,7 +13,7 @@ import { LANGS } from './commsUi'
 
 const varsIn = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))
 
-/** Templates: cards for the school's standard messages, each in English, Hindi and Kannada. Edit in a panel or use in Compose. */
+/** Templates: cards for the school's standard messages, each in English, Hindi, Kannada and Telugu. Edit in a panel or use in Compose. */
 export function TemplatesTab({ onUse }: { onUse: (templateId: string) => void }) {
   useLiveData()
   const templates = getTemplates()
@@ -22,7 +22,7 @@ export function TemplatesTab({ onUse }: { onUse: (templateId: string) => void })
 
   return (
     <>
-      <p className="mb-4 text-sm text-ink3">Every template has English, Hindi and Kannada versions. Parents get the language they chose in the app.</p>
+      <p className="mb-4 text-sm text-ink3">Every template has English, Hindi, Kannada and Telugu versions. Parents get the language they chose in the app.</p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {templates.map((t) => (
           <article key={t.id} aria-label={t.name} className="flex flex-col rounded-card bg-paper p-5 ring-1 ring-line ring-inset">
@@ -69,7 +69,10 @@ function TemplatePanel({ template, open, onOpenChange }: { template: MessageTemp
   const { saveTemplate } = useCommsActions()
   const [saving, setSaving] = useState(false)
   const [title, setTitle] = useState(template.title)
-  const [bodies, setBodies] = useState(template.bodies)
+  // `te ?? ''`: a server from before Telugu sends no Telugu body.
+  const [bodies, setBodies] = useState({ ...template.bodies, te: template.bodies.te ?? '' })
+  // A template that has no Telugu yet (one the school changed before Telugu came) can be saved without it.
+  const teOptional = !template.bodies.te
   const [lang, setLang] = useState<TemplateLang>('en')
   const [tried, setTried] = useState(false)
 
@@ -77,6 +80,7 @@ function TemplatePanel({ template, open, onOpenChange }: { template: MessageTemp
   const problems = Object.fromEntries(
     LANGS.map((l) => {
       const text = bodies[l.id]
+      if (l.id === 'te' && teOptional && !text.trim()) return [l.id, '']
       if (!text.trim()) return [l.id, `Write the ${l.name} message.`]
       const missing = [...enVars].filter((v) => !varsIn(text).has(v))
       return [l.id, missing.length ? `The ${l.name} message is missing ${missing.map((v) => `{${v}}`).join(', ')}.` : '']
@@ -93,7 +97,7 @@ function TemplatePanel({ template, open, onOpenChange }: { template: MessageTemp
     }
     setSaving(true)
     try {
-      await saveTemplate(template.id, { title: title.trim(), bodies: { en: bodies.en.trim(), hi: bodies.hi.trim(), kn: bodies.kn.trim() } })
+      await saveTemplate(template.id, { title: title.trim(), bodies: { en: bodies.en.trim(), hi: bodies.hi.trim(), kn: bodies.kn.trim(), te: bodies.te.trim() } })
       onOpenChange(false)
       toast.success('Template saved', { description: template.name })
     } catch (error) {

@@ -316,7 +316,7 @@ function Overview({
 
 // ── Requests ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const rangeText = (l: ApiLeaveRequest, lang: 'en' | 'hi' | 'kn') =>
+const rangeText = (l: ApiLeaveRequest, lang: 'en' | 'hi' | 'kn' | 'te') =>
   l.from === l.to
     ? formatDate(parseISODate(l.from), { lang })
     : `${formatDate(parseISODate(l.from), { lang })} – ${formatDate(parseISODate(l.to), { lang })}`

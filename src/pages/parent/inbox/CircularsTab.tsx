@@ -10,8 +10,8 @@ import { actionErrorMessage } from '@/data/people/actions'
 import { openFetchedLink } from '@/data/openLink'
 import { AttachmentPreview, EmptyState, MasterDetail, MasterListItem, toast } from '@/components/app'
 
-type TranslateLang = 'hi' | 'kn'
-const TRANSLATE_LANGS: TranslateLang[] = ['hi', 'kn']
+type TranslateLang = 'hi' | 'kn' | 'te'
+const TRANSLATE_LANGS: TranslateLang[] = ['hi', 'kn', 'te']
 const firstLine = (body: string) => body.split(/(?<=[.!?।])\s+/)[0]
 /** Circulars opened from a link this session (marked read once, not on every render). */
 const readOnArrival = new Set<string>()
@@ -61,10 +61,14 @@ export function CircularsTab({ child }: { child: Student }) {
     return <EmptyState module="com" title={t('circulars.empty.title')} description={t('circulars.empty.description')} />
   }
 
-  // Circulars written from a message template can show the template's Hindi or Kannada wording, filled for this family.
-  const canTranslate = Boolean(selected?.templateId && getCircularTranslation(selected, 'hi', child.id) !== undefined)
-  const translation = selected && translated ? getCircularTranslation(selected, translated, child.id) : undefined
+  // Circulars written from a message template can show the template's Hindi, Kannada or Telugu wording, filled for this
+  // family. A language the template has no text in (Telugu from a server before Dec 2026) isn't offered.
   const lang = t.lang
+  const available = selected?.templateId
+    ? TRANSLATE_LANGS.filter((l) => getCircularTranslation(selected, l, child.id) !== undefined)
+    : []
+  const canTranslate = lang === 'en' ? available.length > 0 : available.includes(lang)
+  const translation = selected && translated ? getCircularTranslation(selected, translated, child.id) : undefined
 
   return (
     <>
@@ -114,7 +118,7 @@ export function CircularsTab({ child }: { child: Student }) {
                   ) : (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink3">
                       <span>{t('circulars.translate.label')}</span>
-                      {TRANSLATE_LANGS.map((l) => (
+                      {available.map((l) => (
                         <button
                           key={l}
                           type="button"

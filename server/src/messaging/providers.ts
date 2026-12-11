@@ -91,7 +91,7 @@ export interface CallbackVerifier {
 const SMS_SEGMENT_CHARS = 160
 const SMS_UNICODE_SEGMENT_CHARS = 70
 
-/** How many SMS segments a text takes (GSM-7 160 per part; anything else, e.g. Hindi or Kannada, 70). */
+/** How many SMS segments a text takes (GSM-7 160 per part; anything else, e.g. Hindi, Kannada or Telugu, 70). */
 export function smsSegments(text: string): number {
   const unicode = [...text].some((ch) => ch.codePointAt(0)! > 0x7f)
   const per = unicode ? SMS_UNICODE_SEGMENT_CHARS : SMS_SEGMENT_CHARS

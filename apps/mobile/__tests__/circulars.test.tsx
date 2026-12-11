@@ -151,6 +151,21 @@ describe('circulars', () => {
     expect(await screen.findByText('Dear parent, the PTM is on Saturday. Book a slot in the app.')).toBeTruthy()
   })
 
+  it('offers no Telugu when the server sent no Telugu text', async () => {
+    // CIRCULARS' cir-1 carries hi and kn only (a server from before Telugu): no Telugu button.
+    await renderRouter('./app', { initialUrl: '/inbox?tab=circulars&id=cir-1' })
+    expect(await screen.findByRole('button', { name: 'हिन्दी' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'తెలుగు' })).toBeNull()
+  })
+
+  it('reads a circular in Telugu', async () => {
+    const entry = server.state.inbox.entries.find((c) => c.id === 'cir-1')!
+    entry.translations = { ...entry.translations!, te: '{student_name} ({class}) PTM {date} న.' }
+    await renderRouter('./app', { initialUrl: '/inbox?tab=circulars&id=cir-1' })
+    await fireEvent.press(await screen.findByRole('button', { name: 'తెలుగు' }))
+    expect(await screen.findByText(/^Rahul Sharma \(10-A\) PTM శని, 12 సెప్టెం/)).toBeTruthy()
+  })
+
   it('long kannada title wraps', async () => {
     server = await setUpFamily({ language: 'kn' })
     server.on('GET', '/v1/circulars/inbox', () => ({

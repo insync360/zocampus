@@ -31,7 +31,7 @@ export const VISIT_PHOTO_MAX_BYTES = 1_000_000
 export const VISIT_PHOTO_MAX_EDGE_PX = 1600
 export const VISIT_PHOTO_TYPES = ['image/jpeg'] as const
 export type VisitPhotoType = (typeof VISIT_PHOTO_TYPES)[number]
-/** The consent wording shown (shared/locales/{en,hi,kn}/native.ts, key admissions.consent). */
+/** The consent wording shown (shared/locales/{en,hi,kn,te}/native.ts, key admissions.consent). */
 export const CONSENT_VERSION = 'v1'
 /** The admission season ends (photos of families not admitted are deleted): MM-DD, a school setting's default. */
 export const DEFAULT_SEASON_END = '07-31'
@@ -85,7 +85,7 @@ export const VISIT_FLAGS = [
 export type VisitFlag = (typeof VISIT_FLAGS)[number]
 
 /** The languages the consent text is shown in. */
-export const CONSENT_LANGS = ['en', 'hi', 'kn'] as const
+export const CONSENT_LANGS = ['en', 'hi', 'kn', 'te'] as const
 export type ConsentLang = (typeof CONSENT_LANGS)[number]
 
 /** Why a location fix can't prove a visit (the app asks to turn location on or step outside). */

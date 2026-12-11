@@ -121,7 +121,7 @@ export interface SchoolChannels {
   /** "Write with AI": the AI provider, the demo school's sample writer, or not here (shared/circular-draft.ts). */
   writer: 'ai' | 'sample' | null
   /** The languages it writes in. */
-  writerLanguages: ('en' | 'hi' | 'kn')[]
+  writerLanguages: ('en' | 'hi' | 'kn' | 'te')[]
 }
 
 export type CircularStatus = 'scheduled' | 'sent' | 'cancelled'
@@ -224,8 +224,11 @@ export interface ApiInboxCircular {
   studentIds: string[]
   templateId: string | null
   templateVars: Record<string, string>
-  /** The template's Hindi and Kannada text (unfilled), so "Translate" can fill it for the family. */
-  translations: { hi: string; kn: string } | null
+  /**
+   * The template's Hindi, Kannada and Telugu text (unfilled), so "Translate" can fill it for the family. `te` is
+   * optional: a server from before Telugu (Dec 2026) sends only hi and kn.
+   */
+  translations: { hi: string; kn: string; te?: string } | null
 }
 
 /** What a translated circular fills in for one family (formatted for the translation's language). */
@@ -239,7 +242,7 @@ export interface TranslationFamily {
 }
 
 /**
- * A circular's Hindi or Kannada template text filled for one family ("Translate" in the parent's Inbox, web and app):
+ * A circular's Hindi, Kannada or Telugu template text filled for one family ("Translate" in the parent's Inbox, web and app):
  * {student_name}, {class}, {due_amount} and {due_date} from the family, then the circular's own values (which win);
  * a value that is a date (YYYY-MM-DD) goes through formatDay. An unknown name stays as written.
  */
@@ -301,8 +304,8 @@ export interface AttachmentUploadTicket {
 
 // ── Templates ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type TemplateLang = 'en' | 'hi' | 'kn'
-export const TEMPLATE_LANGS: readonly TemplateLang[] = ['en', 'hi', 'kn']
+export type TemplateLang = 'en' | 'hi' | 'kn' | 'te'
+export const TEMPLATE_LANGS: readonly TemplateLang[] = ['en', 'hi', 'kn', 'te']
 
 /** A school's message template (Communication → Templates). `id` is its key ("tpl-ptm-invite"). */
 export interface ApiMessageTemplate {
@@ -316,7 +319,8 @@ export interface ApiMessageTemplate {
 
 export interface TemplateUpdateBody {
   title: string
-  bodies: Record<TemplateLang, string>
+  /** `te` may be left out (a client from before Telugu): the template keeps the Telugu it has. */
+  bodies: { en: string; hi: string; kn: string; te?: string }
 }
 
 const varsOf = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))
@@ -330,6 +334,8 @@ export function templateProblem(body: TemplateUpdateBody): string | null {
   const en = varsOf(body.bodies.en)
   for (const lang of TEMPLATE_LANGS) {
     const text = body.bodies[lang]
+    // A language left out of the edit is not changed, so there is nothing of it to check.
+    if (text === undefined) continue
     if (!text.trim()) return `Write the ${lang} message.`
     const missing = [...en].filter((v) => !varsOf(text).has(v))
     if (missing.length) return `The ${lang} message is missing ${missing.map((v) => `{${v}}`).join(', ')}.`

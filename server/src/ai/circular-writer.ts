@@ -53,7 +53,7 @@ const HINT: Record<DraftProblem | 'shape' | 'stop', string> = {
 }
 const MAX_TOKENS = 8_000
 
-const LANGUAGE: Record<DraftLanguage, string> = { en: 'English', hi: 'Hindi', kn: 'Kannada' }
+const LANGUAGE: Record<DraftLanguage, string> = { en: 'English', hi: 'Hindi', kn: 'Kannada', te: 'Telugu' }
 const TONE: Record<DraftTone, string> = {
   standard: 'Warm, clear and professional.',
   shorter: 'As short as it can be: two or three sentences, keeping every fact.',

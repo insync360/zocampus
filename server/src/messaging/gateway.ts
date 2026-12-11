@@ -125,7 +125,7 @@ export interface OutboundMessage {
   schoolName?: string
   /** The platform template it goes as (SMS and WhatsApp need one), with its variables. */
   template?: { key: TemplateKey; vars: Record<string, string> }
-  /** The person's language for the template (en, hi, kn; anything else is English). */
+  /** The person's language for the template (en, hi, kn, te; anything else is English). */
   language?: string
 }
 

@@ -923,24 +923,26 @@ export function getInboxFor(studentId: string): Announcement[] {
   return s ? getInbox('parent').filter((a) => isForStudent(a, s)) : []
 }
 
-// Prompt 31: circulars written from a message template can be read in the template's Hindi or Kannada wording.
+// Prompt 31: circulars written from a message template can be read in the template's Hindi, Kannada or Telugu wording.
 import { formatDate as i18nFormatDate, formatINR as i18nFormatINR, parseISODate as i18nParseISODate } from '@/lib/format'
 
 /**
- * A circular's body in Hindi or Kannada, from its message template (Communication → Templates, with this session's
- * edits), filled for one child's family. Undefined when the circular wasn't written from a template.
+ * A circular's body in Hindi, Kannada or Telugu, from its message template (Communication → Templates, with this
+ * session's edits), filled for one child's family. Undefined when the circular wasn't written from a template, or its
+ * template has no text in that language (Telugu from a server before Dec 2026).
  */
-export function getCircularTranslation(a: Announcement, lang: 'hi' | 'kn', studentId: string): string | undefined {
+export function getCircularTranslation(a: Announcement, lang: 'hi' | 'kn' | 'te', studentId: string): string | undefined {
   if (!a.templateId) return undefined
-  // Prompt 22: in an API session the inbox carries the template's Hindi and Kannada text with the circular.
+  // Prompt 22: in an API session the inbox carries the template's Hindi, Kannada and Telugu text with the circular.
   const fromApi = api() ? cachedInboxItem(a.id)?.translations : undefined
   const template = fromApi ? { bodies: { en: a.body, ...fromApi } } : api() ? undefined : getTemplates().find((t) => t.id === a.templateId)
   const s = getStudent(studentId)
-  if (!template || !s) return undefined
+  const text: string | undefined = template?.bodies[lang]
+  if (!text || !s) return undefined
   const next = getFeeAccount(studentId)?.instalments.find((i) => i.status !== 'paid')
   const dateIn = (iso?: string) => (iso ? i18nFormatDate(i18nParseISODate(iso), { lang }) : '')
   return fillCircularTranslation(
-    template.bodies[lang],
+    text,
     {
       studentName: fullName(s),
       classLabel: sectionLabel(s.sectionId),

@@ -64,7 +64,7 @@ export async function settleBatch(
 
 /** Saves text as a file (the template and the validation report). */
 export function downloadText(fileName: string, text: string, type = 'text/csv;charset=utf-8'): void {
-  // A byte-order mark, so Excel opens the CSV as UTF-8 (names in Hindi or Kannada stay readable).
+  // A byte-order mark, so Excel opens the CSV as UTF-8 (names in Hindi, Kannada or Telugu stay readable).
   const blob = new Blob([String.fromCharCode(0xfeff), text], { type })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

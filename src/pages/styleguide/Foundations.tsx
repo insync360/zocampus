@@ -123,9 +123,10 @@ export function TypographySection() {
         </div>
       </Story>
       <Story title="Indian scripts">
-        <div className="grid gap-3 text-lg sm:grid-cols-3">
+        <div className="grid gap-3 text-lg sm:grid-cols-2 lg:grid-cols-4">
           <p><span className="block text-xs text-ink3">Hindi</span>आज की उपस्थिति</p>
           <p><span className="block text-xs text-ink3">Kannada</span>ಇಂದಿನ ಹಾಜರಾತಿ</p>
+          <p><span className="block text-xs text-ink3">Telugu</span>ఈరోజు హాజరు</p>
           <p><span className="block text-xs text-ink3">Tamil</span>இன்றைய வருகை</p>
         </div>
       </Story>

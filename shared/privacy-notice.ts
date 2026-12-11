@@ -6,10 +6,11 @@
 // old one: a consent record names the version the parent saw, and that text must stay readable), then point
 // CURRENT_NOTICE_VERSION at it. Parents are asked again whenever the current version changes.
 //
-// The Hindi and Kannada were machine-written and need a native speaker's review as well (CLAUDE.md "Languages").
+// The Hindi, Kannada and Telugu were machine-written and need a native speaker's review as well (CLAUDE.md
+// "Languages"). Telugu was added to DRAFT_1 in Dec 2026 as a new language for the same text, not a change to it.
 import type { ConsentPurpose } from './privacy'
 
-export type NoticeLanguage = 'en' | 'hi' | 'kn'
+export type NoticeLanguage = 'en' | 'hi' | 'kn' | 'te'
 
 export interface NoticeText {
   title: string
@@ -125,6 +126,36 @@ const DRAFT_1: PrivacyNotice = {
         'ನಿಮ್ಮ ಮಗುವಿನ ಮಾಹಿತಿಯನ್ನು ತೋರಿಸಲು, ಸರಿಪಡಿಸಲು ಅಥವಾ ಅಳಿಸಲು ನೀವು ಶಾಲೆಯನ್ನು ಕೇಳಬಹುದು, ಮತ್ತು ದೂರು ನೀಡಬಹುದು. ಇದಕ್ಕಾಗಿ ಈ ಆ್ಯಪ್‌ನಲ್ಲಿ “ನನ್ನ ಡೇಟಾ” ತೆರೆಯಿರಿ.',
       withdraw: 'ಈ ಯಾವುದೇ ಆಯ್ಕೆಯನ್ನು ನೀವು “ನನ್ನ ಡೇಟಾ” ದಲ್ಲಿ ಯಾವಾಗ ಬೇಕಾದರೂ ಬದಲಾಯಿಸಬಹುದು.',
     },
+    te: {
+      title: 'పాఠశాల మీ పిల్లల సమాచారాన్ని ఎలా ఉపయోగిస్తుంది',
+      draftLabel: 'ముసాయిదా: న్యాయవాది సమీక్ష పెండింగ్‌లో ఉంది',
+      intro:
+        'పాఠశాల మీ పిల్లల రికార్డులను ఈ యాప్‌లో ఉంచుతుంది: ప్రవేశ వివరాలు, హాజరు, హోంవర్క్, మార్కులు, ఫీజులు మరియు ఉపాధ్యాయులతో సందేశాలు. మీరు వీటిని ఇక్కడ ఎప్పుడైనా చూడవచ్చు.',
+      always:
+        'మీ పిల్లలకు బోధించడానికి మరియు పాఠశాలను నడపడానికి పాఠశాలకు ఈ రికార్డులు అవసరం. కింది ఎంపికలు వేర్వేరు, ఐచ్ఛికం. వీటిలో దేనికైనా వద్దు అంటే పాఠశాలలో మీ పిల్లల స్థానానికి ఎలాంటి ఇబ్బంది ఉండదు.',
+      optionalHeading: 'మీ ఎంపికలు',
+      purposes: {
+        photographs: {
+          label: 'ఫోటోలు',
+          body: 'పాఠశాల ఈ యాప్‌లో మీ పిల్లల ఫోటోలను చూపించవచ్చు, ఉదాహరణకు తరగతి లేదా కార్యక్రమ ఫోటోలు.',
+        },
+        sms: {
+          label: 'SMS సందేశాలు',
+          body: 'పాఠశాల మీకు SMS ద్వారా పాఠశాల సందేశాలను పంపవచ్చు. సైన్-ఇన్ కోడ్‌లు ఎల్లప్పుడూ పంపబడతాయి, ఎందుకంటే సైన్ ఇన్ చేయడానికి అవి అవసరం.',
+        },
+        whatsapp: {
+          label: 'WhatsApp సందేశాలు',
+          body: 'పాఠశాల మీకు WhatsApp లో పాఠశాల సందేశాలను పంపవచ్చు. సైన్-ఇన్ కోడ్‌లు ఎల్లప్పుడూ పంపబడతాయి, ఎందుకంటే సైన్ ఇన్ చేయడానికి అవి అవసరం.',
+        },
+        location: {
+          label: 'బస్సు ఉన్న ప్రదేశం',
+          body: 'మీ పిల్లల పాఠశాల బస్సు ఎక్కడ ఉందో పాఠశాల మీకు చూపించవచ్చు.',
+        },
+      },
+      rights:
+        'మీ పిల్లల సమాచారాన్ని చూపించమని, సరిచేయమని లేదా తొలగించమని మీరు పాఠశాలను అడగవచ్చు, మరియు ఫిర్యాదు చేయవచ్చు. దీని కోసం ఈ యాప్‌లో “నా డేటా, గోప్యత” తెరవండి.',
+      withdraw: 'ఈ ఎంపికలలో దేనినైనా మీరు “నా డేటా, గోప్యత” లో ఎప్పుడైనా మార్చవచ్చు.',
+    },
   },
 }
 
@@ -143,5 +174,5 @@ export function currentNotice(): PrivacyNotice {
 }
 
 export function noticeLanguage(lang: string | null | undefined): NoticeLanguage {
-  return lang === 'hi' || lang === 'kn' ? lang : 'en'
+  return lang === 'hi' || lang === 'kn' || lang === 'te' ? lang : 'en'
 }

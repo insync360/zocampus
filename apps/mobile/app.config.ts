@@ -81,8 +81,8 @@ const IOS_BUILD_NUMBER = '1'
 
 /**
  * The iOS permission prompts, one per permission the app can ask for. Each says what it is used for, in the same words
- * as the Android plugins' strings (Apple rejects vague ones, and a missing one crashes the app at the prompt). The hi
- * and kn versions are in locales/ios (machine-written).
+ * as the Android plugins' strings (Apple rejects vague ones, and a missing one crashes the app at the prompt). The hi,
+ * kn and te versions are in locales/ios (machine-written).
  */
 export const IOS_PERMISSIONS = {
   camera:
@@ -236,9 +236,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // The permission strings (IOS_PERMISSIONS) are written by the plugins below.
       ...(plist ? { googleServicesFile: plist } : {}),
     },
-    // Hindi and Kannada permission prompts on iOS. iOS builds only: Expo would also write empty values-hi and
-    // values-kn resource files into the Android project, which must not change.
-    ...(buildPlatform() === 'ios' ? { locales: { hi: './locales/ios/hi.json', kn: './locales/ios/kn.json' } } : {}),
+    // Hindi, Kannada and Telugu permission prompts on iOS. iOS builds only: Expo would also write empty values-hi,
+    // values-kn and values-te resource files into the Android project, which must not change.
+    ...(buildPlatform() === 'ios'
+      ? { locales: { hi: './locales/ios/hi.json', kn: './locales/ios/kn.json', te: './locales/ios/te.json' } }
+      : {}),
     plugins: [
       'expo-router',
       'expo-font',

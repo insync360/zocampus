@@ -1,4 +1,4 @@
-// Locale registry (Prompt 31). English is the source of truth; Hindi and Kannada follow its keys.
+// Locale registry (Prompt 31). English is the source of truth; Hindi, Kannada and Telugu follow its keys.
 // Each namespace is one file per language, owned by the screens listed in its English file.
 import type { Translation } from './types'
 import enCommon from './en/common'
@@ -49,8 +49,24 @@ import knAuth from './kn/auth'
 import knHelp from './kn/help'
 import knPrivacy from './kn/privacy'
 import knNative from './kn/native'
+import teCommon from './te/common'
+import teShell from './te/shell'
+import teUi from './te/ui'
+import teParentCore from './te/parentCore'
+import teParentLearn from './te/parentLearn'
+import teParentInbox from './te/parentInbox'
+import teTeacher from './te/teacher'
+import teMarks from './te/marks'
+import teStudents from './te/students'
+import teMe from './te/me'
+import tePrincipal from './te/principal'
+import tePrint from './te/print'
+import teAuth from './te/auth'
+import teHelp from './te/help'
+import tePrivacy from './te/privacy'
+import teNative from './te/native'
 
-export type Lang = 'en' | 'hi' | 'kn'
+export type Lang = 'en' | 'hi' | 'kn' | 'te'
 
 export const EN = {
   common: enCommon,
@@ -113,4 +129,23 @@ const KN: Locale = {
   native: knNative,
 }
 
-export const LOCALES: Record<Lang, Locale> = { en: EN, hi: HI, kn: KN }
+const TE: Locale = {
+  common: teCommon,
+  shell: teShell,
+  ui: teUi,
+  parentCore: teParentCore,
+  parentLearn: teParentLearn,
+  parentInbox: teParentInbox,
+  teacher: teTeacher,
+  marks: teMarks,
+  students: teStudents,
+  me: teMe,
+  principal: tePrincipal,
+  print: tePrint,
+  auth: teAuth,
+  help: teHelp,
+  privacy: tePrivacy,
+  native: teNative,
+}
+
+export const LOCALES: Record<Lang, Locale> = { en: EN, hi: HI, kn: KN, te: TE }

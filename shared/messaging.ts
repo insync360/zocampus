@@ -111,7 +111,7 @@ export function nextDeliveryStatus(current: DeliveryStatus | null, incoming: Del
 export const TEMPLATE_KEYS = ['otp', 'absent_alert', 'circular', 'test_message', 'fee_reminder'] as const
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number]
 
-export const TEMPLATE_LANGUAGES = ['en', 'hi', 'kn'] as const
+export const TEMPLATE_LANGUAGES = ['en', 'hi', 'kn', 'te'] as const
 export type TemplateLanguage = (typeof TEMPLATE_LANGUAGES)[number]
 
 export interface PlatformTemplate {

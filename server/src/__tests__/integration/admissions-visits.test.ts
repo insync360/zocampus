@@ -426,6 +426,9 @@ describe('the photo', () => {
       body({}, { consent: { given: true, parentName: 'X Y', version: 'v1', lang: 'kn' } }),
     )
     expect(fine.visit).toMatchObject({ hasPhoto: false, consent: { given: true } })
+    // Telugu consent (migration 0049 widened consent_lang).
+    const te = await record('se1', body({}, { consent: { given: true, parentName: 'X Y', version: 'v1', lang: 'te' } }))
+    expect(te.visit).toMatchObject({ hasPhoto: false, consent: { given: true } })
   })
 
   it('refuses a photo that has not arrived, someone else’s upload, a second use, and an oversized or non-JPEG ticket', async () => {

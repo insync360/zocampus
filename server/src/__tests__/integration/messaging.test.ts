@@ -558,6 +558,9 @@ describe('the platform templates', () => {
     await gateway.dispatch([{ ...alert('ta'), to: '+919000000003', recipient: { phone: '+919000000003' } }], {
       scope: { schools: [h.a.id] },
     })
+    await gateway.dispatch([{ ...alert('te'), to: '+919000000004', recipient: { phone: '+919000000004' } }], {
+      scope: { schools: [h.a.id] },
+    })
     expect(sent.map((m) => [m.template?.language, m.template?.text])).toEqual([
       [
         'hi',
@@ -568,9 +571,18 @@ describe('the platform templates', () => {
         'ಆತ್ಮೀಯ ಪೋಷಕರೇ, 2 Oct ರಂದು ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: Ananya. ಇದು ನಿಮಗೆ ತಿಳಿದಿಲ್ಲದಿದ್ದರೆ, ದಯವಿಟ್ಟು ಶಾಲೆಗೆ ಕರೆ ಮಾಡಿ: Aarambh.',
       ],
       ['en', 'Dear parent, Ananya was marked absent on 2 Oct. If you did not expect this, please call Aarambh.'],
+      [
+        'te',
+        'ప్రియమైన తల్లిదండ్రులకు, 2 Oct న గైర్హాజరుగా నమోదు చేయబడింది: Ananya. ఇది మీకు తెలియకపోతే, దయచేసి పాఠశాలకు ఫోన్ చేయండి: Aarambh.',
+      ],
     ])
     expect(sent[0]!.template?.params).toEqual(['Ananya', '2 Oct', 'Aarambh'])
-    expect((await rows(h.a.id)).map((r) => r.template_key)).toEqual(['absent_alert', 'absent_alert', 'absent_alert'])
+    expect((await rows(h.a.id)).map((r) => r.template_key)).toEqual([
+      'absent_alert',
+      'absent_alert',
+      'absent_alert',
+      'absent_alert',
+    ])
   })
 
   it('are read by every school and written by none (app_user and platform_app)', async () => {
@@ -581,15 +593,19 @@ describe('the platform templates', () => {
       'absent_alert:en',
       'absent_alert:hi',
       'absent_alert:kn',
+      'absent_alert:te',
       'circular:en',
       'circular:hi',
       'circular:kn',
+      'circular:te',
       'fee_reminder:en',
       'fee_reminder:hi',
       'fee_reminder:kn',
+      'fee_reminder:te',
       'otp:en',
       'otp:hi',
       'otp:kn',
+      'otp:te',
       'test_message:en',
     ])
     for (const pool of [h.db.appPool, h.db.platformPool]) {

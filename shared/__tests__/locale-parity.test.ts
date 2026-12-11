@@ -1,5 +1,5 @@
-// The /i18n page's main check, run in CI: every English key has a Hindi and a Kannada translation with the same
-// placeholders and the same plural shape, and neither has keys English doesn't. (The page also lists wording left
+// The /i18n page's main check, run in CI: every English key has a Hindi, a Kannada and a Telugu translation with the
+// same placeholders and the same plural shape, and none has keys English doesn't. (The page also lists wording left
 // identical to English, which is sometimes right, so that stays a manual review.)
 import { describe, expect, it } from 'vitest'
 import { EN, LOCALES, type Namespace } from '../locales'
@@ -12,7 +12,7 @@ const placeholders = (e: Entry) =>
     .join('|')
 
 describe('locale parity', () => {
-  for (const lang of ['hi', 'kn'] as const) {
+  for (const lang of ['hi', 'kn', 'te'] as const) {
     it(`${lang} has every English key, with the same placeholders`, () => {
       const problems: string[] = []
       for (const ns of Object.keys(EN) as Namespace[]) {

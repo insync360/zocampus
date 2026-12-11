@@ -54,11 +54,11 @@ export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as cons
 
 /**
  * Plus Jakarta Sans, loaded with expo-font (see src/fonts.ts). React Native has no font-family fallback
- * list, so Devanagari and Kannada text asks for its Noto face explicitly; anything else missing falls
+ * list, so Devanagari, Kannada and Telugu text asks for its Noto face explicitly; anything else missing falls
  * back to the system font.
  */
 export type FontWeight = 'regular' | 'medium' | 'semibold' | 'bold' | 'extrabold'
-export type Script = 'latin' | 'devanagari' | 'kannada'
+export type Script = 'latin' | 'devanagari' | 'kannada' | 'telugu'
 
 export const fontFamily: Record<Script, Record<FontWeight, string>> = {
   latin: {
@@ -81,6 +81,13 @@ export const fontFamily: Record<Script, Record<FontWeight, string>> = {
     semibold: 'NotoSansKannada_600SemiBold',
     bold: 'NotoSansKannada_700Bold',
     extrabold: 'NotoSansKannada_700Bold',
+  },
+  telugu: {
+    regular: 'NotoSansTelugu_400Regular',
+    medium: 'NotoSansTelugu_500Medium',
+    semibold: 'NotoSansTelugu_600SemiBold',
+    bold: 'NotoSansTelugu_700Bold',
+    extrabold: 'NotoSansTelugu_700Bold',
   },
 }
 

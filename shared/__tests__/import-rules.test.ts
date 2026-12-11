@@ -259,6 +259,14 @@ describe('student rows', () => {
     expect(r!.record!.guardians[0]!.language).toBe('kn')
   })
 
+  it('reads Telugu as a parent language', () => {
+    for (const language of ['Telugu', 'te', 'TELUGU']) {
+      const [r] = validateStudentRows([good(2, { language })], studentCtx())
+      expect(r!.errors).toEqual([])
+      expect(r!.record!.guardians[0]!.language).toBe('te')
+    }
+  })
+
   it('splits a full name, keeping the last word as the surname', () => {
     const [r] = validateStudentRows(
       [good(2, { firstName: '', lastName: '', fullName: 'Anil Kumar Reddy' })],

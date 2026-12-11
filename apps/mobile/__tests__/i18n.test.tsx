@@ -22,6 +22,13 @@ describe('useT', () => {
     await act(async () => usePrefs.getState().setLanguage('en'))
   })
 
+  it('useT renders Telugu after language switch', async () => {
+    await render(<Title />)
+    await act(async () => usePrefs.getState().setLanguage('te'))
+    expect(screen.getByText('సైన్ ఇన్ చేయండి')).toBeTruthy()
+    await act(async () => usePrefs.getState().setLanguage('en'))
+  })
+
   it('fills placeholders', async () => {
     function Line() {
       const t = useT('auth')

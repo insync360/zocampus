@@ -163,11 +163,13 @@ describe('SMS and WhatsApp over a provider interface', () => {
     }
   })
 
-  it('counts SMS segments: 160 characters, or 70 for Hindi and Kannada', () => {
+  it('counts SMS segments: 160 characters, or 70 for Hindi, Kannada and Telugu', () => {
     expect(smsSegments('a'.repeat(160))).toBe(1)
     expect(smsSegments('a'.repeat(161))).toBe(2)
     expect(smsSegments('क'.repeat(70))).toBe(1)
     expect(smsSegments('क'.repeat(71))).toBe(2)
+    expect(smsSegments('తె'.repeat(35))).toBe(1)
+    expect(smsSegments('తె'.repeat(36))).toBe(2)
     expect(smsSegments('')).toBe(1)
   })
 })

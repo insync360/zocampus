@@ -203,16 +203,20 @@ describe('app.config', () => {
       expect(options(evaluate('staging'), 'expo-notifications')).toEqual({ mode: 'development' })
     })
 
-    it('gives an iOS build the Hindi and Kannada permission prompts, for every permission', () => {
+    it('gives an iOS build the Hindi, Kannada and Telugu permission prompts, for every permission', () => {
       const cfg = evaluate('staging', { EAS_BUILD_PLATFORM: 'ios' })
-      expect(cfg.locales).toEqual({ hi: './locales/ios/hi.json', kn: './locales/ios/kn.json' })
+      expect(cfg.locales).toEqual({
+        hi: './locales/ios/hi.json',
+        kn: './locales/ios/kn.json',
+        te: './locales/ios/te.json',
+      })
       const keys = [
         'NSCameraUsageDescription',
         'NSLocationWhenInUseUsageDescription',
         'NSFaceIDUsageDescription',
         'NSPhotoLibraryUsageDescription',
       ]
-      for (const lang of ['hi', 'kn'] as const) {
+      for (const lang of ['hi', 'kn', 'te'] as const) {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const strings = (require(`../locales/ios/${lang}.json`) as { ios: Record<string, string> }).ios
         expect(Object.keys(strings).sort()).toEqual([...keys].sort())
