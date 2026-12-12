@@ -11,8 +11,10 @@ describe('attendance ring', () => {
     expect(q.y).toBeCloseTo(92)
   })
 
-  it('is centred in its card and says the figure once', () => {
-    render(<AttendanceRing pct={89} tone="warn" caption="This term" accessibilityLabel="Attendance: 89% · This term" />)
+  it('is centred in its card and says the figure once', async () => {
+    await render(
+      <AttendanceRing pct={89} tone="warn" caption="This term" accessibilityLabel="Attendance: 89% · This term" />,
+    )
     const ring = screen.getByTestId('attendance-ring')
     expect(ring.props.accessibilityLabel).toBe('Attendance: 89% · This term')
     expect(ring.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 89 })
