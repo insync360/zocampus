@@ -1,23 +1,17 @@
-// Paying fees online: the amount sheet (PayFeesSheet) and the order's progress on the Fees tab (PaymentStatusCard).
-// The web's PayFeesDialog in the app's shape; every rule is in src/data/pay.ts.
+// Paying fees online: the amount sheet (no design: the fees screen's look in a PSheet). The web's PayFeesDialog in
+// the app's shape; every rule is in src/data/pay.ts. The order's progress card is parent/FeesPaymentStatusCard.
 import { randomUUID } from 'expo-crypto'
 import { useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { ApiError } from '@shared/api/client'
 import { MIN_ONLINE_PAISE } from '@shared/fee-online'
 import { rupeesOfPaise } from '@shared/fee-ledger'
-import {
-  amountError,
-  OpenOrderPendingError,
-  parseAmountPaise,
-  startPayment,
-  type OrderStatus,
-  type StartedPayment,
-} from '../data/pay'
+import { amountError, OpenOrderPendingError, parseAmountPaise, startPayment, type StartedPayment } from '../data/pay'
 import { useT } from '../i18n'
 import { CheckoutUnavailableError } from '../payments/razorpay'
-import { colors, modules, radii, sizes } from '../theme'
-import { Button, Card, Sheet, Text, TextField } from '../ui'
+import { pSpace } from '../parentTheme'
+import { Chip, PButton, PSheet, PText, PTextField } from '../ui/parent'
+import { FeesNote } from './parent/FeesBits'
 
 /** Paise as the amount field shows it: "20000", or "20000.50". */
 const fieldText = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2))
@@ -130,13 +124,13 @@ export function PayFeesSheet(props: PayFeesSheetProps) {
     chips.push([nextInstalment.name, nextInstalment.remainingPaise])
 
   return (
-    <Sheet visible={visible} onClose={() => (pending ? undefined : onClose())} title={t('pay.title.pay')}>
+    <PSheet visible={visible} onClose={() => (pending ? undefined : onClose())} title={t('pay.title.pay')}>
       <ScrollView keyboardShouldPersistTaps="handled">
         <View testID="pay-sheet" style={styles.body}>
-          <Text variant="body" tone="ink2">
+          <PText variant="body" tone="variant" tabular>
             {t('pay.desc', { name: childName, amount: rupeesOfPaise(duePaise) })}
-          </Text>
-          <TextField
+          </PText>
+          <PTextField
             label={c('amount')}
             value={text}
             onChangeText={change}
@@ -147,47 +141,34 @@ export function PayFeesSheet(props: PayFeesSheetProps) {
             error={touched ? errorText : null}
           />
           <View style={styles.chips}>
-            {chips.map(([label, value]) => {
-              const on = paise === value
-              return (
-                <Pressable
-                  key={label}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  onPress={() => change(fieldText(value))}
-                  style={[styles.chip, on && styles.chipOn]}
-                >
-                  <Text
-                    variant="caption"
-                    weight="semibold"
-                    tone={on ? 'accent' : 'ink2'}
-                    accent={modules.finance.color}
-                  >
-                    {`${label} · ${rupeesOfPaise(value)}`}
-                  </Text>
-                </Pressable>
-              )
-            })}
-            <Text variant="caption" tone="ink2">
-              {t('pay.partial')}
-            </Text>
+            {chips.map(([label, value]) => (
+              <Chip
+                key={label}
+                label={`${label} · ${rupeesOfPaise(value)}`}
+                selected={paise === value}
+                onPress={() => change(fieldText(value))}
+              />
+            ))}
           </View>
-          <View style={styles.note}>
-            <Text variant="caption" tone="ink2">
+          <PText variant="bodySm" tone="variant">
+            {t('pay.partial')}
+          </PText>
+          <FeesNote>
+            <PText variant="bodySm" tone="variant">
               {t('pay.gatewayNote')}
-            </Text>
+            </PText>
             {testMode ? (
-              <Text variant="caption" weight="semibold">
+              <PText variant="label" tone="onSurface">
                 {t('pay.testMode')}
-              </Text>
+              </PText>
             ) : null}
-          </View>
+          </FeesNote>
           {failure ? (
-            <Text variant="body" tone="bad" accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <PText variant="body" tone="error" accessibilityRole="alert" accessibilityLiveRegion="polite">
               {failure}
-            </Text>
+            </PText>
           ) : null}
-          <Button
+          <PButton
             label={
               pending ? t('pay.starting') : paise ? t('payAmount', { amount: rupeesOfPaise(paise) }) : t('pay.pay')
             }
@@ -196,122 +177,14 @@ export function PayFeesSheet(props: PayFeesSheetProps) {
           />
         </View>
       </ScrollView>
-    </Sheet>
+    </PSheet>
   )
 }
 
-// ── The order's progress, on the Fees tab ────────────────────────────────────────────────────────────────────────
-
-export interface PaymentStatusCardProps {
-  status: OrderStatus
-  /** The child the payment is for (it may not be the child on screen). */
-  childName: string | null
-  /** Done: stop following on this screen. While still checking the order stays open, so Fees resumes it later. */
-  onDismiss: () => void
-  onViewReceipt: (receiptId: string, receiptNo: string) => void
-}
-
-/** "Checking your payment…" until the server's final word; the receipt number only once it says `paid`. */
-export function PaymentStatusCard({ status, childName, onDismiss, onViewReceipt }: PaymentStatusCardProps) {
-  const t = useT('parentCore')
-  const c = useT('common')
-  const { phase, order, slow } = status
-  const forChild = childName ? (
-    <Text variant="caption" tone="ink3">
-      {t('native.fees.forChild', { name: childName })}
-    </Text>
-  ) : null
-
-  if (phase === 'checking') {
-    // Nothing reported (the checkout was closed), or a minute without a final word: the parent may put this away.
-    // It is never called failed here; that is only ever the server's word.
-    const canLeave = slow || order?.status === 'created'
-    return (
-      <Card style={styles.card}>
-        <View accessibilityRole="progressbar" accessibilityLiveRegion="polite" style={styles.gap}>
-          {forChild}
-          <Text variant="heading">{t('native.fees.checking')}</Text>
-          <Text variant="body" tone="ink2">
-            {slow ? t('pay.stillWaiting') : t('native.fees.checkingNote')}
-          </Text>
-        </View>
-        {canLeave ? <Button tone="secondary" label={c('done')} onPress={onDismiss} /> : null}
-      </Card>
-    )
-  }
-
-  if (phase === 'paid' && order) {
-    return (
-      <Card style={[styles.card, styles.paid]}>
-        <View accessibilityLiveRegion="polite" style={styles.gap}>
-          {forChild}
-          <Text variant="heading" tone="good">
-            {t('pay.title.success')}
-          </Text>
-          <Text variant="title">{t('pay.paid', { amount: rupeesOfPaise(order.amountPaise) })}</Text>
-          {order.receiptNo ? (
-            <View>
-              <Text variant="caption" tone="ink3">
-                {t('pay.receiptNumber')}
-              </Text>
-              <Text variant="body" weight="semibold">
-                {order.receiptNo}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        {order.receiptId && order.receiptNo ? (
-          <Button
-            tone="secondary"
-            label={t('pay.viewReceipt')}
-            onPress={() => onViewReceipt(order.receiptId as string, order.receiptNo as string)}
-          />
-        ) : null}
-        <Button tone="secondary" label={c('done')} onPress={onDismiss} />
-      </Card>
-    )
-  }
-
-  const message =
-    phase === 'failed'
-      ? [t('pay.failed'), t('pay.failedNotCharged')]
-      : phase === 'expired'
-        ? [t('pay.title.pay'), t('pay.expired')]
-        : phase === 'held'
-          ? [t('pay.title.held'), t('pay.held')]
-          : // The server won't show this order: that is not a failed payment, so it isn't headed as one.
-            [t('native.fees.refusedTitle'), t('native.fees.refusedOrder')]
-  return (
-    <Card style={styles.card}>
-      <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.gap}>
-        {forChild}
-        <Text variant="heading" tone={phase === 'held' || phase === 'refused' ? 'ink' : 'bad'}>
-          {message[0]}
-        </Text>
-        <Text variant="body" tone="ink2">
-          {message[1]}
-        </Text>
-      </View>
-      <Button tone="secondary" label={c('done')} onPress={onDismiss} />
-    </Card>
-  )
-}
+// The order's progress on the Fees tab lives in parent/FeesPaymentStatusCard; kept importable from here.
+export { PaymentStatusCard, type PaymentStatusCardProps } from './parent/FeesPaymentStatusCard'
 
 const styles = StyleSheet.create({
-  body: { gap: 16, paddingBottom: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minHeight: sizes.control,
-    justifyContent: 'center',
-  },
-  chipOn: { borderColor: modules.finance.color, backgroundColor: modules.finance.tint },
-  note: { gap: 4, backgroundColor: colors.paper2, borderRadius: radii.control, padding: 12 },
-  card: { gap: 12 },
-  paid: { borderColor: modules.finance.color },
-  gap: { gap: 6 },
+  body: { gap: pSpace.lg, paddingBottom: pSpace.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: pSpace.sm },
 })

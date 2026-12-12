@@ -277,6 +277,8 @@ const hi: Translation<typeof en> = {
   'native.fees.cancelledReceipt': 'यह रसीद रद्द कर दी गई थी।',
   'native.fees.refusedTitle': 'हम इस भुगतान की जाँच नहीं कर सके',
   'native.fees.forChild': '{name} के लिए',
+  'native.fees.pageTitle': 'फ़ीस और रसीदें',
+  'native.fees.academicYear': 'शैक्षणिक वर्ष {year}',
   'native.fees.payWaitsFor': '{name} के भुगतान की जाँच हो रही है। इसके पूरा होने तक दोबारा भुगतान नहीं हो सकता।',
   'native.fees.payWaitsAny': 'एक भुगतान की जाँच अभी हो रही है। इसके पूरा होने तक दोबारा भुगतान नहीं हो सकता।',
   'native.fees.showPayment': 'यह भुगतान देखें',

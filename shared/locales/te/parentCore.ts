@@ -293,6 +293,8 @@ const te: Translation<typeof en> = {
   'native.fees.cancelledReceipt': 'ఈ రసీదు రద్దు చేయబడింది.',
   'native.fees.refusedTitle': 'ఈ చెల్లింపును పరిశీలించలేకపోయాము',
   'native.fees.forChild': '{name} కోసం',
+  'native.fees.pageTitle': 'ఫీజులు, రసీదులు',
+  'native.fees.academicYear': 'విద్యా సంవత్సరం {year}',
   'native.fees.payWaitsFor':
     '{name} కోసం ఒక చెల్లింపును పరిశీలిస్తున్నాము. అది పూర్తయ్యే వరకు మళ్ళీ చెల్లించడం ఆగి ఉంటుంది.',
   'native.fees.payWaitsAny': 'ఒక చెల్లింపు ఇంకా పరిశీలనలో ఉంది. అది పూర్తయ్యే వరకు మళ్ళీ చెల్లించడం ఆగి ఉంటుంది.',

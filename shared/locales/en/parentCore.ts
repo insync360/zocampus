@@ -292,6 +292,8 @@ export default {
   'native.fees.cancelledReceipt': 'This receipt was cancelled.',
   'native.fees.refusedTitle': 'We couldn’t check this payment',
   'native.fees.forChild': 'For {name}',
+  'native.fees.pageTitle': 'Fees & receipts',
+  'native.fees.academicYear': 'Academic year {year}',
   'native.fees.payWaitsFor': 'Checking a payment for {name}. Paying again waits until it is done.',
   'native.fees.payWaitsAny': 'A payment is still being checked. Paying again waits until it is done.',
   'native.fees.showPayment': 'See this payment',

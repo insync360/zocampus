@@ -278,6 +278,8 @@ const kn: Translation<typeof en> = {
   'native.fees.cancelledReceipt': 'ಈ ರಸೀದಿಯನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.',
   'native.fees.refusedTitle': 'ಈ ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸಲು ನಮಗೆ ಆಗಲಿಲ್ಲ',
   'native.fees.forChild': 'ವಿದ್ಯಾರ್ಥಿ: {name}',
+  'native.fees.pageTitle': 'ಶುಲ್ಕ ಮತ್ತು ರಸೀದಿಗಳು',
+  'native.fees.academicYear': 'ಶೈಕ್ಷಣಿಕ ವರ್ಷ {year}',
   'native.fees.payWaitsFor':
     'ವಿದ್ಯಾರ್ಥಿ: {name} — ಒಂದು ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ. ಅದು ಮುಗಿಯುವವರೆಗೆ ಮತ್ತೆ ಪಾವತಿಸಲು ಆಗುವುದಿಲ್ಲ.',
   'native.fees.payWaitsAny': 'ಒಂದು ಪಾವತಿಯನ್ನು ಇನ್ನೂ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ. ಅದು ಮುಗಿಯುವವರೆಗೆ ಮತ್ತೆ ಪಾವತಿಸಲು ಆಗುವುದಿಲ್ಲ.',
