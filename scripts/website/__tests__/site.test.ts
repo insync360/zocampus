@@ -107,4 +107,79 @@ describe('the page', () => {
     const files = new Set(readdirSync(SITE, { recursive: true }).map((f) => `/${String(f).replace(/\\/g, '/')}`))
     expect(local.filter((p) => p !== '/' && !files.has(p))).toEqual([])
   })
+
+  it('links to the privacy policy and the data-deletion page from its footer', () => {
+    const footer = /<footer[\s\S]*<\/footer>/.exec(html)![0]
+    expect(footer).toContain('href="/privacy.html"')
+    expect(footer).toContain('href="/delete-data.html"')
+  })
+})
+
+// The legal pages (privacy.html, delete-data.html) and the home page: the same rules for every page on the site.
+const PAGES = ['index.html', 'privacy.html', 'delete-data.html'] as const
+const page = (name: string) => readFileSync(join(SITE, name), 'utf8')
+const files = new Set(readdirSync(SITE, { recursive: true }).map((f) => `/${String(f).replace(/\\/g, '/')}`))
+const header = /csp = "([^"]+)"/.exec(readFileSync(join(SITE, '../../infra/envs/website/main.tf'), 'utf8'))![1]!
+
+describe.each(PAGES)('%s', (name) => {
+  const doc = page(name)
+
+  it('loads nothing from another site, and sends the same CSP as CloudFront', () => {
+    const external = [...doc.matchAll(/(?:src|href|action)="((?:https?:)?\/\/[^"]+)"/g)].map((m) => m[1]!)
+    expect(external.filter((u) => !/^https:\/\/(wa\.me|www\.zocampus\.in|zocampus\.in)\//.test(u))).toEqual([])
+    expect(doc).not.toMatch(/googletagmanager|google-analytics|gtag\(|fbq\(|clarity|hotjar/i)
+    const meta = /Content-Security-Policy"\s+content="([^"]+)"/.exec(doc)![1]!
+    expect(header.replace("; frame-ancestors 'none'", '')).toBe(meta)
+  })
+
+  it('has nothing the CSP would block: no inline script, style or event handler', () => {
+    // script-src 'self' and style-src 'self': only files from the site itself.
+    expect(doc).not.toMatch(/<style[\s>]/i)
+    expect(doc).not.toMatch(/\sstyle="/i)
+    expect(doc).not.toMatch(/\son[a-z]+="/i)
+    expect(doc).not.toMatch(/javascript:/i)
+    for (const [tag] of doc.matchAll(/<script\b[^>]*>/gi)) expect(tag).toMatch(/\ssrc="\//)
+  })
+
+  it('every local file and in-page anchor it links to exists', () => {
+    const local = [...doc.matchAll(/(?:src|href|srcset)="(\/[^"#?]+)"/g)].map((m) => m[1]!.split(' ')[0]!)
+    expect(local.filter((p) => p !== '/' && !files.has(p))).toEqual([])
+    const anchors = [...doc.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]!)
+    expect(anchors.filter((a) => !doc.includes(`id="${a}"`))).toEqual([])
+  })
+
+  it('claims nothing that is not true, and names no school', () => {
+    expect(doc).not.toMatch(/testimonial|trusted by \d|\d+\+?\s*(schools|users|students) (use|trust)|★|rating/i)
+    expect(doc).not.toMatch(/School\s*OS|Aarambh/)
+    expect(doc).toContain('ZoCollab Private Limited')
+  })
+
+  it('links to the privacy policy and the data-deletion page from its footer', () => {
+    const footer = /<footer[\s\S]*<\/footer>/.exec(doc)![0]
+    expect(footer).toContain('href="/privacy.html"')
+    expect(footer).toContain('href="/delete-data.html"')
+  })
+})
+
+describe('the legal pages', () => {
+  it('the privacy policy is marked as a draft for a lawyer, dated, and gives the grievance contact', () => {
+    const doc = page('privacy.html')
+    expect(doc).toContain(
+      "Draft written from the system's real behaviour; needs a lawyer's review before schools go live.",
+    )
+    expect(doc).toContain('Last updated: 12 December 2026')
+    expect(doc).toContain('href="mailto:pavan.reddy@zocollab.com"')
+    expect(doc).toMatch(/Data Fiduciary/)
+    expect(doc).toMatch(/Data Processor/)
+    // No advertising and no tracking: said, and true (no tracker loads, checked above).
+    expect(doc).toMatch(/advertising ID/)
+  })
+
+  it('the deletion page names the app and its developer near the top (Google Play requires it)', () => {
+    const doc = page('delete-data.html')
+    const top = doc.slice(doc.indexOf('<main'), doc.indexOf('<section'))
+    expect(top).toContain('ZoCampus')
+    expect(top).toContain('ZoCollab Private Limited')
+    expect(doc).toContain('href="mailto:pavan.reddy@zocollab.com"')
+  })
 })

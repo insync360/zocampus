@@ -8,7 +8,8 @@ distribution `EN33PQVHOF0OE`, certificate and `www` records; separate from the a
   things the product does not do yet, CSP kept equal to the header in `infra/envs/website/main.tf`).
 - **Preview:** `python -m http.server 5310` in this folder.
 - **Publish** (Git Bash, `AWS_PROFILE=zocampus`): upload changed files with an explicit type (the Windows CLI can
-  guess `text/plain` for `.js`, which breaks the module): `index.html`, `styles.css`, `site.js` with
+  guess `text/plain` for `.js`, which breaks the module): `index.html`, `privacy.html`, `delete-data.html`,
+  `styles.css`, `site.js` with
   `--cache-control no-cache`; images and fonts with `public, max-age=604800`. Then
   `MSYS_NO_PATHCONV=1 aws cloudfront create-invalidation --distribution-id EN33PQVHOF0OE --paths '/*'` if an asset
   kept its name.

@@ -1,0 +1,394 @@
+<!doctype html>
+<!--
+  Draft written from the system's real behaviour; needs a lawyer's review before schools go live.
+  Sources: docs/backend/play-store.md section 5, shared/privacy.ts, server/src/privacy, server/src/admissions/retention.ts,
+  apps/mobile/src/reporting.ts, docs/runbooks/offboarding.md, infra/envs/production and infra/modules/{backup,database,storage}.
+-->
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'self'"
+    />
+    <title>Privacy policy | ZoCampus</title>
+    <meta
+      name="description"
+      content="How ZoCampus, made by ZoCollab Private Limited, handles the information of parents, staff and students for the schools that use it."
+    />
+    <link rel="canonical" href="https://www.zocampus.in/privacy.html" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#261CC1" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <div class="wrap top-row">
+        <a class="brand" href="/" aria-label="ZoCampus home">
+          <img src="/assets/mark.svg" alt="" width="26" height="32" />
+          <span>ZoCampus</span>
+        </a>
+        <nav class="top-links" aria-label="Main">
+          <a class="keep" href="/delete-data.html">Delete your data</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="doc">
+      <div class="wrap doc-body">
+        <h1>Privacy policy</h1>
+        <p class="doc-meta">Last updated: 12 December 2026</p>
+        <p class="lead">
+          ZoCampus is a school app for parents, teachers and school offices. This page explains, in plain words, what
+          information it holds, why, who else touches it, where it is kept, for how long, and what you can do about it.
+        </p>
+
+        <nav class="doc-toc" aria-label="On this page">
+          <ol>
+            <li><a href="#who">Who we are, and who decides</a></li>
+            <li><a href="#collect">What we collect</a></li>
+            <li><a href="#why">Why we use it</a></li>
+            <li><a href="#share">Who we share it with</a></li>
+            <li><a href="#where">Where it is stored</a></li>
+            <li><a href="#keep">How long we keep it</a></li>
+            <li><a href="#security">How we protect it</a></li>
+            <li><a href="#rights">Your rights, and how to use them</a></li>
+            <li><a href="#children">Children</a></li>
+            <li><a href="#contact">Grievances and contact</a></li>
+            <li><a href="#changes">Changes to this policy</a></li>
+          </ol>
+        </nav>
+
+        <section id="who" aria-labelledby="who-title">
+          <h2 id="who-title">1. Who we are, and who decides</h2>
+          <p>
+            ZoCampus is made and run by <strong>ZoCollab Private Limited</strong>, Tirupati, Andhra Pradesh, India
+            (“ZoCollab”, “we”).
+          </p>
+          <p>
+            Under India’s Digital Personal Data Protection Act, 2023 (the DPDP Act), <strong>your school</strong> is the
+            <em>Data Fiduciary</em> for the information about its students, parents and staff: the school decides what
+            is collected and why. <strong>ZoCollab is the school’s Data Processor</strong>: we run ZoCampus and process
+            that information on the school’s behalf and on its instructions. We do not use a school’s information for
+            any purpose of our own.
+          </p>
+          <p>
+            Your school may also give you its own privacy notice. Parents can read it in the app under
+            <strong>My data and privacy</strong>.
+          </p>
+        </section>
+
+        <section id="collect" aria-labelledby="collect-title">
+          <h2 id="collect-title">2. What we collect</h2>
+          <p>
+            Accounts are created by the school, not by you: nobody can sign up to ZoCampus on their own. What is held
+            depends on what your school uses.
+          </p>
+
+          <h3>Parents and guardians</h3>
+          <ul>
+            <li>Name, mobile number, relationship to the child, and email address if the school has it.</li>
+            <li>
+              Sign-in codes sent to your phone. Codes are stored only in a scrambled (hashed) form, work for 5 minutes,
+              and are deleted about a day after they expire.
+            </li>
+            <li>
+              Messages you send to teachers, queries, leave requests for your child, and requests you make about your
+              data.
+            </li>
+            <li>
+              Your answers to the optional choices the school asks about (for example photographs, SMS or WhatsApp
+              messages), with the date of each answer.
+            </li>
+            <li>
+              Fee payments you make: the amount, date and receipt. Card and UPI details are entered with the school’s
+              payment gateway; ZoCampus never sees or stores them.
+            </li>
+          </ul>
+
+          <h3>Staff</h3>
+          <ul>
+            <li>Name, phone, email, role, department and the documents the school uploads (such as certificates).</li>
+            <li>Your sign-in password, stored only in a scrambled (hashed) form.</li>
+            <li>
+              Where the school runs payroll in ZoCampus: salary, payslips, bank account, loans, reimbursement claims
+              (with the receipt photos you attach), tax deductions, and PAN, UAN and ESI numbers. Bank account numbers
+              and these identity numbers are stored encrypted.
+            </li>
+            <li>Your leave, attendance, timetable, and the homework, marks and messages you enter.</li>
+          </ul>
+
+          <h3>Students’ records, entered by the school</h3>
+          <ul>
+            <li>
+              Name, date of birth, gender, admission number, class and section, and the APAAR id if the school records
+              it.
+            </li>
+            <li>Attendance, homework, marks, report cards, remarks, fees due and paid, and certificates issued.</li>
+            <li>Health details the school records: blood group, allergies and an emergency contact.</li>
+            <li>Documents and files the school or a teacher uploads.</li>
+          </ul>
+          <p>We do not store Aadhaar numbers.</p>
+
+          <h3>Families who enquire about admission</h3>
+          <p>
+            If your school uses ZoCampus for admissions, its staff may record an enquiry: the family’s names, phone,
+            address, area, PIN code and current school. When a staff member visits a family, the app can take a photo of
+            the child, only after the parent agrees on the spot (the parent’s name and agreement are recorded), and the
+            staff member’s location at the moment the photo is taken, as proof of the visit.
+          </p>
+
+          <h3>Device and technical information</h3>
+          <ul>
+            <li>
+              <strong>Notifications:</strong> a push token for each phone or browser you sign in on, so the app can send
+              you notifications. It is deleted when you sign out or the app is removed.
+            </li>
+            <li>
+              <strong>Crash and performance reports (Android app):</strong> when the app crashes or is slow, a report
+              goes to Google’s Firebase Crashlytics and Performance Monitoring: the error and where in the app it
+              happened, the phone model and Android version, the app version, your role (for example “parent”), your
+              school’s ZoCampus address and the app language. Before a report leaves the phone, we remove phone numbers,
+              email addresses, long numbers and record ids. Reports carry no name and no user id.
+            </li>
+            <li>
+              <strong>Location:</strong> only in the case above, a staff member photographing an admissions visit, and
+              only while the app is open. ZoCampus never reads location in the background, and parents are never asked
+              for it.
+            </li>
+            <li>
+              <strong>Camera and photos:</strong> only when you choose to take or pick a photo to attach (homework, a
+              reimbursement claim, an admissions visit). The app does not browse your gallery.
+            </li>
+            <li>
+              <strong>Fingerprint or face unlock:</strong> if you turn it on, your phone checks your fingerprint or face
+              itself. Nothing about it is sent to us.
+            </li>
+            <li>
+              <strong>Support requests:</strong> if you ask for help in the app, the request carries the browser or app
+              version, screen size, page and language, so we can see the problem.
+            </li>
+            <li>
+              <strong>An activity record of sensitive actions</strong> (who changed what, and when), kept for the
+              school’s security and records.
+            </li>
+            <li>
+              Your internet (IP) address is used only to stop abuse such as repeated sign-in attempts, and only in a
+              scrambled form. We do not store it as an address.
+            </li>
+          </ul>
+          <p>
+            We do not collect your contacts, calendar, call or message history, browsing history, list of installed
+            apps, or advertising ID.
+          </p>
+        </section>
+
+        <section id="why" aria-labelledby="why-title">
+          <h2 id="why-title">3. Why we use it</h2>
+          <ul>
+            <li>
+              To run the school’s work in the app: attendance, homework, marks, fees, payroll, timetable and messages.
+            </li>
+            <li>To sign you in and keep your account safe.</li>
+            <li>
+              To send notifications and messages the school asks us to send, such as an absence alert or a circular.
+            </li>
+            <li>To take fee payments into the school’s own account.</li>
+            <li>To answer support requests and fix problems.</li>
+          </ul>
+          <p>
+            We do not sell anyone’s information. There are no advertisements in ZoCampus, no advertising ID, no
+            analytics or tracking tools, and nothing is used to build profiles for marketing.
+          </p>
+        </section>
+
+        <section id="share" aria-labelledby="share-title">
+          <h2 id="share-title">4. Who we share it with</h2>
+          <p>Only with service providers that help us run ZoCampus, each for one job, and only what that job needs:</p>
+          <ul>
+            <li>
+              <strong>Amazon Web Services (AWS)</strong>: hosting, database, file storage and email. The assistant that
+              helps office staff draft circulars also runs on AWS, in Mumbai.
+            </li>
+            <li>
+              <strong>Google (Firebase)</strong>: delivering notifications to the Android app, and the crash and
+              performance reports described above. A notification carries a short title and one line of text, for
+              example that a child was marked absent.
+            </li>
+            <li>
+              <strong>Browser push services</strong> (run by your browser’s maker) deliver notifications if you use
+              ZoCampus in a web browser.
+            </li>
+            <li>
+              <strong>Messaging providers</strong>: email (Amazon SES), WhatsApp (Meta) and SMS providers, to send
+              sign-in codes and the messages your school sends.
+            </li>
+            <li>
+              <strong>Your school’s payment gateway</strong> (Razorpay), for fees paid online. The payment goes to the
+              school’s own account.
+            </li>
+            <li>
+              <strong>Error reporting for our servers</strong> (Sentry), when switched on: reports carry no request
+              contents, and names, phone numbers and emails are masked.
+            </li>
+          </ul>
+          <p>
+            Each school’s information is kept separate from every other school’s. We may also disclose information where
+            Indian law requires it.
+          </p>
+        </section>
+
+        <section id="where" aria-labelledby="where-title">
+          <h2 id="where-title">5. Where it is stored</h2>
+          <p>
+            In India, on Amazon Web Services in Mumbai. A weekly backup copy of the database is kept in AWS’s Hyderabad
+            region, also in India. Crash reports and push notifications pass through Google’s Firebase services, which
+            may process them outside India.
+          </p>
+        </section>
+
+        <section id="keep" aria-labelledby="keep-title">
+          <h2 id="keep-title">6. How long we keep it</h2>
+          <ul>
+            <li>
+              <strong>While your school uses ZoCampus</strong>, its records are kept, unless the school deletes them
+              sooner or sets its own period. A school can set periods for the records of students who have left, in-app
+              notifications and import spreadsheets; nothing is deleted on a schedule until it does.
+            </li>
+            <li>
+              <strong>Records that cannot be deleted</strong> while the school uses ZoCampus: fee records and receipts,
+              payroll and its statutory records, published exam results and report cards, certificates issued, records
+              of a closed school year, and the activity record. These are kept for the school’s legal and financial
+              records.
+            </li>
+            <li><strong>Sign-in codes</strong>: deleted about a day after they expire.</li>
+            <li>
+              <strong>Data exports</strong> prepared for a parent or the school: deleted 7 days after they are made.
+            </li>
+            <li>
+              <strong>Admissions visit photos</strong>, where the child was not admitted: deleted after the school’s
+              admission season ends. The family’s contact details are cleared 12 months after that.
+            </li>
+            <li>
+              <strong>When a school leaves ZoCampus</strong>, we hand its data back and then delete it on a date agreed
+              with the school, and give the school a certificate of deletion. We keep only our tax invoices to the
+              school, and its activity record with personal details masked.
+            </li>
+            <li>
+              <strong>Backups</strong> expire on their own: daily database backups after 7 days, the weekly copy in
+              Hyderabad after 35 days, and earlier versions of deleted files after 90 days.
+            </li>
+          </ul>
+        </section>
+
+        <section id="security" aria-labelledby="security-title">
+          <h2 id="security-title">7. How we protect it</h2>
+          <ul>
+            <li>Everything travels over encrypted connections (HTTPS only).</li>
+            <li>
+              The database, stored files and backups are encrypted at rest, and bank account and staff identity numbers
+              are encrypted again on their own.
+            </li>
+            <li>
+              Inside a school, people see only what their role allows: a parent sees their own children, a teacher their
+              own classes, and the office what the school has given it.
+            </li>
+            <li>Files are private; each download uses a link that works for a few minutes.</li>
+            <li>Passwords and sign-in codes are stored only in scrambled (hashed) form.</li>
+            <li>Our servers’ logs mask names, phone numbers and email addresses.</li>
+          </ul>
+          <p>
+            If a breach affects your information, we will tell your school without delay so that it, and we, can inform
+            you and the authorities as the law requires.
+          </p>
+        </section>
+
+        <section id="rights" aria-labelledby="rights-title">
+          <h2 id="rights-title">8. Your rights, and how to use them</h2>
+          <p>Under the DPDP Act you can:</p>
+          <ul>
+            <li><strong>Access</strong>: ask for a summary of the information held about you and your child.</li>
+            <li><strong>Correction</strong>: ask for wrong or incomplete information to be corrected or updated.</li>
+            <li>
+              <strong>Erasure</strong>: ask for information to be deleted when it is no longer needed. Records the
+              school must keep by law, such as fee receipts, stay; you will be told which.
+            </li>
+            <li>
+              <strong>Withdraw consent</strong> for an optional use at any time, for example photographs or WhatsApp
+              messages. It applies from then on.
+            </li>
+            <li><strong>Grievance</strong>: complain if something is wrong, and get an answer.</li>
+            <li><strong>Nominate</strong> someone to use these rights for you if you die or become unable to.</li>
+          </ul>
+          <p><strong>How:</strong></p>
+          <ol>
+            <li>
+              <strong>Ask your school first.</strong> It holds your records and decides on them. Parents can make a
+              request in the app, under <strong>My data and privacy</strong> → <strong>New request</strong> (see,
+              correct or delete your family’s information, or a complaint), and change their optional choices there too.
+              The app shows the school’s contact for privacy questions and its target for answering.
+            </li>
+            <li>
+              <strong>Or write to us</strong> at <a href="mailto:pavan.reddy@zocollab.com">pavan.reddy@zocollab.com</a>.
+              We will pass your request to your school and help it act on it.
+            </li>
+          </ol>
+          <p>
+            To delete an account or data, see <a href="/delete-data.html">Delete your data</a>. If you are not satisfied
+            with the answer to a grievance, you can complain to the Data Protection Board of India.
+          </p>
+        </section>
+
+        <section id="children" aria-labelledby="children-title">
+          <h2 id="children-title">9. Children</h2>
+          <p>
+            ZoCampus is for parents and school staff. Students do not have accounts and do not sign in. A child’s
+            records are entered by the school, which is responsible for having the parent’s consent. Optional uses, such
+            as photographs of a child, are asked of the parent in the app, and the parent can change the answer at any
+            time. No child’s information is used for advertising, tracking or profiling.
+          </p>
+        </section>
+
+        <section id="contact" aria-labelledby="contact-title">
+          <h2 id="contact-title">10. Grievances and contact</h2>
+          <dl class="facts">
+            <div>
+              <dt>Grievance contact</dt>
+              <dd><a href="mailto:pavan.reddy@zocollab.com">pavan.reddy@zocollab.com</a></dd>
+            </div>
+            <div>
+              <dt>Company</dt>
+              <dd>ZoCollab Private Limited, Tirupati, Andhra Pradesh, India</dd>
+            </div>
+            <div>
+              <dt>Your school</dt>
+              <dd>Its privacy contact is shown in the app, under My data and privacy</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section id="changes" aria-labelledby="changes-title">
+          <h2 id="changes-title">11. Changes to this policy</h2>
+          <p>
+            If ZoCampus starts handling information differently, we will update this page and the date at the top. Where
+            a change matters to you, your school will tell you, and the app will ask again before any new optional use.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <p><strong>ZoCampus</strong> by ZoCollab Private Limited, Tirupati, Andhra Pradesh</p>
+        <p class="foot-links">
+          <a href="/privacy.html">Privacy policy</a>
+          <a href="/delete-data.html">Delete your data</a>
+        </p>
+        <p>WhatsApp +91 94945 48054</p>
+      </div>
+    </footer>
+  </body>
+</html>

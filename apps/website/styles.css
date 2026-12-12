@@ -474,6 +474,79 @@ a {
   gap: 16px;
   flex-wrap: wrap;
 }
+.foot-links {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.foot a {
+  color: var(--ink-soft);
+  text-underline-offset: 3px;
+}
+.foot a:hover {
+  color: var(--blue);
+}
+
+/* Legal pages (privacy.html, delete-data.html): one readable column. */
+.doc {
+  padding: 56px 0 80px;
+}
+.doc-body {
+  max-width: 780px;
+}
+.doc h1 {
+  font-size: clamp(2.1rem, 4.4vw, 3rem);
+}
+.doc-meta {
+  margin-top: 10px;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+.doc .lead {
+  font-size: 1.12rem;
+}
+.doc section {
+  margin-top: 44px;
+}
+.doc h2 {
+  font-size: clamp(1.45rem, 2.6vw, 1.8rem);
+}
+.doc h3 {
+  margin-top: 24px;
+  font-size: 1.15rem;
+}
+.doc section > p,
+.doc-body > p {
+  margin-top: 12px;
+}
+.doc ul,
+.doc ol {
+  margin: 12px 0 0;
+  padding-left: 1.3em;
+}
+.doc li + li {
+  margin-top: 8px;
+}
+.doc-toc {
+  margin-top: 32px;
+  padding: 20px 24px;
+  background: var(--chalk);
+  border-radius: 14px;
+}
+.doc-toc ol {
+  margin: 0;
+  columns: 2;
+  column-gap: 32px;
+}
+.doc-toc li + li {
+  margin-top: 4px;
+}
+.doc .facts {
+  margin-top: 16px;
+}
+.doc-app {
+  margin-top: 20px;
+}
 
 @media (max-width: 900px) {
   .hero {
@@ -502,6 +575,9 @@ a {
   .facts > div {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+  .doc-toc ol {
+    columns: 1;
   }
   .top-links {
     gap: 14px;
