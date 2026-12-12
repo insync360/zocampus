@@ -73,6 +73,7 @@ const kn: Translation<typeof en> = {
   'native.home.circularTitle': 'ಇತ್ತೀಚಿನ ಓದದ ಸುತ್ತೋಲೆ',
   'native.home.circularEmpty': 'ಓದದ ಸುತ್ತೋಲೆ ಇಲ್ಲ.',
   'native.home.weekEmpty': 'ಈ ವಾರ ಏನೂ ನಿಗದಿಯಾಗಿಲ್ಲ.',
+  'native.home.focusTitle': 'ಇಂದಿನ ಮುಖ್ಯ ವಿಷಯಗಳು',
   'native.attendance.months': 'ತಿಂಗಳು',
   'native.attendance.pickDay': 'ವಿವರ ನೋಡಲು ಒಂದು ದಿನದ ಮೇಲೆ ಒತ್ತಿ.',
   'native.attendance.dateInvalid': 'ದಿನಾಂಕವನ್ನು YYYY-MM-DD ರೂಪದಲ್ಲಿ ಬರೆಯಿರಿ, ಉದಾಹರಣೆಗೆ {example}.',

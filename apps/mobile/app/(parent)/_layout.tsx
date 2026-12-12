@@ -10,9 +10,10 @@ import { useOpenPendingLink } from '../../src/notificationTaps'
 import { pColors } from '../../src/parentTheme'
 import { usePrefs } from '../../src/store/prefs'
 import { RoleProvider } from '../../src/ui'
-import { BAR_MARGIN, FloatingTabBar, iconFor, TabBarSpaceContext, type FloatingTab } from '../../src/ui/parent'
+import { FloatingTabBar, iconFor, TabBarSpaceContext, type FloatingTab } from '../../src/ui/parent'
+import { PARENT_LIGHTS_TAB, PARENT_TAB_ROUTES, tabBarSpace } from '../../src/ui/parent/tabBarSpace'
 
-type TabKey = 'index' | 'learning/index' | 'fees/index' | 'inbox/index'
+type TabKey = (typeof PARENT_TAB_ROUTES)[number]
 
 /** The parent's four tabs, in the export's order (home_dashboard's floating nav). */
 const TABS: ReadonlyArray<{ name: TabKey; labelKey: string; icon: FloatingTab['icon'] }> = [
@@ -24,10 +25,10 @@ const TABS: ReadonlyArray<{ name: TabKey; labelKey: string; icon: FloatingTab['i
 
 /**
  * Routes that stay in the navigator but out of the bar. Attendance is opened from Home (and by links and notification
- * taps), so it lights Home; Profile & settings (the old More path, kept so its links still land) and Privacy hide it.
+ * taps), so it lights Home (PARENT_LIGHTS_TAB); Profile & settings (the old More path, kept so its links still land)
+ * and Privacy hide it.
  */
 const HIDDEN = ['attendance/index', 'more/index', 'more/privacy/index'] as const
-const LIGHTS_TAB: Readonly<Record<string, string>> = { 'attendance/index': 'index' }
 
 /** The bar's height before it has been laid out: a 56 dp tab plus the bar's 4 dp padding. */
 const BAR_ESTIMATE = 64
@@ -65,25 +66,35 @@ function ParentTabs() {
     }
   })
   return (
-    <TabBarSpaceContext.Provider value={barHeight + BAR_MARGIN + insets.bottom}>
-      <Tabs
-        backBehavior="history"
-        tabBar={(props) => (
-          <FloatingTabBar {...props} tabs={tabs} lightsTab={LIGHTS_TAB} onHeight={(h) => h > 0 && setBarHeight(h)} />
-        )}
-        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: pColors.surface } }}
-      >
-        {tabs.map(({ name, label }) => (
-          <Tabs.Screen key={name} name={name} options={{ title: label }} />
-        ))}
-        {HIDDEN.map((name) => (
-          <Tabs.Screen
-            key={name}
-            name={name}
-            options={{ title: name === 'more/index' ? t('native.parent.profileTitle') : undefined }}
-          />
-        ))}
-      </Tabs>
-    </TabBarSpaceContext.Provider>
+    <Tabs
+      backBehavior="history"
+      // Each screen gets its own bar space from its own route, fixed from its first render: the tabs keep the
+      // bar's height clear, Profile and Privacy (no bar) keep only the safe-area inset.
+      screenLayout={({ route, children }) => (
+        <TabBarSpaceContext.Provider value={tabBarSpace(route.name, barHeight, insets.bottom)}>
+          {children}
+        </TabBarSpaceContext.Provider>
+      )}
+      tabBar={(props) => (
+        <FloatingTabBar
+          {...props}
+          tabs={tabs}
+          lightsTab={PARENT_LIGHTS_TAB}
+          onHeight={(h) => h > 0 && setBarHeight(h)}
+        />
+      )}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: pColors.surface } }}
+    >
+      {tabs.map(({ name, label }) => (
+        <Tabs.Screen key={name} name={name} options={{ title: label }} />
+      ))}
+      {HIDDEN.map((name) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{ title: name === 'more/index' ? t('native.parent.profileTitle') : undefined }}
+        />
+      ))}
+    </Tabs>
   )
 }

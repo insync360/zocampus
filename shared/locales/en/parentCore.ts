@@ -75,6 +75,7 @@ export default {
   'native.home.circularTitle': 'Latest unread circular',
   'native.home.circularEmpty': 'No unread circulars.',
   'native.home.weekEmpty': 'Nothing scheduled this week.',
+  'native.home.focusTitle': "Today's focus",
   'native.attendance.months': 'Month',
   'native.attendance.pickDay': 'Tap a day to see its details.',
   'native.attendance.dateInvalid': 'Enter the date as YYYY-MM-DD, for example {example}.',

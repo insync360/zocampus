@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react-native'
 import type { BottomTabBarProps } from 'expo-router/tabs'
 import { useEffect, useState } from 'react'
-import { Keyboard, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
+import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native'
 import { pColors, pRadii, pShadow, pSizes, pSpace } from '../../parentTheme'
 import { TAB_LABEL_MAX_SCALE } from '../tabBar'
 import { PText } from './PText'
@@ -29,6 +29,16 @@ function useKeyboardShown(): boolean {
     }
   }, [])
   return shown
+}
+
+/** How far a tab label may shrink to fit its tab: a little only, so it stays readable. */
+export const TAB_LABEL_MIN_SCALE = 0.85
+/** Above this font scale a label that still doesn't fit may take a second line (it wraps; it never ends in "…"). */
+export const TAB_LABEL_WRAP_FROM = 1.15
+
+/** Lines a tab label may use at a font scale: one normally, two once the font is enlarged. */
+export function tabLabelLines(fontScale: number): 1 | 2 {
+  return fontScale > TAB_LABEL_WRAP_FROM ? 2 : 1
 }
 
 /** Gap between the bar and the bottom safe area (the export's bottom-4). */
@@ -59,6 +69,7 @@ export function FloatingTabBar({
   onHeight,
 }: FloatingTabBarProps) {
   const keyboard = useKeyboardShown()
+  const labelLines = tabLabelLines(useWindowDimensions().fontScale)
   const focused = state.routes[state.index]
   const focusedName = focused ? (lightsTab?.[focused.name] ?? focused.name) : ''
   // Floating over the screen, it would ride up with the keyboard and cover a composer or a field: it steps aside.
@@ -107,7 +118,11 @@ export function FloatingTabBar({
               </View>
               <PText
                 variant="labelSm"
-                numberOfLines={1}
+                numberOfLines={labelLines}
+                // A long Indic label on a narrow phone (ಇನ್‌ಬಾಕ್ಸ್ is ~72 dp of a 69 dp tab at 360 dp) shrinks a little
+                // (to 85%) to fit; at an enlarged font it may also wrap to a second line, rather than end in "…".
+                adjustsFontSizeToFit
+                minimumFontScale={TAB_LABEL_MIN_SCALE}
                 maxFontSizeMultiplier={TAB_LABEL_MAX_SCALE}
                 style={[styles.label, { color }]}
               >

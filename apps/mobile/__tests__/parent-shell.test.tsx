@@ -16,6 +16,7 @@ import { usePrefs } from '../src/store/prefs'
 import type { Script } from '../src/theme'
 import { ScriptContext } from '../src/ui'
 import { initialsOf, PText, washGeometry } from '../src/ui/parent'
+import { TAB_LABEL_MIN_SCALE, tabLabelLines } from '../src/ui/parent/FloatingTabBar'
 import { appTokens, fakeServer } from './helpers/fakeServer'
 
 jest.mock('expo-local-authentication', () => ({
@@ -214,6 +215,14 @@ describe('the tab header', () => {
     expect(initialsOf('  ')).toBe('?')
   })
 
+  it('at normal font the tab labels keep one line, and the wrap rule switches on above 115%', () => {
+    expect(tabLabelLines(1)).toBe(1)
+    expect(tabLabelLines(1.15)).toBe(1)
+    expect(tabLabelLines(1.3)).toBe(2)
+    expect(tabLabelLines(2)).toBe(2)
+    expect(TAB_LABEL_MIN_SCALE).toBeGreaterThanOrEqual(0.85)
+  })
+
   it('200% font: the header and tab bar wrap or cap their text instead of clipping, and keep 48 dp buttons', async () => {
     jest.spyOn(Dimensions, 'get').mockImplementation(() => ({ width: 360, height: 780, scale: 3, fontScale: 2 }))
     await serve([RAHUL, ANANYA])
@@ -232,9 +241,15 @@ describe('the tab header', () => {
     const tabs = within(bar).getAllByRole('button')
     expect(tabs).toHaveLength(4)
     for (const tab of tabs) expect(Number(flat(tab).minHeight)).toBeGreaterThanOrEqual(48)
-    const labels = textsUnder(bar).filter((n) => n.props.numberOfLines === 1)
+    const labels = textsUnder(bar).filter((n) => n.props.maxFontSizeMultiplier === 1.3)
     expect(labels).toHaveLength(4)
-    for (const label of labels) expect(label.props.maxFontSizeMultiplier).toBe(1.3)
+    // …and a long Indic label on a narrow phone shrinks only a little (to 85% at most), and at an enlarged font may
+    // take a second line: it wraps rather than ending in "…".
+    for (const label of labels) {
+      expect(label.props.adjustsFontSizeToFit).toBe(true)
+      expect(label.props.minimumFontScale).toBeGreaterThanOrEqual(0.85)
+      expect(label.props.numberOfLines).toBe(2)
+    }
   })
 })
 

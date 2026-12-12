@@ -4,6 +4,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import type { ReactNode } from 'react'
 import { saveTokens, clearTokens } from '../src/api/tokens'
 import { ChildSwitcher } from '../src/components/ChildSwitcher'
+import { PUpdatedAt } from '../src/components/parent/homeUpdatedAt'
 import { UpdatedAt } from '../src/components/UpdatedAt'
 import { childKey, joinChildren, pickChild, useChildren, useSelectedChild } from '../src/data/children'
 import { createPrefsStore, usePrefs } from '../src/store/prefs'
@@ -197,6 +198,16 @@ describe('UpdatedAt', () => {
 
   it('shows nothing before the first answer', async () => {
     await render(<UpdatedAt at={0} />)
+    expect(screen.queryByText(/Updated/)).toBeNull()
+  })
+})
+
+describe('PUpdatedAt (the parent look)', () => {
+  it('shows the same "Updated" time in body-sm, and nothing before the first answer', async () => {
+    const view = await render(<PUpdatedAt at={new Date(2026, 11, 5, 10, 42).getTime()} />)
+    expect(screen.getByText('Updated 10:42 AM')).toBeTruthy()
+    await view.unmount()
+    await render(<PUpdatedAt at={0} />)
     expect(screen.queryByText(/Updated/)).toBeNull()
   })
 })

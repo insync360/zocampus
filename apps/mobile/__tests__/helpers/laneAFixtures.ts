@@ -23,7 +23,7 @@ export function me(kids = KIDS) {
   }
 }
 
-function student(kid: (typeof KIDS)[number]) {
+export function student(kid: (typeof KIDS)[number]) {
   const [first, ...rest] = kid.name.split(' ')
   return {
     id: kid.id,

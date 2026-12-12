@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ApiError } from '@shared/api/client'
 import type { ApiInboxCircular } from '@shared/circulars'
 import type { ApiFeeAccount } from '@shared/fee-setup'
+import type { GradingSchemeKey } from '@shared/exams'
 import type { ApiHomework, LearningRefs } from '@shared/learning'
 import type { ApiReportCard, ResultExam } from '@shared/report-cards'
 import { useCalendarEntries } from './calendar'
@@ -91,6 +92,8 @@ export function useWeekCalendar(childId: string, today: string) {
 export interface LatestMarks {
   exam: ResultExam
   card: ApiReportCard
+  /** The school's grading scheme, for the grade pill's tone (as on Learning's Marks). */
+  scheme: GradingSchemeKey
 }
 
 export function useLatestMarks(childId: string) {
@@ -99,7 +102,7 @@ export function useLatestMarks(childId: string) {
     queryFn: async (): Promise<LatestMarks | null> => {
       const results = await orNull(() => examsApi.studentResults(childId))
       const latest = results?.results.at(-1)
-      return latest ? { exam: latest.exam, card: latest.card } : null
+      return latest ? { exam: latest.exam, card: latest.card, scheme: results?.gradingScheme ?? 'cbse' } : null
     },
   })
 }

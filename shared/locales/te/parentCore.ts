@@ -75,6 +75,7 @@ const te: Translation<typeof en> = {
   'native.home.circularTitle': 'చదవని తాజా సర్క్యులర్',
   'native.home.circularEmpty': 'చదవని సర్క్యులర్లు లేవు.',
   'native.home.weekEmpty': 'ఈ వారం ఏమీ షెడ్యూల్ కాలేదు.',
+  'native.home.focusTitle': 'ఈ రోజు ముఖ్యమైనవి',
   'native.attendance.months': 'నెల',
   'native.attendance.pickDay': 'వివరాలు చూడటానికి ఒక రోజుపై నొక్కండి.',
   'native.attendance.dateInvalid': 'తేదీని YYYY-MM-DD రూపంలో ఇవ్వండి, ఉదాహరణకు {example}.',

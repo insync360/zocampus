@@ -1,13 +1,32 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 import ParentAttendance from '../app/(parent)/attendance/index'
 import { isIsoDate, monthCells, monthsOfYear, shiftMonth } from '../src/data/attendance'
+import { SCRIPT_OF } from '../src/i18n'
 import { usePrefs } from '../src/store/prefs'
-import { colors, modules } from '../src/theme'
+import { ScriptContext } from '../src/ui'
+import * as RN from 'react-native'
+import { StyleSheet, type TextStyle } from 'react-native'
+import { P_DOT_COLOR } from '../src/components/parent/attendanceCalendar'
+import { TILE_MIN } from '../src/components/parent/attendanceCards'
+import { translate } from '@shared/i18n/translate'
+import { pColors } from '../src/parentTheme'
 import { fail, fakeServer } from './helpers/fakeServer'
-import { day, leaveRequest, serveParent, TODAY } from './helpers/laneAFixtures'
+import { day, KIDS, leaveRequest, serveParent, student, TODAY } from './helpers/laneAFixtures'
 import { expectNoTruncation, newClient, pickDate, renderScreen, signedInParent } from './helpers/laneAScreen'
 
 jest.setTimeout(40_000)
+
+// A 360 dp phone; the font scale is set per test (undefined keeps the test renderer's own window).
+let mockFontScale: number | undefined
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => {
+  const actual = jest.requireActual('react-native/Libraries/Utilities/useWindowDimensions')
+  const real = actual.default ?? actual
+  const hook = () => {
+    const dims = real()
+    return mockFontScale == null ? dims : { ...dims, width: 360, fontScale: mockFontScale }
+  }
+  return { __esModule: true, default: hook }
+})
 
 let server: ReturnType<typeof fakeServer>
 
@@ -23,6 +42,7 @@ const DAYS = {
 let client = newClient()
 
 beforeEach(async () => {
+  mockFontScale = undefined
   client = newClient()
   server = await signedInParent()
 })
@@ -72,9 +92,9 @@ describe('attendance tab', () => {
     const names = screen.getAllByText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/).map((n) => n.props.children)
     expect(names).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
     expect(within(absent).getByText('2')).toBeTruthy()
-    expect(screen.getByTestId('day-dot-2026-12-02')).toHaveStyle({ backgroundColor: colors.bad })
-    expect(screen.getByTestId('day-dot-2026-12-01')).toHaveStyle({ backgroundColor: colors.good })
-    expect(screen.getByTestId('day-dot-2026-12-04')).toHaveStyle({ backgroundColor: colors.warn })
+    expect(screen.getByTestId('day-dot-2026-12-02')).toHaveStyle({ backgroundColor: pColors.error })
+    expect(screen.getByTestId('day-dot-2026-12-01')).toHaveStyle({ backgroundColor: pColors.secondary })
+    expect(screen.getByTestId('day-dot-2026-12-04')).toHaveStyle({ backgroundColor: pColors.tertiary })
     // The summary: 4 registers, 2 present or late of 4 = 50%.
     expect(await screen.findByText('50%')).toBeTruthy()
     expect(screen.getByText('Below 75%')).toBeTruthy()
@@ -83,7 +103,7 @@ describe('attendance tab', () => {
   it('approved leave shows as leave, not absent', async () => {
     serveParent(server, { days: DAYS, leave: [leaveRequest({ status: 'approved' })] })
     await openAttendance()
-    expect(screen.getByTestId('day-dot-2026-12-03')).toHaveStyle({ backgroundColor: modules.students.color })
+    expect(screen.getByTestId('day-dot-2026-12-03')).toHaveStyle({ backgroundColor: pColors.primaryContainer })
     expect(screen.getByTestId('day-2026-12-03').props.accessibilityLabel).toMatch(/Approved leave/)
     expect(screen.getByTestId('day-2026-12-02').props.accessibilityLabel).toMatch(/Absent/)
     // A waiting request does not change the day.
@@ -283,7 +303,7 @@ describe('attendance tab', () => {
     serveParent(server, { days: { c1: DAYS.c1, c2: [day('2026-12-02', 'present')] } })
     usePrefs.setState({ selectedChildId: 'c2' })
     await openAttendance()
-    expect(screen.getByTestId('day-dot-2026-12-02')).toHaveStyle({ backgroundColor: colors.good })
+    expect(screen.getByTestId('day-dot-2026-12-02')).toHaveStyle({ backgroundColor: pColors.secondary })
     const keys = client
       .getQueryCache()
       .getAll()
@@ -302,5 +322,115 @@ describe('attendance tab', () => {
     // No text on the screen is cut to one line: nothing sets numberOfLines.
     expectNoTruncation()
     expect(screen.getByText(new RegExp(long.slice(0, 20)))).toBeTruthy()
+  })
+
+  it('the month card speaks each tile with its detail, and carries the offline "Updated" stamp', async () => {
+    serveParent(server, { days: DAYS, leave: [leaveRequest({ status: 'approved' })] })
+    await openAttendance()
+    // 3 Dec is on approved leave: absent counts it, and says so.
+    expect(screen.getByLabelText('Absent: 2, 1 on approved leave')).toBeTruthy()
+    expect(screen.getByLabelText('Late: 1, After the bell')).toBeTruthy()
+    expect(screen.getByText('1 on approved leave')).toBeTruthy()
+    expect(screen.getByText(/^Updated /)).toBeTruthy()
+    // The page header: the term line over the title.
+    expect(screen.getByText(/% this term · board exams need 75%$/)).toBeTruthy()
+    expect(screen.getByRole('header', { name: 'Attendance' })).toBeTruthy()
+  })
+
+  it('the four month tiles fit one row on a 360 dp phone at normal font, and wrap only at a larger font', async () => {
+    // Inside the card on a 360 dp phone: 360 − 2 × 20 page − 2 × 20 card = 280 dp; four tiles need 4 × min + 3 × 8.
+    const inner = 360 - 2 * 20 - 2 * 20
+    const tileMin = () =>
+      StyleSheet.flatten(screen.getByLabelText('Late: 1, After the bell').props.style).minWidth as number
+    mockFontScale = 1
+    serveParent(server, { days: DAYS })
+    await openAttendance()
+    expect(4 * tileMin() + 3 * 8).toBeLessThanOrEqual(inner)
+    expect(tileMin()).toBe(TILE_MIN)
+  })
+
+  it('at 200% font the tiles ask for twice the width, so they wrap rather than squeeze', async () => {
+    mockFontScale = 2
+    serveParent(server, { days: DAYS })
+    await openAttendance()
+    const tile = screen.getByLabelText('Late: 1, After the bell')
+    expect(StyleSheet.flatten(tile.props.style).minWidth).toBe(TILE_MIN * 2)
+  })
+
+  it('the month strip scrolls to the chosen month whenever it changes', async () => {
+    serveParent(server, { days: DAYS })
+    await openAttendance()
+    const scrollTo = jest.spyOn(RN.ScrollView.prototype as unknown as { scrollTo: () => void }, 'scrollTo')
+    scrollTo.mockClear()
+    // Lay the strip out: 280 dp wide, nine 48 dp chips 8 dp apart (Apr … Dec).
+    await fireEvent(screen.getByTestId('month-strip'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 280, height: 48 } },
+    })
+    const months = ['04', '05', '06', '07', '08', '09', '10', '11', '12'].map((m) => `2026-${m}`)
+    for (const [i, m] of months.entries()) {
+      await fireEvent(screen.getByTestId(`month-chip-${m}`), 'layout', {
+        nativeEvent: { layout: { x: i * 56, y: 0, width: 48, height: 48 } },
+      })
+    }
+    // December (chosen) is centred: 8 × 56 + 24 − 140.
+    expect(scrollTo).toHaveBeenLastCalledWith({ x: 8 * 56 + 24 - 140, animated: false })
+    await fireEvent.press(screen.getByRole('radio', { name: 'June 2026' }))
+    // June sits near the start: the strip scrolls back to 0 rather than past it.
+    expect(scrollTo).toHaveBeenLastCalledWith({ x: 0, animated: true })
+    await fireEvent.press(screen.getByRole('radio', { name: 'October 2026' }))
+    expect(scrollTo).toHaveBeenLastCalledWith({ x: 6 * 56 + 24 - 140, animated: true })
+  })
+
+  it('the title shows while the children are still loading, and the page fills in once they arrive', async () => {
+    serveParent(server, { days: DAYS })
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    server.on('GET', '/v1/students', async () => {
+      await held
+      return { status: 200, body: { items: KIDS.map(student), total: KIDS.length, page: 1, limit: 100 } }
+    })
+    await renderScreen(<ParentAttendance />, client)
+    expect(await screen.findByRole('header', { name: 'Attendance' })).toBeTruthy()
+    expect(screen.queryByTestId('day-2026-12-02')).toBeNull()
+    release()
+    expect(await screen.findByTestId('day-2026-12-02')).toBeTruthy()
+    // Still one title once the page is in.
+    expect(screen.getAllByRole('header', { name: 'Attendance' })).toHaveLength(1)
+  })
+
+  it('a holiday dot uses the outline colour, which keeps 3:1 against the card', () => {
+    expect(P_DOT_COLOR.holiday).toBe(pColors.outline)
+  })
+
+  it('a recent absence opens its day, and "Add a reason" opens leave on that day', async () => {
+    serveParent(server, { days: DAYS })
+    await openAttendance()
+    await fireEvent.press(screen.getByRole('button', { name: /^Thu, 3 Dec, No reason recorded/ }))
+    expect(await screen.findByTestId('day-detail')).toBeTruthy()
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a reason' }))
+    expect(await screen.findByRole('button', { name: /^First day: Thu, 3 Dec/ })).toBeTruthy()
+  })
+
+  it.each([
+    ['hi', /^NotoSansDevanagari_/],
+    ['kn', /^NotoSansKannada_/],
+    ['te', /^NotoSansTelugu_/],
+  ] as const)('%s: the title, the tiles and the sheet draw in the Noto face', async (lang, face) => {
+    usePrefs.setState({ language: lang })
+    serveParent(server, { days: DAYS })
+    await renderScreen(
+      <ScriptContext.Provider value={SCRIPT_OF[lang]}>
+        <ParentAttendance />
+      </ScriptContext.Provider>,
+      client,
+    )
+    await screen.findByTestId('day-2026-12-02')
+    const nodes = [
+      screen.getByRole('header', { name: translate(lang, 'common', 'attendance') }),
+      screen.getByText(translate(lang, 'parentCore', 'att.workingDays')),
+    ]
+    await fireEvent.press(screen.getAllByRole('button', { name: translate(lang, 'parentCore', 'applyLeave') })[0]!)
+    nodes.push(await screen.findByText(translate(lang, 'parentCore', 'leave.choose')))
+    for (const node of nodes) expect((StyleSheet.flatten(node.props.style) as TextStyle).fontFamily).toMatch(face)
   })
 })

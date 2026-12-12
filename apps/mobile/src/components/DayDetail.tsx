@@ -2,9 +2,10 @@ import { StyleSheet, View } from 'react-native'
 import { dayKindOf, type ApiStudentDay, type DayKind } from '@shared/attendance-office'
 import { formatDate, formatTime, parseISODate, type FormatLang } from '@shared/format'
 import { useT } from '../i18n'
-import { Button, Card, Text } from '../ui'
+import { pColors, pRadii, pSpace } from '../parentTheme'
+import { GlassCard, PButton, PText } from '../ui/parent'
 import { useDayLabel } from './dayKind'
-import { Dot } from './MonthCalendar'
+import { PDot } from './parent/attendanceCalendar'
 
 export interface DayDetailProps {
   iso: string
@@ -19,7 +20,7 @@ export interface DayDetailProps {
   onAddReason: () => void
 }
 
-/** What a tapped day says: its status, when it was marked, the holiday or the leave request, and "Add a reason". */
+/** The day detail (no export: drawn as the attendance cards). What a tapped day says: its status, when it was marked, the holiday or the leave request, and "Add a reason". */
 export function DayDetail({
   iso,
   lang,
@@ -36,44 +37,51 @@ export function DayDetail({
   const kind: DayKind | null = iso > today ? null : day ? dayKindOf(day.status, leave) : holiday ? 'holiday' : null
   if (!kind) return null
   return (
-    <Card style={styles.card}>
-      <Text variant="heading" accessibilityRole="header">
+    <GlassCard style={styles.card} testID="day-detail">
+      <PText variant="titleLg" accessibilityRole="header">
         {formatDate(parseISODate(iso), { year: true, lang })}
-      </Text>
+      </PText>
       <View style={styles.row}>
-        <Dot kind={kind} />
-        <Text variant="label">
+        <PDot kind={kind} size={10} />
+        <PText variant="labelLg">
           {kind === 'leave' && leave ? `${dayLabel(kind)}: ${reasonLabel(leave.reason)}` : dayLabel(kind)}
-        </Text>
+        </PText>
       </View>
       {day?.markedAt ? (
-        <Text variant="caption" tone="ink3">
+        <PText variant="bodySm" tone="variant">
           {t('cal.marked', { time: formatTime(day.markedAt) })}
-        </Text>
+        </PText>
       ) : null}
-      {kind === 'holiday' && holiday ? <Text variant="body">{t('cal.holidayClosed', { holiday })}</Text> : null}
+      {kind === 'holiday' && holiday ? <PText variant="body">{t('cal.holidayClosed', { holiday })}</PText> : null}
       {leave ? (
         <View style={styles.leave}>
-          <Text variant="label">{reasonLabel(leave.reason)}</Text>
-          {leave.note ? <Text variant="body">{leave.note}</Text> : null}
-          <Text variant="caption" tone="ink3">
+          <PText variant="labelLg">{reasonLabel(leave.reason)}</PText>
+          {leave.note ? <PText variant="body">{leave.note}</PText> : null}
+          <PText variant="bodySm" tone="variant">
             {t('cal.leaveRequest', { status: statusLabel(leave.status) })}
-          </Text>
+          </PText>
         </View>
       ) : kind === 'absent' ? (
         <View style={styles.leave}>
-          <Text variant="body" tone="ink3">
+          <PText variant="body" tone="variant">
             {t('cal.noReason')}
-          </Text>
-          <Button tone="secondary" label={t('cal.addReason')} onPress={onAddReason} />
+          </PText>
+          <PButton tone="secondary" label={t('cal.addReason')} onPress={onAddReason} />
         </View>
       ) : null}
-    </Card>
+    </GlassCard>
   )
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  leave: { gap: 8, marginTop: 4 },
+  card: { gap: pSpace.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: pSpace.sm },
+  // The leave request or the missing reason, on a surface-container-low tile as the export's nested blocks.
+  leave: {
+    gap: pSpace.sm,
+    marginTop: pSpace.xs,
+    padding: pSpace.md,
+    borderRadius: pRadii.md,
+    backgroundColor: pColors.surfaceContainerLow,
+  },
 })

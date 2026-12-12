@@ -1,10 +1,25 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library'
+import { StyleSheet, type ViewStyle } from 'react-native'
+import { barShownOn, tabBarSpace } from '../src/ui/parent/tabBarSpace'
 import { queryClient } from '../src/api/queryClient'
 import { clearTokens, saveTokens } from '../src/api/tokens'
 import { usePendingLink } from '../src/notificationTaps'
 import { usePrefs } from '../src/store/prefs'
 import { appTokens, fakeServer } from './helpers/fakeServer'
+
+// Every render of a parent screen records the bottom space it was given, so a test can check the very first one.
+const mockSpaces: number[] = []
+jest.mock('../src/ui/parent/PScreen', () => {
+  const actual = jest.requireActual('../src/ui/parent/PScreen')
+  return {
+    ...actual,
+    PScreen: (props: Parameters<typeof actual.PScreen>[0]) => {
+      mockSpaces.push(actual.useBottomSpace())
+      return actual.PScreen(props)
+    },
+  }
+})
 
 const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
 
@@ -122,6 +137,51 @@ describe('parent tabs', () => {
     await waitFor(() => expect(r.getPathname()).toBe('/more'))
     expect(await screen.findByRole('button', { name: 'Sign out' })).toBeTruthy()
     expect(screen.queryByTestId('floating-tab-bar')).toBeNull()
+  })
+})
+
+/** The bottom padding of the focused parent screen's scroll (PScreen keeps the content clear of the bar with it). */
+function bottomPadding() {
+  const scrolls = screen.getAllByTestId('parent-screen-scroll')
+  const last = scrolls[scrolls.length - 1]!
+  return Number((StyleSheet.flatten(last.props.contentContainerStyle) as ViewStyle).paddingBottom)
+}
+
+describe('bottom space for the floating bar', () => {
+  it('is kept on the tabs and Attendance, and is 0 where the bar is hidden (Profile, Privacy)', () => {
+    for (const route of ['index', 'learning/index', 'fees/index', 'inbox/index', 'attendance/index']) {
+      expect(barShownOn(route)).toBe(true)
+      expect(tabBarSpace(route, 64, 20)).toBe(64 + 16 + 20)
+    }
+    for (const route of ['more/index', 'more/privacy/index']) {
+      expect(barShownOn(route)).toBe(false)
+      expect(tabBarSpace(route, 64, 20)).toBe(0)
+    }
+  })
+
+  it('a cold start straight into Profile has no bar gap on its first render', async () => {
+    mockSpaces.length = 0
+    const r = await renderRouter('./app', { initialUrl: '/(parent)/more' })
+    await waitFor(() => expect(r.getPathname()).toBe('/more'))
+    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeTruthy()
+    // Only the 24 dp section gap, from the very first render: never the bar's ~104 dp first and 24 later.
+    expect(mockSpaces.length).toBeGreaterThan(0)
+    expect(mockSpaces[0]).toBe(24)
+    expect(new Set(mockSpaces)).toEqual(new Set([24]))
+    expect(bottomPadding()).toBe(24)
+  })
+
+  it('Profile has no empty bar-sized gap at the bottom, Home does keep it', async () => {
+    const r = await renderRouter('./app', { initialUrl: '/(parent)' })
+    expect(await screen.findByText("Rahul's day")).toBeTruthy()
+    // Home: the bar's 64 dp estimate + its 16 dp margin + the 24 dp section gap (no safe-area inset in tests).
+    await waitFor(() => expect(bottomPadding()).toBe(64 + 16 + 24))
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Profile & settings' }))
+    await waitFor(() => expect(r.getPathname()).toBe('/more'))
+    expect(screen.queryByTestId('floating-tab-bar')).toBeNull()
+    // Profile: only the section gap (and the safe-area inset, 0 here), not the ~96 dp of a bar that isn't there.
+    await waitFor(() => expect(bottomPadding()).toBe(24))
   })
 })
 

@@ -73,6 +73,7 @@ const hi: Translation<typeof en> = {
   'native.home.circularTitle': 'ताज़ा अनपढ़ा परिपत्र',
   'native.home.circularEmpty': 'कोई अनपढ़ा परिपत्र नहीं है।',
   'native.home.weekEmpty': 'इस सप्ताह कुछ तय नहीं है।',
+  'native.home.focusTitle': 'आज की ज़रूरी बातें',
   'native.attendance.months': 'महीना',
   'native.attendance.pickDay': 'किसी दिन पर टैप करके उसका ब्यौरा देखें।',
   'native.attendance.dateInvalid': 'तारीख़ YYYY-MM-DD रूप में लिखें, जैसे {example}।',

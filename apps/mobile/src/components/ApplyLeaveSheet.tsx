@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import { DateField } from './DateField'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import {
   LEAVE_FUTURE_DAYS,
   LEAVE_MAX_SPAN_DAYS,
@@ -14,8 +13,11 @@ import { addDays } from '../data/today'
 import type { Child } from '../data/children'
 import { useT } from '../i18n'
 import { usePrefs } from '../store/prefs'
-import { colors, radii, sizes } from '../theme'
-import { Button, Sheet, Text, TextField, useRoleAccent, useToast } from '../ui'
+import { pColors, pRadii, pSpace } from '../parentTheme'
+import { useToast } from '../ui'
+import { Chip, iconFor, PButton, PSheet, PText } from '../ui/parent'
+import { PDateField } from './parent/attendanceDateField'
+import { PNoteField } from './parent/attendanceNoteField'
 
 export interface ApplyLeaveSheetProps {
   visible: boolean
@@ -33,10 +35,12 @@ const PROBLEM_DAYS: Record<Exclude<LeaveDatesProblemKind, 'order'>, number> = {
   future: LEAVE_FUTURE_DAYS,
 }
 
-/** A parent applies leave for the selected child. Needs the network: it says so when it can't send. */
+/**
+ * A parent applies leave for the selected child (apply_leave, as a bottom sheet): the reason as chips, the two dates as
+ * pills, a note for the class teacher, and Submit. Needs the network: it says so when it can't send.
+ */
 export function ApplyLeaveSheet({ visible, onClose, child, today, defaultFrom, defaultTo }: ApplyLeaveSheetProps) {
   const t = useT('parentCore')
-  const accent = useRoleAccent()
   const toast = useToast()
   const lang = usePrefs((s) => s.language)
   const apply = useApplyLeave(child.id)
@@ -113,101 +117,107 @@ export function ApplyLeaveSheet({ visible, onClose, child, today, defaultFrom, d
     }
   }
 
+  const Calendar = iconFor('calendar_today')
+  const Event = iconFor('event')
   return (
-    <Sheet visible={visible} onClose={onClose} title={t('applyLeave')}>
+    <PSheet visible={visible} onClose={onClose} title={t('applyLeave')}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-        <Text variant="body" tone="ink2">
-          {t('leave.for', { name: child.name })}
-        </Text>
-        <DateField
-          label={t('leave.firstDay')}
-          value={from}
-          onChange={edit(setFrom)}
-          min={minDate}
-          max={maxDate}
-          error={submitted ? errors.from : null}
-        />
-        <DateField
-          label={t('leave.lastDay')}
-          value={to}
-          onChange={edit(setTo)}
-          min={minDate}
-          max={maxDate}
-          error={submitted ? errors.to : null}
-        />
-        {days > 0 && !errors.to ? (
-          <Text variant="caption" tone="ink3">
-            {from === to
-              ? t('leave.days', { count: days, from: formatDate(parseISODate(from), { lang }) })
-              : t('leave.daysRange', {
-                  count: days,
-                  from: formatDate(parseISODate(from), { lang }),
-                  to: formatDate(parseISODate(to), { lang }),
-                })}
-          </Text>
-        ) : null}
+        {/* The export's student pills: here the child the sheet was opened for (switch child from the header). */}
+        <View style={styles.student}>
+          <PText variant="labelLg" tone="onPrimary">
+            {t('leave.for', { name: child.name })}
+          </PText>
+        </View>
 
-        <View style={styles.group} accessibilityRole="radiogroup">
-          <Text variant="label">{t('leave.choose')}</Text>
+        <View style={styles.group} accessibilityRole="radiogroup" accessibilityLabel={t('leave.choose')}>
+          <PText variant="label">{t('leave.choose')}</PText>
           <View style={styles.chips}>
-            {LEAVE_REASONS.map((r) => {
-              const on = reason === r.value
-              return (
-                <Pressable
-                  key={r.value}
-                  accessibilityRole="radio"
-                  accessibilityLabel={t(r.labelKey)}
-                  accessibilityState={{ checked: on }}
-                  onPress={() => edit(setReason)(r.value)}
-                  style={[styles.chip, on && { backgroundColor: accent, borderColor: accent }]}
-                >
-                  <Text variant="label" tone={on ? 'onAccent' : 'ink'}>
-                    {t(r.labelKey)}
-                  </Text>
-                </Pressable>
-              )
-            })}
+            {LEAVE_REASONS.map((r) => (
+              <Chip
+                key={r.value}
+                role="radio"
+                selectedTone="secondary"
+                label={t(r.labelKey)}
+                selected={reason === r.value}
+                onPress={() => edit(setReason)(r.value)}
+              />
+            ))}
           </View>
           {submitted && errors.reason ? (
-            <Text variant="caption" tone="bad" accessibilityRole="alert">
+            <PText variant="bodySm" tone="error" accessibilityRole="alert">
               {errors.reason}
-            </Text>
+            </PText>
           ) : null}
         </View>
 
-        <TextField
+        <View style={styles.group}>
+          <View style={styles.dates}>
+            <PDateField
+              label={t('leave.firstDay')}
+              icon={Calendar}
+              value={from}
+              onChange={edit(setFrom)}
+              min={minDate}
+              max={maxDate}
+              error={submitted ? errors.from : null}
+            />
+            <PDateField
+              label={t('leave.lastDay')}
+              icon={Event}
+              value={to}
+              onChange={edit(setTo)}
+              min={minDate}
+              max={maxDate}
+              error={submitted ? errors.to : null}
+            />
+          </View>
+          {days > 0 && !errors.to ? (
+            <PText variant="bodySm" tone="variant">
+              {from === to
+                ? t('leave.days', { count: days, from: formatDate(parseISODate(from), { lang }) })
+                : t('leave.daysRange', {
+                    count: days,
+                    from: formatDate(parseISODate(from), { lang }),
+                    to: formatDate(parseISODate(to), { lang }),
+                  })}
+            </PText>
+          ) : null}
+        </View>
+
+        <PNoteField
           label={t('leave.noteLabel')}
           value={note}
           onChangeText={edit(setNote)}
           maxLength={500}
           hint={t('leave.notePlaceholder')}
         />
-        <Text variant="caption" tone="ink2">
+        <PText variant="bodySm" tone="variant">
           {t('leave.info')}
-        </Text>
+        </PText>
 
         {failure ? (
-          <Text variant="body" tone="bad" accessibilityRole="alert" accessibilityLiveRegion="polite">
+          <PText variant="body" tone="error" accessibilityRole="alert" accessibilityLiveRegion="polite">
             {failure}
-          </Text>
+          </PText>
         ) : null}
-        <Button label={t('leave.submit')} onPress={() => void submit()} loading={apply.isPending} />
+        <PButton label={t('leave.submit')} onPress={() => void submit()} loading={apply.isPending} />
       </ScrollView>
-    </Sheet>
+    </PSheet>
   )
 }
 
 const styles = StyleSheet.create({
-  body: { gap: 16, paddingBottom: 8 },
-  group: { gap: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    minHeight: sizes.control,
+  body: { gap: pSpace.xl, paddingBottom: pSpace.sm },
+  group: { gap: pSpace.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: pSpace.sm },
+  dates: { flexDirection: 'row', flexWrap: 'wrap', gap: pSpace.sm },
+  student: {
+    alignSelf: 'flex-start',
+    minHeight: 40,
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    borderRadius: radii.control,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.paper,
+    paddingHorizontal: pSpace.lg,
+    paddingVertical: pSpace.sm,
+    borderRadius: pRadii.full,
+    backgroundColor: pColors.primary,
   },
 })

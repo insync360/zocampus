@@ -6,7 +6,8 @@ import { AmbientBackground } from './Ambient'
 
 /**
  * How much of the bottom edge the floating tab bar covers (its height, its margin and the safe-area inset), set by the
- * parent tab layout. 0 outside it (sign-in, Profile): a screen then keeps only the safe-area inset free.
+ * parent tab layout for the focused route. 0 outside the layout (sign-in) and on its routes that hide the bar (Profile,
+ * Privacy): a screen then keeps only the safe-area inset free.
  */
 export const TabBarSpaceContext = createContext(0)
 
@@ -44,6 +45,7 @@ export function PScreen({ children, header, scroll = true, gap = pSpace.xl }: PS
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
         {scroll ? (
           <ScrollView
+            testID="parent-screen-scroll"
             contentContainerStyle={[styles.content, { gap, paddingBottom: bottom }]}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
