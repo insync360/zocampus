@@ -1,11 +1,8 @@
 import { StyleSheet, View } from 'react-native'
 import { gradeVariantFor } from '@shared/exams'
-import { formatDate, parseISODate, weekdayName } from '@shared/format'
 import type { LatestMarks } from '../../data/home'
-import { addDays } from '../../data/today'
 import { useT } from '../../i18n'
 import { pColors, pRadii, pSpace } from '../../parentTheme'
-import { usePrefs } from '../../store/prefs'
 import { GlassCard, PButton, PText, StatusPill } from '../../ui/parent'
 import { Loadable } from '../Loadable'
 import type { FocusLoad } from './homeFocus'
@@ -89,89 +86,6 @@ export function MarksCard({
   )
 }
 
-/** The calendar's event colours in the parent palette (holiday, exam, PTM, event, fee due). */
-const EVENT_DOT: Record<string, string> = {
-  holiday: pColors.outline,
-  exam: pColors.primary,
-  ptm: pColors.tertiary,
-  event: pColors.secondary,
-  fee_due: pColors.error,
-}
-
-type WeekEntry = { id: string; title: string; date: string; endDate: string | null; type: string }
-
-/**
- * This week (no export: drawn as the attendance calendar): today plus the next six days, today filled primary, a dot
- * per event, and each event listed once on its first day in the strip.
- */
-export function WeekCard({ today, entries, load }: { today: string; entries: WeekEntry[]; load: FocusLoad }) {
-  const t = useT('parentCore')
-  const c = useT('common')
-  const lang = usePrefs((s) => s.language)
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i))
-  const on = (iso: string) => entries.filter((e) => e.date <= iso && iso <= (e.endDate ?? e.date))
-  const kindOf = (type: string) => c(`event.${type}`)
-  const listed = entries
-    .filter((e) => e.date <= days[6]! && (e.endDate ?? e.date) >= today)
-    .sort((a, b) => a.date.localeCompare(b.date))
-  return (
-    <GlassCard style={styles.card}>
-      <PText variant="titleLg" accessibilityRole="header">
-        {t('home.week.title')}
-      </PText>
-      <Loadable status={load.status} error={load.error} retry={load.retry}>
-        <View style={styles.rows}>
-          <View style={styles.week}>
-            {days.map((iso) => {
-              const d = parseISODate(iso)
-              const events = on(iso)
-              const summary = events.map((e) => `${e.title} (${kindOf(e.type)})`).join(', ')
-              const isToday = iso === today
-              return (
-                <View
-                  key={iso}
-                  accessible
-                  accessibilityLabel={`${formatDate(d, { lang })}: ${summary || t('home.week.nothing')}`}
-                  style={[styles.day, isToday && styles.today]}
-                >
-                  <PText variant="labelSm" tone={isToday ? 'onPrimary' : 'variant'}>
-                    {weekdayName(d.getDay(), 'short', lang)}
-                  </PText>
-                  <PText variant="label" tone={isToday ? 'onPrimary' : 'onSurface'} tabular>
-                    {d.getDate()}
-                  </PText>
-                  <View style={styles.dots}>
-                    {events.slice(0, 3).map((e) => (
-                      <View
-                        key={e.id}
-                        style={[
-                          styles.dot,
-                          { backgroundColor: isToday ? pColors.onPrimary : (EVENT_DOT[e.type] ?? pColors.outline) },
-                        ]}
-                      />
-                    ))}
-                  </View>
-                </View>
-              )
-            })}
-          </View>
-          {listed.length ? (
-            listed.map((e) => (
-              <PText key={e.id} variant="body">
-                {`${formatDate(parseISODate(e.date < today ? today : e.date), { lang })} · ${e.title} (${kindOf(e.type)})`}
-              </PText>
-            ))
-          ) : (
-            <PText variant="body" tone="variant">
-              {t('native.home.weekEmpty')}
-            </PText>
-          )}
-        </View>
-      </Loadable>
-    </GlassCard>
-  )
-}
-
 const styles = StyleSheet.create({
   totalLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: pSpace.xs },
   card: { gap: pSpace.md },
@@ -189,16 +103,4 @@ const styles = StyleSheet.create({
     borderRadius: pRadii.md,
     backgroundColor: pColors.surfaceContainerLow,
   },
-  week: { flexDirection: 'row', gap: pSpace.xs },
-  day: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-    paddingVertical: pSpace.sm,
-    borderRadius: pRadii.lg,
-    backgroundColor: pColors.surfaceContainerLow,
-  },
-  today: { backgroundColor: pColors.primary },
-  dots: { flexDirection: 'row', gap: 2, height: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
 })

@@ -1,5 +1,6 @@
 // The parent Inbox: Circulars | Messages | My queries | Calendar for the selected child (the web's ParentInbox; no
-// Gallery, Ruling R1). `tab` picks the tab and `id` opens a circular (a notification's link, through routeForLink).
+// Gallery, Ruling R1). `tab` picks the tab and `id` opens a circular (a notification's link, through routeForLink);
+// `tab=calendar&date=YYYY-MM-DD` (Home's week strip, as the web's `?date=`) opens the calendar on that day.
 //
 // A circular, a conversation or a query opens in place of the list, inside this tab (Back, or Android's back button,
 // returns to the list). Separate routes under (parent) would each become a tab of their own in the tab bar.
@@ -8,6 +9,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View, type ListRenderItem } from 'react-native'
 import { ParentHeader } from '../../../src/components/parent/ParentHeader'
 import { CalendarTab } from '../../../src/components/inbox/CalendarTab'
+import { useCalendarView, type CalendarView } from '../../../src/components/inbox/calendarView'
 import { circularsCountText, CircularRow } from '../../../src/components/inbox/CircularsTab'
 import { ThreadList, ThreadView } from '../../../src/components/inbox/MessagesTab'
 import { QueryList, QueryView } from '../../../src/components/inbox/QueriesTab'
@@ -47,14 +49,27 @@ const tabOf = (v: string | undefined): InboxTab | null =>
 
 export default function ParentInbox() {
   const t = useT('parentInbox')
-  const params = useLocalSearchParams<{ tab?: string | string[]; id?: string | string[] }>()
+  const params = useLocalSearchParams<{
+    tab?: string | string[]
+    id?: string | string[]
+    date?: string | string[]
+    at?: string | string[]
+  }>()
   const linkTab = tabOf(one(params.tab))
   const linkId = one(params.id)
+  // Home's week strip: `date` plus `at` (a fresh value per tap, so the same day tapped twice is a new link).
+  const linkDate = linkTab === 'calendar' ? (one(params.date) ?? null) : null
+  const linkAt = one(params.at)
   const { children, status, retry } = useChildren()
   const { child, select } = useSelectedChild()
   const circulars = useCirculars()
   const [tab, setTab] = useState<InboxTab>(linkTab ?? 'circulars')
   const [detail, setDetail] = useState<Detail>(null)
+  // The calendar's month and linked day live in a store, above the tabs: switching tab and back keeps where the parent
+  // went, and a week-strip link is applied once per tap.
+  const calendar = useCalendarView((s) => s.view)
+  const setCalendar = useCalendarView((s) => s.setView)
+  const applyDayLink = useCalendarView((s) => s.applyLink)
   // A circular named by a link, until the family's circulars are in to say whose it is.
   const [linked, setLinked] = useState<string | null>(
     linkId && (linkTab ?? 'circulars') === 'circulars' ? linkId : null,
@@ -66,7 +81,8 @@ export default function ParentInbox() {
     setTab(linkTab ?? 'circulars')
     setDetail(null)
     setLinked(linkId && (linkTab ?? 'circulars') === 'circulars' ? linkId : null)
-  }, [linkTab, linkId])
+    if (linkDate) applyDayLink(linkDate, linkAt)
+  }, [linkTab, linkId, linkDate, linkAt])
 
   // A linked circular opens under the child it is for: the selected child if it's theirs, else the first of the
   // parent's other children it went to (that child is selected first). Anything else is "no longer in your Inbox".
@@ -97,7 +113,18 @@ export default function ParentInbox() {
 
   // The body owns the screen once a child is in: its circulars are a virtualised list with the title above them.
   if (status === 'ready' && child)
-    return <InboxBody child={child} tab={tab} setTab={setTab} detail={shown} open={open} back={back} />
+    return (
+      <InboxBody
+        child={child}
+        tab={tab}
+        setTab={setTab}
+        detail={shown}
+        open={open}
+        back={back}
+        calendar={calendar}
+        setCalendar={setCalendar}
+      />
+    )
   return (
     <PScreen header={<ParentHeader />}>
       <InboxTitle />
@@ -134,9 +161,11 @@ interface BodyProps {
   detail: Detail
   open: (target: Target) => void
   back: () => void
+  calendar: CalendarView
+  setCalendar: (view: CalendarView) => void
 }
 
-function InboxBody({ child, tab, setTab, detail, open, back }: BodyProps) {
+function InboxBody({ child, tab, setTab, detail, open, back, calendar, setCalendar }: BodyProps) {
   const t = useT('parentInbox')
   const auth = useT('auth')
   const today = useToday()
@@ -213,7 +242,7 @@ function InboxBody({ child, tab, setTab, detail, open, back }: BodyProps) {
               ) : tab === 'queries' ? (
                 <QueriesPane child={child} today={today} onOpen={(id) => open({ kind: 'query', id })} />
               ) : (
-                <CalendarPane child={child} today={today} />
+                <CalendarPane child={child} today={today} view={calendar} onView={setCalendar} />
               )}
             </View>
           )}
@@ -260,13 +289,30 @@ function QueriesPane({ child, today, onOpen }: { child: Child; today: string; on
   )
 }
 
-function CalendarPane({ child, today }: { child: Child; today: string }) {
+function CalendarPane({
+  child,
+  today,
+  view,
+  onView,
+}: {
+  child: Child
+  today: string
+  view: CalendarView
+  onView: (view: CalendarView) => void
+}) {
   const calendar = useCalendar(today)
   const ptms = useFamilyPtms()
   return (
     <Loadable status={calendar.status} error={calendar.error} retry={() => void calendar.refetch()}>
       <InboxUpdated at={calendar.dataUpdatedAt} />
-      <CalendarTab entries={calendar.data ?? []} ptms={ptms.data} child={child} today={today} />
+      <CalendarTab
+        entries={calendar.data ?? []}
+        ptms={ptms.data}
+        child={child}
+        today={today}
+        view={view}
+        onView={onView}
+      />
     </Loadable>
   )
 }

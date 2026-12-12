@@ -8,7 +8,8 @@ import { Loadable, type LoadStatus } from '../../src/components/Loadable'
 import { HomeAttendanceCard } from '../../src/components/parent/homeAttendanceCard'
 import { PEmptyState } from '../../src/components/parent/homeEmpty'
 import { CircularFocusCard, FeesFocusCard, HomeworkFocusCard } from '../../src/components/parent/homeFocus'
-import { MarksCard, WeekCard } from '../../src/components/parent/homeMarksWeek'
+import { MarksCard } from '../../src/components/parent/homeMarksWeek'
+import { WeekCard } from '../../src/components/parent/homeWeek'
 import { PUpdatedAt } from '../../src/components/parent/homeUpdatedAt'
 import { ParentHeader } from '../../src/components/parent/ParentHeader'
 import { dayKindFor, useLeaveRequests, useStudentDays } from '../../src/data/attendance'
@@ -153,6 +154,9 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
           today={today}
           entries={week.data ?? []}
           load={{ status: loadStatus(week.status), error: week.error, retry: () => void week.refetch() }}
+          onPick={(date) =>
+            router.push({ pathname: '/(parent)/inbox', params: { tab: 'calendar', date, at: String(Date.now()) } })
+          }
         />
       </View>
 

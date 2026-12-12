@@ -66,6 +66,7 @@ const kn: Translation<typeof en> = {
   'calendar.legend': 'ಸೂಚಿ',
   'calendar.agenda': 'ಕಾರ್ಯಸೂಚಿ',
   'calendar.nothingOn': '{date} ರಂದು ಏನೂ ನಿಗದಿಯಾಗಿಲ್ಲ.',
+  'calendar.outsideYear': '{date} ಈ ಶಾಲಾ ವರ್ಷದ ಕ್ಯಾಲೆಂಡರ್‌ನ ಹೊರಗಿದೆ. ಈ ತಿಂಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.',
   'calendar.empty.title': '{month}: ಯಾವುದೇ ಕಾರ್ಯಕ್ರಮ ಇಲ್ಲ',
   'calendar.empty.description': 'ಶಾಲೆಯ ಕಾರ್ಯಕ್ರಮಗಳು, ಪರೀಕ್ಷೆಗಳು ಮತ್ತು ರಜೆಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'calendar.empty.action': 'ಈ ತಿಂಗಳಿಗೆ ಹೋಗಿ',

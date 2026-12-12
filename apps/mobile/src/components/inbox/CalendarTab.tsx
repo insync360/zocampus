@@ -3,34 +3,20 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import {
-  CALENDAR_EVENT_TONE,
-  CALENDAR_EVENT_TYPES,
-  type ApiCalendarEntry,
-  type CalendarEventType,
-} from '@shared/circulars'
+import { CALENDAR_EVENT_TYPES, type ApiCalendarEntry } from '@shared/circulars'
 import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@shared/format'
 import type { Child } from '../../data/children'
 import { agendaByDay, childBooking, ptmsFor, yearRange, type ChildPtm } from '../../data/inboxThreads'
 import { useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
 import { pColors, pRadii, pSpace } from '../../parentTheme'
-import { modules } from '../../theme'
 import { GlassCard, IconButton, PButton, PText, StatusPill } from '../../ui/parent'
 import { InboxEmpty } from '../parent/inboxBits'
+import { resolveCalendarView, type CalendarView } from './calendarView'
+import { eventColours } from './eventColours'
 import { PtmSheet } from './PtmSheet'
+import { SelectedDay } from './SelectedDay'
 import type { ApiFamilyPtm } from '@shared/threads'
-
-/**
- * The colours of an event type: its module's colour and tint (the calendar's one colour rule, CALENDAR_EVENT_TONE,
- * shared with the web and Home), or the parent palette's neutral for a holiday.
- */
-export function eventColours(type: CalendarEventType): { fg: string; bg: string; dot: string } {
-  const tone = CALENDAR_EVENT_TONE[type]
-  if (tone === 'neutral') return { fg: pColors.onSurfaceVariant, bg: pColors.surfaceContainer, dot: pColors.outline }
-  const m = modules[tone]
-  return { fg: m.color, bg: m.tint, dot: m.color }
-}
 
 function shiftMonth(month: string, n: number): string {
   const [y = 0, m = 1] = month.split('-').map(Number)
@@ -43,11 +29,16 @@ export function CalendarTab({
   ptms,
   child,
   today,
+  view,
+  onView,
 }: {
   entries: ApiCalendarEntry[]
   ptms: ApiFamilyPtm[] | undefined
   child: Child
   today: string
+  /** The month on screen and a linked day (Home's week strip), kept by the Inbox so a tab switch keeps them. */
+  view: CalendarView
+  onView: (view: CalendarView) => void
 }) {
   const t = useT('parentInbox')
   const c = useT('common')
@@ -56,7 +47,9 @@ export function CalendarTab({
   const first = from.slice(0, 7)
   const last = to.slice(0, 7)
   const thisMonth = today.slice(0, 7)
-  const [month, setMonth] = useState(thisMonth)
+  const { month, selected, outside } = resolveCalendarView(view, today)
+  // Moving the month keeps the linked day (shown again on its month) and drops the "outside the year" note.
+  const setMonth = (m: string) => onView({ month: m, day: selected })
   const [booking, setBooking] = useState<string | null>(null)
   // The booking sheet belongs to the child it was opened for: a switch of child closes it.
   useEffect(() => setBooking(null), [child.id])
@@ -68,6 +61,11 @@ export function CalendarTab({
 
   return (
     <View style={styles.wrap}>
+      {outside ? (
+        <PText variant="body" tone="variant" testID="calendar-outside-year">
+          {t('calendar.outsideYear', { date: formatDate(parseISODate(outside), { year: true, lang }) })}
+        </PText>
+      ) : null}
       <View style={styles.monthBar}>
         <IconButton
           icon={ChevronLeft}
@@ -89,6 +87,8 @@ export function CalendarTab({
         <PButton tone="secondary" label={t('calendar.thisMonth')} onPress={() => setMonth(thisMonth)} />
       ) : null}
 
+      {selected && selected.slice(0, 7) === month ? <SelectedDay day={selected} entries={entries} /> : null}
+
       <PText variant="label" tone="variant">
         {t('calendar.agenda')}
       </PText>
@@ -105,7 +105,12 @@ export function CalendarTab({
           const d = parseISODate(day)
           const isToday = day === today
           return (
-            <GlassCard key={day} padding="lg" style={styles.day} testID={`agenda-day-${day}`}>
+            <GlassCard
+              key={day}
+              padding="lg"
+              style={[styles.day, day === selected && styles.selected]}
+              testID={`agenda-day-${day}`}
+            >
               <View style={[styles.dateBox, isToday && styles.today]}>
                 <PText
                   variant="labelSm"
@@ -193,6 +198,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   today: { backgroundColor: pColors.primary },
+  selected: { borderWidth: 2, borderColor: pColors.primary },
   events: { flex: 1, gap: pSpace.lg },
   event: { gap: pSpace.xs },
   pill: {

@@ -1,4 +1,6 @@
-import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library'
+import { router } from 'expo-router'
+import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library'
+import { validDate } from '../src/components/inbox/calendarView'
 import { usePrefs } from '../src/store/prefs'
 import { agendaByDay, yearRange } from '../src/data/inboxThreads'
 import { CALENDAR, gate, PTM, setUpFamily, tearDown, type Server } from './helpers/inbox'
@@ -114,5 +116,92 @@ describe('calendar and PTM booking', () => {
     await renderRouter('./app', { initialUrl: '/inbox?tab=calendar' })
     expect(await screen.findByText('Parent-teacher meeting')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Book a slot' })).toBeNull()
+  })
+
+  it('a date link opens the calendar on that day: its month, the day first, its agenda card marked', async () => {
+    await renderRouter('./app', { initialUrl: '/inbox?tab=calendar&date=2026-09-15' })
+    const sel = await screen.findByTestId('calendar-selected-day')
+    expect(within(sel).getByText('Tuesday, 15 September')).toBeTruthy()
+    expect(within(sel).getByText('Unit Test 2')).toBeTruthy()
+    expect(within(sel).getByText('Term 3 fee due')).toBeTruthy()
+    expect(screen.getByTestId('agenda-day-2026-09-15')).toBeTruthy()
+  })
+
+  it('a date in another month opens on that month, with multi-day events on the day', async () => {
+    await renderRouter('./app', { initialUrl: '/inbox?tab=calendar&date=2026-10-21' })
+    const sel = await screen.findByTestId('calendar-selected-day')
+    expect(screen.getByText('October 2026')).toBeTruthy()
+    expect(within(sel).getByText('Dussehra holidays')).toBeTruthy()
+    expect(screen.queryByText('Unit Test 2')).toBeNull()
+    expect(screen.getByRole('button', { name: 'This month' })).toBeTruthy()
+  })
+
+  it('a day with nothing says so', async () => {
+    await renderRouter('./app', { initialUrl: '/inbox?tab=calendar&date=2026-09-11&at=101' })
+    const sel = await screen.findByTestId('calendar-selected-day')
+    expect(within(sel).getByText('Nothing scheduled on Friday, 11 September.')).toBeTruthy()
+  })
+
+  it('an impossible date is ignored: this month, no day, no note', async () => {
+    expect(validDate('2026-02-31')).toBeNull()
+    expect(validDate('2026-02-28')).toBe('2026-02-28')
+    expect(validDate('2026-9-1')).toBeNull()
+    await renderRouter('./app', { initialUrl: '/inbox?tab=calendar&date=2027-02-31&at=102' })
+    expect(await screen.findByText('Ganesh Chaturthi')).toBeTruthy()
+    expect(screen.getByText('September 2026')).toBeTruthy()
+    expect(screen.queryByTestId('calendar-selected-day')).toBeNull()
+    expect(screen.queryByTestId('calendar-outside-year')).toBeNull()
+  })
+
+  it('a date outside the school year says so and opens this month', async () => {
+    await renderRouter('./app', { initialUrl: '/inbox?tab=calendar&date=2030-01-01&at=103' })
+    expect(
+      await screen.findByText("Tue, 1 Jan 2030 is outside this school year's calendar. Showing this month."),
+    ).toBeTruthy()
+    expect(screen.getByText('September 2026')).toBeTruthy()
+    expect(screen.queryByTestId('calendar-selected-day')).toBeNull()
+    // Moving the month drops the note.
+    await fireEvent.press(screen.getByRole('button', { name: 'Next month' }))
+    expect(screen.queryByTestId('calendar-outside-year')).toBeNull()
+  })
+
+  it('the same day linked again (a new `at`) reopens it after the parent moved on', async () => {
+    await renderRouter('./app', { initialUrl: '/inbox?tab=calendar&date=2026-09-15&at=201' })
+    await screen.findByTestId('calendar-selected-day')
+    await fireEvent.press(screen.getByRole('button', { name: 'Next month' }))
+    expect(await screen.findByText('October 2026')).toBeTruthy()
+    // Home's same day tapped again (a new `at`): back on 15 September with the day shown.
+    await act(async () => {
+      router.push('/inbox?tab=calendar&date=2026-09-15&at=202')
+    })
+    expect(await screen.findByText('September 2026')).toBeTruthy()
+    expect(within(screen.getByTestId('calendar-selected-day')).getByText('Unit Test 2')).toBeTruthy()
+  })
+
+  it('Calendar -> Circulars -> Calendar keeps the month the parent moved to', async () => {
+    await renderRouter('./app', { initialUrl: '/inbox?tab=calendar&date=2026-09-15&at=301' })
+    await screen.findByTestId('calendar-selected-day')
+    await fireEvent.press(screen.getByRole('button', { name: 'Next month' }))
+    expect(await screen.findByText('October 2026')).toBeTruthy()
+    await fireEvent.press(screen.getByRole('tab', { name: /^Circulars/ }))
+    await fireEvent.press(screen.getByRole('tab', { name: 'Calendar' }))
+    expect(await screen.findByText('October 2026')).toBeTruthy()
+    expect(screen.queryByText('September 2026')).toBeNull()
+  })
+
+  it('opening the Inbox from the tab bar later does not re-apply an old date link', async () => {
+    const r = await renderRouter('./app', { initialUrl: '/inbox?tab=calendar&date=2026-10-21&at=401' })
+    await screen.findByTestId('calendar-selected-day')
+    await fireEvent.press(screen.getByRole('button', { name: 'Next month' }))
+    expect(await screen.findByText('November 2026')).toBeTruthy()
+    const bar = () => within(screen.getByTestId('floating-tab-bar'))
+    await fireEvent.press(bar().getByRole('button', { name: 'Home' }))
+    await waitFor(() => expect(r.getPathname()).toBe('/'))
+    await fireEvent.press(bar().getByRole('button', { name: /^Inbox/ }))
+    await waitFor(() => expect(r.getPathname()).toBe('/inbox'))
+    // Still on the calendar where the parent left it (or this month after a remount), never back on the old link's day.
+    expect(await screen.findByText(/^(November|September) 2026$/)).toBeTruthy()
+    expect(screen.queryByText('October 2026')).toBeNull()
+    expect(screen.queryByTestId('calendar-selected-day')).toBeNull()
   })
 })

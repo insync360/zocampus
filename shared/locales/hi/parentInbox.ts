@@ -63,6 +63,7 @@ const hi: Translation<typeof en> = {
   'calendar.legend': 'संकेत',
   'calendar.agenda': 'कार्यक्रम सूची',
   'calendar.nothingOn': '{date} को कुछ निर्धारित नहीं है।',
+  'calendar.outsideYear': '{date} इस स्कूल वर्ष के कैलेंडर से बाहर है। यह महीना दिखाया जा रहा है।',
   'calendar.empty.title': '{month} में कोई कार्यक्रम नहीं',
   'calendar.empty.description': 'विद्यालय के कार्यक्रम, परीक्षाएँ और छुट्टियाँ यहाँ दिखेंगी।',
   'calendar.empty.action': 'इस महीने पर जाएँ',

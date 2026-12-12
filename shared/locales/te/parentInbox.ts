@@ -71,6 +71,7 @@ const te: Translation<typeof en> = {
   'calendar.legend': 'సూచిక',
   'calendar.agenda': 'కార్యక్రమాలు',
   'calendar.nothingOn': '{date} న ఏమీ షెడ్యూల్ కాలేదు.',
+  'calendar.outsideYear': '{date} ఈ పాఠశాల సంవత్సరం క్యాలెండర్ వెలుపల ఉంది. ఈ నెల చూపిస్తున్నాం.',
   'calendar.empty.title': '{month} లో కార్యక్రమాలు లేవు',
   'calendar.empty.description': 'స్కూల్ కార్యక్రమాలు, పరీక్షలు, సెలవులు ఇక్కడ కనిపిస్తాయి.',
   'calendar.empty.action': 'ఈ నెలకు వెళ్ళండి',

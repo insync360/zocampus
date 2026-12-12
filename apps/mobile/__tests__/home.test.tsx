@@ -1,12 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native'
+import { fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react-native'
 import type { ReactNode } from 'react'
 import { StyleSheet, type TextStyle } from 'react-native'
 import ParentHome from '../app/(parent)/index'
 import { translate } from '@shared/i18n/translate'
 import { feeSummary } from '../src/data/home'
 import { useSchoolToday } from '../src/data/today'
-import { pTones } from '../src/parentTheme'
+import { eventColours } from '../src/components/inbox/eventColours'
+import { pColors, pTones } from '../src/parentTheme'
 import { SCRIPT_OF } from '../src/i18n'
 import { usePrefs } from '../src/store/prefs'
 import { ScriptContext } from '../src/ui'
@@ -227,7 +228,10 @@ describe('home tab', () => {
     expect(await screen.findByText('Annual day')).toBeTruthy()
     expect(screen.queryByText('For the other child')).toBeNull()
     expect(screen.queryByText('Already read')).toBeNull()
-    expect(await screen.findByText('Tue, 8 Dec · Science fair (Event)')).toBeTruthy()
+    // The week's event is a row (a button that opens the calendar on its day): date, title and type.
+    expect(await screen.findByRole('button', { name: 'Tue, 8 Dec · Science fair (Event)' })).toBeTruthy()
+    expect(screen.getByText('Science fair')).toBeTruthy()
+    expect(screen.getByText('Tue, 8 Dec · Event')).toBeTruthy()
     expect(await screen.findByText('Mid-term')).toBeTruthy()
     expect(screen.getByText('88/100')).toBeTruthy()
     expect(screen.getByText('88/100 · 88%')).toBeTruthy()
@@ -511,5 +515,89 @@ describe("the school's today", () => {
     const { result } = await renderHook(() => useSchoolToday(), { wrapper })
     expect(result.current).toBeUndefined()
     await waitFor(() => expect(result.current).toBe('2027-12-05'))
+  })
+})
+
+describe('this week card', () => {
+  const fair = {
+    id: 'e1',
+    title: 'Science fair',
+    date: '2026-12-08',
+    endDate: null,
+    type: 'event',
+    audience: 'all',
+    source: 'event',
+    addedHere: true,
+    holidayKind: null,
+  }
+  // A fresh `at` per tap, so the Inbox treats the same day tapped twice as a new link.
+  const calendarAt = (date: string) => ({
+    pathname: '/(parent)/inbox',
+    params: { tab: 'calendar', date, at: expect.stringMatching(/^\d+$/) },
+  })
+
+  it('each day is a 48 dp button that opens the Inbox calendar on that day', async () => {
+    serveParent(server, { calendar: [fair] })
+    await renderHome()
+    const tue = await screen.findByRole('button', { name: 'Tuesday, 8 December, 1 event' })
+    // All seven fit the width: each button takes an equal seventh of the row (flex 1, no margin), with no gap between
+    // buttons (the visible gap is padding inside each), so the touch target is the whole column; 64 dp tall.
+    const hit = StyleSheet.flatten(tue.props.style)
+    expect(hit).toMatchObject({ flex: 1, minHeight: 64 })
+    expect(hit.margin ?? hit.marginHorizontal ?? hit.marginLeft ?? 0).toBe(0)
+    const strip = StyleSheet.flatten(screen.getByTestId('week-strip').props.style)
+    expect(strip).toMatchObject({ flexDirection: 'row' })
+    expect(strip.gap ?? strip.columnGap ?? 0).toBe(0)
+    expect(screen.getByTestId('week-strip').props.horizontal).toBeUndefined()
+    await fireEvent.press(tue)
+    expect(mockPush).toHaveBeenCalledWith(calendarAt('2026-12-08'))
+    // The same day again is pushed again.
+    await fireEvent.press(tue)
+    expect(mockPush).toHaveBeenCalledTimes(2)
+    expect(mockPush).toHaveBeenLastCalledWith(calendarAt('2026-12-08'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Saturday, 5 December, no events' }))
+    expect(mockPush).toHaveBeenCalledWith(calendarAt('2026-12-05'))
+    // Seven days, today first; a day with an event has a dot.
+    for (let d = 5; d <= 11; d++)
+      expect(screen.getByTestId(`week-day-2026-12-${String(d).padStart(2, '0')}`)).toBeTruthy()
+    expect(screen.getByTestId('week-dot-2026-12-08-e1')).toBeTruthy()
+    expect(screen.queryByTestId('week-dot-2026-12-07-e1')).toBeNull()
+  })
+
+  it("an event row and Open calendar open the calendar (the event's day, today)", async () => {
+    serveParent(server, { calendar: [fair] })
+    await renderHome()
+    await fireEvent.press(await screen.findByRole('button', { name: 'Tue, 8 Dec · Science fair (Event)' }))
+    expect(mockPush).toHaveBeenCalledWith(calendarAt('2026-12-08'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Open calendar' }))
+    expect(mockPush).toHaveBeenLastCalledWith(calendarAt(TODAY))
+    expect(screen.queryByText('Nothing scheduled this week.')).toBeNull()
+  })
+
+  it('the empty week says so once, below the strip (not inside it), with Open calendar', async () => {
+    serveParent(server)
+    await renderHome()
+    const empty = await screen.findByText('Nothing scheduled this week.')
+    expect(screen.getAllByText('Nothing scheduled this week.')).toHaveLength(1)
+    const strip = screen.getByTestId('week-strip')
+    const below = screen.getByTestId('week-below')
+    expect(within(strip).queryByText('Nothing scheduled this week.')).toBeNull()
+    expect(within(below).getByText('Nothing scheduled this week.')).toBe(empty)
+    expect(within(below).getByRole('button', { name: 'Open calendar' })).toBeTruthy()
+    // Strip, then the block below it: siblings in that order (a flow layout, nothing absolutely placed over the text).
+    const body = screen.getByTestId('week-body')
+    const order = (body.children as { props?: { testID?: string } }[]).map((n) => n.props?.testID)
+    expect(order).toEqual(['week-strip', 'week-below'])
+    expect(StyleSheet.flatten(below.props.style).position).toBeUndefined()
+    expect(StyleSheet.flatten(below.props.style).paddingTop).toBeGreaterThan(0)
+  })
+
+  it('an event type the app does not know yet draws a neutral dot, not a crash', async () => {
+    serveParent(server, { calendar: [{ ...fair, id: 'e9', type: 'sports_day', title: 'Sports day' }] })
+    await renderHome()
+    expect(await screen.findByText('Sports day')).toBeTruthy()
+    const dot = screen.getByTestId('week-dot-2026-12-08-e9')
+    expect(StyleSheet.flatten(dot.props.style).backgroundColor).toBe(pColors.outline)
+    expect(eventColours('sports_day')).toEqual(eventColours('holiday'))
   })
 })

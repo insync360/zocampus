@@ -68,6 +68,7 @@ export default {
   'calendar.legend': 'Legend',
   'calendar.agenda': 'Agenda',
   'calendar.nothingOn': 'Nothing scheduled on {date}.',
+  'calendar.outsideYear': "{date} is outside this school year's calendar. Showing this month.",
   'calendar.empty.title': 'No events in {month}',
   'calendar.empty.description': 'School events, exams and holidays appear here.',
   'calendar.empty.action': 'Go to this month',

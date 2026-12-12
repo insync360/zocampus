@@ -5,6 +5,7 @@ import type { ApiFamilyPtm, ApiParentQuery, ApiThread, ThreadsPage } from '@shar
 import { queryClient } from '../../src/api/queryClient'
 import { clearTokens, saveTokens } from '../../src/api/tokens'
 import { usePendingLink } from '../../src/notificationTaps'
+import { useCalendarView } from '../../src/components/inbox/calendarView'
 import { usePrefs } from '../../src/store/prefs'
 import { appTokens, fakeServer } from './fakeServer'
 
@@ -236,6 +237,7 @@ export async function setUpFamily(
   await clearTokens()
   queryClient.clear()
   usePendingLink.setState({ link: null })
+  useCalendarView.getState().reset()
   usePrefs.setState({
     language: opts.language ?? 'en',
     school: AARAMBH,
@@ -296,6 +298,7 @@ export async function setUpFamily(
 export function tearDown(): void {
   queryClient.clear()
   usePendingLink.setState({ link: null })
+  useCalendarView.getState().reset()
 }
 
 /** A promise the test resolves itself: a server answer that waits. */
