@@ -31,9 +31,9 @@ export const APP_IDENTITY = {
   themeColor: '#4338CA',
   /** paper2: the splash screen behind the icon. */
   backgroundColor: '#F4F6FB',
-  /** PLACEHOLDER until the owner publishes the policy (docs/backend/play-store.md, "What the owner does"). */
-  privacyPolicyUrl: 'https://zocampus.in/privacy.html',
-  supportEmail: 'support@zocampus.in',
+  /** The published policy and the help address on the Play listing (owner, 12 Dec 2026). */
+  privacyPolicyUrl: 'https://www.zocampus.in/privacy.html',
+  supportEmail: 'pavan.reddy@zocollab.com',
 } as const
 
 type Widen<T> = T extends string ? string : T extends boolean ? boolean : T
