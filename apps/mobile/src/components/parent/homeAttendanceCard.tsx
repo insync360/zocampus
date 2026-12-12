@@ -68,6 +68,7 @@ export function HomeAttendanceCard({
         <View style={styles.body}>
           <AttendanceRing
             pct={termPct}
+            tone={band ?? 'none'}
             caption={t('home.tile.thisTerm')}
             accessibilityLabel={
               termPct == null
@@ -84,12 +85,12 @@ export function HomeAttendanceCard({
                     <StatusPill tone="info" label={t('home.feed.leaveApplied')} />
                   ) : null}
                 </View>
-                <PText variant="bodySm" tone="variant">
+                <PText variant="bodySm" tone="variant" style={styles.centred}>
                   {register}
                 </PText>
               </>
             ) : (
-              <PText variant="body" tone="variant">
+              <PText variant="body" tone="variant" style={styles.centred}>
                 {t('native.home.attendanceNotMarked')}
               </PText>
             )}
@@ -108,8 +109,9 @@ const styles = StyleSheet.create({
   card: { gap: pSpace.lg },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: pSpace.md },
   grow: { flexShrink: 1 },
-  // Ring on the left, today on the right; at a large font today drops under the ring.
-  body: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: pSpace.lg },
-  today: { flex: 1, minWidth: 160, gap: pSpace.sm },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: pSpace.sm },
+  // The ring centred, today's register under it, centred.
+  body: { alignItems: 'center', gap: pSpace.md, paddingVertical: pSpace.sm },
+  today: { alignItems: 'center', gap: pSpace.sm, alignSelf: 'stretch' },
+  centred: { textAlign: 'center' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: pSpace.sm },
 })
