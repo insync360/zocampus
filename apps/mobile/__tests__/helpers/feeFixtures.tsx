@@ -6,7 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { ApiFeeAccount, ApiFeeAccountInstalment } from '@shared/fee-setup'
 import type { ApiOnlineOrder, OnlinePayConfig } from '@shared/fee-online'
 import type { ApiReceipt } from '@shared/fee-counter'
-import { RoleProvider } from '../../src/ui'
+import { RoleProvider, ToastProvider } from '../../src/ui'
 import type { fakeServer } from './fakeServer'
 
 export const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
@@ -189,7 +189,9 @@ export async function renderScreen(ui: ReactElement) {
       }}
     >
       <QueryClientProvider client={client}>
-        <RoleProvider role="parent">{ui}</RoleProvider>
+        <RoleProvider role="parent">
+          <ToastProvider>{ui}</ToastProvider>
+        </RoleProvider>
       </QueryClientProvider>
     </SafeAreaProvider>,
   )

@@ -7,12 +7,13 @@ import type { ApiFeeAccount, ApiAccountPayment } from '@shared/fee-setup'
 import { formatDayMonth, formatTime, parseISODate } from '@shared/format'
 import { FeesEmpty } from '../../../src/components/parent/FeesBits'
 import { FeesInstalmentsCard } from '../../../src/components/parent/FeesInstalmentsCard'
-import { FeesPaymentRow } from '../../../src/components/parent/FeesPaymentRow'
+import { FeesPaymentRow, paymentDoc, type PaymentDoc } from '../../../src/components/parent/FeesPaymentRow'
 import { FeesSummaryCard } from '../../../src/components/parent/FeesSummaryCard'
 import { ParentHeader } from '../../../src/components/parent/ParentHeader'
 import { Loadable } from '../../../src/components/Loadable'
 import { PayFeesSheet, PaymentStatusCard } from '../../../src/components/PayFeesSheet'
-import { ReceiptSheet } from '../../../src/components/ReceiptSheet'
+import { useReceiptDownload, downloadKey, type DownloadTarget } from '../../../src/components/parent/useReceiptDownload'
+import { ReceiptSheet, type PaymentRecordView } from '../../../src/components/ReceiptSheet'
 import { UpdatedAt } from '../../../src/components/UpdatedAt'
 import { useChildren, useSelectedChild } from '../../../src/data/children'
 import { nextDue, totalDuePaise, useFeeAccount, useFeesToday, useOnlineConfig } from '../../../src/data/fees'
@@ -34,6 +35,9 @@ export default function ParentFees() {
   const [paying, setPaying] = useState(false)
   /** The receipt open in the sheet, and whose it is (a payment's receipt may be another child's than the one on screen). */
   const [receipt, setReceipt] = useState<{ id: string; no: string; childId: string } | null>(null)
+  /** A payment made before ZoCampus (no receipt number) open in the same sheet as its payment record. */
+  const [record, setRecord] = useState<PaymentRecordView | null>(null)
+  const { download, busyKey } = useReceiptDownload()
 
   // An order the app hadn't heard the end of when Fees opened (the app was closed or killed mid-payment): follow it.
   // A payment started here is followed from the moment its checkout is over (PayFeesSheet's onStarted), never while
@@ -58,13 +62,45 @@ export default function ParentFees() {
   const dayMonth = useCallback((iso: string) => formatDayMonth(parseISODate(iso), lang), [lang])
   const today = useFeesToday()
   const childId = child?.id
-  const openReceipt = useCallback(
-    (r: { id: string; no: string }) => childId && setReceipt({ ...r, childId }),
-    [childId],
+  const childName = child?.name ?? null
+  const className = account.data?.className ?? null
+  const targetOf = useCallback(
+    (doc: PaymentDoc): DownloadTarget | null => {
+      if (doc.kind === 'record') return { kind: 'record', payment: doc.payment, studentName: childName, className }
+      return childId ? { kind: 'receipt', childId, id: doc.id, no: doc.no } : null
+    },
+    [childId, childName, className],
+  )
+  const openDoc = useCallback(
+    (doc: PaymentDoc) => {
+      const target = targetOf(doc)
+      if (target?.kind === 'receipt') setReceipt({ id: target.id, no: target.no, childId: target.childId })
+      else if (target) setRecord(target)
+    },
+    [targetOf],
+  )
+  const downloadDoc = useCallback(
+    (doc: PaymentDoc) => {
+      const target = targetOf(doc)
+      if (target) void download(target)
+    },
+    [targetOf, download],
   )
   const renderPayment = useCallback<ListRenderItem<ApiAccountPayment>>(
-    ({ item }) => <FeesPaymentRow payment={item} dayMonth={dayMonth} onReceipt={openReceipt} />,
-    [dayMonth, openReceipt],
+    ({ item }) => {
+      const target = targetOf(paymentDoc(item))
+      return (
+        <FeesPaymentRow
+          payment={item}
+          dayMonth={dayMonth}
+          onOpen={openDoc}
+          onDownload={downloadDoc}
+          busy={!!target && busyKey === downloadKey(target)}
+          downloading={busyKey !== null}
+        />
+      )
+    },
+    [dayMonth, openDoc, downloadDoc, targetOf, busyKey],
   )
 
   const shown = child && account.data && account.status === 'success' ? account.data : null
@@ -115,7 +151,15 @@ export default function ParentFees() {
           }}
         />
       ) : null}
-      <ReceiptSheet childId={receipt?.childId ?? child?.id ?? ''} receipt={receipt} onClose={() => setReceipt(null)} />
+      <ReceiptSheet
+        childId={receipt?.childId ?? child?.id ?? ''}
+        receipt={receipt}
+        record={record}
+        onClose={() => {
+          setReceipt(null)
+          setRecord(null)
+        }}
+      />
     </>
   )
 
