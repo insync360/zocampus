@@ -118,6 +118,9 @@ export default {
   'native.learning.tab.homework': 'Homework',
   'native.learning.tab.marks': 'Marks',
   'native.learning.tab.timetable': 'Timetable',
+  // Parent redesign (Dec 2026): the line over the Learning title.
+  'native.learning.eyebrow': 'Academics',
+  'native.learning.eyebrowClass': 'Class {class}',
   'native.learning.hw.back': 'Back to homework',
   'native.learning.hw.loadingMore': 'Loading older homework…',
   'native.learning.hw.openFile': 'Open attachment: {name}',

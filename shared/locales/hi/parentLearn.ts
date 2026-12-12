@@ -113,6 +113,9 @@ const hi: Translation<typeof en> = {
   'native.learning.tab.homework': 'गृहकार्य',
   'native.learning.tab.marks': 'अंक',
   'native.learning.tab.timetable': 'समय-सारणी',
+  // Parent redesign (Dec 2026): the line over the Learning title.
+  'native.learning.eyebrow': 'पढ़ाई-लिखाई',
+  'native.learning.eyebrowClass': 'कक्षा {class}',
   'native.learning.hw.back': 'गृहकार्य सूची पर वापस',
   'native.learning.hw.loadingMore': 'पुराना गृहकार्य लोड हो रहा है…',
   'native.learning.hw.openFile': 'अटैचमेंट खोलें: {name}',

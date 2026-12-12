@@ -118,6 +118,9 @@ const te: Translation<typeof en> = {
   'native.learning.tab.homework': 'హోంవర్క్',
   'native.learning.tab.marks': 'మార్కులు',
   'native.learning.tab.timetable': 'టైమ్‌టేబుల్',
+  // Parent redesign (Dec 2026): the line over the Learning title.
+  'native.learning.eyebrow': 'విద్యా వివరాలు',
+  'native.learning.eyebrowClass': 'తరగతి {class}',
   'native.learning.hw.back': 'హోంవర్క్‌కు తిరిగి వెళ్ళండి',
   'native.learning.hw.loadingMore': 'పాత హోంవర్క్ లోడ్ అవుతోంది…',
   'native.learning.hw.openFile': 'అటాచ్‌మెంట్ తెరవండి: {name}',

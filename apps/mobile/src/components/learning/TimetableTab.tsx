@@ -11,11 +11,10 @@ import { useMe } from '../../data/me'
 import { useT } from '../../i18n'
 import { dateOfDay, istNow } from '../../learning/rules'
 import { usePrefs } from '../../store/prefs'
-import { colors, radii, sizes } from '../../theme'
-import { Card, EmptyState, Text, useRoleAccent } from '../../ui'
+import { pColors, pRadii, pShadow, pSizes, pSpace } from '../../parentTheme'
+import { Chip, GlassCard, PText, StatusPill } from '../../ui/parent'
 import { Loadable } from '../Loadable'
-import { UpdatedAt } from '../UpdatedAt'
-import { Pill } from './Pill'
+import { LearningEmpty, useLearningContent, useReportUpdatedAt, type LearningUpdatedAt } from '../parent/learningLayout'
 
 export interface SchoolNow {
   date: string
@@ -39,28 +38,26 @@ export function useSchoolNow(): SchoolNow {
   return now
 }
 
-export function TimetableTab({ child }: { child: Child }) {
+export function TimetableTab({ child, onUpdatedAt }: { child: Child; onUpdatedAt?: LearningUpdatedAt }) {
   const t = useT('parentLearn')
+  const content = useLearningContent()
   const today = useToday()
   const now = useSchoolNow()
   const query = useSectionTimetable(child.id, child.sectionId, today)
-  if (!child.sectionId) {
-    return (
-      <EmptyState
-        title={t('timetable.empty.title')}
-        description={t('native.learning.tt.noSection', { name: child.name })}
-      />
-    )
-  }
+  useReportUpdatedAt(onUpdatedAt, child.sectionId ? query.dataUpdatedAt : 0)
   return (
-    <Loadable status={query.status} error={query.error} retry={() => void query.refetch()}>
-      {query.data ? (
-        <ScrollView contentContainerStyle={styles.content}>
-          <UpdatedAt at={query.dataUpdatedAt} />
-          <TimetableWeek data={query.data} now={now} />
-        </ScrollView>
-      ) : null}
-    </Loadable>
+    <ScrollView contentContainerStyle={content}>
+      {!child.sectionId ? (
+        <LearningEmpty
+          title={t('timetable.empty.title')}
+          description={t('native.learning.tt.noSection', { name: child.name })}
+        />
+      ) : (
+        <Loadable status={query.status} error={query.error} retry={() => void query.refetch()}>
+          {query.data ? <TimetableWeek data={query.data} now={now} /> : null}
+        </Loadable>
+      )}
+    </ScrollView>
   )
 }
 
@@ -69,7 +66,6 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
   const t = useT('parentLearn')
   const c = useT('common')
   const lang = usePrefs((s) => s.language)
-  const accent = useRoleAccent()
   const monday = weekRange(now.date).from
   // A Sunday opens on next week's Monday; any other day opens on itself.
   const [week, setWeek] = useState<0 | 1>(now.weekday === 0 ? 1 : 0)
@@ -84,7 +80,7 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
   const current = date === now.date ? periodAt(data.bells, now.time) : null
 
   if (data.slots.length === 0) {
-    return <EmptyState title={t('timetable.empty.title')} description={t('timetable.empty.description')} />
+    return <LearningEmpty title={t('timetable.empty.title')} description={t('timetable.empty.description')} />
   }
 
   const subjectName = (id: string) => data.subjects.find((s) => s.id === id)?.name ?? ''
@@ -99,18 +95,13 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
     <View style={styles.block}>
       <View style={styles.weeks} accessibilityRole="radiogroup">
         {([0, 1] as const).map((w) => (
-          <Pressable
+          <Chip
             key={w}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: week === w }}
-            accessibilityLabel={w === 0 ? t('native.learning.tt.thisWeek') : t('native.learning.tt.nextWeek')}
+            role="radio"
+            selected={week === w}
+            label={w === 0 ? t('native.learning.tt.thisWeek') : t('native.learning.tt.nextWeek')}
             onPress={() => setWeek(w)}
-            style={[styles.week, week === w && { borderColor: accent }]}
-          >
-            <Text variant="label" tone={week === w ? 'accent' : 'ink3'} accent={accent}>
-              {w === 0 ? t('native.learning.tt.thisWeek') : t('native.learning.tt.nextWeek')}
-            </Text>
-          </Pressable>
+          />
         ))}
       </View>
 
@@ -130,16 +121,26 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
               accessibilityLabel={isToday ? `${label}, ${c('today')}` : label}
               accessibilityState={{ selected }}
               onPress={() => setDay(d)}
-              style={[styles.day, selected && { backgroundColor: accent, borderColor: accent }]}
+              style={[styles.day, selected ? styles.daySelected : [styles.dayOff, pShadow.soft]]}
             >
-              <Text variant="caption" weight="bold" tone={selected ? 'onAccent' : 'ink2'}>
+              <PText
+                variant="labelSm"
+                style={{ color: selected ? pColors.inverseOnSurface : pColors.onSurfaceVariant }}
+              >
                 {weekdayName(d, 'short', lang)}
-              </Text>
-              <Text variant="label" weight="bold" tone={selected ? 'onAccent' : 'ink'}>
+              </PText>
+              <PText
+                variant="labelLg"
+                tabular
+                style={{ color: selected ? pColors.inverseOnSurface : pColors.onSurface }}
+              >
                 {Number(iso.slice(8, 10))}
-              </Text>
+              </PText>
               {isToday ? (
-                <View style={[styles.dot, { backgroundColor: selected ? colors.paper : accent }]} accessible={false} />
+                <View
+                  style={[styles.dot, { backgroundColor: selected ? pColors.inverseOnSurface : pColors.primary }]}
+                  accessible={false}
+                />
               ) : null}
             </Pressable>
           )
@@ -147,7 +148,7 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
       </View>
 
       {slots.length === 0 ? (
-        <EmptyState
+        <LearningEmpty
           title={t('native.learning.tt.none', { day: weekdayName(day, 'long', lang) })}
           description={t('native.learning.tt.noneBody')}
         />
@@ -166,7 +167,7 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
           const end = s.endTime || data.bells.find((b) => b.period === s.period)?.endTime
           const time = start && end ? `${formatTime(start)} – ${formatTime(end)}` : ''
           return (
-            <Card key={s.id} style={[styles.period, isNow && { borderColor: accent, borderWidth: 2 }]}>
+            <GlassCard key={s.id} style={[styles.period, isNow && styles.periodNow]}>
               <View
                 accessible
                 accessibilityLabel={
@@ -176,19 +177,28 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
                 }
                 style={styles.periodBody}
               >
-                <View style={styles.line}>
-                  <Text variant="caption" weight="bold" tone="ink3" style={styles.grow}>
-                    {t('native.learning.tt.period', { n: s.period })}
-                    {time ? ` · ${time}` : ''}
-                  </Text>
-                  {isNow ? <Pill variant="good" label={c('now')} /> : null}
+                <View style={styles.time}>
+                  <PText variant="label" tone="primary" tabular>
+                    {start ? formatTime(start) : ''}
+                  </PText>
+                  {end ? (
+                    <PText variant="labelSm" tone="variant" tabular>
+                      {formatTime(end)}
+                    </PText>
+                  ) : null}
                 </View>
-                <Text variant="heading">{subject}</Text>
-                <Text variant="body" tone="ink2">
-                  {[teacher, roomText].filter(Boolean).join(' · ')}
-                </Text>
+                <View style={styles.grow}>
+                  <PText variant="title">{subject}</PText>
+                  <PText variant="bodySm" tone="variant">
+                    {[teacher, roomText].filter(Boolean).join(' · ')}
+                  </PText>
+                </View>
+                <View style={styles.pills}>
+                  {isNow ? <StatusPill tone="good" dot label={c('now')} /> : null}
+                  <StatusPill tone="neutral" label={t('native.learning.tt.period', { n: s.period })} />
+                </View>
               </View>
-            </Card>
+            </GlassCard>
           )
         })
       )}
@@ -197,32 +207,25 @@ export function TimetableWeek({ data, now }: { data: SectionTimetable; now: Scho
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 12, paddingBottom: 24 },
-  block: { gap: 12 },
-  weeks: { flexDirection: 'row', gap: 8 },
-  week: {
-    minHeight: sizes.control,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: radii.control,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.paper,
-  },
-  days: { flexDirection: 'row', gap: 6 },
+  block: { gap: pSpace.md },
+  weeks: { flexDirection: 'row', flexWrap: 'wrap', gap: pSpace.sm },
+  days: { flexDirection: 'row', gap: pSpace.xs },
   day: {
     flex: 1,
-    minHeight: sizes.control + 8,
+    minHeight: pSizes.control + 12,
+    paddingVertical: pSpace.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.control,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.paper,
+    gap: 2,
+    borderRadius: pRadii.xl,
   },
-  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 2 },
-  period: { padding: 12 },
-  periodBody: { gap: 2 },
-  line: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  grow: { flexGrow: 1, flexShrink: 1 },
+  daySelected: { backgroundColor: pColors.inverseSurface },
+  dayOff: { backgroundColor: pColors.surfaceContainerLowest },
+  dot: { width: 5, height: 5, borderRadius: 3 },
+  period: { padding: pSpace.lg },
+  periodNow: { borderWidth: 2, borderColor: pColors.primary },
+  periodBody: { flexDirection: 'row', alignItems: 'center', gap: pSpace.md },
+  time: { minWidth: 64, gap: 2 },
+  grow: { flex: 1, gap: 2 },
+  pills: { alignItems: 'flex-end', gap: pSpace.xs },
 })

@@ -113,6 +113,9 @@ const kn: Translation<typeof en> = {
   'native.learning.tab.homework': 'ಮನೆಗೆಲಸ',
   'native.learning.tab.marks': 'ಅಂಕಗಳು',
   'native.learning.tab.timetable': 'ವೇಳಾಪಟ್ಟಿ',
+  // Parent redesign (Dec 2026): the line over the Learning title.
+  'native.learning.eyebrow': 'ಶೈಕ್ಷಣಿಕ',
+  'native.learning.eyebrowClass': 'ತರಗತಿ {class}',
   'native.learning.hw.back': 'ಮನೆಗೆಲಸ ಪಟ್ಟಿಗೆ ಹಿಂತಿರುಗಿ',
   'native.learning.hw.loadingMore': 'ಹಳೆಯ ಮನೆಗೆಲಸ ಲೋಡ್ ಆಗುತ್ತಿದೆ…',
   'native.learning.hw.openFile': 'ಲಗತ್ತು ತೆರೆಯಿರಿ: {name}',
