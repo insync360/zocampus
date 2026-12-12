@@ -32,7 +32,8 @@ import {
 import { useScript, useT } from '../../../../src/i18n'
 import { usePrefs } from '../../../../src/store/prefs'
 import { colors, fontFamily, radii, sizes } from '../../../../src/theme'
-import { Button, Card, Screen, Sheet, Text, useToast } from '../../../../src/ui'
+import { Button, Card, Sheet, Text, useToast } from '../../../../src/ui'
+import { PScreen } from '../../../../src/ui/parent'
 
 function day(iso: string, lang: 'en' | 'hi' | 'kn' | 'te'): string {
   return formatDate(new Date(iso), { year: true, lang })
@@ -445,7 +446,7 @@ export default function ParentPrivacy() {
   const ownPurposes = me?.purposes.filter((p) => !isChildPurpose(p)) ?? []
 
   return (
-    <Screen>
+    <PScreen gap={16}>
       <Button tone="secondary" label={native('native.more.back')} onPress={back} />
       <Text variant="title" accessibilityRole="header">
         {t('title')}
@@ -560,7 +561,7 @@ export default function ParentPrivacy() {
           </>
         ) : null}
       </Loadable>
-    </Screen>
+    </PScreen>
   )
 }
 

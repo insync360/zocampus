@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { attendanceBand, attendancePercent, DAY_META, leaveCoveringDay, yearStartOf } from '@shared/attendance-office'
 import { formatDate, formatMonthYear, monthName, parseISODate } from '@shared/format'
 import { ApplyLeaveSheet } from '../../../src/components/ApplyLeaveSheet'
-import { ChildSwitcher } from '../../../src/components/ChildSwitcher'
+import { ParentHeader } from '../../../src/components/parent/ParentHeader'
 import { DayDetail } from '../../../src/components/DayDetail'
 import { useDayLabel } from '../../../src/components/dayKind'
 import { Loadable, type LoadStatus } from '../../../src/components/Loadable'
@@ -24,7 +24,8 @@ import { addDays, useSchoolToday } from '../../../src/data/today'
 import { useT } from '../../../src/i18n'
 import { usePrefs } from '../../../src/store/prefs'
 import { colors, radii, sizes } from '../../../src/theme'
-import { Button, Card, EmptyState, ListRow, Screen, Text, useRoleAccent } from '../../../src/ui'
+import { Button, Card, EmptyState, ListRow, Text, useRoleAccent } from '../../../src/ui'
+import { PScreen } from '../../../src/ui/parent'
 
 function combine(...statuses: LoadStatus[]): LoadStatus {
   if (statuses.includes('error')) return 'error'
@@ -41,12 +42,11 @@ export default function ParentAttendance() {
   const today = useSchoolToday()
 
   return (
-    <Screen>
+    <PScreen header={<ParentHeader />}>
       <View style={styles.header}>
         <Text variant="title" accessibilityRole="header" style={styles.title}>
           {c('attendance')}
         </Text>
-        <ChildSwitcher />
       </View>
       <Loadable status={today ? childrenStatus : 'pending'} retry={retryChildren}>
         {child && today ? (
@@ -55,7 +55,7 @@ export default function ParentAttendance() {
           <EmptyState title={t('noChild.title')} description={t('noChild.description')} />
         )}
       </Loadable>
-    </Screen>
+    </PScreen>
   )
 }
 

@@ -1,22 +1,35 @@
 import * as WebBrowser from 'expo-web-browser'
 import { router } from 'expo-router'
-import { ChevronRight } from 'lucide-react-native'
 import { useState } from 'react'
-import { View } from 'react-native'
-import { LanguageSwitch } from '../../../src/components/LanguageSwitch'
+import { StyleSheet, View } from 'react-native'
 import { Loadable } from '../../../src/components/Loadable'
 import { VersionRow } from '../../../src/components/VersionRow'
-import { useChildren } from '../../../src/data/children'
+import { useChildren, useSelectedChild } from '../../../src/data/children'
 import { useMe } from '../../../src/data/me'
 import { useT } from '../../../src/i18n'
 import { LockSetting } from '../../../src/lock/LockSetting'
+import { pSpace } from '../../../src/parentTheme'
 import { schoolWebAddress, signOut } from '../../../src/session'
 import { usePrefs } from '../../../src/store/prefs'
-import { colors } from '../../../src/theme'
-import { Button, Card, ListRow, Screen, Text, useToast } from '../../../src/ui'
+import { useToast } from '../../../src/ui'
+import {
+  Avatar,
+  GlassCard,
+  LanguagePills,
+  PBackHeader,
+  PButton,
+  PListRow,
+  PScreen,
+  PText,
+  StatusPill,
+} from '../../../src/ui/parent'
 
-/** More: the parent's details, children, language, Privacy, Help, the app version and sign-out. */
-export default function ParentMore() {
+/**
+ * Profile & settings (profile_settings), opened from the header's avatar. It replaced the More tab and keeps the same
+ * route (/more) and everything More had: the parent's details, the children (now one tap to switch), language, unlock
+ * with fingerprint or face, My data and privacy, Help, sign-out and the app version.
+ */
+export default function ParentProfile() {
   const shell = useT('shell')
   const t = useT('auth')
   const privacy = useT('privacy')
@@ -24,6 +37,7 @@ export default function ParentMore() {
   const school = usePrefs((s) => s.school)
   const me = useMe()
   const { children, status: childrenStatus, retry } = useChildren()
+  const { child: selected, select } = useSelectedChild()
   const [leaving, setLeaving] = useState(false)
 
   async function leave() {
@@ -40,74 +54,96 @@ export default function ParentMore() {
   const openHelp = () => {
     if (school) void WebBrowser.openBrowserAsync(`${schoolWebAddress(school.subdomain)}/help`)
   }
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/(parent)'))
 
   return (
-    <Screen>
-      <Text variant="title" accessibilityRole="header">
-        {shell('nav.more')}
-      </Text>
-      {school ? (
-        <Text variant="label" tone="ink3">
-          {school.name}
-        </Text>
-      ) : null}
-
-      <Card style={{ gap: 4 }}>
-        <Text variant="heading" accessibilityRole="header">
-          {shell('native.more.profile')}
-        </Text>
-        <Loadable status={me.status} error={me.error} retry={() => void me.refetch()}>
-          {me.data ? (
-            <>
-              <Text variant="body" weight="semibold">
-                {me.data.user.name}
-              </Text>
-              <Text variant="body" tone="ink2">
-                {`${shell('native.more.phone')}: ${me.data.user.phone ?? shell('native.more.noPhone')}`}
-              </Text>
-            </>
+    <PScreen header={<PBackHeader title={shell('native.parent.profileTitle')} onBack={back} />}>
+      <GlassCard style={styles.identity}>
+        <Avatar name={me.data?.user.name ?? ''} size={64} />
+        <View style={styles.grow}>
+          {school ? (
+            <PText variant="labelSm" tone="primary">
+              {school.name}
+            </PText>
           ) : null}
-        </Loadable>
-      </Card>
+          <Loadable status={me.status} error={me.error} retry={() => void me.refetch()}>
+            {me.data ? (
+              <>
+                <PText variant="headline" accessibilityRole="header">
+                  {me.data.user.name}
+                </PText>
+                <PText variant="bodySm" tone="variant" tabular>
+                  {`${shell('native.more.phone')}: ${me.data.user.phone ?? shell('native.more.noPhone')}`}
+                </PText>
+              </>
+            ) : null}
+          </Loadable>
+        </View>
+      </GlassCard>
 
-      <Card style={{ gap: 4 }}>
-        <Text variant="heading" accessibilityRole="header">
+      <GlassCard style={styles.section}>
+        <PText variant="titleLg" accessibilityRole="header">
           {shell('native.more.children')}
-        </Text>
+        </PText>
         <Loadable status={childrenStatus} retry={retry}>
           {children.length === 0 ? (
-            <Text variant="body" tone="ink2">
+            <PText variant="body" tone="variant">
               {shell('native.more.noChildren')}
-            </Text>
+            </PText>
           ) : (
-            children.map((c) => <ListRow key={c.id} title={c.name} subtitle={c.sectionLabel ?? c.admissionNo} />)
+            <View style={styles.list}>
+              {children.map((c) => {
+                const active = c.id === selected?.id
+                const subtitle = c.sectionLabel ?? c.admissionNo
+                const pill = active ? shell('selected') : shell('native.parent.switchChild')
+                return (
+                  <PListRow
+                    key={c.id}
+                    look="tile"
+                    title={c.name}
+                    subtitle={subtitle}
+                    leading={<Avatar name={c.name} size={40} />}
+                    trailing={<StatusPill tone={active ? 'good' : 'info'} label={pill} />}
+                    accessibilityLabel={`${c.name}, ${subtitle}, ${pill}`}
+                    onPress={active || children.length < 2 ? undefined : () => select(c.id)}
+                  />
+                )
+              })}
+            </View>
           )}
         </Loadable>
-      </Card>
+      </GlassCard>
 
-      <View style={{ gap: 8 }}>
-        <Text variant="label">{t('app.language')}</Text>
-        <LanguageSwitch />
-      </View>
+      <GlassCard style={styles.section}>
+        <PText variant="titleLg" accessibilityRole="header">
+          {t('app.language')}
+        </PText>
+        <LanguagePills />
+      </GlassCard>
 
-      <Card style={{ paddingVertical: 4 }}>
+      <GlassCard style={styles.links}>
         <LockSetting />
-        <ListRow
+        <PListRow
           title={privacy('menu.myData')}
           subtitle={shell('native.more.privacyHint')}
-          trailing={<ChevronRight color={colors.ink3} size={20} />}
           onPress={() => router.push('/(parent)/more/privacy')}
         />
-        <ListRow
-          title={privacy('help.title')}
-          subtitle={shell('native.more.helpHint')}
-          trailing={<ChevronRight color={colors.ink3} size={20} />}
-          onPress={openHelp}
-        />
-      </Card>
+        <PListRow title={privacy('help.title')} subtitle={shell('native.more.helpHint')} onPress={openHelp} />
+      </GlassCard>
 
-      <VersionRow />
-      <Button tone="secondary" label={t('app.signOut')} loading={leaving} onPress={() => void leave()} />
-    </Screen>
+      <View style={styles.footer}>
+        <PButton tone="danger" label={t('app.signOut')} loading={leaving} onPress={() => void leave()} />
+        <VersionRow />
+      </View>
+    </PScreen>
   )
 }
+
+const styles = StyleSheet.create({
+  identity: { flexDirection: 'row', alignItems: 'center', gap: pSpace.lg },
+  grow: { flex: 1, minWidth: 0, gap: 2 },
+  section: { gap: pSpace.md },
+  list: { gap: pSpace.md },
+  links: { gap: pSpace.xs, paddingVertical: pSpace.md },
+  footer: { alignItems: 'center', gap: pSpace.md, paddingTop: pSpace.sm },
+})

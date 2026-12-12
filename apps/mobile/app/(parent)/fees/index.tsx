@@ -7,7 +7,7 @@ import type { ApiFeeAccount, ApiFeeAccountInstalment, ApiAccountPayment } from '
 import type { OnlinePayConfig } from '@shared/fee-online'
 import { rupeesOfPaise } from '@shared/fee-ledger'
 import { formatDayMonth, formatTime, parseISODate } from '@shared/format'
-import { ChildSwitcher } from '../../../src/components/ChildSwitcher'
+import { ParentHeader } from '../../../src/components/parent/ParentHeader'
 import { Loadable } from '../../../src/components/Loadable'
 import { PayFeesSheet, PaymentStatusCard } from '../../../src/components/PayFeesSheet'
 import { ReceiptSheet } from '../../../src/components/ReceiptSheet'
@@ -27,7 +27,8 @@ import { useNewPaymentBlocked, useOrderStatus, type StartedPayment } from '../..
 import { useT, type TFunction } from '../../../src/i18n'
 import { usePrefs, usePrefsHydrated } from '../../../src/store/prefs'
 import { colors, modules, radii, sizes, status as statusColors } from '../../../src/theme'
-import { Button, Card, EmptyState, ListScreen, Text } from '../../../src/ui'
+import { Button, Card, EmptyState, Text } from '../../../src/ui'
+import { PListScreen } from '../../../src/ui/parent'
 
 export default function ParentFees() {
   const t = useT('parentCore')
@@ -82,7 +83,6 @@ export default function ParentFees() {
       <Text variant="title" accessibilityRole="header" style={styles.title}>
         {c('fees')}
       </Text>
-      <ChildSwitcher />
     </View>
   )
   const followingCard = following ? (
@@ -122,7 +122,8 @@ export default function ParentFees() {
   // empty and the loading, error or "not available" state sits under the header.
   const shown = child && account.data && account.status === 'success' ? account.data : null
   return (
-    <ListScreen
+    <PListScreen
+      header={<ParentHeader />}
       data={shown ? activePayments(shown) : NO_PAYMENTS}
       keyExtractor={paymentId}
       renderItem={renderPayment}
@@ -182,7 +183,7 @@ export default function ParentFees() {
       }
     >
       {sheets}
-    </ListScreen>
+    </PListScreen>
   )
 }
 

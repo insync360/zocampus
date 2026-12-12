@@ -125,6 +125,12 @@ const kn: Translation<typeof EN> = {
   'app.signIn.staffHint': 'ಶಿಕ್ಷಕರು, ಪ್ರಾಂಶುಪಾಲರು ಮತ್ತು ಇತರ ಸಿಬ್ಬಂದಿ ತಮ್ಮ ಪಾಸ್‌ವರ್ಡ್‌ನಿಂದ ಸೈನ್ ಇನ್ ಮಾಡುತ್ತಾರೆ.',
   'app.signIn.back': 'ಹಿಂದೆ',
   'app.otp.title': 'ಕೋಡ್ ನಮೂದಿಸಿ',
+  // Parent redesign (Dec 2026): the sign-in screens.
+  'app.signIn.welcome': 'ಮತ್ತೆ ಸ್ವಾಗತ',
+  'app.signIn.parentTitle': 'ಪೋಷಕರು ಅಥವಾ ರಕ್ಷಕರು',
+  'app.signIn.staffTitle': 'ಶಾಲಾ ಸಿಬ್ಬಂದಿ',
+  'app.signIn.parentHeading': 'ಪೋಷಕರ ಸೈನ್ ಇನ್',
+  'app.signIn.staffHeading': 'ಸಿಬ್ಬಂದಿ ಸೈನ್ ಇನ್',
   'app.desk.title': 'ZoCampus ಅನ್ನು ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಬಳಸಿ',
   'app.desk.body':
     'ಶಾಲೆ: {school} · ನಿಮ್ಮ ಪಾತ್ರ ಶಾಲಾ ಕಚೇರಿಗಾಗಿ ಇದೆ. ಕಂಪ್ಯೂಟರ್‌ನ ವೆಬ್ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ZoCampus ಅನ್ನು ಈ ವಿಳಾಸದಲ್ಲಿ ತೆರೆಯಿರಿ:',

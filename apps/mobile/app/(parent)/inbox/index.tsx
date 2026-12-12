@@ -6,7 +6,7 @@
 import { useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View, type ListRenderItem } from 'react-native'
-import { ChildSwitcher } from '../../../src/components/ChildSwitcher'
+import { ParentHeader } from '../../../src/components/parent/ParentHeader'
 import { CalendarTab } from '../../../src/components/inbox/CalendarTab'
 import { CircularDetail } from '../../../src/components/inbox/CircularDetail'
 import { CircularRow, CircularsCount } from '../../../src/components/inbox/CircularsTab'
@@ -27,7 +27,8 @@ import {
   useThreads,
 } from '../../../src/data/inboxThreads'
 import { useT } from '../../../src/i18n'
-import { EmptyState, ListScreen, Screen, Tabs, Text, useToast } from '../../../src/ui'
+import { EmptyState, Tabs, Text, useToast } from '../../../src/ui'
+import { PListScreen, PScreen } from '../../../src/ui/parent'
 import type { ApiInboxCircular } from '@shared/circulars'
 
 const INBOX_TABS = ['circulars', 'messages', 'queries', 'calendar'] as const
@@ -96,19 +97,18 @@ export default function ParentInbox() {
       <Text variant="title" accessibilityRole="header" style={styles.title}>
         {t('title')}
       </Text>
-      <ChildSwitcher />
     </View>
   )
   // The body owns the screen once a child is in: its circulars are a virtualised list with this header above them.
   if (status === 'ready' && child)
     return <InboxBody top={top} child={child} tab={tab} setTab={setTab} detail={shown} open={open} back={back} />
   return (
-    <Screen>
+    <PScreen header={<ParentHeader />}>
       {top}
       <Loadable status={status} retry={retry}>
         <EmptyState title={t('noChildren.title')} description={t('noChildren.description')} />
       </Loadable>
-    </Screen>
+    </PScreen>
   )
 }
 
@@ -162,7 +162,8 @@ function InboxBody({ top, child, tab, setTab, detail, open, back }: BodyProps) {
   // rows; every other tab's content sits above an empty list.
   const listing = !detail && tab === 'circulars' && circulars.status === 'success' && mine.length > 0
   return (
-    <ListScreen
+    <PListScreen
+      header={<ParentHeader />}
       data={listing ? mine : NO_CIRCULARS}
       keyExtractor={circularId}
       renderItem={renderCircular}

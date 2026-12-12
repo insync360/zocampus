@@ -52,10 +52,8 @@ const hi: Translation<typeof en> = {
   'year.archived': 'संग्रहित',
   'year.upcoming': 'शुरू नहीं हुआ',
   'year.past': 'पिछला वर्ष',
-  'yearBanner.archived':
-    '{year} संग्रहित है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए {current} पर जाएँ।',
-  'yearBanner.past':
-    '{year} पिछला वर्ष है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए {current} पर जाएँ।',
+  'yearBanner.archived': '{year} संग्रहित है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए {current} पर जाएँ।',
+  'yearBanner.past': '{year} पिछला वर्ष है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए {current} पर जाएँ।',
   'yearBanner.upcoming':
     'आप {year} की तैयारी कर रहे हैं। यह वर्ष अभी शुरू नहीं हुआ है: केवल इसकी तैयारी (नए प्रवेश और छात्रों की कक्षाएँ, शुल्क संरचना, समय-सारणी, छुट्टियाँ) बदली जा सकती है।',
   'yearBanner.other': 'आप {year} देख रहे हैं।',
@@ -65,8 +63,7 @@ const hi: Translation<typeof en> = {
   'yearLock.upcoming': '{year} अभी शुरू नहीं हुआ है: यह वर्ष शुरू होने पर किया जा सकता है।',
   'yearLock.archivedNoCurrent': '{year} संग्रहित है। बदलाव के लिए चालू वर्ष पर जाएँ।',
   'yearLock.archived': '{year} संग्रहित है। बदलाव के लिए {current} पर जाएँ।',
-  'yearBanner.archivedNoCurrent':
-    '{year} संग्रहित है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए चालू वर्ष पर जाएँ।',
+  'yearBanner.archivedNoCurrent': '{year} संग्रहित है: आप देख सकते हैं, बदल नहीं सकते। शुल्क लेने या बदलाव के लिए चालू वर्ष पर जाएँ।',
 
   searchLabel: 'खोजें',
   searchParent: 'रसीदें और शिक्षक खोजें',
@@ -146,8 +143,7 @@ const hi: Translation<typeof en> = {
   'install.title': 'सूचनाओं के लिए ऐप इंस्टॉल करें',
   'install.body': 'ऐप बंद होने पर भी इस डिवाइस पर अनुपस्थिति की सूचना और नोटिस पाएँ।',
   'install.button': 'ऐप इंस्टॉल करें',
-  'install.iosBody':
-    'iPhone पर: शेयर पर टैप करें, फिर “होम स्क्रीन में जोड़ें” चुनें। फिर सूचनाएँ पाने के लिए होम स्क्रीन से ऐप खोलें।',
+  'install.iosBody': 'iPhone पर: शेयर पर टैप करें, फिर “होम स्क्रीन में जोड़ें” चुनें। फिर सूचनाएँ पाने के लिए होम स्क्रीन से ऐप खोलें।',
   'install.dismiss': 'बंद करें',
   'install.staffBody': 'ऐप बंद होने पर भी इस डिवाइस पर स्कूल की सूचनाएँ पाएँ।',
   'install.playBody': 'ऐप बंद होने पर भी फ़ोन पर सूचनाएँ पाने के लिए Google Play से {app} ऐप लें।',
@@ -207,6 +203,13 @@ const hi: Translation<typeof en> = {
   'native.more.version': 'संस्करण {version}',
   'native.more.back': 'वापस',
   'native.more.offline': 'इसके लिए इंटरनेट चाहिए। इंटरनेट आने पर फिर कोशिश करें।',
+  // Parent redesign (Dec 2026): the tab header and Profile & settings.
+  'native.parent.greeting.morning': 'सुप्रभात',
+  'native.parent.greeting.afternoon': 'नमस्कार',
+  'native.parent.greeting.evening': 'शुभ संध्या',
+  'native.parent.profileTitle': 'प्रोफ़ाइल और सेटिंग्स',
+  'native.parent.switchChild': 'बदलें',
+  'native.parent.applyLeaveFor': '{child} के लिए छुट्टी का आवेदन',
   'native.lock.title': 'ZoCampus लॉक है',
   'native.lock.hint': 'ऐप खोलने के लिए अपनी फ़िंगरप्रिंट, चेहरे, या फ़ोन के पिन या पैटर्न का इस्तेमाल करें।',
   'native.lock.prompt': 'ZoCampus अनलॉक करें',
@@ -216,8 +219,7 @@ const hi: Translation<typeof en> = {
   'native.lock.setting': 'फ़िंगरप्रिंट या चेहरे से अनलॉक करें',
   'native.lock.settingHint': 'ऐप खोलते समय फ़िंगरप्रिंट, चेहरा या फ़ोन का पिन माँगें।',
   'native.lock.notOn': 'फ़िंगरप्रिंट या चेहरे से अनलॉक चालू नहीं हुआ।',
-  'native.lock.turnedOff':
-    'फ़िंगरप्रिंट या चेहरे से अनलॉक बंद कर दिया गया। इस फ़ोन में कोई फ़िंगरप्रिंट या चेहरा सेट नहीं है।',
+  'native.lock.turnedOff': 'फ़िंगरप्रिंट या चेहरे से अनलॉक बंद कर दिया गया। इस फ़ोन में कोई फ़िंगरप्रिंट या चेहरा सेट नहीं है।',
   'native.links.otherSchool.title': 'दूसरे स्कूल का लिंक',
   'native.links.otherSchool.body': 'यह लिंक {school} के लिए है। आप {current} में साइन इन हैं।',
   'native.links.otherSchool.open': 'ब्राउज़र में खोलें',

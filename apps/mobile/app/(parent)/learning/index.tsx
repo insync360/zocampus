@@ -4,14 +4,15 @@
 import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { ChildSwitcher } from '../../../src/components/ChildSwitcher'
+import { ParentHeader } from '../../../src/components/parent/ParentHeader'
 import { HomeworkTab } from '../../../src/components/learning/HomeworkTab'
 import { MarksTab } from '../../../src/components/learning/MarksTab'
 import { TimetableTab } from '../../../src/components/learning/TimetableTab'
 import { Loadable } from '../../../src/components/Loadable'
 import { useSelectedChild, useChildren } from '../../../src/data/children'
 import { useT } from '../../../src/i18n'
-import { EmptyState, Screen, Tabs, Text } from '../../../src/ui'
+import { EmptyState, Tabs } from '../../../src/ui'
+import { PScreen } from '../../../src/ui/parent'
 
 type LearningTab = 'homework' | 'marks' | 'timetable'
 const TABS: readonly LearningTab[] = ['homework', 'marks', 'timetable']
@@ -24,7 +25,6 @@ const tabOf = (value: string | string[] | undefined): LearningTab => {
 }
 
 export default function ParentLearning() {
-  const shell = useT('shell')
   const t = useT('parentLearn')
   const params = useLocalSearchParams<{ tab?: string | string[]; hw?: string | string[]; exam?: string | string[] }>()
   const { status, retry } = useChildren()
@@ -52,13 +52,7 @@ export default function ParentLearning() {
   const openHw = hw && hw !== spentHw ? hw : null
 
   return (
-    <Screen scroll={false}>
-      <View style={styles.header}>
-        <Text variant="title" accessibilityRole="header" style={styles.title}>
-          {shell('nav.learning')}
-        </Text>
-        <ChildSwitcher />
-      </View>
+    <PScreen scroll={false} header={<ParentHeader />}>
       <Loadable status={status} retry={retry}>
         {child ? (
           <View style={styles.body}>
@@ -79,13 +73,11 @@ export default function ParentLearning() {
           <EmptyState title={t('noChildren.title')} description={t('noChildren.description')} />
         )}
       </Loadable>
-    </Screen>
+    </PScreen>
   )
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  title: { flexShrink: 1 },
   body: { flex: 1, gap: 12 },
   pane: { flex: 1 },
 })

@@ -1,12 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { OTP_RESEND_SECONDS } from '@shared/auth'
 import { publicApi } from '../../src/api/client'
 import { authErrorMessage } from '../../src/errors'
 import { useT } from '../../src/i18n'
 import { completeSignIn } from '../../src/session'
-import { Button, Card, Screen, Text, TextField, useToast } from '../../src/ui'
+import { pSpace } from '../../src/parentTheme'
+import { useToast } from '../../src/ui'
+import { GlassCard, PButton, PScreen, PText, PTextField } from '../../src/ui/parent'
 
 export default function Otp() {
   const t = useT('auth')
@@ -50,17 +52,17 @@ export default function Otp() {
   }
 
   return (
-    <Screen>
-      <View style={{ gap: 4 }}>
-        <Text variant="title" accessibilityRole="header">
+    <PScreen>
+      <View style={styles.greeting}>
+        <PText variant="display" accessibilityRole="header">
           {t('app.otp.title')}
-        </Text>
-        <Text variant="body" tone="ink2">
+        </PText>
+        <PText variant="bodyLg" tone="variant">
           {t('parent.codeSent', { phone })}
-        </Text>
+        </PText>
       </View>
-      <Card style={{ gap: 16 }}>
-        <TextField
+      <GlassCard style={styles.form}>
+        <PTextField
           label={t('parent.codeLabel')}
           value={code}
           onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
@@ -72,16 +74,25 @@ export default function Otp() {
           error={error}
           onSubmitEditing={() => void verify()}
         />
-        <Button label={t('parent.verify')} loading={busy} onPress={() => void verify()} />
-        {wait > 0 ? (
-          <Text variant="caption" tone="ink3" accessibilityLiveRegion="polite">
-            {t('parent.resendIn', { seconds: wait })}
-          </Text>
-        ) : (
-          <Button tone="secondary" label={t('parent.resend')} onPress={() => void resend()} />
-        )}
-        <Button tone="secondary" label={t('parent.changeNumber')} onPress={() => router.back()} />
-      </Card>
-    </Screen>
+        <View style={styles.buttons}>
+          <PButton label={t('parent.verify')} loading={busy} onPress={() => void verify()} />
+          {wait > 0 ? (
+            <PText variant="bodySm" tone="variant" accessibilityLiveRegion="polite" style={styles.wait}>
+              {t('parent.resendIn', { seconds: wait })}
+            </PText>
+          ) : (
+            <PButton tone="secondary" label={t('parent.resend')} onPress={() => void resend()} />
+          )}
+          <PButton tone="secondary" label={t('parent.changeNumber')} onPress={() => router.back()} />
+        </View>
+      </GlassCard>
+    </PScreen>
   )
 }
+
+const styles = StyleSheet.create({
+  greeting: { gap: pSpace.sm, paddingTop: pSpace.xl },
+  form: { gap: pSpace.lg },
+  buttons: { gap: pSpace.sm, paddingTop: pSpace.xs },
+  wait: { textAlign: 'center', paddingVertical: pSpace.sm },
+})

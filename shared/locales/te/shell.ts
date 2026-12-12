@@ -54,10 +54,8 @@ const te: Translation<typeof en> = {
   'year.archived': 'ఆర్కైవ్ చేయబడింది',
   'year.upcoming': 'ఇంకా ప్రారంభం కాలేదు',
   'year.past': 'గత సంవత్సరం',
-  'yearBanner.archived':
-    '{year} ఆర్కైవ్ చేయబడింది: మీరు చూడగలరు, మార్చలేరు. ఫీజు వసూలు చేయడానికి లేదా మార్చడానికి {current} కి మారండి.',
-  'yearBanner.past':
-    '{year} గత సంవత్సరం: మీరు చూడగలరు, మార్చలేరు. ఫీజు వసూలు చేయడానికి లేదా మార్చడానికి {current} కి మారండి.',
+  'yearBanner.archived': '{year} ఆర్కైవ్ చేయబడింది: మీరు చూడగలరు, మార్చలేరు. ఫీజు వసూలు చేయడానికి లేదా మార్చడానికి {current} కి మారండి.',
+  'yearBanner.past': '{year} గత సంవత్సరం: మీరు చూడగలరు, మార్చలేరు. ఫీజు వసూలు చేయడానికి లేదా మార్చడానికి {current} కి మారండి.',
   'yearBanner.upcoming':
     'మీరు {year} ని సిద్ధం చేస్తున్నారు. ఇది ఇంకా ప్రారంభం కాలేదు: దీని సెటప్ (కొత్త అడ్మిషన్లు, విద్యార్థుల తరగతులు, ఫీజు నిర్మాణం, టైమ్‌టేబుల్, సెలవులు) మాత్రమే మార్చవచ్చు.',
   'yearBanner.other': 'మీరు {year} చూస్తున్నారు.',
@@ -124,8 +122,7 @@ const te: Translation<typeof en> = {
   // month the notice carries ("2026-09" → "September 2026"). Never an amount.
   'notice.payslip': '{monthName} నెల మీ పేస్లిప్ సిద్ధంగా ఉంది',
   'notice.supportRequest': 'ZoCampus సపోర్ట్ బృందం మీ స్కూల్ వివరాలు చూడటానికి అనుమతి కోరుతోంది: {name}',
-  'notice.supportBreakGlass':
-    'ZoCampus సపోర్ట్ బృందం ఆమోదం కోసం ఆగకుండా మీ స్కూల్‌కు చూడటానికి-మాత్రమే యాక్సెస్ తెరిచింది: {name}',
+  'notice.supportBreakGlass': 'ZoCampus సపోర్ట్ బృందం ఆమోదం కోసం ఆగకుండా మీ స్కూల్‌కు చూడటానికి-మాత్రమే యాక్సెస్ తెరిచింది: {name}',
   'notice.ticketReply': 'ZoCampus సపోర్ట్ టికెట్ {number} కి సమాధానం ఇచ్చింది',
   'notice.ticketResolved': 'టికెట్ {number} పరిష్కరించబడినట్లు గుర్తించబడింది',
   'notice.admissionsAssigned': 'కలవాల్సిన కొత్త కుటుంబాలు: {count}',
@@ -135,8 +132,7 @@ const te: Translation<typeof en> = {
 
   language: 'భాష',
   languageSet: 'భాష మార్చబడింది: {language}',
-  consoleEnglish:
-    'కన్సోల్ ప్రస్తుతానికి ఇంగ్లీష్‌లోనే ఉంటుంది. మీ ఎంపిక తల్లిదండ్రులు, సిబ్బంది పోర్టల్‌లకు వర్తిస్తుంది.',
+  consoleEnglish: 'కన్సోల్ ప్రస్తుతానికి ఇంగ్లీష్‌లోనే ఉంటుంది. మీ ఎంపిక తల్లిదండ్రులు, సిబ్బంది పోర్టల్‌లకు వర్తిస్తుంది.',
   switchRole: 'పాత్ర మార్చండి',
   dev: 'Dev',
   help: 'సహాయం & సపోర్ట్',
@@ -160,8 +156,7 @@ const te: Translation<typeof en> = {
   'install.title': 'అలర్ట్‌ల కోసం యాప్ ఇన్‌స్టాల్ చేయండి',
   'install.body': 'యాప్ మూసి ఉన్నా, ఈ పరికరంలో గైర్హాజరు అలర్ట్‌లు, నోటీసులు పొందండి.',
   'install.button': 'యాప్ ఇన్‌స్టాల్ చేయండి',
-  'install.iosBody':
-    'iPhone లో: Share నొక్కి, తర్వాత “Add to Home Screen” ఎంచుకోండి. అలర్ట్‌లు పొందడానికి హోమ్ స్క్రీన్ నుండి యాప్ తెరవండి.',
+  'install.iosBody': 'iPhone లో: Share నొక్కి, తర్వాత “Add to Home Screen” ఎంచుకోండి. అలర్ట్‌లు పొందడానికి హోమ్ స్క్రీన్ నుండి యాప్ తెరవండి.',
   'install.dismiss': 'మూసివేయండి',
   // Prompt 38: staff get the banner too; the Play listing once the app is public; moving to a new version.
   'install.staffBody': 'యాప్ మూసి ఉన్నా, ఈ పరికరంలో స్కూల్ నోటీసులు పొందండి.',
@@ -188,8 +183,7 @@ const te: Translation<typeof en> = {
   roleSwitched: 'ప్రస్తుత పాత్ర: {role}',
 
   'suspended.title': 'ఈ స్కూల్ చూడటానికి మాత్రమే',
-  'suspended.body':
-    'స్కూల్ ZoCampus ఖాతా నిలిపివేయబడింది. మీరు అన్నీ చూడగలరు, కానీ ఖాతా తిరిగి ప్రారంభమయ్యే వరకు మార్పులు సేవ్ చేయలేరు.',
+  'suspended.body': 'స్కూల్ ZoCampus ఖాతా నిలిపివేయబడింది. మీరు అన్నీ చూడగలరు, కానీ ఖాతా తిరిగి ప్రారంభమయ్యే వరకు మార్పులు సేవ్ చేయలేరు.',
 
   'testMode.title.uat': 'టెస్ట్ మోడ్: ఈ స్కూల్ UAT దశలో ఉంది',
   'testMode.title.handover': 'టెస్ట్ మోడ్: ఈ స్కూల్ అప్పగింత జరుగుతోంది',
@@ -218,6 +212,13 @@ const te: Translation<typeof en> = {
   'native.more.version': 'వెర్షన్ {version}',
   'native.more.back': 'వెనక్కి',
   'native.more.offline': 'దీనికి ఇంటర్నెట్ కనెక్షన్ అవసరం. ఆన్‌లైన్‌లోకి వచ్చాక మళ్ళీ ప్రయత్నించండి.',
+  // Parent redesign (Dec 2026): the tab header and Profile & settings.
+  'native.parent.greeting.morning': 'శుభోదయం',
+  'native.parent.greeting.afternoon': 'శుభ మధ్యాహ్నం',
+  'native.parent.greeting.evening': 'శుభ సాయంత్రం',
+  'native.parent.profileTitle': 'ప్రొఫైల్, సెట్టింగ్‌లు',
+  'native.parent.switchChild': 'మార్చండి',
+  'native.parent.applyLeaveFor': '{child} కోసం సెలవు దరఖాస్తు',
   'native.lock.title': 'ZoCampus లాక్ అయింది',
   'native.lock.hint': 'యాప్ తెరవడానికి మీ వేలిముద్ర, ముఖం, లేదా ఫోన్ PIN లేదా ప్యాటర్న్ ఉపయోగించండి.',
   'native.lock.prompt': 'ZoCampus అన్‌లాక్ చేయండి',

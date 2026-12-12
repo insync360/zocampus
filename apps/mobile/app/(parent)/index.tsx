@@ -15,7 +15,7 @@ import {
 } from '@shared/format'
 import type { StatusKey } from '@shared/types/status'
 import { ApplyLeaveSheet } from '../../src/components/ApplyLeaveSheet'
-import { ChildSwitcher } from '../../src/components/ChildSwitcher'
+import { ParentHeader } from '../../src/components/parent/ParentHeader'
 import { Loadable, type LoadStatus } from '../../src/components/Loadable'
 import { Pill } from '../../src/components/Pill'
 import { UpdatedAt } from '../../src/components/UpdatedAt'
@@ -35,7 +35,8 @@ import { useT } from '../../src/i18n'
 import { markFirstScreen } from '../../src/reporting'
 import { usePrefs } from '../../src/store/prefs'
 import { colors, modules, radii, sizes } from '../../src/theme'
-import { Button, Card, EmptyState, Screen, Text, useRoleAccent } from '../../src/ui'
+import { Button, Card, EmptyState, Text, useRoleAccent } from '../../src/ui'
+import { PScreen } from '../../src/ui/parent'
 
 /** Home: the selected child's day (the web's /parent), in one scroll. The bus tile is left out until transport has an API. */
 export default function ParentHome() {
@@ -51,7 +52,7 @@ export default function ParentHome() {
     if (ready) markFirstScreen()
   }, [ready])
   return (
-    <Screen>
+    <PScreen header={<ParentHeader />}>
       <View style={styles.header}>
         <View style={styles.titles}>
           <Text variant="title" accessibilityRole="header">
@@ -61,7 +62,6 @@ export default function ParentHome() {
             {today ? formatDateLong(parseISODate(today), { lang }) : ''}
           </Text>
         </View>
-        <ChildSwitcher />
       </View>
       <Loadable status={today ? status : 'pending'} retry={retry}>
         {child && today ? (
@@ -70,7 +70,7 @@ export default function ParentHome() {
           <EmptyState title={t('noChild.title')} description={t('noChild.description')} />
         )}
       </Loadable>
-    </Screen>
+    </PScreen>
   )
 }
 
@@ -170,6 +170,12 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
         {kind === 'absent' && !leaveApplied ? (
           <Button label={t('applyLeave')} onPress={() => setLeaveOpen(true)} />
         ) : null}
+        {/* Attendance is off the tab bar, so its calendar, history and leave list open from here. */}
+        <Button
+          tone="secondary"
+          label={c('seeAll')}
+          onPress={() => router.push({ pathname: '/(parent)/attendance', params: { child: child.id } })}
+        />
       </Section>
 
       <Section

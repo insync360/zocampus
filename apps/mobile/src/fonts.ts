@@ -23,13 +23,25 @@ import {
   NotoSansTelugu_600SemiBold,
   NotoSansTelugu_700Bold,
 } from '@expo-google-fonts/noto-sans-telugu'
+import { AfacadFlux_600SemiBold, AfacadFlux_700Bold } from '@expo-google-fonts/afacad-flux'
+import {
+  InstrumentSans_400Regular,
+  InstrumentSans_500Medium,
+  InstrumentSans_600SemiBold,
+  InstrumentSans_700Bold,
+} from '@expo-google-fonts/instrument-sans'
+import { SplineSansMono_500Medium } from '@expo-google-fonts/spline-sans-mono'
 import { loadAsync } from 'expo-font'
 import { useEffect, useState } from 'react'
 import { SCRIPT_OF } from './i18n'
 import { usePrefs, usePrefsHydrated, type PrefsStore } from './store/prefs'
 import type { Script } from './theme'
 
-/** Every face the app uses. Keys match theme.fontFamily. */
+/**
+ * Every face the app uses. Keys match theme.fontFamily and, for the parent redesign (Dec 2026), parentTheme's
+ * pLatinFaces: Afacad Flux (display, headline), Instrument Sans (title, body, label), Spline Sans Mono (mono). Only the
+ * weights the parent type scale asks for are loaded. They load after the first screen, with the other later faces.
+ */
 export const fontAssets = {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
@@ -48,6 +60,13 @@ export const fontAssets = {
   NotoSansTelugu_500Medium,
   NotoSansTelugu_600SemiBold,
   NotoSansTelugu_700Bold,
+  AfacadFlux_600SemiBold,
+  AfacadFlux_700Bold,
+  InstrumentSans_400Regular,
+  InstrumentSans_500Medium,
+  InstrumentSans_600SemiBold,
+  InstrumentSans_700Bold,
+  SplineSansMono_500Medium,
 }
 
 type FontName = keyof typeof fontAssets

@@ -97,8 +97,8 @@ beforeEach(async () => {
 
 afterEach(() => queryClient.clear())
 
-/** Starts at Home (the launch gate's own route) and opens More, as a parent does. */
-async function openMore(hello = "Rahul's day", more = /^More/) {
+/** Starts at Home (the launch gate's own route) and opens Profile & settings (the old More) from the header avatar. */
+async function openMore(hello = "Rahul's day", more: RegExp | string = 'Profile & settings') {
   const r = await renderRouter('./app', { initialUrl: '/(parent)' })
   await screen.findByText(hello)
   await fireEvent.press(screen.getByRole('button', { name: more }))
@@ -106,8 +106,8 @@ async function openMore(hello = "Rahul's day", more = /^More/) {
   return r
 }
 
-/** Opens Privacy the way a parent does: More, then the Privacy row. */
-async function openPrivacy(hello?: string, more?: RegExp, row: RegExp = /^My data and privacy/) {
+/** Opens Privacy the way a parent does: Profile & settings, then the Privacy row. */
+async function openPrivacy(hello?: string, more?: RegExp | string, row: RegExp = /^My data and privacy/) {
   const r = await openMore(hello, more)
   await fireEvent.press(await screen.findByRole('button', { name: row }))
   await waitFor(() => expect(r.getPathname()).toBe('/more/privacy'))
@@ -295,7 +295,7 @@ describe('privacy screen safety and wording', () => {
     usePrefs.setState({ language: 'kn' })
     server.on('GET', '/v1/privacy/me', () => ({ status: 200, body: ANSWERED }))
     server.on('GET', '/v1/privacy/me/requests', () => ({ status: 200, body: { requests: [] } }))
-    await openPrivacy('Rahul ಅವರ ದಿನ', /^ಇನ್ನಷ್ಟು/, /^ನನ್ನ ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ/)
+    await openPrivacy('Rahul ಅವರ ದಿನ', 'ಪ್ರೊಫೈಲ್ ಮತ್ತು ಸೆಟ್ಟಿಂಗ್‌ಗಳು', /^ನನ್ನ ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ/)
     expect(await screen.findByText('ನನ್ನ ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ')).toBeTruthy()
     expect(
       screen.getByText('ನಿಮ್ಮ ಆಯ್ಕೆಗಳು, ನಿಮ್ಮ ವಿನಂತಿಗಳು ಮತ್ತು ನಿಮ್ಮ ಕುಟುಂಬದ ಮಾಹಿತಿಯ ಬಗ್ಗೆ ಶಾಲೆಯನ್ನು ಸಂಪರ್ಕಿಸುವ ವಿಧಾನ.'),

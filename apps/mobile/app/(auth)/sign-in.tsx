@@ -1,15 +1,15 @@
 import { Redirect, router } from 'expo-router'
-import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import type { LucideIcon } from 'lucide-react-native'
+import { useState, type ReactNode } from 'react'
+import { StyleSheet, View } from 'react-native'
 import { ApiError } from '@shared/api/client'
 import { publicApi } from '../../src/api/client'
-import { LanguageSwitch } from '../../src/components/LanguageSwitch'
 import { authErrorMessage } from '../../src/errors'
 import { useT } from '../../src/i18n'
 import { changeSchool, completeSignIn } from '../../src/session'
 import { usePrefs } from '../../src/store/prefs'
-import { sizes } from '../../src/theme'
-import { Button, Card, Screen, Text, TextField } from '../../src/ui'
+import { pSizes, pSpace, pTones } from '../../src/parentTheme'
+import { GlassCard, iconFor, LanguagePills, PButton, PScreen, PText, PTextField, StatusPill } from '../../src/ui/parent'
 
 type Mode = 'choose' | 'parent' | 'staff'
 
@@ -65,48 +65,57 @@ export default function SignIn() {
     }
   }
 
+  const heading =
+    mode === 'parent'
+      ? t('app.signIn.parentHeading')
+      : mode === 'staff'
+        ? t('app.signIn.staffHeading')
+        : t('app.signIn.welcome')
+
   return (
-    <Screen>
-      <LanguageSwitch />
-      <View style={{ gap: 4 }}>
-        <Text variant="title" accessibilityRole="header">
-          {t('toSchool', { school: school.name })}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          style={{ minHeight: sizes.control, justifyContent: 'center', alignSelf: 'flex-start' }}
+    <PScreen>
+      <LanguagePills />
+      <View style={styles.greeting}>
+        <StatusPill tone="warn" icon={iconFor('school')} label={school.name} />
+        <PText variant="display" accessibilityRole="header">
+          {heading}
+        </PText>
+        <PButton
+          tone="ghost"
+          label={t('school.another')}
           onPress={() => {
             void changeSchool(null).then(() => router.replace('/school'))
           }}
-        >
-          <Text variant="label" tone="accent">
-            {t('school.another')}
-          </Text>
-        </Pressable>
+        />
       </View>
 
       {mode === 'choose' ? (
-        <View style={{ gap: 12 }}>
-          <Card style={{ gap: 12 }}>
-            <Text variant="body" tone="ink2">
-              {t('app.signIn.parentHint')}
-            </Text>
-            <Button label={t('app.signIn.parent')} onPress={() => switchMode('parent')} />
-          </Card>
-          <Card style={{ gap: 12 }}>
-            <Text variant="body" tone="ink2">
-              {t('app.signIn.staffHint')}
-            </Text>
-            <Button tone="secondary" label={t('app.signIn.staff')} onPress={() => switchMode('staff')} />
-          </Card>
+        <View style={styles.cards}>
+          <RoleCard
+            icon={iconFor('family_restroom')}
+            tone="good"
+            title={t('app.signIn.parentTitle')}
+            hint={t('app.signIn.parentHint')}
+          >
+            <PButton label={t('app.signIn.parent')} onPress={() => switchMode('parent')} />
+          </RoleCard>
+          <RoleCard
+            icon={iconFor('badge')}
+            tone="info"
+            title={t('app.signIn.staffTitle')}
+            hint={t('app.signIn.staffHint')}
+          >
+            <PButton tone="secondary" label={t('app.signIn.staff')} onPress={() => switchMode('staff')} />
+          </RoleCard>
         </View>
       ) : null}
 
       {mode === 'parent' ? (
-        <Card style={{ gap: 16 }}>
-          <TextField
+        <GlassCard style={styles.form}>
+          <PTextField
             label={t('parent.phoneLabel')}
             hint={t('parent.phoneHint')}
+            icon={iconFor('phone_iphone')}
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"
@@ -116,14 +125,16 @@ export default function SignIn() {
             error={error}
             onSubmitEditing={() => void sendCode()}
           />
-          <Button label={t('parent.sendCode')} loading={busy} onPress={() => void sendCode()} />
-          <Button tone="secondary" label={t('app.signIn.back')} onPress={() => switchMode('choose')} />
-        </Card>
+          <View style={styles.buttons}>
+            <PButton label={t('parent.sendCode')} loading={busy} onPress={() => void sendCode()} />
+            <PButton tone="secondary" label={t('app.signIn.back')} onPress={() => switchMode('choose')} />
+          </View>
+        </GlassCard>
       ) : null}
 
       {mode === 'staff' ? (
-        <Card style={{ gap: 16 }}>
-          <TextField
+        <GlassCard style={styles.form}>
+          <PTextField
             label={t('staff.identifierLabel')}
             value={identifier}
             onChangeText={setIdentifier}
@@ -133,7 +144,7 @@ export default function SignIn() {
             inputMode="email"
             maxLength={254}
           />
-          <TextField
+          <PTextField
             label={t('staff.passwordLabel')}
             value={password}
             onChangeText={setPassword}
@@ -144,10 +155,57 @@ export default function SignIn() {
             error={error}
             onSubmitEditing={() => void staffSignIn()}
           />
-          <Button label={t('signIn')} loading={busy} onPress={() => void staffSignIn()} />
-          <Button tone="secondary" label={t('app.signIn.back')} onPress={() => switchMode('choose')} />
-        </Card>
+          <View style={styles.buttons}>
+            <PButton label={t('signIn')} loading={busy} onPress={() => void staffSignIn()} />
+            <PButton tone="secondary" label={t('app.signIn.back')} onPress={() => switchMode('choose')} />
+          </View>
+        </GlassCard>
       ) : null}
-    </Screen>
+    </PScreen>
   )
 }
+
+/** A role card (sign_in_choose_role): a tinted icon circle, the role's name and how it signs in, then its button. */
+function RoleCard({
+  icon: Icon,
+  tone,
+  title,
+  hint,
+  children,
+}: {
+  icon: LucideIcon
+  tone: 'good' | 'info'
+  title: string
+  hint: string
+  children: ReactNode
+}) {
+  const colour = pTones[tone]
+  return (
+    <GlassCard style={styles.form}>
+      <View style={styles.roleTop}>
+        <View style={[styles.roleIcon, { backgroundColor: colour.bg }]}>
+          <Icon color={colour.fg} size={pSizes.icon} strokeWidth={2} />
+        </View>
+        <View style={styles.roleText}>
+          <PText variant="titleLg" accessibilityRole="header">
+            {title}
+          </PText>
+          <PText variant="body" tone="variant">
+            {hint}
+          </PText>
+        </View>
+      </View>
+      {children}
+    </GlassCard>
+  )
+}
+
+const styles = StyleSheet.create({
+  greeting: { gap: pSpace.sm, paddingTop: pSpace.sm },
+  cards: { gap: pSpace.lg },
+  form: { gap: pSpace.lg },
+  buttons: { gap: pSpace.sm, paddingTop: pSpace.xs },
+  roleTop: { flexDirection: 'row', alignItems: 'flex-start', gap: pSpace.md },
+  roleIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  roleText: { flex: 1, gap: pSpace.xs },
+})

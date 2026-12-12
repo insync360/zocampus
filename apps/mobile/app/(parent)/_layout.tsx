@@ -1,28 +1,36 @@
 import { Redirect } from 'expo-router'
 import { Tabs } from 'expo-router/tabs'
-import { useWindowDimensions } from 'react-native'
+import { useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { BookOpen, CalendarCheck, Ellipsis, House, Inbox, Wallet, type LucideIcon } from 'lucide-react-native'
 import { ConsentGate } from '../../src/components/ConsentGate'
 import { useChildren } from '../../src/data/children'
 import { useUnreadCount } from '../../src/data/unread'
-import { useScript, useT } from '../../src/i18n'
+import { useT } from '../../src/i18n'
 import { useOpenPendingLink } from '../../src/notificationTaps'
+import { pColors } from '../../src/parentTheme'
 import { usePrefs } from '../../src/store/prefs'
-import { colors, roleAccent } from '../../src/theme'
-import { RoleProvider, tabBarOptions } from '../../src/ui'
+import { RoleProvider } from '../../src/ui'
+import { BAR_MARGIN, FloatingTabBar, iconFor, TabBarSpaceContext, type FloatingTab } from '../../src/ui/parent'
 
-type TabKey = 'index' | 'attendance/index' | 'fees/index' | 'inbox/index' | 'learning/index' | 'more/index'
+type TabKey = 'index' | 'learning/index' | 'fees/index' | 'inbox/index'
 
-/** The parent's six tabs, in order, with the web's icons (src/components/shell/nav.ts). */
-const TABS: ReadonlyArray<{ name: TabKey; labelKey: string; Icon: LucideIcon }> = [
-  { name: 'index', labelKey: 'nav.home', Icon: House },
-  { name: 'attendance/index', labelKey: 'nav.attendance', Icon: CalendarCheck },
-  { name: 'fees/index', labelKey: 'nav.fees', Icon: Wallet },
-  { name: 'inbox/index', labelKey: 'nav.inbox', Icon: Inbox },
-  { name: 'learning/index', labelKey: 'nav.learning', Icon: BookOpen },
-  { name: 'more/index', labelKey: 'nav.more', Icon: Ellipsis },
+/** The parent's four tabs, in the export's order (home_dashboard's floating nav). */
+const TABS: ReadonlyArray<{ name: TabKey; labelKey: string; icon: FloatingTab['icon'] }> = [
+  { name: 'index', labelKey: 'nav.home', icon: iconFor('home') },
+  { name: 'learning/index', labelKey: 'nav.learning', icon: iconFor('menu_book') },
+  { name: 'fees/index', labelKey: 'nav.fees', icon: iconFor('account_balance_wallet') },
+  { name: 'inbox/index', labelKey: 'nav.inbox', icon: iconFor('mail') },
 ]
+
+/**
+ * Routes that stay in the navigator but out of the bar. Attendance is opened from Home (and by links and notification
+ * taps), so it lights Home; Profile & settings (the old More path, kept so its links still land) and Privacy hide it.
+ */
+const HIDDEN = ['attendance/index', 'more/index', 'more/privacy/index'] as const
+const LIGHTS_TAB: Readonly<Record<string, string>> = { 'attendance/index': 'index' }
+
+/** The bar's height before it has been laid out: a 56 dp tab plus the bar's 4 dp padding. */
+const BAR_ESTIMATE = 64
 
 export default function ParentLayout() {
   const role = usePrefs((s) => s.role)
@@ -43,31 +51,39 @@ function ParentTabs() {
   const { children, status } = useChildren()
   // A tapped notification waits here until the children are known, so its child can be checked.
   useOpenPendingLink(children, status === 'ready')
-  const script = useScript()
-  const { fontScale } = useWindowDimensions()
   const insets = useSafeAreaInsets()
-  const accent = roleAccent.parent
+  const [barHeight, setBarHeight] = useState(BAR_ESTIMATE)
+  const tabs: FloatingTab[] = TABS.map(({ name, labelKey, icon }) => {
+    const label = t(labelKey)
+    const badge = name === 'inbox/index' && unread > 0 ? unread : undefined
+    return {
+      name,
+      label,
+      icon,
+      badge,
+      accessibilityLabel: badge ? t('unreadCount', { label, count: badge }) : label,
+    }
+  })
   return (
-    <Tabs screenOptions={tabBarOptions({ accent, script, fontScale, bottomInset: insets.bottom })}>
-      {TABS.map(({ name, labelKey, Icon }) => {
-        const label = t(labelKey)
-        const badge = name === 'inbox/index' && unread > 0 ? unread : undefined
-        return (
+    <TabBarSpaceContext.Provider value={barHeight + BAR_MARGIN + insets.bottom}>
+      <Tabs
+        backBehavior="history"
+        tabBar={(props) => (
+          <FloatingTabBar {...props} tabs={tabs} lightsTab={LIGHTS_TAB} onHeight={(h) => h > 0 && setBarHeight(h)} />
+        )}
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: pColors.surface } }}
+      >
+        {tabs.map(({ name, label }) => (
+          <Tabs.Screen key={name} name={name} options={{ title: label }} />
+        ))}
+        {HIDDEN.map((name) => (
           <Tabs.Screen
             key={name}
             name={name}
-            options={{
-              title: label,
-              tabBarAccessibilityLabel: badge ? t('unreadCount', { label, count: badge }) : label,
-              tabBarBadge: badge === undefined ? undefined : badge > 99 ? '99+' : badge,
-              tabBarBadgeStyle: { backgroundColor: accent, color: colors.paper },
-              tabBarIcon: ({ color, size }) => <Icon color={color} size={size} strokeWidth={2} />,
-            }}
+            options={{ title: name === 'more/index' ? t('native.parent.profileTitle') : undefined }}
           />
-        )
-      })}
-      {/* Opened from More, not a tab of its own. */}
-      <Tabs.Screen name="more/privacy/index" options={{ tabBarButton: () => null }} />
-    </Tabs>
+        ))}
+      </Tabs>
+    </TabBarSpaceContext.Provider>
   )
 }

@@ -165,8 +165,8 @@ describe('grades', () => {
         .getAll()
         .map((q) => q.queryKey),
     ).toContainEqual(['child', 'c1', 'results'])
-    await fireEvent.press(await screen.findByRole('button', { name: /Rahul Sharma/ }))
-    await fireEvent.press(await screen.findByRole('button', { name: /Ananya Sharma/ }))
+    await fireEvent.press(await screen.findByRole('button', { name: /^Viewing Rahul Sharma/ }))
+    await fireEvent.press(await screen.findByRole('button', { name: /^Ananya Sharma/ }))
     expect(await screen.findByRole('radio', { name: 'Ananya Quiz' })).toBeTruthy()
     expect(screen.queryByRole('radio', { name: 'Unit Test 1' })).toBeNull()
   })

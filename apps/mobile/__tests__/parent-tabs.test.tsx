@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library'
+import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library'
 import { queryClient } from '../src/api/queryClient'
 import { clearTokens, saveTokens } from '../src/api/tokens'
 import { usePendingLink } from '../src/notificationTaps'
@@ -63,20 +63,65 @@ afterEach(() => {
 })
 
 describe('parent tabs', () => {
-  it('tabs render six routes for a parent', async () => {
+  it('the floating bar has exactly four tabs: Home, Learning, Fees and Inbox', async () => {
     const r = await renderRouter('./app', { initialUrl: '/(parent)' })
     expect(await screen.findByText("Rahul's day")).toBeTruthy()
-    for (const name of ['Home', 'Attendance', 'Fees', 'Learning', 'More']) {
-      expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeTruthy()
-    }
+    const bar = screen.getByTestId('floating-tab-bar')
+    const tabs = within(bar).getAllByRole('button')
+    expect(tabs.map((t) => String(t.props.accessibilityLabel).split(',')[0])).toEqual([
+      'Home',
+      'Learning',
+      'Fees',
+      'Inbox',
+    ])
+    // Attendance and More are no longer tabs.
+    expect(within(bar).queryByRole('button', { name: /^Attendance/ })).toBeNull()
+    expect(within(bar).queryByRole('button', { name: /^More/ })).toBeNull()
+    expect(within(bar).getByRole('button', { name: 'Home' }).props.accessibilityState).toEqual({ selected: true })
     // Inbox carries the unread circulars plus unread messages (src/data/unread.ts).
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Inbox, 3 unread/ })).toBeTruthy())
+    await waitFor(() => expect(within(bar).getByRole('button', { name: /^Inbox, 3 unread/ })).toBeTruthy())
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Fees/ }))
+    await fireEvent.press(within(bar).getByRole('button', { name: /^Fees/ }))
     await waitFor(() => expect(r.getPathname()).toBe('/fees'))
-    await fireEvent.press(screen.getByRole('button', { name: /^More/ }))
+    await fireEvent.press(within(screen.getByTestId('floating-tab-bar')).getByRole('button', { name: /^Learning/ }))
+    await waitFor(() => expect(r.getPathname()).toBe('/learning'))
+  })
+
+  it('Attendance is still a route: it opens by its path, lights Home, and Home is one tap back', async () => {
+    const r = await renderRouter('./app', { initialUrl: '/(parent)/attendance' })
+    await waitFor(() => expect(r.getPathname()).toBe('/attendance'))
+    const bar = await screen.findByTestId('floating-tab-bar')
+    expect(within(bar).getByRole('button', { name: 'Home' }).props.accessibilityState).toEqual({ selected: true })
+    await fireEvent.press(within(bar).getByRole('button', { name: 'Home' }))
+    await waitFor(() => expect(r.getPathname()).toBe('/'))
+  })
+
+  it("Home's attendance card opens Attendance, and Back from Profile returns to the tab it came from", async () => {
+    server.on('GET', '/v1/attendance/students/c1/days', () => ({ status: 200, body: { days: [] } }))
+    server.on('GET', '/v1/attendance/leave', () => ({
+      status: 200,
+      body: { items: [], total: 0, page: 1, limit: 100 },
+    }))
+    const r = await renderRouter('./app', { initialUrl: '/(parent)' })
+    expect(await screen.findByText("Rahul's day")).toBeTruthy()
+    await fireEvent.press(await screen.findByRole('button', { name: 'See all' }))
+    await waitFor(() => expect(r.getPathname()).toBe('/attendance'))
+
+    await fireEvent.press(within(screen.getByTestId('floating-tab-bar')).getByRole('button', { name: /^Fees/ }))
+    await waitFor(() => expect(r.getPathname()).toBe('/fees'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Profile & settings' }))
+    await waitFor(() => expect(r.getPathname()).toBe('/more'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(r.getPathname()).toBe('/fees'))
+  })
+
+  it('the header avatar opens Profile & settings, which hides the bar and has sign-out', async () => {
+    const r = await renderRouter('./app', { initialUrl: '/(parent)' })
+    expect(await screen.findByText("Rahul's day")).toBeTruthy()
+    await fireEvent.press(screen.getByRole('button', { name: 'Profile & settings' }))
     await waitFor(() => expect(r.getPathname()).toBe('/more'))
     expect(await screen.findByRole('button', { name: 'Sign out' })).toBeTruthy()
+    expect(screen.queryByTestId('floating-tab-bar')).toBeNull()
   })
 })
 

@@ -127,6 +127,12 @@ const hi: Translation<typeof EN> = {
   'app.signIn.staffHint': 'शिक्षक, प्रधानाचार्य और अन्य स्टाफ़ अपने पासवर्ड से साइन इन करते हैं।',
   'app.signIn.back': 'वापस',
   'app.otp.title': 'कोड दर्ज करें',
+  // Parent redesign (Dec 2026): the sign-in screens.
+  'app.signIn.welcome': 'फिर से स्वागत है',
+  'app.signIn.parentTitle': 'माता-पिता या अभिभावक',
+  'app.signIn.staffTitle': 'स्कूल स्टाफ़',
+  'app.signIn.parentHeading': 'अभिभावक साइन इन',
+  'app.signIn.staffHeading': 'स्टाफ़ साइन इन',
   'app.desk.title': 'ZoCampus कंप्यूटर पर इस्तेमाल करें',
   'app.desk.body':
     '{school} में आपकी भूमिका स्कूल कार्यालय के लिए है। कंप्यूटर के वेब ब्राउज़र में ZoCampus इस पते पर खोलें:',

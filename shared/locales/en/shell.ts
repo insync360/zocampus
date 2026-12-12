@@ -215,6 +215,13 @@ export default {
   'native.more.version': 'Version {version}',
   'native.more.back': 'Back',
   'native.more.offline': 'This needs an internet connection. Try again when you are online.',
+  // Parent redesign (Dec 2026): the tab header and Profile & settings.
+  'native.parent.greeting.morning': 'Good morning',
+  'native.parent.greeting.afternoon': 'Good afternoon',
+  'native.parent.greeting.evening': 'Good evening',
+  'native.parent.profileTitle': 'Profile & settings',
+  'native.parent.switchChild': 'Switch',
+  'native.parent.applyLeaveFor': 'Apply leave for {child}',
   'native.lock.title': 'ZoCampus is locked',
   'native.lock.hint': 'Use your fingerprint, face, or your phone’s PIN or pattern, to open the app.',
   'native.lock.prompt': 'Unlock ZoCampus',

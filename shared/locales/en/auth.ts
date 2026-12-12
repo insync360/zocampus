@@ -125,6 +125,12 @@ export default {
   'app.signIn.staffHint': 'Teachers, the principal and other staff sign in with their password.',
   'app.signIn.back': 'Back',
   'app.otp.title': 'Enter the code',
+  // Parent redesign (Dec 2026): the sign-in screens.
+  'app.signIn.welcome': 'Welcome back',
+  'app.signIn.parentTitle': 'Parent or guardian',
+  'app.signIn.staffTitle': 'School staff',
+  'app.signIn.parentHeading': 'Parent sign in',
+  'app.signIn.staffHeading': 'Staff sign in',
   'app.desk.title': 'Use ZoCampus on a computer',
   'app.desk.body': 'Your role at {school} is for the school office. Open ZoCampus in a web browser on a computer, at:',
   'app.desk.open': 'Open in browser',

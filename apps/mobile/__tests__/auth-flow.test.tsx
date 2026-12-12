@@ -75,7 +75,9 @@ describe('launch', () => {
   it('a chosen school without a session goes to sign-in', async () => {
     usePrefs.setState({ school: AARAMBH })
     const r = await renderRouter('./app', { initialUrl: '/' })
-    expect(await screen.findByText('Sign in to Aarambh Public School')).toBeTruthy()
+    // The redesigned sign-in (Dec 2026): the school's name in its chip over "Welcome back".
+    expect(await screen.findByRole('header', { name: 'Welcome back' })).toBeTruthy()
+    expect(screen.getByText('Aarambh Public School')).toBeTruthy()
     expect(r.getPathname()).toBe('/sign-in')
   })
 
@@ -300,7 +302,8 @@ describe('push and sign-out', () => {
     expect(await readTokens()).toBeNull()
     expect(usePrefs.getState().school).toEqual(AARAMBH)
     expect(usePrefs.getState().role).toBeNull()
-    expect(screen.getByText('Sign in to Aarambh Public School')).toBeTruthy()
+    expect(screen.getByRole('header', { name: 'Welcome back' })).toBeTruthy()
+    expect(screen.getByText('Aarambh Public School')).toBeTruthy()
     // Nothing of the last person stays: the in-memory and the persisted query cache are both gone.
     expect(queryClient.getQueryData(['me'])).toBeUndefined()
     // (The persister may write the emptied cache again afterwards: it must hold no queries.)

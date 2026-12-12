@@ -127,6 +127,12 @@ const te: Translation<typeof EN> = {
   'app.signIn.staffHint': 'ఉపాధ్యాయులు, ప్రిన్సిపాల్, ఇతర సిబ్బంది తమ పాస్‌వర్డ్‌తో సైన్ ఇన్ చేస్తారు.',
   'app.signIn.back': 'వెనక్కి',
   'app.otp.title': 'కోడ్ నమోదు చేయండి',
+  // Parent redesign (Dec 2026): the sign-in screens.
+  'app.signIn.welcome': 'మళ్ళీ స్వాగతం',
+  'app.signIn.parentTitle': 'తల్లిదండ్రులు లేదా సంరక్షకులు',
+  'app.signIn.staffTitle': 'పాఠశాల సిబ్బంది',
+  'app.signIn.parentHeading': 'తల్లిదండ్రుల సైన్ ఇన్',
+  'app.signIn.staffHeading': 'సిబ్బంది సైన్ ఇన్',
   'app.desk.title': 'ZoCampusను కంప్యూటర్‌లో ఉపయోగించండి',
   'app.desk.body':
     'పాఠశాల: {school} · మీ పాత్ర పాఠశాల ఆఫీసు కోసం. కంప్యూటర్‌లోని వెబ్ బ్రౌజర్‌లో ZoCampusను ఈ చిరునామాలో తెరవండి:',

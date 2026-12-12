@@ -52,10 +52,8 @@ const kn: Translation<typeof en> = {
   'year.archived': 'ಆರ್ಕೈವ್ ಆಗಿದೆ',
   'year.upcoming': 'ಇನ್ನೂ ಆರಂಭವಾಗಿಲ್ಲ',
   'year.past': 'ಹಿಂದಿನ ವರ್ಷ',
-  'yearBanner.archived':
-    '{year} ಆರ್ಕೈವ್ ಆಗಿದೆ: ನೋಡಬಹುದು, ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ಶುಲ್ಕ ಸಂಗ್ರಹಿಸಲು ಅಥವಾ ಬದಲಾಯಿಸಲು {current} ಗೆ ಬದಲಿಸಿ.',
-  'yearBanner.past':
-    '{year} ಹಿಂದಿನ ವರ್ಷ: ನೋಡಬಹುದು, ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ಶುಲ್ಕ ಸಂಗ್ರಹಿಸಲು ಅಥವಾ ಬದಲಾಯಿಸಲು {current} ಗೆ ಬದಲಿಸಿ.',
+  'yearBanner.archived': '{year} ಆರ್ಕೈವ್ ಆಗಿದೆ: ನೋಡಬಹುದು, ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ಶುಲ್ಕ ಸಂಗ್ರಹಿಸಲು ಅಥವಾ ಬದಲಾಯಿಸಲು {current} ಗೆ ಬದಲಿಸಿ.',
+  'yearBanner.past': '{year} ಹಿಂದಿನ ವರ್ಷ: ನೋಡಬಹುದು, ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ಶುಲ್ಕ ಸಂಗ್ರಹಿಸಲು ಅಥವಾ ಬದಲಾಯಿಸಲು {current} ಗೆ ಬದಲಿಸಿ.',
   'yearBanner.upcoming':
     'ನೀವು {year} ಸಿದ್ಧಪಡಿಸುತ್ತಿದ್ದೀರಿ. ಈ ವರ್ಷ ಇನ್ನೂ ಆರಂಭವಾಗಿಲ್ಲ: ಇದರ ಸಿದ್ಧತೆಯನ್ನು (ಹೊಸ ಪ್ರವೇಶಗಳು ಮತ್ತು ವಿದ್ಯಾರ್ಥಿಗಳ ತರಗತಿಗಳು, ಶುಲ್ಕ ರಚನೆ, ವೇಳಾಪಟ್ಟಿ, ರಜೆಗಳು) ಮಾತ್ರ ಬದಲಾಯಿಸಬಹುದು.',
   'yearBanner.other': 'ನೀವು {year} ನೋಡುತ್ತಿದ್ದೀರಿ.',
@@ -118,8 +116,7 @@ const kn: Translation<typeof en> = {
   'notice.claimPaid': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಪಾವತಿಸಲಾಗಿದೆ',
   'notice.payslip': '{monthName} ತಿಂಗಳ ನಿಮ್ಮ ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ',
   'notice.supportRequest': 'ZoCampus ಬೆಂಬಲ ತಂಡವು ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿ ನೋಡಲು ಅನುಮತಿ ಕೇಳಿದೆ: {name}',
-  'notice.supportBreakGlass':
-    'ZoCampus ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
+  'notice.supportBreakGlass': 'ZoCampus ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
   'notice.ticketReply': 'ZoCampus ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ',
   'notice.ticketResolved': 'ಟಿಕೆಟ್ {number} ಪರಿಹರಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ',
   'notice.admissionsAssigned': 'ಭೇಟಿ ಮಾಡಬೇಕಾದ ಹೊಸ ಕುಟುಂಬಗಳು: {count}',
@@ -129,8 +126,7 @@ const kn: Translation<typeof en> = {
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',
-  consoleEnglish:
-    'ಕನ್ಸೋಲ್ ಸದ್ಯಕ್ಕೆ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲೇ ಇರುತ್ತದೆ. ನಿಮ್ಮ ಆಯ್ಕೆ ಪೋಷಕರ ಮತ್ತು ಸಿಬ್ಬಂದಿ ಪೋರ್ಟಲ್‌ಗಳಿಗೆ ಅನ್ವಯಿಸುತ್ತದೆ.',
+  consoleEnglish: 'ಕನ್ಸೋಲ್ ಸದ್ಯಕ್ಕೆ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲೇ ಇರುತ್ತದೆ. ನಿಮ್ಮ ಆಯ್ಕೆ ಪೋಷಕರ ಮತ್ತು ಸಿಬ್ಬಂದಿ ಪೋರ್ಟಲ್‌ಗಳಿಗೆ ಅನ್ವಯಿಸುತ್ತದೆ.',
   switchRole: 'ಪಾತ್ರ ಬದಲಿಸಿ',
   dev: 'Dev',
   installApp: 'ಅಪ್ಲಿಕೇಶನ್ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ',
@@ -209,6 +205,13 @@ const kn: Translation<typeof en> = {
   'native.more.version': 'ಆವೃತ್ತಿ {version}',
   'native.more.back': 'ಹಿಂದೆ',
   'native.more.offline': 'ಇದಕ್ಕೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು. ಇಂಟರ್ನೆಟ್ ಬಂದಾಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  // Parent redesign (Dec 2026): the tab header and Profile & settings.
+  'native.parent.greeting.morning': 'ಶುಭೋದಯ',
+  'native.parent.greeting.afternoon': 'ಶುಭ ಮಧ್ಯಾಹ್ನ',
+  'native.parent.greeting.evening': 'ಶುಭ ಸಂಜೆ',
+  'native.parent.profileTitle': 'ಪ್ರೊಫೈಲ್ ಮತ್ತು ಸೆಟ್ಟಿಂಗ್‌ಗಳು',
+  'native.parent.switchChild': 'ಬದಲಿಸಿ',
+  'native.parent.applyLeaveFor': '{child} ಅವರಿಗೆ ರಜೆ ಅರ್ಜಿ',
   'native.lock.title': 'ZoCampus ಲಾಕ್ ಆಗಿದೆ',
   'native.lock.hint': 'ಆ್ಯಪ್ ತೆರೆಯಲು ನಿಮ್ಮ ಬೆರಳಚ್ಚು, ಮುಖ ಅಥವಾ ಫೋನ್‌ನ ಪಿನ್ ಅಥವಾ ಪ್ಯಾಟರ್ನ್ ಬಳಸಿ.',
   'native.lock.prompt': 'ZoCampus ಅನ್‌ಲಾಕ್ ಮಾಡಿ',
