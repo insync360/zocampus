@@ -2,7 +2,7 @@
 // with event colours from CALENDAR_EVENT_TONE and PTM slot booking for the selected child.
 import { ChevronLeft, ChevronRight } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import {
   CALENDAR_EVENT_TONE,
   CALENDAR_EVENT_TYPES,
@@ -14,16 +14,20 @@ import type { Child } from '../../data/children'
 import { agendaByDay, childBooking, ptmsFor, yearRange, type ChildPtm } from '../../data/inboxThreads'
 import { useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
-import { colors, modules, radii, sizes } from '../../theme'
-import { Button, EmptyState, Text, useRoleAccent } from '../../ui'
-import { Pill } from './bits'
+import { pColors, pRadii, pSpace } from '../../parentTheme'
+import { modules } from '../../theme'
+import { GlassCard, IconButton, PButton, PText, StatusPill } from '../../ui/parent'
+import { InboxEmpty } from '../parent/inboxBits'
 import { PtmSheet } from './PtmSheet'
 import type { ApiFamilyPtm } from '@shared/threads'
 
-/** The colours of an event type: its module's colour and tint, or neutral grey for a holiday. */
+/**
+ * The colours of an event type: its module's colour and tint (the calendar's one colour rule, CALENDAR_EVENT_TONE,
+ * shared with the web and Home), or the parent palette's neutral for a holiday.
+ */
 export function eventColours(type: CalendarEventType): { fg: string; bg: string; dot: string } {
   const tone = CALENDAR_EVENT_TONE[type]
-  if (tone === 'neutral') return { fg: colors.ink2, bg: colors.paper2, dot: colors.ink3 }
+  if (tone === 'neutral') return { fg: pColors.onSurfaceVariant, bg: pColors.surfaceContainer, dot: pColors.outline }
   const m = modules[tone]
   return { fg: m.color, bg: m.tint, dot: m.color }
 }
@@ -48,7 +52,6 @@ export function CalendarTab({
   const t = useT('parentInbox')
   const c = useT('common')
   const lang = usePrefs((s) => s.language)
-  const accent = useRoleAccent()
   const { from, to } = yearRange(today)
   const first = from.slice(0, 7)
   const last = to.slice(0, 7)
@@ -66,41 +69,31 @@ export function CalendarTab({
   return (
     <View style={styles.wrap}>
       <View style={styles.monthBar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('calendar.prevMonth')}
-          accessibilityState={{ disabled: month <= first }}
+        <IconButton
+          icon={ChevronLeft}
+          label={t('calendar.prevMonth')}
           disabled={month <= first}
           onPress={() => setMonth(shiftMonth(month, -1))}
-          hitSlop={sizes.hitSlop}
-          style={[styles.arrow, month <= first && styles.off]}
-        >
-          <ChevronLeft size={22} color={colors.ink2} />
-        </Pressable>
-        <Text variant="heading" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.monthTitle}>
+        />
+        <PText variant="headline" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.monthTitle}>
           {formatMonthYear(month, lang)}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('calendar.nextMonth')}
-          accessibilityState={{ disabled: month >= last }}
+        </PText>
+        <IconButton
+          icon={ChevronRight}
+          label={t('calendar.nextMonth')}
           disabled={month >= last}
           onPress={() => setMonth(shiftMonth(month, 1))}
-          hitSlop={sizes.hitSlop}
-          style={[styles.arrow, month >= last && styles.off]}
-        >
-          <ChevronRight size={22} color={colors.ink2} />
-        </Pressable>
+        />
       </View>
       {month !== thisMonth ? (
-        <Button tone="secondary" label={t('calendar.thisMonth')} onPress={() => setMonth(thisMonth)} />
+        <PButton tone="secondary" label={t('calendar.thisMonth')} onPress={() => setMonth(thisMonth)} />
       ) : null}
 
-      <Text variant="label" tone="ink3">
+      <PText variant="label" tone="variant">
         {t('calendar.agenda')}
-      </Text>
+      </PText>
       {agenda.length === 0 ? (
-        <EmptyState
+        <InboxEmpty
           title={t('calendar.empty.title', { month: formatMonthYear(month, lang) })}
           description={t('calendar.empty.description')}
           action={
@@ -110,13 +103,19 @@ export function CalendarTab({
       ) : (
         agenda.map(({ day, events }) => {
           const d = parseISODate(day)
+          const isToday = day === today
           return (
-            <View key={day} style={styles.day} testID={`agenda-day-${day}`}>
-              <View style={[styles.dateBox, day === today && { borderColor: accent, borderWidth: 2 }]}>
-                <Text variant="caption" tone="ink3">
+            <GlassCard key={day} padding="lg" style={styles.day} testID={`agenda-day-${day}`}>
+              <View style={[styles.dateBox, isToday && styles.today]}>
+                <PText
+                  variant="labelSm"
+                  style={{ color: isToday ? pColors.onPrimaryContainer : pColors.onSurfaceVariant }}
+                >
                   {weekdayName(d.getDay(), 'short', lang)}
-                </Text>
-                <Text variant="heading">{String(d.getDate())}</Text>
+                </PText>
+                <PText variant="headline" tabular style={{ color: isToday ? pColors.onPrimary : pColors.onSurface }}>
+                  {String(d.getDate())}
+                </PText>
               </View>
               <View style={styles.events}>
                 {events.map((e) => {
@@ -125,33 +124,37 @@ export function CalendarTab({
                   const booked = entry ? childBooking(entry.ptm, child.id) : undefined
                   return (
                     <View key={e.id} style={styles.event}>
-                      <Pill label={c(`event.${e.type}`)} fg={colour.fg} bg={colour.bg} />
-                      <Text variant="body" weight="semibold">
-                        {e.title}
-                      </Text>
-                      <Text variant="caption" tone="ink3">
+                      <View style={[styles.pill, { backgroundColor: colour.bg }]}>
+                        <View style={[styles.dot, { backgroundColor: colour.dot }]} />
+                        <PText variant="labelSm" style={{ color: colour.fg }}>
+                          {c(`event.${e.type}`)}
+                        </PText>
+                      </View>
+                      <PText variant="title">{e.title}</PText>
+                      <PText variant="bodySm" tone="variant">
                         {e.endDate
                           ? t('calendar.range', {
                               from: formatDate(parseISODate(e.date), { lang }),
                               to: formatDate(parseISODate(e.endDate), { lang }),
                             })
                           : formatDate(parseISODate(e.date), { lang })}
-                      </Text>
+                      </PText>
                       {entry ? (
                         booked ? (
-                          <Pill
+                          <StatusPill
                             tone="good"
+                            dot
                             label={t('calendar.booked', { time: formatTime(booked.time), name: entry.teacher.name })}
                           />
                         ) : e.date >= today ? (
-                          <Button label={t('calendar.bookSlot')} onPress={() => setBooking(e.id)} />
+                          <PButton label={t('calendar.bookSlot')} onPress={() => setBooking(e.id)} />
                         ) : null
                       ) : null}
                     </View>
                   )
                 })}
               </View>
-            </View>
+            </GlassCard>
           )
         })
       )}
@@ -160,9 +163,9 @@ export function CalendarTab({
         {CALENDAR_EVENT_TYPES.map((k) => (
           <View key={k} style={styles.legendItem}>
             <View style={[styles.swatch, { backgroundColor: eventColours(k).dot }]} />
-            <Text variant="caption" tone="ink2">
+            <PText variant="labelSm" tone="variant">
               {c(`event.${k}`)}
-            </Text>
+            </PText>
           </View>
         ))}
       </View>
@@ -175,33 +178,34 @@ export function CalendarTab({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
-  monthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  arrow: { width: sizes.control, height: sizes.control, alignItems: 'center', justifyContent: 'center' },
-  off: { opacity: 0.35 },
+  wrap: { gap: pSpace.md },
+  monthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: pSpace.sm },
   monthTitle: { flex: 1, textAlign: 'center' },
-  day: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
-  },
-  // Grows with a large font (the day's number would clip in a fixed 48 dp box).
+  day: { flexDirection: 'row', gap: pSpace.md },
+  // Grows with a large font (the day's number would clip in a fixed box).
   dateBox: {
-    minWidth: 48,
+    minWidth: 52,
     alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-    borderRadius: radii.control,
-    backgroundColor: colors.paper2,
-    borderWidth: 0,
-    borderColor: 'transparent',
+    paddingVertical: pSpace.sm,
+    paddingHorizontal: pSpace.xs,
+    borderRadius: pRadii.lg,
+    backgroundColor: pColors.surfaceContainer,
     alignSelf: 'flex-start',
   },
-  events: { flex: 1, gap: 12 },
-  event: { gap: 4 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, paddingTop: 8 },
+  today: { backgroundColor: pColors.primary },
+  events: { flex: 1, gap: pSpace.lg },
+  event: { gap: pSpace.xs },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: pSpace.xs,
+    borderRadius: pRadii.full,
+    paddingHorizontal: pSpace.md,
+    paddingVertical: pSpace.xs,
+  },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: pSpace.lg, rowGap: pSpace.sm, paddingTop: pSpace.sm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  swatch: { width: 10, height: 10, borderRadius: 2 },
+  swatch: { width: 10, height: 10, borderRadius: 5 },
 })

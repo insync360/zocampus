@@ -22,6 +22,19 @@ jest.mock('../src/ui/Tabs', () => {
   return { ...actual, Tabs, mounts }
 })
 
+// The parent screens' segmented tabs (the Dec 2026 redesign) count into the same tally.
+jest.mock('../src/ui/parent/Segmented', () => {
+  const React = jest.requireActual<typeof import('react')>('react')
+  const actual = jest.requireActual<typeof import('../src/ui/parent/Segmented')>('../src/ui/parent/Segmented')
+  function SegmentedTabs(props: Parameters<typeof actual.SegmentedTabs>[0]) {
+    React.useEffect(() => {
+      jest.requireMock<{ mounts: { count: number } }>('../src/ui/Tabs').mounts.count += 1
+    }, [])
+    return React.createElement(actual.SegmentedTabs, props)
+  }
+  return { ...actual, SegmentedTabs }
+})
+
 const { mounts } = jest.requireMock<{ mounts: { count: number } }>('../src/ui/Tabs')
 
 jest.setTimeout(60_000)

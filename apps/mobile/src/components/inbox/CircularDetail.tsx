@@ -20,23 +20,13 @@ import { Card, Text, useToast } from '../../ui'
 import { BackRow, LinkButton, useWriteError } from './bits'
 import { FileCard } from './CircularsTab'
 
-const SCRIPT = { hi: 'devanagari', kn: 'kannada', te: 'telugu' } as const
+export const SCRIPT = { hi: 'devanagari', kn: 'kannada', te: 'telugu' } as const
 
 /**
- * `child`: the parent's child it is read for (a translation is filled for that family); none for a staff notice.
- * `onBack`: shows the Back row (the parent's inbox); a staff notice opens in a sheet with its own Close.
+ * What a circular's view needs, shared by the staff notice (below) and the parent's circular
+ * (src/components/parent/inboxCircular.tsx): the translation shown, the languages it has, and opening the file.
  */
-export function CircularDetail({
-  circular,
-  child,
-  today,
-  onBack,
-}: {
-  circular: ApiInboxCircular
-  child?: Child
-  today: string
-  onBack?: () => void
-}) {
+export function useCircularView(circular: ApiInboxCircular, child?: Child) {
   const t = useT('parentInbox')
   const lang = usePrefs((s) => s.language)
   const toast = useToast()
@@ -66,6 +56,30 @@ export function CircularDetail({
     }
   }
 
+  /** Whether to offer Translate: in English, any language it has; otherwise the app's own language. */
+  const canTranslate = lang === 'en' ? available.length > 0 : available.includes(lang)
+  return { lang, translated, setTranslated, translation, available, canTranslate, sent, channelLabel, openFile }
+}
+
+/**
+ * `child`: the parent's child it is read for (a translation is filled for that family); none for a staff notice.
+ * `onBack`: shows the Back row (the parent's inbox); a staff notice opens in a sheet with its own Close.
+ */
+export function CircularDetail({
+  circular,
+  child,
+  today,
+  onBack,
+}: {
+  circular: ApiInboxCircular
+  child?: Child
+  today: string
+  onBack?: () => void
+}) {
+  const t = useT('parentInbox')
+  const { lang, translated, setTranslated, translation, available, canTranslate, sent, channelLabel, openFile } =
+    useCircularView(circular, child)
+
   return (
     <View style={styles.wrap}>
       {onBack ? <BackRow onBack={onBack} /> : null}
@@ -84,7 +98,7 @@ export function CircularDetail({
             {t('circulars.translate.note')}
           </Text>
         ) : null}
-        {(lang === 'en' ? available.length > 0 : available.includes(lang)) ? (
+        {canTranslate ? (
           lang !== 'en' ? (
             <LinkButton
               label={

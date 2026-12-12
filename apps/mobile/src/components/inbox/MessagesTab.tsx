@@ -1,32 +1,19 @@
 // Messages with the child's teachers (the web's MessagesTab): the list of threads, then one conversation with the
 // composer. Messaging hours are the server's (GET /v1/threads canMessageNow, by the school's clock); outside them the
-// composer gives way to the web's note.
-import { Clock } from 'lucide-react-native'
+// composer gives way to the web's note. Drawn in the parent redesign's look (the inbox export's glass cards).
 import { useEffect, useRef } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { formatDateTime, formatTime } from '@shared/format'
 import { MESSAGING_HOURS, type ApiThread } from '@shared/threads'
 import { istLocal } from '../../data/inbox'
 import { threadKey, useMarkThreadRead, useSendMessage } from '../../data/inboxThreads'
 import { useT } from '../../i18n'
-import { colors, radii, sizes } from '../../theme'
-import { EmptyState, Text, useRoleAccent, useToast } from '../../ui'
-import { ChatThread, Composer } from '../Chat'
-import { BackRow, Pill, useWriteError } from './bits'
-
-const hour = (t: string) => formatTime(t).replace(':00', '')
-
-export function HoursNote() {
-  const t = useT('parentInbox')
-  return (
-    <View style={styles.hours}>
-      <Clock size={14} color={colors.ink2} />
-      <Text variant="caption" tone="ink2" style={styles.flex}>
-        {t('messages.hours', { start: hour(MESSAGING_HOURS.start), end: hour(MESSAGING_HOURS.end) })}
-      </Text>
-    </View>
-  )
-}
+import { pColors, pRadii, pSpace } from '../../parentTheme'
+import { useToast } from '../../ui'
+import { Avatar, GlassCard, PText } from '../../ui/parent'
+import { InboxBack, InboxEmpty, InboxHoursNote } from '../parent/inboxBits'
+import { InboxChatThread, InboxComposer } from '../parent/inboxChat'
+import { useWriteError } from './bits'
 
 export function ThreadList({
   threads,
@@ -38,46 +25,51 @@ export function ThreadList({
   onOpen: (key: string) => void
 }) {
   const t = useT('parentInbox')
-  const accent = useRoleAccent()
   if (threads.length === 0) {
-    return <EmptyState title={t('messages.empty.title')} description={t('messages.empty.description')} />
+    return <InboxEmpty title={t('messages.empty.title')} description={t('messages.empty.description')} />
   }
   return (
-    <View>
-      <HoursNote />
+    <View style={styles.list}>
+      <InboxHoursNote />
       {threads.map((th) => {
         const last = th.messages.at(-1)
         const meta = t('messages.threadMeta', { child: th.student.firstName, class: th.student.sectionLabel ?? '' })
         return (
-          <Pressable
+          <GlassCard
             key={threadKey(th)}
-            accessibilityRole="button"
             accessibilityLabel={th.unread ? `${th.staff.name}, ${meta}, ${th.unread}` : `${th.staff.name}, ${meta}`}
             onPress={() => onOpen(threadKey(th))}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            style={styles.card}
           >
+            <Avatar name={th.staff.name} size={44} />
             <View style={styles.flex}>
               <View style={styles.titleRow}>
-                <Text variant="body" weight="semibold" style={styles.flex}>
+                <PText variant="title" style={styles.flex}>
                   {th.staff.name}
-                </Text>
+                </PText>
                 {last ? (
-                  <Text variant="caption" tone="ink3">
+                  <PText variant="labelSm" tone="variant">
                     {formatDateTime(istLocal(last.sentAt), today).split(', ')[0]}
-                  </Text>
+                  </PText>
                 ) : null}
               </View>
-              <Text variant="caption" tone="ink3">
+              <PText variant="labelSm" tone="variant">
                 {meta}
-              </Text>
+              </PText>
               {last ? (
-                <Text variant="caption" tone="ink2" numberOfLines={2}>
+                <PText variant="bodySm" tone={th.unread ? 'onSurface' : 'variant'} numberOfLines={2}>
                   {last.from === 'parent' ? t('messages.lastYou', { text: last.text }) : last.text}
-                </Text>
+                </PText>
               ) : null}
             </View>
-            {th.unread ? <Pill label={String(th.unread)} fg={colors.paper} bg={accent} /> : null}
-          </Pressable>
+            {th.unread ? (
+              <View style={styles.count}>
+                <PText variant="labelSm" tone="onPrimary" tabular>
+                  {String(th.unread)}
+                </PText>
+              </View>
+            ) : null}
+          </GlassCard>
         )
       })}
     </View>
@@ -112,17 +104,20 @@ export function ThreadView({
   const teacher = thread.staff.name
   return (
     <View style={styles.wrap}>
-      <BackRow onBack={onBack} />
-      <View>
-        <Text variant="heading" accessibilityRole="header">
-          {teacher}
-        </Text>
-        <Text variant="caption" tone="ink3">
-          {t('messages.headerMeta', { class: thread.student.sectionLabel ?? '', child: thread.student.firstName })}
-        </Text>
+      <InboxBack onBack={onBack} />
+      <View style={styles.person}>
+        <Avatar name={teacher} size={48} />
+        <View style={styles.flex}>
+          <PText variant="headline" accessibilityRole="header">
+            {teacher}
+          </PText>
+          <PText variant="bodySm" tone="variant">
+            {t('messages.headerMeta', { class: thread.student.sectionLabel ?? '', child: thread.student.firstName })}
+          </PText>
+        </View>
       </View>
-      <HoursNote />
-      <ChatThread
+      <InboxHoursNote />
+      <InboxChatThread
         today={today}
         items={thread.messages.map((m) => ({
           id: m.id,
@@ -132,7 +127,7 @@ export function ThreadView({
           at: istLocal(m.sentAt),
         }))}
       />
-      <Composer
+      <InboxComposer
         placeholder={teacher ? t('messages.placeholder', { name: teacher }) : t('messages.placeholderFallback')}
         disabled={!canMessageNow}
         disabledReason={t('messages.closed', { time: formatTime(MESSAGING_HOURS.start) })}
@@ -152,27 +147,20 @@ export function ThreadView({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
+  wrap: { gap: pSpace.lg },
+  list: { gap: pSpace.md },
   flex: { flex: 1, flexShrink: 1 },
-  hours: {
-    flexDirection: 'row',
+  card: { flexDirection: 'row', alignItems: 'flex-start', gap: pSpace.md },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: pSpace.sm },
+  person: { flexDirection: 'row', alignItems: 'center', gap: pSpace.md },
+  count: {
+    minWidth: 24,
+    minHeight: 24,
+    paddingHorizontal: 6,
+    borderRadius: pRadii.full,
+    backgroundColor: pColors.primary,
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.paper2,
-    borderRadius: radii.control,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 4,
+    justifyContent: 'center',
+    alignSelf: 'center',
   },
-  row: {
-    minHeight: sizes.control,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
-  },
-  pressed: { backgroundColor: colors.paper2 },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
 })

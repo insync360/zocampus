@@ -4,17 +4,18 @@
 // A circular, a conversation or a query opens in place of the list, inside this tab (Back, or Android's back button,
 // returns to the list). Separate routes under (parent) would each become a tab of their own in the tab bar.
 import { useLocalSearchParams } from 'expo-router'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View, type ListRenderItem } from 'react-native'
 import { ParentHeader } from '../../../src/components/parent/ParentHeader'
 import { CalendarTab } from '../../../src/components/inbox/CalendarTab'
-import { CircularDetail } from '../../../src/components/inbox/CircularDetail'
-import { CircularRow, CircularsCount } from '../../../src/components/inbox/CircularsTab'
+import { circularsCountText, CircularRow } from '../../../src/components/inbox/CircularsTab'
 import { ThreadList, ThreadView } from '../../../src/components/inbox/MessagesTab'
-import { QueryList, QueryView, RaiseQuerySheet } from '../../../src/components/inbox/QueriesTab'
-import { BackRow, useWriteError } from '../../../src/components/inbox/bits'
+import { QueryList, QueryView } from '../../../src/components/inbox/QueriesTab'
+import { useWriteError } from '../../../src/components/inbox/bits'
+import { InboxBack, InboxEmpty, InboxUpdated } from '../../../src/components/parent/inboxBits'
+import { InboxCircular } from '../../../src/components/parent/inboxCircular'
+import { RaiseQuerySheet } from '../../../src/components/parent/inboxRaiseQuery'
 import { Loadable } from '../../../src/components/Loadable'
-import { UpdatedAt } from '../../../src/components/UpdatedAt'
 import { useChildren, useSelectedChild, type Child } from '../../../src/data/children'
 import { circularsFor, useCirculars, useMarkCircularRead, useToday } from '../../../src/data/inbox'
 import {
@@ -27,8 +28,10 @@ import {
   useThreads,
 } from '../../../src/data/inboxThreads'
 import { useT } from '../../../src/i18n'
-import { EmptyState, Tabs, Text, useToast } from '../../../src/ui'
-import { PListScreen, PScreen } from '../../../src/ui/parent'
+import { formatTime } from '@shared/format'
+import { pSpace } from '../../../src/parentTheme'
+import { useToast } from '../../../src/ui'
+import { PListScreen, PScreen, PText, SegmentedTabs } from '../../../src/ui/parent'
 import type { ApiInboxCircular } from '@shared/circulars'
 
 const INBOX_TABS = ['circulars', 'messages', 'queries', 'calendar'] as const
@@ -92,21 +95,14 @@ export default function ParentInbox() {
   const childId = child?.id
   const open = useCallback((target: Target) => childId && setDetail({ ...target, childId }), [childId])
 
-  const top = (
-    <View style={styles.header}>
-      <Text variant="title" accessibilityRole="header" style={styles.title}>
-        {t('title')}
-      </Text>
-    </View>
-  )
-  // The body owns the screen once a child is in: its circulars are a virtualised list with this header above them.
+  // The body owns the screen once a child is in: its circulars are a virtualised list with the title above them.
   if (status === 'ready' && child)
-    return <InboxBody top={top} child={child} tab={tab} setTab={setTab} detail={shown} open={open} back={back} />
+    return <InboxBody child={child} tab={tab} setTab={setTab} detail={shown} open={open} back={back} />
   return (
     <PScreen header={<ParentHeader />}>
-      {top}
+      <InboxTitle />
       <Loadable status={status} retry={retry}>
-        <EmptyState title={t('noChildren.title')} description={t('noChildren.description')} />
+        <InboxEmpty title={t('noChildren.title')} description={t('noChildren.description')} />
       </Loadable>
     </PScreen>
   )
@@ -114,9 +110,24 @@ export default function ParentInbox() {
 
 const circularId = (c: ApiInboxCircular) => c.id
 
+/** The export's title block: a label-md line ("11 circulars · 4 unread · Updated 2:00 PM") over "Inbox" in display. */
+function InboxTitle({ caption }: { caption?: string }) {
+  const t = useT('parentInbox')
+  return (
+    <View style={styles.title}>
+      {caption ? (
+        <PText variant="label" tone="variant" tabular>
+          {caption}
+        </PText>
+      ) : null}
+      <PText variant="display" accessibilityRole="header">
+        {t('title')}
+      </PText>
+    </View>
+  )
+}
+
 interface BodyProps {
-  /** The screen's title and child switcher. */
-  top: ReactNode
   child: Child
   tab: InboxTab
   setTab: (tab: InboxTab) => void
@@ -125,8 +136,9 @@ interface BodyProps {
   back: () => void
 }
 
-function InboxBody({ top, child, tab, setTab, detail, open, back }: BodyProps) {
+function InboxBody({ child, tab, setTab, detail, open, back }: BodyProps) {
   const t = useT('parentInbox')
+  const auth = useT('auth')
   const today = useToday()
   const circulars = useCirculars()
   const queries = useParentQueries()
@@ -140,51 +152,50 @@ function InboxBody({ top, child, tab, setTab, detail, open, back }: BodyProps) {
   )
 
   const tabs = (
-    <>
-      <Text variant="caption" tone="ink3">
-        {t('subtitle', { name: child.name, class: child.sectionLabel ?? '' })}
-      </Text>
-      <Tabs
-        tabs={[
-          { key: 'circulars', label: t('tab.circulars'), count: unread || undefined },
-          { key: 'messages', label: t('tab.messages') },
-          { key: 'queries', label: t('tab.queries'), count: openQueries || undefined },
-          { key: 'calendar', label: t('tab.calendar') },
-        ]}
-        active={tab}
-        onChange={setTab}
-      />
-    </>
+    <SegmentedTabs
+      tabs={[
+        { key: 'circulars', label: t('tab.circulars'), count: unread || undefined },
+        { key: 'messages', label: t('tab.messages') },
+        { key: 'queries', label: t('tab.queries'), count: openQueries || undefined },
+        { key: 'calendar', label: t('tab.calendar') },
+      ]}
+      active={tab}
+      onChange={setTab}
+      // Four tabs with counts don't fit a 360 dp phone in Kannada or Telugu at a large font: the strip scrolls.
+      scrollable
+    />
   )
 
   // One ListScreen for every tab and for an open detail, so pressing a tab never remounts the header and the tab strip
   // (TalkBack keeps its focus on the tab just pressed). A year's circulars can pass 50: on that tab they are the list's
   // rows; every other tab's content sits above an empty list.
   const listing = !detail && tab === 'circulars' && circulars.status === 'success' && mine.length > 0
+  // The line above the title, as the export's: the circulars' count and when they were fetched (on that tab).
+  const updated = circulars.dataUpdatedAt
+    ? auth('app.updatedAt', { time: formatTime(new Date(circulars.dataUpdatedAt)) })
+    : ''
+  const caption =
+    !detail && tab === 'circulars' && circulars.status === 'success'
+      ? [mine.length > 0 ? circularsCountText(t, mine) : '', updated].filter(Boolean).join(' · ')
+      : undefined
   return (
     <PListScreen
       header={<ParentHeader />}
       data={listing ? mine : NO_CIRCULARS}
       keyExtractor={circularId}
       renderItem={renderCircular}
-      rowGap={4}
+      rowGap={pSpace.md}
       top={
         <View style={styles.stack}>
-          {top}
+          <InboxTitle caption={caption} />
           {detail ? (
             <DetailView child={child} detail={detail} today={today} back={back} />
           ) : (
             <View style={styles.body}>
               {tabs}
-              {listing ? (
-                <>
-                  <UpdatedAt at={circulars.dataUpdatedAt} />
-                  <CircularsCount items={mine} />
-                </>
-              ) : tab === 'circulars' ? (
+              {listing ? null : tab === 'circulars' ? (
                 <Loadable status={circulars.status} error={circulars.error} retry={() => void circulars.refetch()}>
-                  <UpdatedAt at={circulars.dataUpdatedAt} />
-                  <EmptyState title={t('circulars.empty.title')} description={t('circulars.empty.description')} />
+                  <InboxEmpty title={t('circulars.empty.title')} description={t('circulars.empty.description')} />
                 </Loadable>
               ) : tab === 'messages' ? (
                 <MessagesPane child={child} today={today} onOpen={(key) => open({ kind: 'thread', key })} />
@@ -207,7 +218,7 @@ function MessagesPane({ child, today, onOpen }: { child: Child; today: string; o
   const threads = useThreads()
   return (
     <Loadable status={threads.status} error={threads.error} retry={() => void threads.refetch()}>
-      <UpdatedAt at={threads.dataUpdatedAt} />
+      <InboxUpdated at={threads.dataUpdatedAt} />
       <ThreadList threads={threadsFor(threads.data, child.id)} today={today} onOpen={onOpen} />
     </Loadable>
   )
@@ -218,7 +229,7 @@ function QueriesPane({ child, today, onOpen }: { child: Child; today: string; on
   const [raising, setRaising] = useState(false)
   return (
     <Loadable status={queries.status} error={queries.error} retry={() => void queries.refetch()}>
-      <UpdatedAt at={queries.dataUpdatedAt} />
+      <InboxUpdated at={queries.dataUpdatedAt} />
       <QueryList
         queries={queriesFor(queries.data, child.id)}
         today={today}
@@ -243,7 +254,7 @@ function CalendarPane({ child, today }: { child: Child; today: string }) {
   const ptms = useFamilyPtms()
   return (
     <Loadable status={calendar.status} error={calendar.error} retry={() => void calendar.refetch()}>
-      <UpdatedAt at={calendar.dataUpdatedAt} />
+      <InboxUpdated at={calendar.dataUpdatedAt} />
       <CalendarTab entries={calendar.data ?? []} ptms={ptms.data} child={child} today={today} />
     </Loadable>
   )
@@ -282,7 +293,7 @@ function DetailView({
     return (
       <Loadable status={circulars.status} error={circulars.error} retry={() => void circulars.refetch()}>
         {circular ? (
-          <CircularDetail circular={circular} child={child} today={today} onBack={back} />
+          <InboxCircular circular={circular} child={child} today={today} onBack={back} />
         ) : (
           <Gone onBack={back} />
         )}
@@ -319,15 +330,14 @@ function Gone({ onBack }: { onBack: () => void }) {
   const t = useT('parentInbox')
   return (
     <View style={styles.body}>
-      <BackRow onBack={onBack} />
-      <EmptyState title={t('native.inbox.gone')} />
+      <InboxBack onBack={onBack} />
+      <InboxEmpty title={t('native.inbox.gone')} />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  title: { flexShrink: 1 },
-  body: { gap: 12 },
-  stack: { gap: 16 },
+  title: { gap: pSpace.xs, paddingTop: pSpace.xs },
+  body: { gap: pSpace.xl },
+  stack: { gap: pSpace.xl },
 })
