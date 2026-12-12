@@ -24,6 +24,8 @@ export function sendStaffInvite(input: StaffInviteInput, idempotencyKey: string,
 export interface StaffInviteLinkInput {
   staffId: string
   roles: SchoolRole[]
+  /** What they sign in with: the record's phone or email. Left out, the server takes the phone (else the email). */
+  channel?: 'phone' | 'email'
 }
 
 /** The one-time link, returned once by POST /v1/auth/invites/link; never stored, cached or sent anywhere by us. */

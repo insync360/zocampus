@@ -89,12 +89,13 @@ export async function schoolSettingsView(
   const { rows } = await tx.execute<{
     name: string
     channel: 'email' | 'phone'
+    delivery: 'sent' | 'link'
     created_at: Date
     expires_at: Date
     accepted_at: Date | null
     revoked_at: Date | null
   }>(sql`
-    SELECT st.name, i.channel, i.created_at, i.expires_at, i.accepted_at, i.revoked_at
+    SELECT st.name, i.channel, i.delivery, i.created_at, i.expires_at, i.accepted_at, i.revoked_at
       FROM staff_invites i JOIN staff st ON st.school_id = i.school_id AND st.id = i.staff_id
      WHERE i.school_id = ${schoolId} AND i.created_by_platform IS NOT NULL
      ORDER BY i.created_at DESC, i.id DESC
@@ -106,6 +107,7 @@ export async function schoolSettingsView(
       ? {
           name: invite.name,
           channel: invite.channel,
+          delivery: invite.delivery,
           sentAt: new Date(invite.created_at).toISOString(),
           expiresAt: new Date(invite.expires_at).toISOString(),
           status: invite.accepted_at

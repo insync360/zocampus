@@ -10,6 +10,7 @@ import type {
 } from '@shared/platform'
 import type {
   AdminInviteRequest,
+  AdminInviteLinkResponse,
   AdminInviteResponse,
   OnboardSchoolRequest,
   OnboardSchoolResponse,
@@ -88,6 +89,9 @@ export const platformApi = {
     api.post<OnboardSchoolResponse>('/platform/schools', body, { idempotencyKey }),
   inviteAdmin: (id: string, body: AdminInviteRequest) =>
     api.post<AdminInviteResponse>(`/platform/schools/${id}/admin-invite`, body),
+  /** "Copy link": nothing is sent; the one-time link comes back this once (a fresh key per click: no replay keeps it). */
+  copyAdminInviteLink: (id: string, body: AdminInviteRequest, idempotencyKey?: string) =>
+    api.post<AdminInviteLinkResponse>(`/platform/schools/${id}/admin-invite/link`, body, { idempotencyKey }),
   settings: (id: string) => api.get<PlatformSchoolSettingsView>(`/platform/schools/${id}/settings`),
   saveSettings: (id: string, body: PlatformSchoolSettingsUpdate) =>
     api.put<PlatformSchoolSettingsView>(`/platform/schools/${id}/settings`, body),

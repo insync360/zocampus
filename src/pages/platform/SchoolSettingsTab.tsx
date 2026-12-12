@@ -20,7 +20,7 @@ import {
 import type { LifecycleState } from '@shared/lifecycle'
 import { GRADING_SCHEME_KEYS, GRADING_SCHEMES, type GradingSchemeKey } from '@shared/onboarding-catalog'
 import { cn } from '@/lib/utils'
-import { ApiError } from '@/lib/api'
+import { ApiError, newIdempotencyKey } from '@/lib/api'
 import { platformApi } from '@/lib/platformApi'
 import { Dialog, EmptyState, SectionCard, Skeleton, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -29,7 +29,10 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { EMAIL_RE, Field } from '@/pages/admin/settings/shared'
+import { InviteLinkDialog } from '@/pages/admin/staff/InviteLinkDialog'
+import type { InviteLinkShown } from '@/pages/admin/staff/InviteLinkDetails'
 import { formatInstant } from './platformUi'
+import { adminInviteErrors, adminInviteSummary, submitAdminInvite, type AdminDelivery } from './adminInviteFlow'
 
 /** The role-accent swatches (fixed classes, so Tailwind sees them). */
 const SWATCH: Record<BrandAccent, string> = {
@@ -125,6 +128,8 @@ export function SchoolSettingsTab({
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
   const [inviting, setInviting] = useState(false)
+  // The copied link, only while its dialog is open: closing drops it, and the server can't show it again.
+  const [copied, setCopied] = useState<InviteLinkShown | null>(null)
 
   const load = useCallback(() => {
     setLoadError(undefined)
@@ -204,7 +209,7 @@ export function SchoolSettingsTab({
       >
         <p className="p-4 text-sm text-ink2">
           {invite
-            ? `${invite.name} · by ${invite.channel === 'email' ? 'email' : 'SMS'} · sent ${formatInstant(invite.sentAt)}${invite.status === 'pending' ? ` · expires ${formatInstant(invite.expiresAt)}` : ''}`
+            ? adminInviteSummary(invite, formatInstant)
             : 'Invite the person who will run ZoCampus at the school. They set a password from the link.'}
           {lifecycleState === 'draft' && !hasAdmin && ' Move the school to Setup to invite its admin: nobody can sign in to a Draft school.'}
         </p>
@@ -360,38 +365,62 @@ export function SchoolSettingsTab({
         <InviteAdminDialog
           schoolId={schoolId}
           onClose={() => setInviting(false)}
-          onSent={() => {
+          onSent={(link) => {
             setInviting(false)
+            if (link) setCopied(link)
             load()
             onInvited()
           }}
         />
       )}
+      <InviteLinkDialog invite={copied} onClose={() => setCopied(null)} />
     </div>
   )
 }
 
-function InviteAdminDialog({ schoolId, onClose, onSent }: { schoolId: string; onClose: () => void; onSent: () => void }) {
+const DELIVERY_LABEL: Record<AdminDelivery, string> = {
+  send: 'Send it to them',
+  link: 'Copy a link to share myself (for example on WhatsApp)',
+}
+
+function InviteAdminDialog({
+  schoolId,
+  onClose,
+  onSent,
+}: {
+  schoolId: string
+  onClose: () => void
+  /** After a send (no link) or a copy (the one-time link, to show once). */
+  onSent: (link?: InviteLinkShown) => void
+}) {
   const [name, setName] = useState('')
   const [channel, setChannel] = useState<'email' | 'phone'>('email')
   const [address, setAddress] = useState('')
+  const [delivery, setDelivery] = useState<AdminDelivery>('send')
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
 
-  async function send() {
-    const e: Errors = {}
-    if (!name.trim()) e.name = 'Enter the admin’s name.'
-    if (channel === 'email' && !EMAIL_RE.test(address.trim())) e.address = 'Enter an email address.'
-    if (channel === 'phone' && !/^(?:\+?91)?[6-9]\d{9}$/.test(address.replace(/[\s()-]/g, ''))) e.address = 'Enter a 10-digit mobile number.'
+  async function submit() {
+    const form = { name, channel, address, delivery }
+    const e: Errors = adminInviteErrors(form)
     setErrors(e)
     if (Object.keys(e).length) return
     setBusy(true)
     try {
-      await platformApi.inviteAdmin(schoolId, { name: name.trim(), channel, ...(channel === 'email' ? { email: address.trim() } : { phone: address.trim() }) })
-      toast.success('Invite sent', { description: `${name.trim()} · by ${channel === 'email' ? 'email' : 'SMS'}` })
-      onSent()
-    } catch (err) {
-      toast.error('Invite not sent', { description: err instanceof ApiError ? err.message : 'Try again.' })
+      const outcome = await submitAdminInvite(schoolId, form, {
+        inviteAdmin: platformApi.inviteAdmin,
+        copyAdminInviteLink: platformApi.copyAdminInviteLink,
+        newKey: newIdempotencyKey,
+      })
+      if (outcome.kind === 'sent') {
+        toast.success('Invite sent', { description: `${outcome.name} · by ${outcome.channel === 'email' ? 'email' : 'SMS'}` })
+        onSent()
+      } else if (outcome.kind === 'link') {
+        onSent(outcome.invite)
+      } else {
+        if (outcome.field) setErrors({ [outcome.field]: outcome.message })
+        toast.error(delivery === 'link' ? 'Invite link not made' : 'Invite not sent', { description: outcome.message })
+      }
     } finally {
       setBusy(false)
     }
@@ -408,8 +437,8 @@ function InviteAdminDialog({ schoolId, onClose, onSent }: { schoolId: string; on
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy} onClick={() => void send()}>
-            Send invite
+          <Button disabled={busy} onClick={() => void submit()}>
+            {delivery === 'link' ? 'Get link' : 'Send invite'}
           </Button>
         </>
       }
@@ -418,20 +447,46 @@ function InviteAdminDialog({ schoolId, onClose, onSent }: { schoolId: string; on
         <Field id="inv-name" label="Name" error={errors.name}>
           <Input id="inv-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errors.name)} autoFocus />
         </Field>
-        <Field id="inv-channel" label="Send by">
+        <Field id="inv-channel" label="They sign in with">
           <Select value={channel} onValueChange={(v) => setChannel(v as 'email' | 'phone')}>
             <SelectTrigger id="inv-channel" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="email">Email</SelectItem>
-              <SelectItem value="phone">SMS to a mobile</SelectItem>
+              <SelectItem value="phone">Mobile number</SelectItem>
             </SelectContent>
           </Select>
         </Field>
         <Field id="inv-address" label={channel === 'email' ? 'Email' : 'Mobile'} error={errors.address}>
           <Input id="inv-address" value={address} maxLength={254} onChange={(e) => setAddress(e.target.value)} aria-invalid={Boolean(errors.address)} />
         </Field>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium text-ink2">How the link reaches them</legend>
+          {(['send', 'link'] as const).map((d) => (
+            <label key={d} className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+              <input
+                type="radio"
+                name="inv-delivery"
+                value={d}
+                checked={delivery === d}
+                onChange={() => (setDelivery(d), setErrors((x) => ({ ...x, delivery: undefined })))}
+                className="accent-role"
+              />
+              {d === 'send' ? `${DELIVERY_LABEL.send} by ${channel === 'email' ? 'email' : 'SMS'}` : DELIVERY_LABEL.link}
+            </label>
+          ))}
+          {delivery === 'link' && (
+            <p className="text-xs text-ink3">
+              Nothing is sent. You get the link once, to copy and send to the admin only. Getting it again makes a new link and the old one stops working.
+            </p>
+          )}
+          {errors.delivery && (
+            <p role="alert" className="text-xs font-medium text-bad">
+              {errors.delivery}
+            </p>
+          )}
+        </fieldset>
       </div>
     </Dialog>
   )

@@ -107,6 +107,35 @@ describe('rateLimit()', () => {
     expect((await app.request('/api/v1/limited')).status).toBe(200)
   })
 
+  it('counts per platform user on a platform session, and not at all without one', async () => {
+    const built = buildTestApp(
+      {},
+      {
+        mount: ({ v1 }) => {
+          const rule = { name: 'platform-x', limit: 2, windowSeconds: 60, by: 'platform_user' } as const
+          v1.post(
+            '/as/:who',
+            async (c, next) => {
+              const who = c.req.param('who')
+              if (who !== 'nobody') c.set('platformUserId', who)
+              await next()
+            },
+            rateLimit(rule),
+            (c) => c.json({ ok: true }),
+          )
+        },
+      },
+    )
+    cleanup.push(built.close)
+    const post = (who: string) => built.app.request(`/api/v1/as/${who}`, { method: 'POST' })
+    expect((await post('owner-1')).status).toBe(200)
+    expect((await post('owner-1')).status).toBe(200)
+    expect((await post('owner-1')).status).toBe(429)
+    // Another platform user has their own count; a request with no platform session isn't counted.
+    expect((await post('owner-2')).status).toBe(200)
+    for (let i = 0; i < 3; i++) expect((await post('nobody')).status).toBe(200)
+  })
+
   it('fails open when the counter store is down', async () => {
     const broken: RateLimitStore = {
       hit: async () => {

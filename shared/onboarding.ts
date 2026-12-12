@@ -309,6 +309,8 @@ export interface PlatformSchoolSettingsView {
   adminInvite: {
     name: string
     channel: 'email' | 'phone'
+    /** 'link': copied for the platform owner to share by hand (nothing was sent). */
+    delivery: 'sent' | 'link'
     sentAt: string
     expiresAt: string
     status: 'pending' | 'accepted' | 'expired'
@@ -366,6 +368,11 @@ export interface OnboardSchoolResponse {
     numberSeries: number
   }
   invite: { channel: 'email' | 'phone'; expiresAt: string } | null
+  /**
+   * Set when the school moved to Setup but no invite was made because nothing here can deliver on the admin's channel
+   * (production with no provider): the owner copies a link from the school's Settings tab instead.
+   */
+  inviteNotSent?: 'channel_not_configured'
 }
 
 export interface AdminInviteRequest {
@@ -379,6 +386,12 @@ export interface AdminInviteResponse {
   staffId: string
   channel: 'email' | 'phone'
   expiresAt: string
+}
+
+/** POST /api/platform/schools/:id/admin-invite/link: the same invite, nothing sent; the link is returned this once. */
+export interface AdminInviteLinkResponse extends AdminInviteResponse {
+  name: string
+  link: string
 }
 
 // ── The school's own setup and profile ──────────────────────────────────────────────────────────────────────────────

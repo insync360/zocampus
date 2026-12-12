@@ -3,7 +3,8 @@
 //
 // Routes opt in, with their own limits:
 //   router.post('/otp', rateLimit({ name: 'otp', limit: 5, windowSeconds: 900, by: 'ip' }), handler)
-// A rule `by: 'user'` applies only once someone is signed in (Prompt 5 sets userId).
+// A rule `by: 'user'` applies only once someone is signed in (Prompt 5 sets userId); `by: 'platform_user'` only to a
+// platform console session (platformUserId), which never has a userId.
 import type { Context, MiddlewareHandler } from 'hono'
 import { AppError } from '../lib/errors'
 import { keyedHash } from '../lib/keyed-hash'
@@ -15,7 +16,7 @@ export interface RateLimitRule {
   name: string
   limit: number
   windowSeconds: number
-  by: 'ip' | 'user'
+  by: 'ip' | 'user' | 'platform_user'
 }
 
 export interface RateLimitStore {
@@ -50,7 +51,12 @@ export function rateLimit(...rules: RateLimitRule[]): MiddlewareHandler<AppEnv> 
   }
   return async (c, next) => {
     for (const rule of rules) {
-      const subject = rule.by === 'user' ? c.var.userId : clientIp(c, c.var.deps.config.trustedProxyHops)
+      const subject =
+        rule.by === 'user'
+          ? c.var.userId
+          : rule.by === 'platform_user'
+            ? c.var.platformUserId
+            : clientIp(c, c.var.deps.config.trustedProxyHops)
       if (!subject) continue
       // Fail open: a counter we can't reach shouldn't take the API down with it. The request still needs the
       // database for its real work, so a database outage fails it there instead. (Sign-in fails closed: limitOrFail.)
@@ -65,7 +71,7 @@ export interface LimitRule {
   limit: number
   windowSeconds: number
   /** What the subject is, for the key (a phone's HMAC, a sign-in name's, an IP, the app's device id). */
-  by: 'ip' | 'user' | 'subject' | 'device'
+  by: 'ip' | 'user' | 'platform_user' | 'subject' | 'device'
 }
 
 /**

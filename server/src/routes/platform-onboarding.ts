@@ -4,10 +4,13 @@
 //   GET  /subdomain-availability?name=      { subdomain, available, problem }
 //   POST /schools                           OnboardSchoolRequest → 201 OnboardSchoolResponse (200 on a retry)
 //   POST /schools/:id/admin-invite          { name, channel, email?, phone? } → 201 { staffId, channel, expiresAt }
+//                                           (409 channel_not_configured when nothing here can deliver on that channel)
+//   POST /schools/:id/admin-invite/link     the same invite, nothing sent: 201 { ..., name, link }, the link this once
 //   GET  /schools/:id/settings              PlatformSchoolSettingsView
 //   PUT  /schools/:id/settings              PlatformSchoolSettingsUpdate → PlatformSchoolSettingsView
 //
 // The invite link is sent once the transaction has committed (the OtpSender; logged on staging with AUTH_LOG_CODES).
+// A copied link (src/auth/platform-invites.ts) is never sent, logged or kept: the response is its only copy.
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import {
@@ -21,10 +24,11 @@ import {
 import { CLASS_TEMPLATES, GRADING_SCHEME_KEYS } from '@shared/onboarding-catalog'
 import { MODULE_KEYS } from '@shared/modules'
 import { PAYMENT_MODES } from '@shared/uat'
-import { prepareAdminInvite } from '../auth/platform-invites'
+import { inviteDeliverable, prepareAdminInvite } from '../auth/platform-invites'
 import { withPlatform, type PlatformDatabase } from '../db/school-scope'
 import { idempotent } from '../http/idempotency'
 import { permission } from '../http/permission'
+import { rateLimit, type RateLimitRule } from '../http/rate-limit'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -47,6 +51,17 @@ function platformUser(c: Context<AppEnv>): string {
   const id = c.var.platformUserId
   if (!id) throw new AppError('unauthorized', 'Sign in to the platform console.')
   return id
+}
+
+/**
+ * First-admin invites, sent or copied, per platform user: the school side's INVITES_PER_PERSON (60 per 15 minutes),
+ * counted on the platform session (platform users have no school userId, so a by-'user' rule would never apply).
+ */
+export const ADMIN_INVITES_PER_PLATFORM_USER: RateLimitRule = {
+  name: 'platform-admin-invites',
+  limit: 60,
+  windowSeconds: 15 * 60,
+  by: 'platform_user',
 }
 
 const text = (max: number) => z.string().trim().min(1).max(max)
@@ -136,11 +151,21 @@ export function platformOnboardingRoutes() {
   r.post(
     '/schools/:id/admin-invite',
     permission('platform'),
+    rateLimit(ADMIN_INVITES_PER_PLATFORM_USER),
     idempotent(),
     validate('param', byId),
     validate('json', admin),
     async (c) => {
       const { id } = c.req.valid('param')
+      const body = c.req.valid('json')
+      // Honest sending: with no provider for the channel and no log or outbox to show the link (production today), the
+      // link would go nowhere while the console said "Invite pending". Refused before anything is written.
+      if (!inviteDeliverable(c.var.deps, body.channel)) {
+        throw new AppError(
+          'channel_not_configured',
+          `Nothing can send ${body.channel === 'email' ? 'email' : 'SMS'} here yet, so the invite would never arrive. Choose “Copy a link to share myself” instead.`,
+        )
+      }
       const invite = await withPlatform(platformDb(c), async (tx) => {
         await requireOwner(tx, platformUser(c), 'invite a school’s admin')
         // Only the first admin, and only once the school is in Setup: invite_school_admin refuses otherwise (409).
@@ -148,11 +173,46 @@ export function platformOnboardingRoutes() {
           schoolId: id,
           platformUserId: platformUser(c),
           requestId: c.var.requestId,
-          ...c.req.valid('json'),
+          ...body,
         })
       })
       await invite.deliver()
       return c.json({ staffId: invite.staffId, channel: invite.channel, expiresAt: invite.expiresAt }, 201)
+    },
+  )
+
+  // "Copy link": the same invite (owner only, same lifecycle and first-admin rules, revokes the earlier pending one),
+  // nothing sent. The idempotency key keeps no body (a replay gets 409 and no link) and the answer is never cached.
+  r.post(
+    '/schools/:id/admin-invite/link',
+    permission('platform'),
+    rateLimit(ADMIN_INVITES_PER_PLATFORM_USER),
+    idempotent({ storeBody: false }),
+    validate('param', byId),
+    validate('json', admin),
+    async (c) => {
+      const { id } = c.req.valid('param')
+      const invite = await withPlatform(platformDb(c), async (tx) => {
+        await requireOwner(tx, platformUser(c), 'invite a school’s admin')
+        return prepareAdminInvite(tx, c.var.deps, {
+          schoolId: id,
+          platformUserId: platformUser(c),
+          requestId: c.var.requestId,
+          ...c.req.valid('json'),
+          delivery: 'link',
+        })
+      })
+      c.header('cache-control', 'no-store')
+      return c.json(
+        {
+          staffId: invite.staffId,
+          channel: invite.channel,
+          expiresAt: invite.expiresAt,
+          name: invite.name,
+          link: invite.link!,
+        },
+        201,
+      )
     },
   )
 
