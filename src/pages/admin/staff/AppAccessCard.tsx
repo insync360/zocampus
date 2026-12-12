@@ -7,15 +7,19 @@
 // - Its state is `fieldSwitch` from GET /admissions/assignees (staff.admissions_field). A sales executive does field
 //   visits by role (`field` with the switch off): the card says so and the switch is not offered.
 // - The invite is POST /auth/invites { staffId, roles, channel }; the server decides which roles the inviter may give.
-//   "Copy a link" is POST /auth/invites/link { staffId, roles }: nothing is sent, and the one-time link comes back once
-//   for the office to share by hand (InviteLinkDialog); copying again makes a new link and the old one stops working.
-// A dev-switcher (demo) session keeps both on the page only, like the rest of the mock.
+//   "Copy a link" is POST /auth/invites/link { staffId, roles, channel? }: nothing is sent, and the one-time link comes
+//   back once for the office to share by hand (InviteLinkDialog); copying again makes a new link and the old one stops
+//   working. The office picks what the person signs in with (phone by default, or email).
+// The demo school keeps "Send" on the page only (it never messages anyone) but copies a REAL link, since nothing is
+// sent (inviteFlow.ts). A dev-switcher session keeps both on the page only, like the rest of the mock.
 import { useState } from 'react'
 import type { SchoolRole } from '@shared/auth'
 import { ADMISSIONS_ERRORS } from '@shared/admissions-field'
 import type { Staff } from '@/mock'
 import { ApiError, newIdempotencyKey } from '@/lib/api'
 import { copyStaffInviteLink, sendStaffInvite, type StaffInviteLink } from '@/data/people/invites'
+import { apiIdOf } from '@/data/people/read'
+import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
 import { useIsRealSchool } from '@/lib/schoolStatus'
 import { useSession } from '@/store'
@@ -26,6 +30,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { InviteLinkDialog } from './InviteLinkDialog'
+import { runStaffInvite, type Delivery } from './inviteFlow'
 
 /**
  * The roles an invite can give, in the order the picker lists them. `principalMay`: the principal may give it too.
@@ -44,6 +49,7 @@ export const INVITE_ROLES: { role: SchoolRole; label: string; hint?: string; pri
 
 export function AppAccessCard({ member }: { member: Staff }) {
   const real = useIsRealSchool()
+  const serverSession = useDataSource() === 'api'
   const admissionsOn = useSession((s) => s.activeModules.adm !== false)
   const serverRole = useSession((s) => s.serverRole)
   const canManage = useCan('admissions.field.manage')
@@ -123,13 +129,11 @@ export function AppAccessCard({ member }: { member: Staff }) {
           </div>
         )}
       </div>
-      <InvitePanel member={member} open={inviting} onOpenChange={setInviting} real={real} principal={serverRole === 'principal'} onLink={setCopied} />
+      <InvitePanel member={member} open={inviting} onOpenChange={setInviting} real={real} serverSession={serverSession} principal={serverRole === 'principal'} onLink={setCopied} />
       <InviteLinkDialog invite={copied} onClose={() => setCopied(null)} />
     </SectionCard>
   )
 }
-
-type Delivery = 'phone' | 'email' | 'link'
 
 const DELIVERY_LABEL: Record<Delivery, string> = {
   phone: 'SMS to their phone',
@@ -142,6 +146,7 @@ function InvitePanel({
   open,
   onOpenChange,
   real,
+  serverSession,
   principal,
   onLink,
 }: {
@@ -149,11 +154,13 @@ function InvitePanel({
   open: boolean
   onOpenChange: (o: boolean) => void
   real: boolean
+  serverSession: boolean
   principal: boolean
   onLink: (invite: StaffInviteLink) => void
 }) {
   const [roles, setRoles] = useState<SchoolRole[]>([])
   const [channel, setChannel] = useState<Delivery>('phone')
+  const [signInWith, setSignInWith] = useState<'phone' | 'email'>('phone')
   const [saving, setSaving] = useState(false)
   const [key, setKey] = useState('')
   const [touched, setTouched] = useState(false)
@@ -163,6 +170,7 @@ function InvitePanel({
     if (o) {
       setRoles([])
       setChannel('phone')
+      setSignInWith('phone')
       setTouched(false)
       setKey(newIdempotencyKey())
     }
@@ -173,37 +181,25 @@ function InvitePanel({
     setTouched(true)
     if (!roles.length || saving) return
     const label = roles.map((r) => INVITE_ROLES.find((c) => c.role === r)?.label ?? r).join(', ')
-    if (channel === 'link') return copyLink(label)
-    if (!real) {
-      toast.success('Invite sent', { description: `${member.name} · ${label}` })
-      onOpenChange(false)
-      return
-    }
     setSaving(true)
     try {
-      await sendStaffInvite({ staffId: member.id, roles, channel }, key)
-      toast.success('Invite sent', { description: `${member.name} · ${label} · by ${channel === 'phone' ? 'SMS' : 'email'}` })
-      onOpenChange(false)
-    } catch (error) {
-      toast.error('Invite not sent', { description: error instanceof Error && error.message ? error.message : 'Check the connection and try again.' })
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function copyLink(label: string) {
-    if (!real) {
-      toast.info('Invite link not made', { description: `${member.name} · ${label} · the demo school makes no real links.` })
-      onOpenChange(false)
-      return
-    }
-    setSaving(true)
-    try {
-      // A fresh key each time: every copy is a new link (the server keeps no answer to replay).
-      onLink(await copyStaffInviteLink({ staffId: member.id, roles }, newIdempotencyKey()))
-      onOpenChange(false)
-    } catch (error) {
-      toast.error('Invite link not made', { description: error instanceof Error && error.message ? error.message : 'Check the connection and try again.' })
+      const outcome = await runStaffInvite(
+        {
+          delivery: channel,
+          // Phone is the server's own default: sent only when the office picked email.
+          signInWith: signInWith === 'email' ? 'email' : undefined,
+          serverSession,
+          real,
+          staffId: apiIdOf(member.id),
+          roles,
+          name: member.name,
+          label,
+          sendKey: key,
+        },
+        { send: sendStaffInvite, copy: copyStaffInviteLink, newKey: newIdempotencyKey, toast },
+      )
+      if (outcome.kind === 'link') onLink(outcome.invite)
+      if (outcome.kind !== 'failed') onOpenChange(false)
     } finally {
       setSaving(false)
     }
@@ -256,6 +252,17 @@ function InvitePanel({
             <p className="text-xs text-ink3">Nothing is sent. You get the link once, to copy and send to {member.name} only. Getting it again makes a new link and the old one stops working.</p>
           )}
         </fieldset>
+        {channel === 'link' && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-semibold text-ink2">They sign in with</legend>
+            {(['phone', 'email'] as const).map((w) => (
+              <label key={w} className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+                <input type="radio" name="invite-sign-in-with" value={w} checked={signInWith === w} onChange={() => setSignInWith(w)} className="accent-role" />
+                {w === 'phone' ? 'The phone number on their staff record' : 'The email address on their staff record'}
+              </label>
+            ))}
+          </fieldset>
+        )}
       </div>
     </SidePanel>
   )

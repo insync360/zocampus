@@ -6,12 +6,23 @@
 //
 // The link is delivered by the same OtpSender after the transaction commits (deliver()): on staging, with
 // AUTH_LOG_CODES=true, it is written to the log; locally it also lands in /api/dev/outbox.
+//
+// "Copy link" (Dec 2026; migration 0050): the same invite with delivery 'link'. Nothing is sent: the plain link is
+// returned to the platform owner, once (the route keeps no idempotency body and sends no-store), to share by hand. It
+// is bound to the chosen address like any invite, and since holding it proves nothing about that address, accepting
+// it onto an existing account with no password first needs a code sent to the address (invites.ts acceptInvite, the
+// same rule as a school's copied link). The audit row says 'link' with the address masked, never the link or token.
+//
+// A SENT invite that nothing can deliver (inviteDeliverable: no real provider for the channel, and no log or outbox
+// that shows the link, i.e. production today) is refused before anything is written, so the console never shows
+// "Invite pending" for a link that went nowhere.
 import { sql } from 'drizzle-orm'
 import type { Config } from '../config'
 import type { PlatformTx } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import { AppError, pgCodeOf } from '../lib/errors'
 import type { Logger } from '../lib/logger'
+import type { MessageChannel } from '@shared/uat'
 import { uuidv7 } from '../lib/uuid'
 import { hashToken, newToken } from './crypto'
 import type { AuthDeps } from './deps'
@@ -26,14 +37,32 @@ export interface AdminInviteInput {
   channel: 'email' | 'phone'
   email?: string
   phone?: string
+  /** 'sent' (default): by SMS or email after commit. 'link': nothing is sent; the link comes back in `link`. */
+  delivery?: 'sent' | 'link'
 }
 
 export interface PreparedInvite {
   staffId: string
   channel: 'email' | 'phone'
   expiresAt: string
-  /** Sends the link; call it once the transaction has committed. Never throws (a failure is logged). */
+  /** The admin's name as stored. */
+  name: string
+  /** The plain link, only for delivery 'link' (return it once; never log or store it). */
+  link?: string
+  /** Sends the link (nothing for 'link'); call it once the transaction has committed. Never throws (a failure is logged). */
   deliver: () => Promise<void>
+}
+
+/**
+ * Whether a sent invite on this channel reaches anyone here: a real provider is wired for it, or the logging stub shows
+ * the link (development and tests: the dev outbox; staging: AUTH_LOG_CODES). In production with neither, the stub
+ * drops it ("NOT delivered"), so sending would only pretend.
+ */
+export function inviteDeliverable(
+  deps: { config: Pick<Config, 'auth'>; messaging: { gateway: { wired(channel: MessageChannel): boolean } } },
+  channel: 'email' | 'phone',
+): boolean {
+  return deps.messaging.gateway.wired(channel === 'phone' ? 'sms' : 'email') || deps.config.auth.logCodes
 }
 
 const invalid = (path: string, message: string) =>
@@ -66,6 +95,7 @@ export async function prepareAdminInvite(
 ): Promise<PreparedInvite> {
   const contact = adminContact(input)
   const to = input.channel === 'email' ? contact.email! : contact.phone!
+  const delivery = input.delivery ?? 'sent'
   const now = deps.clock.now()
   // Serialise invites per school before looking for the pending record (invite_school_admin locks the same row).
   await tx.execute(sql`SELECT 1 FROM schools WHERE id = ${input.schoolId} FOR UPDATE`)
@@ -84,7 +114,8 @@ export async function prepareAdminInvite(
         ${input.schoolId}::uuid, ${input.platformUserId}::uuid, ${input.requestId}, ${staffId}::uuid, ${contact.name},
         ${input.channel}, ${contact.phone}, ${contact.email}, ${uuidv7(now.getTime())}::uuid,
         ${inviteAddressSubject(deps.auth.secrets, input.channel, to).hash}, decode(${hashToken(token).toString('hex')}, 'hex'),
-        ${now.toISOString()}::timestamptz, ${expiresAt.toISOString()}::timestamptz
+        ${now.toISOString()}::timestamptz, ${expiresAt.toISOString()}::timestamptz, ${delivery},
+        ${input.channel === 'email' ? maskEmail(to) : maskPhone(to)}
       )`)
   } catch (error) {
     const code = pgCodeOf(error)
@@ -108,10 +139,21 @@ export async function prepareAdminInvite(
   )
   const school = rows[0]!
   const link = inviteLink(deps.config.auth, deps.config.appOrigins, school.subdomain, token)
+  if (delivery === 'link') {
+    return {
+      staffId,
+      channel: input.channel,
+      expiresAt: expiresAt.toISOString(),
+      name: contact.name,
+      link,
+      deliver: async () => undefined,
+    }
+  }
   return {
     staffId,
     channel: input.channel,
     expiresAt: expiresAt.toISOString(),
+    name: contact.name,
     deliver: async () => {
       await deps.auth.sender
         .deliver({

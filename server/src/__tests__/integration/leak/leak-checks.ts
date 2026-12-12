@@ -456,6 +456,10 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   with time zone): platform_app only (an enabled owner). Writes one school's admin staff record (only while nobody
  *   has claimed it) and an admin invite, revoking that school's earlier platform invites; returns nothing
  *   (onboarding.test.ts).
+ * - invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp
+ *   with time zone,text,text): platform_app only (an enabled owner). 0050: the same as the one above, plus how the
+ *   invite goes out (staff_invites.delivery 'sent' or 'link') and, for a copied link, the masked address in its audit
+ *   row; returns nothing (platform-admin-invite-link.test.ts).
  * - platform_user_enabled(uuid): app_user only. Whether a platform user is enabled: a boolean, for accepting an
  *   invite the platform sent (onboarding.test.ts).
  * - set_handover_item(uuid,text,boolean,text,uuid,text,timestamp with time zone): platform_app only (an enabled
@@ -507,6 +511,7 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_activity(timestamp with time zone,uuid)',
   'create_school(uuid,uuid,text,jsonb,jsonb)',
   'invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp with time zone)',
+  'invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp with time zone,text,text)',
   'platform_user_enabled(uuid)',
   'set_handover_item(uuid,text,boolean,text,uuid,text,timestamp with time zone)',
   'sign_off_handover(uuid,uuid,text,timestamp with time zone)',
@@ -538,6 +543,8 @@ export const SECURITY_DEFINER_CALLERS: Readonly<Record<string, readonly ('app_us
   'school_activity(timestamp with time zone,uuid)': ['platform_app'],
   'create_school(uuid,uuid,text,jsonb,jsonb)': ['platform_app'],
   'invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp with time zone)':
+    ['platform_app'],
+  'invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp with time zone,text,text)':
     ['platform_app'],
   'platform_user_enabled(uuid)': ['app_user'],
   'set_handover_item(uuid,text,boolean,text,uuid,text,timestamp with time zone)': ['platform_app'],
