@@ -28,7 +28,7 @@ import {
 } from '@shared/onboarding'
 import { isLifecycleState } from '@shared/lifecycle'
 import { DEFAULT_OFF_MODULES, MODULE_KEYS, V1_1_MODULES } from '@shared/modules'
-import { adminContact, prepareAdminInvite, type PreparedInvite } from '../auth/platform-invites'
+import { adminContact, inviteDeliverable, prepareAdminInvite, type PreparedInvite } from '../auth/platform-invites'
 import { normalizeEmail, normalizePhone } from '../auth/phone'
 import type { PlatformTx } from '../db/school-scope'
 import type { AppDeps } from '../http/types'
@@ -107,7 +107,7 @@ export interface Onboarded {
 
 export async function onboardSchool(
   tx: PlatformTx,
-  deps: Pick<AppDeps, 'auth' | 'config' | 'clock' | 'log'>,
+  deps: Pick<AppDeps, 'auth' | 'config' | 'clock' | 'log' | 'messaging'>,
   input: { request: OnboardSchoolRequest; platformUserId: string; requestId: string },
 ): Promise<Onboarded> {
   const { request, platformUserId, requestId } = input
@@ -190,6 +190,7 @@ export async function onboardSchool(
   // Nobody signs in to a Draft school, so the invite goes out only with the move to Setup; a school left in Draft
   // gets its invite from Settings once it is moved.
   let invite: PreparedInvite | null = null
+  let inviteNotSent: 'channel_not_configured' | undefined
   let lifecycleState: 'draft' | 'setup' = 'draft'
   if (request.startSetup) {
     await transitionSchool(tx, {
@@ -200,12 +201,19 @@ export async function onboardSchool(
       now,
     })
     lifecycleState = 'setup'
-    invite = await prepareAdminInvite(tx, deps, {
-      schoolId: request.schoolId,
-      platformUserId,
-      requestId,
-      ...request.admin,
-    })
+    // Honest sending (Dec 2026): when nothing here can deliver on the admin's channel (production with no provider),
+    // the school is still created and moved to Setup, but no invite is written (nothing pending that went nowhere);
+    // the console says so and the owner copies a link from the school's Settings tab instead.
+    if (inviteDeliverable(deps, request.admin.channel)) {
+      invite = await prepareAdminInvite(tx, deps, {
+        schoolId: request.schoolId,
+        platformUserId,
+        requestId,
+        ...request.admin,
+      })
+    } else {
+      inviteNotSent = 'channel_not_configured'
+    }
   }
   return {
     response: {
@@ -222,6 +230,7 @@ export async function onboardSchool(
         numberSeries: seed.numberSeries.length,
       },
       invite: invite && { channel: invite.channel, expiresAt: invite.expiresAt },
+      ...(inviteNotSent ? { inviteNotSent } : {}),
     },
     invite,
   }

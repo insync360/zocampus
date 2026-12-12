@@ -28,6 +28,7 @@ import { inviteDeliverable, prepareAdminInvite } from '../auth/platform-invites'
 import { withPlatform, type PlatformDatabase } from '../db/school-scope'
 import { idempotent } from '../http/idempotency'
 import { permission } from '../http/permission'
+import { rateLimit, type RateLimitRule } from '../http/rate-limit'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -50,6 +51,17 @@ function platformUser(c: Context<AppEnv>): string {
   const id = c.var.platformUserId
   if (!id) throw new AppError('unauthorized', 'Sign in to the platform console.')
   return id
+}
+
+/**
+ * First-admin invites, sent or copied, per platform user: the school side's INVITES_PER_PERSON (60 per 15 minutes),
+ * counted on the platform session (platform users have no school userId, so a by-'user' rule would never apply).
+ */
+export const ADMIN_INVITES_PER_PLATFORM_USER: RateLimitRule = {
+  name: 'platform-admin-invites',
+  limit: 60,
+  windowSeconds: 15 * 60,
+  by: 'platform_user',
 }
 
 const text = (max: number) => z.string().trim().min(1).max(max)
@@ -139,6 +151,7 @@ export function platformOnboardingRoutes() {
   r.post(
     '/schools/:id/admin-invite',
     permission('platform'),
+    rateLimit(ADMIN_INVITES_PER_PLATFORM_USER),
     idempotent(),
     validate('param', byId),
     validate('json', admin),
@@ -173,6 +186,7 @@ export function platformOnboardingRoutes() {
   r.post(
     '/schools/:id/admin-invite/link',
     permission('platform'),
+    rateLimit(ADMIN_INVITES_PER_PLATFORM_USER),
     idempotent({ storeBody: false }),
     validate('param', byId),
     validate('json', admin),

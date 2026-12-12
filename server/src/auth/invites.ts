@@ -347,6 +347,10 @@ export async function acceptInvite(
         schoolId: school.id,
       })
     }
+    // KNOWN OPEN DECISION (0048 review, still pending with the owner; unchanged on purpose): a copied link (delivery
+    // 'link', school or platform made) onto an address with NO account creates the account here without proving the
+    // address, so whoever holds the link owns that phone or email on ZoCampus from then on. Don't change this without
+    // the owner's decision.
     if (!user) {
       await db
         .insert(users)

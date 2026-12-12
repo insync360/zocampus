@@ -276,6 +276,8 @@ export function OnboardSchoolPanel({ open, onOpenChange }: { open: boolean; onOp
       toast.success(r.created ? 'School onboarded' : 'School already onboarded', {
         description: !r.created && retried
           ? `${form.name.trim()} was created by the earlier attempt; changes made since weren't applied. Edit them on its page.`
+          : r.inviteNotSent
+          ? `${form.name.trim()} is in Setup. No invite sent: nothing can send ${form.adminChannel === 'email' ? 'email' : 'SMS'} here yet. Use “Copy a link to share myself” under First admin on the school's Settings tab.`
           : r.invite
           ? `${form.name.trim()} · invite sent to ${form.adminName.trim()} by ${form.adminChannel === 'email' ? 'email' : 'SMS'}`
           : r.lifecycleState === 'draft'

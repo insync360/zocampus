@@ -368,6 +368,11 @@ export interface OnboardSchoolResponse {
     numberSeries: number
   }
   invite: { channel: 'email' | 'phone'; expiresAt: string } | null
+  /**
+   * Set when the school moved to Setup but no invite was made because nothing here can deliver on the admin's channel
+   * (production with no provider): the owner copies a link from the school's Settings tab instead.
+   */
+  inviteNotSent?: 'channel_not_configured'
 }
 
 export interface AdminInviteRequest {

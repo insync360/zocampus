@@ -3,9 +3,14 @@
 // no idempotency body), only the token's sha256 stored, single use, 7 days, the earlier pending invite revoked, the
 // audit row says "link" with the address masked and never the token. Works for Live, Setup and the demo school;
 // Draft is refused as for a sent invite. A copied link onto an existing account with no password needs a code first.
-// And "Invite admin" (send) refuses when nothing here can deliver (channel_not_configured), writing nothing.
+// And "Invite admin" (send) refuses when nothing here can deliver (channel_not_configured), writing nothing and
+// releasing its idempotency key; onboarding then creates the school without an invite (inviteNotSent); both admin
+// invite routes are rate-limited per platform user.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { OnboardSchoolRequest } from '@shared/onboarding'
 import { hashToken } from '../../auth/crypto'
+import { fixedWindow, rateLimitKey } from '../../http/rate-limit'
+import { ADMIN_INVITES_PER_PLATFORM_USER } from '../../routes/platform-onboarding'
 import { Browser, createAuthHarness, DAY_MS, lastCode, type Harness } from './auth-harness'
 import { idem, platformPeople, setState, type PlatformPeople } from './platform-harness'
 
@@ -245,5 +250,100 @@ describe('POST /api/platform/schools/:id/admin-invite (send) is honest', () => {
     const invites = await invitesOf(h.b.id)
     expect(invites.at(-1)).toMatchObject({ delivery: 'sent', revoked: false })
     expect(invites.slice(0, -1).every((i) => i.revoked)).toBe(true)
+  })
+})
+
+/** Runs `fn` as production with no provider wired and no logged codes (the logging stub drops every message). */
+async function asProductionWithoutProvider<T>(fn: () => Promise<T>): Promise<T> {
+  const auth = h.runtime.deps.config.auth as { logCodes: boolean }
+  const was = auth.logCodes
+  auth.logCodes = false
+  try {
+    return await fn()
+  } finally {
+    auth.logCodes = was
+  }
+}
+
+describe('honest sending: idempotency and onboarding', () => {
+  it('a refused send releases its idempotency key: the same key works once delivery is possible', async () => {
+    const options = idem()
+    const body = { name: 'Office', channel: 'email', email: 'office@second.example' }
+    const refused = await asProductionWithoutProvider(() =>
+      people.owner.request<{ error?: { code: string } }>(
+        'POST',
+        `/api/platform/schools/${h.b.id}/admin-invite`,
+        body,
+        options,
+      ),
+    )
+    expect(refused.status).toBe(409)
+    expect(refused.body.error).toMatchObject({ code: 'channel_not_configured' })
+    const { rows: keys } = await h.db.pool.query('SELECT 1 FROM idempotency_keys WHERE key = $1', [
+      options.headers['idempotency-key'],
+    ])
+    expect(keys).toEqual([])
+    h.runtime.clock.advance(1000)
+    // Same key, same request: runs (no stale 409), because the failed attempt released the key.
+    const again = await people.owner.request('POST', `/api/platform/schools/${h.b.id}/admin-invite`, body, options)
+    expect(again.status).toBe(201)
+  })
+
+  it('onboarding with nothing to deliver: the school is created and in Setup, no invite is written, inviteNotSent says so', async () => {
+    const request: OnboardSchoolRequest = {
+      schoolId: '0192f000-0000-7000-8000-0000000a0001',
+      name: 'Honest School',
+      board: 'cbse',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      address: '1 Test Road, Bengaluru 560001',
+      contactPhone: '98412 34500',
+      contactEmail: 'office@honest.example',
+      subdomain: 'honest-one',
+      plan: 'monthly',
+      monthlyPricePaise: 1_000_000,
+      annualDiscountPct: 0,
+      modulesOff: [],
+      classTemplate: 'nursery-10-2',
+      admin: { name: 'Hema', channel: 'email', email: 'hema@honest.example' },
+      startSetup: true,
+    }
+    const r = await asProductionWithoutProvider(() =>
+      people.owner.request<{ lifecycleState: string; invite: unknown; inviteNotSent?: string }>(
+        'POST',
+        '/api/platform/schools',
+        request,
+        idem(),
+      ),
+    )
+    expect(r.status).toBe(201)
+    expect(r.body).toMatchObject({ lifecycleState: 'setup', invite: null, inviteNotSent: 'channel_not_configured' })
+    expect(await invitesOf(request.schoolId)).toEqual([])
+    const { rows: staff } = await h.db.pool.query('SELECT 1 FROM staff WHERE school_id = $1', [request.schoolId])
+    expect(staff).toEqual([])
+    expect(h.runtime.deps.auth.outbox!.list().filter((m) => m.to === 'hema@honest.example')).toEqual([])
+    // The owner then copies the link from Settings.
+    const copied = await copy(request.schoolId, request.admin)
+    expect(copied.status).toBe(201)
+    expect(copied.body.link).toMatch(/school=honest-one#token=/)
+  })
+})
+
+describe("rate limit (runs last: it uses up the owner's window)", () => {
+  it('both admin invite routes refuse with 429 past 60 per 15 minutes per platform user; another user is unaffected', async () => {
+    const window = fixedWindow(h.runtime.clock.now().getTime(), ADMIN_INVITES_PER_PLATFORM_USER.windowSeconds)
+    const key = rateLimitKey(h.runtime.deps.config.ipHashSecret, ADMIN_INVITES_PER_PLATFORM_USER, people.ownerId)
+    for (let i = 0; i < ADMIN_INVITES_PER_PLATFORM_USER.limit; i++) {
+      await h.runtime.deps.stores.rateLimit.hit(key, window.start, window.end)
+    }
+    const body = { name: 'Office', channel: 'email', email: 'office@second.example' }
+    const before = await invitesOf(h.b.id)
+    const copied = await copy(h.b.id, body)
+    expect(copied.status).toBe(429)
+    expect(copied.body.error).toMatchObject({ code: 'rate_limited' })
+    expect((await send(h.b.id, body)).status).toBe(429)
+    expect(await invitesOf(h.b.id)).toEqual(before)
+    // Support is refused for its role (403), not counted against the owner's limit.
+    expect((await copy(h.b.id, body, people.support)).status).toBe(403)
   })
 })
