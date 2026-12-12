@@ -3,11 +3,12 @@
 // a plain bar list. Grades and ranks are the frozen report card's; a family's copy carries no class average (the
 // server leaves it out), so it shows only if the card has one. The pieces are drawn in learningMarks (marks export).
 import { useEffect, useState } from 'react'
-import { ScrollView } from 'react-native'
+import { ScrollView, type ScrollViewInstance } from 'react-native'
 import type { StudentResults } from '@shared/report-cards'
 import type { Child } from '../../data/children'
 import { useChildResults } from '../../data/learning'
 import { useT } from '../../i18n'
+import { useScrollTopOnBlur } from '../../ui/parent/useScrollTopOnBlur'
 import { Loadable } from '../Loadable'
 import { LearningEmpty, useLearningContent, useReportUpdatedAt, type LearningUpdatedAt } from '../parent/learningLayout'
 import { ExamPicker, ExamResult, Pending, Progress } from '../parent/learningMarks'
@@ -31,6 +32,7 @@ export function MarksTab({
 }) {
   const t = useT('parentLearn')
   const content = useLearningContent()
+  const scrollRef = useScrollTopOnBlur<ScrollViewInstance>()
   const query = useChildResults(child.id)
   const data = query.data
   const [picked, setPicked] = useState<string | null>(null)
@@ -43,7 +45,7 @@ export function MarksTab({
   useReportUpdatedAt(onUpdatedAt, query.dataUpdatedAt)
 
   return (
-    <ScrollView contentContainerStyle={content}>
+    <ScrollView ref={scrollRef} contentContainerStyle={content}>
       <Loadable status={query.status} error={query.error} retry={() => void query.refetch()}>
         {!data || data.results.length === 0 ? (
           <>

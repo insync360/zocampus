@@ -3,7 +3,7 @@
 // `hw` (a homework id) or `exam` (an exam id); the tab and the item follow the link.
 import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { LearningEmpty, LearningFrame, useLearningContent } from '../../../src/components/parent/learningLayout'
 import { LEARNING_TABS, LearningTop, type LearningTab } from '../../../src/components/parent/learningTop'
 import { HomeworkTab } from '../../../src/components/learning/HomeworkTab'
@@ -12,6 +12,7 @@ import { TimetableTab } from '../../../src/components/learning/TimetableTab'
 import { Loadable } from '../../../src/components/Loadable'
 import { useSelectedChild, useChildren } from '../../../src/data/children'
 import { useT } from '../../../src/i18n'
+import { useScrollTopOnBlur } from '../../../src/ui/parent/useScrollTopOnBlur'
 
 /** A route param is a string, or an array when it repeats; anything else is no tab. */
 const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? undefined : value)
@@ -51,6 +52,7 @@ export default function ParentLearning() {
   // (A new tab or child reports on mount, 0 while it loads, so no reset is needed here.)
   const [updatedAt, setUpdatedAt] = useState(0)
   const content = useLearningContent()
+  const scrollRef = useScrollTopOnBlur<ScrollViewInstance>()
 
   // The header, title and tabs are drawn once, above the tab body, and stay mounted across tabs, children and loading,
   // so an open sheet in the header (apply leave, child picker) or TalkBack's focus on a tab is never torn down.
@@ -59,7 +61,7 @@ export default function ParentLearning() {
       <LearningTop tab={tab} onTab={setTab} updatedAt={updatedAt} sectionLabel={child?.sectionLabel ?? null} />
       <View style={styles.body}>
         {!child || status !== 'ready' ? (
-          <ScrollView contentContainerStyle={content}>
+          <ScrollView ref={scrollRef} contentContainerStyle={content}>
             <Loadable status={status} retry={retry}>
               {child ? null : <LearningEmpty title={t('noChildren.title')} description={t('noChildren.description')} />}
             </Loadable>

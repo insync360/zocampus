@@ -2,7 +2,7 @@
 // periods, with a "Now" marker on the period in progress. "Now" and "today" come from the school's clock in India
 // (the server's date when GET /v1/me gave it), checked again every 30 seconds while the tab is open.
 import { useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { formatDate, formatTime, parseISODate, weekdayName } from '@shared/format'
 import { periodAt, weekRange, type SectionTimetable } from '@shared/timetable'
 import type { Child } from '../../data/children'
@@ -13,6 +13,7 @@ import { dateOfDay, istNow } from '../../learning/rules'
 import { usePrefs } from '../../store/prefs'
 import { pColors, pRadii, pShadow, pSizes, pSpace } from '../../parentTheme'
 import { Chip, GlassCard, PText, StatusPill } from '../../ui/parent'
+import { useScrollTopOnBlur } from '../../ui/parent/useScrollTopOnBlur'
 import { Loadable } from '../Loadable'
 import { LearningEmpty, useLearningContent, useReportUpdatedAt, type LearningUpdatedAt } from '../parent/learningLayout'
 
@@ -41,12 +42,13 @@ export function useSchoolNow(): SchoolNow {
 export function TimetableTab({ child, onUpdatedAt }: { child: Child; onUpdatedAt?: LearningUpdatedAt }) {
   const t = useT('parentLearn')
   const content = useLearningContent()
+  const scrollRef = useScrollTopOnBlur<ScrollViewInstance>()
   const today = useToday()
   const now = useSchoolNow()
   const query = useSectionTimetable(child.id, child.sectionId, today)
   useReportUpdatedAt(onUpdatedAt, child.sectionId ? query.dataUpdatedAt : 0)
   return (
-    <ScrollView contentContainerStyle={content}>
+    <ScrollView ref={scrollRef} contentContainerStyle={content}>
       {!child.sectionId ? (
         <LearningEmpty
           title={t('timetable.empty.title')}

@@ -2,7 +2,7 @@
 // "Done" tick (optimistic, rolled back on a failed write) and a detail view. A deep link's ?hw= opens that homework,
 // loading older pages until it turns up. Opening a homework tells the school its family has seen it, once.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FlatList, Linking, ScrollView, StyleSheet } from 'react-native'
+import { FlatList, Linking, ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native'
 import { ApiError } from '@shared/api/client'
 import { formatDate, parseISODate, relativeDay } from '@shared/format'
 import type { ApiHomework } from '@shared/learning'
@@ -18,6 +18,7 @@ import { useT } from '../../i18n'
 import { dueState, groupByPostedDay } from '../../learning/rules'
 import { pSpace } from '../../parentTheme'
 import { usePrefs } from '../../store/prefs'
+import { useScrollTopOnBlur } from '../../ui/parent/useScrollTopOnBlur'
 import { useToast } from '../../ui'
 import { PText } from '../../ui/parent'
 import { Loadable } from '../Loadable'
@@ -43,6 +44,9 @@ export function HomeworkTab({ child, onUpdatedAt, openId, onLinkHandled }: Homew
   const toast = useToast()
   const today = useToday()
   const content = useLearningContent()
+  // The detail (or the empty state) and the list each go back to the top when Learning is left.
+  const detailRef = useScrollTopOnBlur<ScrollViewInstance>()
+  const listRef = useScrollTopOnBlur<FlatList<Row>>()
   const listContent = useLearningContent(pSpace.md)
   const { query, items, refs } = useChildHomework(child.id)
   const { toggle: setDone, busy } = useSetHomeworkDone(child.id)
@@ -144,7 +148,7 @@ export function HomeworkTab({ child, onUpdatedAt, openId, onLinkHandled }: Homew
 
   if (!showList) {
     return (
-      <ScrollView contentContainerStyle={content}>
+      <ScrollView ref={detailRef} contentContainerStyle={content}>
         <Loadable status={status} error={query.error} retry={() => void query.refetch()}>
           {selected ? (
             <HomeworkDetail
@@ -171,6 +175,7 @@ export function HomeworkTab({ child, onUpdatedAt, openId, onLinkHandled }: Homew
 
   return (
     <FlatList
+      ref={listRef}
       data={rows}
       keyExtractor={(r) => (r.kind === 'day' ? `day-${r.day}` : r.h.id)}
       contentContainerStyle={listContent}

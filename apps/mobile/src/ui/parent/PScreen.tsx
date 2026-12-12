@@ -7,10 +7,12 @@ import {
   StyleSheet,
   View,
   type FlatListProps,
+  type ScrollViewInstance,
 } from 'react-native'
 import { SafeAreaInsetsContext, SafeAreaView } from 'react-native-safe-area-context'
 import { pSpace } from '../../parentTheme'
 import { AmbientBackground } from './Ambient'
+import { useScrollTopOnBlur } from './useScrollTopOnBlur'
 
 /**
  * How much of the bottom edge the floating tab bar covers (its height, its margin and the safe-area inset), set by the
@@ -52,8 +54,11 @@ export interface PScreenProps {
  */
 export function PScreen({ children, header, scroll = true, gap = pSpace.xl, keyboardAware = false }: PScreenProps) {
   const bottom = useBottomSpace()
+  // Back at the top whenever the screen is left; its own tab tapped again scrolls it up.
+  const scrollRef = useScrollTopOnBlur<ScrollViewInstance>()
   const scroller = (
     <ScrollView
+      ref={scrollRef}
       testID="parent-screen-scroll"
       contentContainerStyle={[styles.content, { gap, paddingBottom: bottom }]}
       keyboardShouldPersistTaps="handled"
@@ -108,12 +113,14 @@ export interface PListScreenProps<T> extends Omit<
 /** The kit's ListScreen (a virtualised list under a header) on the ambient background, clear of the tab bar. */
 export function PListScreen<T>({ top, header, bottom, rowGap = 12, children, ...list }: PListScreenProps<T>) {
   const space = useBottomSpace()
+  const listRef = useScrollTopOnBlur<FlatList<T>>()
   return (
     <View style={styles.root}>
       <AmbientBackground />
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
         <FlatList
           {...list}
+          ref={listRef}
           ListHeaderComponent={
             <View style={styles.top}>
               {header}
