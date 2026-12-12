@@ -58,7 +58,7 @@ export default function FindSchool() {
   }
 
   return (
-    <PScreen>
+    <PScreen keyboardAware>
       <LanguagePills />
       <View style={styles.greeting}>
         <PText variant="display" accessibilityRole="header">

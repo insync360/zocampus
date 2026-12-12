@@ -11,6 +11,7 @@ import { pColors, pRadii, pShadow, pSpace } from '../../parentTheme'
 import { GlassCard, PButton, PText } from '../../ui/parent'
 import type { ChatItem, ComposerProps } from '../Chat'
 import { InboxTextArea } from './inboxBits'
+import { useChatCompact, useScrollChatToEnd } from './inboxChatScreen'
 
 /** Chat bubbles, oldest first, with a date pill for each day. Long messages wrap; nothing is cut off. */
 export function InboxChatThread({ items, today }: { items: ChatItem[]; today: string }) {
@@ -59,13 +60,15 @@ export function InboxChatThread({ items, today }: { items: ChatItem[]; today: st
   )
 }
 
-/** The message box in a glass card (same contract as Chat's Composer). */
+/** The message box in a glass card (same contract as Chat's Composer), pinned under the chat by InboxChatScreen. */
 export function InboxComposer({ onSend, placeholder, sendLabel, disabled, disabledReason }: ComposerProps) {
   const t = useT('parentInbox')
   const c = useT('common')
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const busy = useRef(false)
+  const scrollToEnd = useScrollChatToEnd()
+  const compact = useChatCompact()
   const draft = useRef(newDraft())
   const tooLong = text.length > MAX_MESSAGE_LENGTH
   const canSend = !disabled && !sending && !tooLong && text.trim().length > 0
@@ -78,6 +81,8 @@ export function InboxComposer({ onSend, placeholder, sendLabel, disabled, disabl
       if (await onSend(text, draft.current)) {
         setText('')
         draft.current = newDraft()
+        // The sent message shows right above the box.
+        scrollToEnd()
       }
     } catch {
       // The caller says what went wrong; the text stays for another try.
@@ -108,7 +113,9 @@ export function InboxComposer({ onSend, placeholder, sendLabel, disabled, disabl
         }}
         placeholder={placeholder}
         invalid={tooLong}
-        minHeight={72}
+        minHeight={48}
+        // Pinned above the keyboard: a long message scrolls inside the box rather than pushing the chat away.
+        maxHeight={compact ? MAX_BOX_HEIGHT_KEYBOARD : MAX_BOX_HEIGHT}
       />
       <View style={styles.footer}>
         <PText variant="labelSm" tone={tooLong ? 'error' : 'variant'} tabular style={styles.count}>
@@ -130,6 +137,11 @@ export function InboxComposer({ onSend, placeholder, sendLabel, disabled, disabl
     </GlassCard>
   )
 }
+
+/** The composer's box grows with the text to about five lines, then scrolls. */
+const MAX_BOX_HEIGHT = 144
+/** With the keyboard up, about three lines, so a small phone keeps the box above the keyboard. */
+const MAX_BOX_HEIGHT_KEYBOARD = 96
 
 const styles = StyleSheet.create({
   thread: { gap: pSpace.sm },

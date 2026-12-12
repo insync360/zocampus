@@ -92,10 +92,13 @@ export function InboxUpdated({ at }: { at: number }) {
 export function InboxTextArea({
   invalid,
   minHeight = 96,
+  maxHeight = 180,
   ...input
 }: Pick<TextInputProps, 'value' | 'onChangeText' | 'placeholder' | 'accessibilityLabel'> & {
   invalid?: boolean
   minHeight?: number
+  /** The box grows with the text up to this height, then scrolls inside itself. */
+  maxHeight?: number
 }) {
   const script = useContext(ScriptContext)
   const fontsReady = useContext(FontsReadyContext)
@@ -105,6 +108,7 @@ export function InboxTextArea({
     <TextInput
       {...input}
       multiline
+      scrollEnabled
       textAlignVertical="top"
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       placeholderTextColor={pColors.onSurfaceVariant}
@@ -113,7 +117,7 @@ export function InboxTextArea({
       style={[
         styles.area,
         pTextStyle('bodyLg', script, fontsReady),
-        { minHeight, borderColor: border, borderWidth: focused || invalid ? 2 : 1 },
+        { minHeight, maxHeight, borderColor: border, borderWidth: focused || invalid ? 2 : 1 },
       ]}
     />
   )
@@ -135,7 +139,6 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   area: {
-    maxHeight: 180,
     borderRadius: pRadii.xl,
     backgroundColor: pColors.surfaceContainerLowest,
     paddingHorizontal: pSpace.lg,

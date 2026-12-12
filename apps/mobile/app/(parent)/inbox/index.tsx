@@ -4,7 +4,7 @@
 // A circular, a conversation or a query opens in place of the list, inside this tab (Back, or Android's back button,
 // returns to the list). Separate routes under (parent) would each become a tab of their own in the tab bar.
 import { useLocalSearchParams } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View, type ListRenderItem } from 'react-native'
 import { ParentHeader } from '../../../src/components/parent/ParentHeader'
 import { CalendarTab } from '../../../src/components/inbox/CalendarTab'
@@ -174,6 +174,17 @@ function InboxBody({ child, tab, setTab, detail, open, back }: BodyProps) {
   const updated = circulars.dataUpdatedAt
     ? auth('app.updatedAt', { time: formatTime(new Date(circulars.dataUpdatedAt)) })
     : ''
+  // A conversation (a teacher's thread, a query) is its own screen: the composer is pinned above the keyboard, which a
+  // composer inside this list's header can't be (the keyboard covered it on Android).
+  if (detail && detail.kind !== 'circular') {
+    const top = (
+      <View style={styles.chatTop}>
+        <ParentHeader />
+        <InboxTitle />
+      </View>
+    )
+    return <ChatDetail child={child} detail={detail} today={today} back={back} top={top} />
+  }
   const caption =
     !detail && tab === 'circulars' && circulars.status === 'success'
       ? [mine.length > 0 ? circularsCountText(t, mine) : '', updated].filter(Boolean).join(' · ')
@@ -272,8 +283,6 @@ function DetailView({
   back: () => void
 }) {
   const circulars = useCirculars()
-  const threads = useThreads()
-  const queries = useParentQueries()
   const markRead = useMarkCircularRead()
   const toast = useToast()
   const errorText = useWriteError()
@@ -300,28 +309,45 @@ function DetailView({
       </Loadable>
     )
   }
-  if (detail.kind === 'thread') {
-    const thread = threadsFor(threads.data, child.id).find((th) => threadKey(th) === detail.key)
+  // Threads and queries open in ChatDetail.
+  return null
+}
+
+/**
+ * A teacher's thread or a query, on the conversation screen (a fixed bar with Back over the bubbles: no Inbox title
+ * there); while it loads, or if it's gone, the Inbox's own screen under `top`.
+ */
+function ChatDetail({
+  child,
+  detail,
+  today,
+  back,
+  top,
+}: {
+  child: Child
+  detail: NonNullable<Detail>
+  today: string
+  back: () => void
+  top: ReactNode
+}) {
+  const threads = useThreads()
+  const queries = useParentQueries()
+  const thread =
+    detail.kind === 'thread' ? threadsFor(threads.data, child.id).find((th) => threadKey(th) === detail.key) : undefined
+  const query = detail.kind === 'query' ? queriesFor(queries.data, child.id).find((q) => q.id === detail.id) : undefined
+  if (thread) {
     return (
-      <Loadable status={threads.status} error={threads.error} retry={() => void threads.refetch()}>
-        {thread ? (
-          <ThreadView
-            thread={thread}
-            canMessageNow={threads.data?.canMessageNow ?? false}
-            today={today}
-            onBack={back}
-          />
-        ) : (
-          <Gone onBack={back} />
-        )}
-      </Loadable>
+      <ThreadView thread={thread} canMessageNow={threads.data?.canMessageNow ?? false} today={today} onBack={back} />
     )
   }
-  const query = queriesFor(queries.data, child.id).find((q) => q.id === detail.id)
+  if (query) return <QueryView query={query} today={today} onBack={back} />
+  const source = detail.kind === 'thread' ? threads : queries
   return (
-    <Loadable status={queries.status} error={queries.error} retry={() => void queries.refetch()}>
-      {query ? <QueryView query={query} today={today} onBack={back} /> : <Gone onBack={back} />}
-    </Loadable>
+    <PScreen header={top}>
+      <Loadable status={source.status} error={source.error} retry={() => void source.refetch()}>
+        <Gone onBack={back} />
+      </Loadable>
+    </PScreen>
   )
 }
 
@@ -340,4 +366,5 @@ const styles = StyleSheet.create({
   title: { gap: pSpace.xs, paddingTop: pSpace.xs },
   body: { gap: pSpace.xl },
   stack: { gap: pSpace.xl },
+  chatTop: { gap: pSpace.lg },
 })

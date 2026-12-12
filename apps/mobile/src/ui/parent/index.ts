@@ -23,7 +23,7 @@ export {
   type PListScreenProps,
   type PScreenProps,
 } from './PScreen'
-export { PSheet, type PSheetProps } from './PSheet'
+export { PSheet, PSheetScroll, type PSheetProps } from './PSheet'
 export { PText, pTextStyle, type PTextProps, type PTextTone } from './PText'
 export { PTextField, type PTextFieldProps } from './PTextField'
 export { PListRow, SectionTitle, type PListRowProps, type SectionTitleProps } from './Rows'

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import {
   LEAVE_FUTURE_DAYS,
   LEAVE_MAX_SPAN_DAYS,
@@ -15,7 +15,7 @@ import { useT } from '../i18n'
 import { usePrefs } from '../store/prefs'
 import { pColors, pRadii, pSpace } from '../parentTheme'
 import { useToast } from '../ui'
-import { Chip, iconFor, PButton, PSheet, PText } from '../ui/parent'
+import { Chip, iconFor, PButton, PSheet, PSheetScroll, PText } from '../ui/parent'
 import { PDateField } from './parent/attendanceDateField'
 import { PNoteField } from './parent/attendanceNoteField'
 
@@ -121,7 +121,7 @@ export function ApplyLeaveSheet({ visible, onClose, child, today, defaultFrom, d
   const Event = iconFor('event')
   return (
     <PSheet visible={visible} onClose={onClose} title={t('applyLeave')}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+      <PSheetScroll contentContainerStyle={styles.body}>
         {/* The export's student pills: here the child the sheet was opened for (switch child from the header). */}
         <View style={styles.student}>
           <PText variant="labelLg" tone="onPrimary">
@@ -201,7 +201,7 @@ export function ApplyLeaveSheet({ visible, onClose, child, today, defaultFrom, d
           </PText>
         ) : null}
         <PButton label={t('leave.submit')} onPress={() => void submit()} loading={apply.isPending} />
-      </ScrollView>
+      </PSheetScroll>
     </PSheet>
   )
 }

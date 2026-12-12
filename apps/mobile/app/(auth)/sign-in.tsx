@@ -73,7 +73,7 @@ export default function SignIn() {
         : t('app.signIn.welcome')
 
   return (
-    <PScreen>
+    <PScreen keyboardAware>
       <LanguagePills />
       <View style={styles.greeting}>
         <StatusPill tone="warn" icon={iconFor('school')} label={school.name} />

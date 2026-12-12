@@ -52,7 +52,7 @@ export default function Otp() {
   }
 
   return (
-    <PScreen>
+    <PScreen keyboardAware>
       <View style={styles.greeting}>
         <PText variant="display" accessibilityRole="header">
           {t('app.otp.title')}

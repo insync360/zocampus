@@ -1,5 +1,13 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { FlatList, ScrollView, StyleSheet, View, type FlatListProps } from 'react-native'
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+  type FlatListProps,
+} from 'react-native'
 import { SafeAreaInsetsContext, SafeAreaView } from 'react-native-safe-area-context'
 import { pSpace } from '../../parentTheme'
 import { AmbientBackground } from './Ambient'
@@ -31,28 +39,47 @@ export interface PScreenProps {
   scroll?: boolean
   /** Space between top-level blocks: gutter-xl (20) by default, as the export's main column. */
   gap?: number
+  /**
+   * The screen has fields (sign-in, the code): on Android its scroller is padded up by the keyboard. Off by default, as
+   * the padding listens to the keyboard wherever the screen is mounted, a background tab included.
+   */
+  keyboardAware?: boolean
 }
 
 /**
  * A parent screen: the ambient background, the top and side safe areas, the 20 dp page margin, and bottom padding that
  * clears the floating tab bar. Same shape as the kit's Screen, so a screen can swap one for the other.
  */
-export function PScreen({ children, header, scroll = true, gap = pSpace.xl }: PScreenProps) {
+export function PScreen({ children, header, scroll = true, gap = pSpace.xl, keyboardAware = false }: PScreenProps) {
   const bottom = useBottomSpace()
+  const scroller = (
+    <ScrollView
+      testID="parent-screen-scroll"
+      contentContainerStyle={[styles.content, { gap, paddingBottom: bottom }]}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      {header}
+      {children}
+    </ScrollView>
+  )
   return (
     <View style={styles.root}>
       <AmbientBackground />
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-        {scroll ? (
-          <ScrollView
-            testID="parent-screen-scroll"
-            contentContainerStyle={[styles.content, { gap, paddingBottom: bottom }]}
-            keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
+        {scroll && keyboardAware ? (
+          // Android draws the app edge to edge, so the window no longer shrinks for the keyboard (and iOS's
+          // automaticallyAdjustKeyboardInsets does nothing there): the scroller is padded up by the keyboard instead, so
+          // a field near the bottom (the phone number, the code) stays above it. iOS keeps its own inset adjustment.
+          <KeyboardAvoidingView
+            testID="parent-screen-keyboard"
+            behavior={Platform.OS === 'android' ? 'padding' : undefined}
+            style={styles.fixed}
           >
-            {header}
-            {children}
-          </ScrollView>
+            {scroller}
+          </KeyboardAvoidingView>
+        ) : scroll ? (
+          scroller
         ) : (
           <View style={[styles.content, styles.fixed, { gap, paddingBottom: bottom }]}>
             {header}

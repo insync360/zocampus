@@ -13,6 +13,7 @@ import { useToast } from '../../ui'
 import { Avatar, GlassCard, PText } from '../../ui/parent'
 import { InboxBack, InboxEmpty, InboxHoursNote } from '../parent/inboxBits'
 import { InboxChatThread, InboxComposer } from '../parent/inboxChat'
+import { InboxChatScreen } from '../parent/inboxChatScreen'
 import { useWriteError } from './bits'
 
 export function ThreadList({
@@ -103,20 +104,48 @@ export function ThreadView({
 
   const teacher = thread.staff.name
   return (
-    <View style={styles.wrap}>
-      <InboxBack onBack={onBack} />
-      <View style={styles.person}>
-        <Avatar name={teacher} size={48} />
-        <View style={styles.flex}>
-          <PText variant="headline" accessibilityRole="header">
-            {teacher}
-          </PText>
-          <PText variant="bodySm" tone="variant">
-            {t('messages.headerMeta', { class: thread.student.sectionLabel ?? '', child: thread.student.firstName })}
-          </PText>
-        </View>
-      </View>
-      <InboxHoursNote />
+    <InboxChatScreen
+      head={(compact) => (
+        <>
+          <InboxBack onBack={onBack} />
+          <View style={styles.person}>
+            <Avatar name={teacher} size={40} />
+            <View style={styles.flex}>
+              <PText variant="title" accessibilityRole="header">
+                {teacher}
+              </PText>
+              {/* With the keyboard up the bar keeps Back and the name only, to leave room for the box. */}
+              {compact ? null : (
+                <PText variant="bodySm" tone="variant">
+                  {t('messages.headerMeta', {
+                    class: thread.student.sectionLabel ?? '',
+                    child: thread.student.firstName,
+                  })}
+                </PText>
+              )}
+            </View>
+          </View>
+          {compact ? null : <InboxHoursNote />}
+        </>
+      )}
+      composer={
+        <InboxComposer
+          placeholder={teacher ? t('messages.placeholder', { name: teacher }) : t('messages.placeholderFallback')}
+          disabled={!canMessageNow}
+          disabledReason={t('messages.closed', { time: formatTime(MESSAGING_HOURS.start) })}
+          onSend={async (text, draft) => {
+            try {
+              await send(thread, text, draft)
+              toast.show(`${t('messages.sent')}\n${t('messages.sentTo', { name: teacher })}`)
+              return true
+            } catch (error) {
+              toast.show(`${t('messages.notSent')}\n${errorText(error)}`, 'error')
+              return false
+            }
+          }}
+        />
+      }
+    >
       <InboxChatThread
         today={today}
         items={thread.messages.map((m) => ({
@@ -127,27 +156,11 @@ export function ThreadView({
           at: istLocal(m.sentAt),
         }))}
       />
-      <InboxComposer
-        placeholder={teacher ? t('messages.placeholder', { name: teacher }) : t('messages.placeholderFallback')}
-        disabled={!canMessageNow}
-        disabledReason={t('messages.closed', { time: formatTime(MESSAGING_HOURS.start) })}
-        onSend={async (text, draft) => {
-          try {
-            await send(thread, text, draft)
-            toast.show(`${t('messages.sent')}\n${t('messages.sentTo', { name: teacher })}`)
-            return true
-          } catch (error) {
-            toast.show(`${t('messages.notSent')}\n${errorText(error)}`, 'error')
-            return false
-          }
-        }}
-      />
-    </View>
+    </InboxChatScreen>
   )
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: pSpace.lg },
   list: { gap: pSpace.md },
   flex: { flex: 1, flexShrink: 1 },
   card: { flexDirection: 'row', alignItems: 'flex-start', gap: pSpace.md },

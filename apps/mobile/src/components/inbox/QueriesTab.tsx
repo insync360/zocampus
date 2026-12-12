@@ -12,6 +12,7 @@ import { useToast } from '../../ui'
 import { GlassCard, iconFor, PButton, PText } from '../../ui/parent'
 import { InboxBack, InboxEmpty } from '../parent/inboxBits'
 import { InboxChatThread, InboxComposer } from '../parent/inboxChat'
+import { InboxChatScreen } from '../parent/inboxChatScreen'
 import { CATEGORY_KEY, QueryStatusPill } from '../parent/inboxQueryMeta'
 import { useWriteError } from './bits'
 
@@ -71,20 +72,46 @@ export function QueryView({ query, today, onBack }: { query: ApiParentQuery; tod
   const errorText = useWriteError()
   const reply = useReplyToQuery()
   return (
-    <View style={styles.wrap}>
-      <InboxBack onBack={onBack} />
-      <View style={styles.head}>
-        <QueryStatusPill status={query.status} />
-        <PText variant="headline" accessibilityRole="header">
-          {`${query.ref} · ${t(CATEGORY_KEY[query.category])}`}
-        </PText>
-        <PText variant="bodySm" tone="variant">
-          {t('queries.raisedMeta', {
-            child: query.student.firstName,
-            when: formatDateTime(istLocal(query.raisedAt), today),
-          })}
-        </PText>
-      </View>
+    <InboxChatScreen
+      head={(compact) => (
+        <>
+          <InboxBack onBack={onBack} />
+          <View style={styles.head}>
+            {/* With the keyboard up the bar keeps Back and the query's name only, to leave room for the box. */}
+            {compact ? null : <QueryStatusPill status={query.status} />}
+            <PText variant="title" accessibilityRole="header">
+              {`${query.ref} · ${t(CATEGORY_KEY[query.category])}`}
+            </PText>
+            {compact ? null : (
+              <PText variant="bodySm" tone="variant">
+                {t('queries.raisedMeta', {
+                  child: query.student.firstName,
+                  when: formatDateTime(istLocal(query.raisedAt), today),
+                })}
+              </PText>
+            )}
+          </View>
+        </>
+      )}
+      composer={
+        <InboxComposer
+          sendLabel={t('queries.sendReply')}
+          placeholder={t('queries.replyPlaceholder')}
+          disabled={query.status === 'resolved'}
+          disabledReason={t('queries.resolvedNote')}
+          onSend={async (text, draft) => {
+            try {
+              await reply(query.id, text, draft)
+              toast.show(`${t('queries.replySent')}\n${query.ref}`)
+              return true
+            } catch (error) {
+              toast.show(`${t('queries.replyFailed')}\n${errorText(error)}`, 'error')
+              return false
+            }
+          }}
+        />
+      }
+    >
       <InboxChatThread
         today={today}
         items={query.messages.map((m) => ({
@@ -95,23 +122,7 @@ export function QueryView({ query, today, onBack }: { query: ApiParentQuery; tod
           at: istLocal(m.sentAt),
         }))}
       />
-      <InboxComposer
-        sendLabel={t('queries.sendReply')}
-        placeholder={t('queries.replyPlaceholder')}
-        disabled={query.status === 'resolved'}
-        disabledReason={t('queries.resolvedNote')}
-        onSend={async (text, draft) => {
-          try {
-            await reply(query.id, text, draft)
-            toast.show(`${t('queries.replySent')}\n${query.ref}`)
-            return true
-          } catch (error) {
-            toast.show(`${t('queries.replyFailed')}\n${errorText(error)}`, 'error')
-            return false
-          }
-        }}
-      />
-    </View>
+    </InboxChatScreen>
   )
 }
 
@@ -119,7 +130,7 @@ const styles = StyleSheet.create({
   wrap: { gap: pSpace.lg },
   list: { gap: pSpace.md },
   card: { gap: pSpace.sm },
-  head: { gap: pSpace.sm },
+  head: { gap: pSpace.xs },
   titleRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

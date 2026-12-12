@@ -2,7 +2,7 @@
 // the app's shape; every rule is in src/data/pay.ts. The order's progress card is parent/FeesPaymentStatusCard.
 import { randomUUID } from 'expo-crypto'
 import { useEffect, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { ApiError } from '@shared/api/client'
 import { MIN_ONLINE_PAISE } from '@shared/fee-online'
 import { rupeesOfPaise } from '@shared/fee-ledger'
@@ -10,7 +10,7 @@ import { amountError, OpenOrderPendingError, parseAmountPaise, startPayment, typ
 import { useT } from '../i18n'
 import { CheckoutUnavailableError } from '../payments/razorpay'
 import { pSpace } from '../parentTheme'
-import { Chip, PButton, PSheet, PText, PTextField } from '../ui/parent'
+import { Chip, PButton, PSheet, PSheetScroll, PText, PTextField } from '../ui/parent'
 import { FeesNote } from './parent/FeesBits'
 
 /** Paise as the amount field shows it: "20000", or "20000.50". */
@@ -125,7 +125,7 @@ export function PayFeesSheet(props: PayFeesSheetProps) {
 
   return (
     <PSheet visible={visible} onClose={() => (pending ? undefined : onClose())} title={t('pay.title.pay')}>
-      <ScrollView keyboardShouldPersistTaps="handled">
+      <PSheetScroll>
         <View testID="pay-sheet" style={styles.body}>
           <PText variant="body" tone="variant" tabular>
             {t('pay.desc', { name: childName, amount: rupeesOfPaise(duePaise) })}
@@ -176,7 +176,7 @@ export function PayFeesSheet(props: PayFeesSheetProps) {
             loading={pending}
           />
         </View>
-      </ScrollView>
+      </PSheetScroll>
     </PSheet>
   )
 }

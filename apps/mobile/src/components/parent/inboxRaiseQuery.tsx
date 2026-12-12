@@ -1,7 +1,7 @@
 // "Raise a query" for the selected child, in the parent sheet: a category and a sentence or two. One tap sends one
 // query (the same rules as before the redesign; only the look changed).
 import { useEffect, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { MAX_MESSAGE_LENGTH, QUERY_CATEGORIES, type ApiParentQuery, type QueryCategory } from '@shared/threads'
 import type { Child } from '../../data/children'
 import { newDraft } from '../../data/inbox'
@@ -9,7 +9,7 @@ import { useRaiseQuery } from '../../data/inboxThreads'
 import { useT } from '../../i18n'
 import { pSpace } from '../../parentTheme'
 import { useToast } from '../../ui'
-import { Chip, PButton, PSheet, PText } from '../../ui/parent'
+import { Chip, PButton, PSheet, PSheetScroll, PText } from '../../ui/parent'
 import { useWriteError } from '../inbox/bits'
 import { InboxTextArea } from './inboxBits'
 import { CATEGORY_KEY } from './inboxQueryMeta'
@@ -76,7 +76,7 @@ export function RaiseQuerySheet({
   return (
     <PSheet visible={visible} onClose={onClose} title={t('queries.raise')}>
       {/* Scrolls inside the sheet, so a large font or the keyboard never hides the buttons. */}
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
+      <PSheetScroll contentContainerStyle={styles.form}>
         <PText variant="body" tone="variant">
           {t('queries.panelDescription')}
         </PText>
@@ -119,7 +119,7 @@ export function RaiseQuerySheet({
         ) : null}
         <PButton label={t('queries.submit')} onPress={() => void submit()} loading={saving} disabled={saving} />
         <PButton tone="secondary" label={c('cancel')} onPress={onClose} />
-      </ScrollView>
+      </PSheetScroll>
     </PSheet>
   )
 }
