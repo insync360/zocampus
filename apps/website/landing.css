@@ -39,7 +39,10 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 400 16px/1.55 'Plus Jakarta Sans', system-ui, sans-serif;
+  font:
+    400 16px/1.55 'Plus Jakarta Sans',
+    system-ui,
+    sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 img {
@@ -116,7 +119,10 @@ p {
   font-family: inherit;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
 }
 .btn:hover {
   transform: translateY(-1px);
@@ -815,7 +821,8 @@ p {
   color: var(--blue) !important;
 }
 .duo-blue {
-  background: radial-gradient(80% 90% at 80% 0%, #6a4de0, transparent 70%), linear-gradient(160deg, var(--blue), var(--blue-2));
+  background:
+    radial-gradient(80% 90% at 80% 0%, #6a4de0, transparent 70%), linear-gradient(160deg, var(--blue), var(--blue-2));
   color: #fff;
   box-shadow: 0 20px 40px rgba(38, 28, 193, 0.3);
 }
@@ -977,7 +984,8 @@ p {
   border: 2px solid #6d5ce8;
 }
 .mod-blue {
-  background: radial-gradient(80% 60% at 90% 0%, #5a3fd8, transparent 70%), linear-gradient(170deg, var(--blue), var(--blue-2));
+  background:
+    radial-gradient(80% 60% at 90% 0%, #5a3fd8, transparent 70%), linear-gradient(170deg, var(--blue), var(--blue-2));
   color: #fff;
   border: 0;
 }
@@ -1370,7 +1378,9 @@ p {
   padding: 36px;
   border-radius: 26px;
   color: #fff;
-  background: radial-gradient(60% 80% at 100% 100%, #3a2fd6, transparent 70%), radial-gradient(50% 60% at 70% 0%, #5a3a9a, transparent 70%), var(--deep);
+  background:
+    radial-gradient(60% 80% at 100% 100%, #3a2fd6, transparent 70%),
+    radial-gradient(50% 60% at 70% 0%, #5a3a9a, transparent 70%), var(--deep);
 }
 .ask-copy h3 {
   font-size: clamp(26px, 3vw, 32px);
@@ -1501,8 +1511,7 @@ p {
   color: #fff;
   background:
     radial-gradient(50% 40% at 50% 0%, rgba(74, 60, 220, 0.6), transparent 70%),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 48px),
-    var(--deep);
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 48px), var(--deep);
 }
 .day .sec-lead {
   color: rgba(255, 255, 255, 0.7);
