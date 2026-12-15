@@ -2328,3 +2328,42 @@ p {
     display: none;
   }
 }
+
+/* Never let the page move sideways on a phone (clip, not hidden, so the sticky header keeps working). */
+html,
+body {
+  overflow-x: clip;
+}
+.langs {
+  flex-wrap: wrap;
+}
+@media (max-width: 680px) {
+  .roles {
+    overflow-x: auto;
+  }
+  .roles table {
+    font-size: 12px;
+  }
+  .roles th,
+  .roles td {
+    padding: 9px 4px;
+  }
+  .roles tbody th,
+  .roles thead th:first-child {
+    padding-left: 10px;
+  }
+  .r-ap,
+  .r-ed,
+  .r-vw {
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+  .seg {
+    width: 100%;
+  }
+  .seg button {
+    flex: 1;
+    padding: 10px 6px;
+    font-size: 13px;
+  }
+}
