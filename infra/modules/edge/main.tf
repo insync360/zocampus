@@ -171,8 +171,8 @@ resource "aws_cloudfront_function" "spa_rewrite" {
   comment = "Serve /index.html for client-side routes"
   publish = true
   code = replace(
-    replace(file("${path.module}/spa_rewrite.js"), "var ROOT_HOST = ''", "var ROOT_HOST = '${var.root_redirect_url == null ? "" : coalesce(var.domain_name, "")}'"),
-    "var ROOT_REDIRECT = ''", "var ROOT_REDIRECT = '${coalesce(var.root_redirect_url, "")}'"
+    replace(file("${path.module}/spa_rewrite.js"), "var ROOT_HOST = ''", "var ROOT_HOST = '${var.root_redirect_url == null || var.domain_name == null ? "" : var.domain_name}'"),
+    "var ROOT_REDIRECT = ''", "var ROOT_REDIRECT = '${var.root_redirect_url == null ? "" : var.root_redirect_url}'"
   )
 }
 
