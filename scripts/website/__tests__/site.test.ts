@@ -84,7 +84,9 @@ describe('the page', () => {
 
   it('loads nothing from another site: no trackers, fonts or scripts from elsewhere', () => {
     const external = [...html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((m) => m[1]!)
-    expect(external.filter((u) => !/^https:\/\/(wa\.me|www\.zocampus\.in|app\.zocampus\.in|zocampus\.in)\//.test(u))).toEqual([])
+    expect(
+      external.filter((u) => !/^https:\/\/(wa\.me|www\.zocampus\.in|app\.zocampus\.in|zocampus\.in)\//.test(u)),
+    ).toEqual([])
     expect(html).not.toMatch(/googletagmanager|google-analytics|gtag\(|fbq\(|clarity|hotjar/i)
     expect(html).toContain("default-src 'self'")
     // The page's policy and the one CloudFront sends are the same, apart from frame-ancestors (header only).
@@ -132,7 +134,9 @@ describe.each(PAGES)('%s', (name) => {
 
   it('loads nothing from another site, and sends the same CSP as CloudFront', () => {
     const external = [...doc.matchAll(/(?:src|href|action)="((?:https?:)?\/\/[^"]+)"/g)].map((m) => m[1]!)
-    expect(external.filter((u) => !/^https:\/\/(wa\.me|www\.zocampus\.in|app\.zocampus\.in|zocampus\.in)\//.test(u))).toEqual([])
+    expect(
+      external.filter((u) => !/^https:\/\/(wa\.me|www\.zocampus\.in|app\.zocampus\.in|zocampus\.in)\//.test(u)),
+    ).toEqual([])
     expect(doc).not.toMatch(/googletagmanager|google-analytics|gtag\(|fbq\(|clarity|hotjar/i)
     const meta = /Content-Security-Policy"\s+content="([^"]+)"/.exec(doc)![1]!
     expect(header.replace("; frame-ancestors 'none'", '')).toBe(meta)
