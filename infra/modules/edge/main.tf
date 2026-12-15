@@ -170,7 +170,10 @@ resource "aws_cloudfront_function" "spa_rewrite" {
   runtime = "cloudfront-js-2.0"
   comment = "Serve /index.html for client-side routes"
   publish = true
-  code    = file("${path.module}/spa_rewrite.js")
+  code = replace(
+    replace(file("${path.module}/spa_rewrite.js"), "var ROOT_HOST = ''", "var ROOT_HOST = '${var.root_redirect_url == null ? "" : coalesce(var.domain_name, "")}'"),
+    "var ROOT_REDIRECT = ''", "var ROOT_REDIRECT = '${coalesce(var.root_redirect_url, "")}'"
+  )
 }
 
 # The /api/* behaviour: the origin request policy forwards every viewer header except Host, so this passes the viewer's

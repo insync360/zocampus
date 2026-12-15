@@ -88,3 +88,13 @@ variable "app_csp_files_origin" {
     error_message = "app_csp_files_origin is https://<bucket>.s3.<region>.amazonaws.com, or null."
   }
 }
+
+variable "root_redirect_url" {
+  description = "Send the bare domain's front page (https://<domain_name>/ only) here with a 301, e.g. the landing page on www. Other paths on the bare domain still reach the app. null = off."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.root_redirect_url == null || can(regex("^https://[a-z0-9.-]+/$", var.root_redirect_url))
+    error_message = "root_redirect_url must look like https://www.example.in/ (https, a host and a trailing slash)."
+  }
+}

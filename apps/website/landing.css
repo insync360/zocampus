@@ -2367,3 +2367,18 @@ body {
     font-size: 13px;
   }
 }
+
+.signin-alt {
+  grid-column: 2 / -1;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.signin-alt a {
+  color: var(--blue);
+  font-weight: 700;
+}
+@media (max-width: 680px) {
+  .signin-alt {
+    grid-column: auto;
+  }
+}

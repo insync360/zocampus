@@ -6,8 +6,11 @@ import { describe, expect, it } from 'vitest'
 type Headers = Record<string, { value: string }>
 type Handler = (event: { request: { uri: string; headers: Headers } }) => { uri: string; headers: Headers }
 
-function load(file: string): Handler {
-  const source = readFileSync(new URL(`../../../infra/modules/edge/${file}`, import.meta.url), 'utf8')
+function load(file: string, fill: Record<string, string> = {}): Handler {
+  let source = readFileSync(new URL(`../../../infra/modules/edge/${file}`, import.meta.url), 'utf8')
+  // The same substitution Terraform makes (modules/edge main.tf, root_redirect_url).
+  for (const [name, value] of Object.entries(fill))
+    source = source.replace(`var ${name} = ''`, `var ${name} = '${value}'`)
   return new Function(`${source}; return handler`)() as Handler
 }
 
@@ -54,5 +57,41 @@ describe('spa_rewrite.js (app, viewer request)', () => {
 
   it('still rewrites a route that only mentions well-known further down', () => {
     expect(served('/parent/.well-known/x')).toBe('/index.html')
+  })
+})
+
+describe('spa_rewrite.js with the bare domain sent to www (production)', () => {
+  const handler = load('spa_rewrite.js', { ROOT_HOST: 'zocampus.in', ROOT_REDIRECT: 'https://www.zocampus.in/' })
+  const at = (host: string, uri: string) =>
+    handler({ request: { uri, headers: { host: { value: host } } } }) as unknown as {
+      statusCode?: number
+      uri?: string
+      headers: Record<string, { value: string }>
+    }
+
+  it("sends the bare domain's front page to the landing page", () => {
+    const out = at('zocampus.in', '/')
+    expect(out.statusCode).toBe(301)
+    expect(out.headers.location).toEqual({ value: 'https://www.zocampus.in/' })
+  })
+
+  it('leaves every other path on the bare domain to the app', () => {
+    expect(at('zocampus.in', '/platform').uri).toBe('/index.html')
+    expect(at('zocampus.in', '/sign-in').uri).toBe('/index.html')
+    expect(at('zocampus.in', '/.well-known/assetlinks.json').uri).toBe('/.well-known/assetlinks.json')
+  })
+
+  it("never redirects a school's or the app's own front page", () => {
+    expect(at('aarambh.zocampus.in', '/').uri).toBe('/index.html')
+    expect(at('app.zocampus.in', '/').uri).toBe('/index.html')
+  })
+})
+
+describe('spa_rewrite.js with no redirect set (staging)', () => {
+  it('serves the shell at the bare domain as before', () => {
+    const handler = load('spa_rewrite.js')
+    expect(handler({ request: { uri: '/', headers: { host: { value: 'staging.zocampus.in' } } } }).uri).toBe(
+      '/index.html',
+    )
   })
 })

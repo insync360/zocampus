@@ -130,8 +130,11 @@ module "edge" {
   noindex                         = var.noindex
   alb_deletion_protection         = var.alb_deletion_protection
   domain_name                     = var.domain_name
-  attach_domain                   = var.attach_domain
-  dns_zone_name                   = var.dns_zone_name
+  # The bare domain's front page goes to the landing page on www (owner, 15 Dec 2026); /platform, school sign-in and
+  # /.well-known on the bare domain are unchanged.
+  root_redirect_url = var.domain_name == null ? null : "https://www.${var.domain_name}/"
+  attach_domain     = var.attach_domain
+  dns_zone_name     = var.dns_zone_name
   # Prompt 36 (needs the owner's OK): the app's full CSP as a CloudFront header, naming this environment's files bucket.
   app_csp_files_origin = var.enable_app_csp_header ? "https://${module.storage.files_bucket_name}.s3.${var.region}.amazonaws.com" : null
 }
