@@ -85,4 +85,31 @@ function wire(doc) {
   })
 }
 
-if (typeof document !== 'undefined') wire(document)
+/** "A day on ZoCampus": Parents / Teachers / Principal & office tabs (arrow keys move between them). */
+function wireTabs(doc) {
+  const tabs = [...doc.querySelectorAll('[role="tab"][data-tab]')]
+  if (tabs.length === 0) return
+  const select = (tab) => {
+    for (const t of tabs) {
+      const on = t === tab
+      t.setAttribute('aria-selected', String(on))
+      t.tabIndex = on ? 0 : -1
+      doc.getElementById(t.getAttribute('aria-controls')).hidden = !on
+    }
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab))
+    tab.addEventListener('keydown', (event) => {
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+      if (!step) return
+      const next = tabs[(i + step + tabs.length) % tabs.length]
+      select(next)
+      next.focus()
+    })
+  })
+}
+
+if (typeof document !== 'undefined') {
+  wire(document)
+  wireTabs(document)
+}

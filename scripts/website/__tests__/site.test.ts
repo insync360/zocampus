@@ -98,8 +98,14 @@ describe('the page', () => {
     expect(html).toContain('ZoCollab Private Limited')
     expect(html).toContain('306929358')
     expect(html).not.toMatch(/School\s*OS/)
-    // Deferred to v1.1 (CLAUDE.md): not offered on the page.
-    expect(html).not.toMatch(/admission|\bbus\b|transport|library/i)
+    // Not built yet (v1.1, and colleges): shown only inside <!--soon--> blocks, each labelled "Coming soon".
+    const soon = [...html.matchAll(/<!--soon-->([\s\S]*?)<!--\/soon-->/g)].map((m) => m[1]!)
+    expect(soon.length).toBeGreaterThan(0)
+    for (const block of soon) expect(block).toMatch(/Coming soon|COMING SOON/)
+    const live = html.replace(/<!--soon-->[\s\S]*?<!--\/soon-->/g, '')
+    expect(live).not.toMatch(/admission|\bbus\b|transport|library|hostel|B\.Tech|B\.Ed|degree college/i)
+    // The app isn't in any store yet, and the app speaks four languages.
+    expect(html).not.toMatch(/App Store|iPhone|is live on|Tamil/i)
   })
 
   it('every local file it names exists', () => {
