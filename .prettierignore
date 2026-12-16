@@ -27,3 +27,9 @@ package-lock.json
 /.superpowers/
 /.claude/
 /release/
+
+# The landing page as supplied by the owner (Dec 2026), kept byte for byte so it matches their copy.
+/apps/website/index.html
+/apps/website/assets/app.js
+/apps/website/assets/fonts.css
+/apps/website/assets/styles.css
