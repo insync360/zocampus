@@ -35,6 +35,7 @@ import { loadTimetableFixture } from './leak/timetable-fixture'
 import { loadSupportFixture, supportFixtureUser } from './leak/support-fixture'
 import { loadPrivacyFixture } from './leak/privacy-fixture'
 import { loadAdmissionsFixture } from './leak/admissions-fixture'
+import { loadHostelFixture } from './leak/hostel-fixture'
 import { schoolTables } from './leak/leak-checks'
 import type { Browser } from './auth-harness'
 import { createPeopleHarness, type PeopleHarness, type Person } from './people-harness'
@@ -95,6 +96,11 @@ const ID_TABLES: [RegExp, Record<string, string>][] = [
   [/^\/admissions\/leads\/:id/, { id: 'admission_leads' }],
   [/^\/admissions\/staff\/:id/, { id: 'staff' }],
   [/^\/admissions\/visits\/:id/, { id: 'admission_visits' }],
+  // Hostel (Dec 2026): the layout's buildings, floors, rooms and beds.
+  [/^\/hostel\/buildings\/:id/, { id: 'hostel_buildings' }],
+  [/^\/hostel\/floors\/:id/, { id: 'hostel_floors' }],
+  [/^\/hostel\/rooms\/:id/, { id: 'hostel_rooms' }],
+  [/^\/hostel\/beds\/:id/, { id: 'hostel_beds' }],
 ]
 
 /** Parameters that name a thing every school has (a template, a step, a mode): no record to take from another. */
@@ -113,6 +119,11 @@ const QUERIES: Record<string, string> = {
  */
 const BODY_EXTRA: Record<string, Record<string, unknown>> = {
   'PATCH /admissions/leads/:id': { stage: 'contacted' }, // "nothing to change" refuses {}
+  // The hostel layout's patches refuse {} too.
+  'PATCH /hostel/buildings/:id': { name: 'Matrix Block' },
+  'PATCH /hostel/floors/:id': { name: 'Matrix floor' },
+  'PATCH /hostel/rooms/:id': { ac: true },
+  'PATCH /hostel/beds/:id': { label: 'Z' },
 }
 
 /** Rows of the right kind for a route (an import batch of the route's own kind). */
@@ -297,10 +308,12 @@ beforeAll(async () => {
     await loadPrivacyFixture(h.db.pool, school.id)
     // Admissions (native app Phase 4): a lead with a note and a visit, and the module on (its routes are 409 when off).
     await loadAdmissionsFixture(h.db.pool, school.id, userId)
+    // Hostel (Dec 2026): a building, floor, room and bed, and the module on (its routes are 409 when off).
+    await loadHostelFixture(h.db.pool, school.id)
     await h.db.pool.query(
       `UPDATE schools
           SET settings = settings || jsonb_build_object('modules',
-                           coalesce(settings -> 'modules', '{}'::jsonb) || '{"adm": true}'::jsonb)
+                           coalesce(settings -> 'modules', '{}'::jsonb) || '{"adm": true, "hos": true}'::jsonb)
         WHERE id = $1`,
       [school.id],
     )

@@ -74,6 +74,10 @@ export const ERROR_STATUS = {
   // admission year (details: leadId, ownerName); an Admitted lead's owner is fixed.
   duplicate_lead: 409,
   admitted_locked: 409,
+  // Hostel layout (shared/hostel.ts HOSTEL_LAYOUT_ERRORS): a bed with a boarder can't be retired or put out of order
+  // (details: studentName, bedLabel); a live room on the floor already has that number.
+  bed_occupied: 409,
+  room_number_taken: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,

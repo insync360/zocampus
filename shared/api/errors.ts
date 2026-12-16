@@ -70,6 +70,9 @@ export type ApiErrorCode =
   | 'consent_required'
   | 'bad_fix'
   | 'lead_phone_mismatch'
+  // Hostel layout (HOSTEL_LAYOUT_ERRORS in shared/hostel.ts).
+  | 'bed_occupied'
+  | 'room_number_taken'
   | 'internal_error'
   | 'service_unavailable'
   | 'network_error'
