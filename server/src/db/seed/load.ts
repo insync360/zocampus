@@ -11,7 +11,14 @@ import * as t from '../core-schema'
 import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
 import { holidays, messageTemplates, schoolSetupSteps } from '../onboarding-schema'
 import { admissionLeadNotes, admissionLeads, admissionVisits } from '../admissions-schema'
-import { hostelBeds, hostelBuildings, hostelFloors, hostelRooms, hostelWardens } from '../hostel-schema'
+import {
+  hostelAllotments,
+  hostelBeds,
+  hostelBuildings,
+  hostelFloors,
+  hostelRooms,
+  hostelWardens,
+} from '../hostel-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { importBatches, importRecords, importRows } from '../imports-schema'
 import { notifications, pushDevices, pushSubscriptions } from '../notifications-schema'
@@ -1193,9 +1200,10 @@ const RESET_ORDER = [
   admissionVisits,
   admissionLeadNotes,
   admissionLeads,
-  // Hostel (Dec 2026): the wardens name the staff deleted below; beds, rooms and floors before the buildings they are
-  // in. The layout is retired, never deleted, in the app; a reset deletes it under the same year purge (migration
-  // 0051's guard).
+  // Hostel (Dec 2026): allotments name the students and beds deleted below; the wardens name the staff; beds, rooms
+  // and floors before the buildings they are in. The layout is retired and allotments are closed, never deleted, in
+  // the app; a reset deletes them under the same year purge (migrations 0051 and 0052's guards).
+  hostelAllotments,
   hostelWardens,
   hostelBeds,
   hostelRooms,

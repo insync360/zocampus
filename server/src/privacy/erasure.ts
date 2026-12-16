@@ -4,9 +4,9 @@
 //
 // WHAT GOES: everything ZoCampus holds about the student that the PRD does not make permanent. The health record,
 // documents and their files, attendance marks, leave requests, homework ticks, messages and queries, PTM bookings,
-// remarks, last year's imported marks, marks still being entered, consent answers, earlier privacy requests and
-// exports, the import spreadsheets the student came in on, and the links to guardians. A guardian with no other child
-// here goes too, with their sign-in.
+// hostel stays, remarks, last year's imported marks, marks still being entered, consent answers, earlier privacy
+// requests and exports, the import spreadsheets the student came in on, and the links to guardians. A guardian with no
+// other child here goes too, with their sign-in.
 //
 // WHAT STAYS, and why (shared/privacy.ts ERASURE_KEPT): fee records, exam results on submitted papers and published
 // report cards, the audit log. ZoCampus can't delete these at a real school at all: database triggers refuse, and
@@ -99,6 +99,13 @@ function steps(studentId: string) {
       key: 'notifications',
       label: 'Notifications about the student',
       where: sql`notifications WHERE params ->> 'studentId' = ${studentId} OR position(${studentId} in link) > 0`,
+    },
+    {
+      // Hostel stays (migration 0052): history to the school, but the student's own; deleted only by an erasure,
+      // which names the student for its transaction (app.erase_student) before it deletes.
+      key: 'hostel_allotments',
+      label: 'Hostel beds and stays',
+      where: sql`hostel_allotments WHERE student_id = ${s}`,
     },
     { key: 'student_guardians', label: 'Links to guardians', where: sql`student_guardians WHERE student_id = ${s}` },
   ] as const
@@ -402,6 +409,8 @@ export async function eraseStudentRows(
     'import_records',
     sql`import_records WHERE entity_id = ANY(${ids}::uuid[]) OR related_id = ANY(${ids}::uuid[])`,
   )
+  // Hostel stays are deleted only for the student this transaction names (0052's guard; a student who has left).
+  await tx.execute(sql`SELECT set_config('app.erase_student', ${studentId}, true)`)
   for (const step of steps(studentId)) await remove(step.key, step.where)
 
   // Guardians with no other child here.

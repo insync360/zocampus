@@ -101,6 +101,9 @@ const ID_TABLES: [RegExp, Record<string, string>][] = [
   [/^\/hostel\/floors\/:id/, { id: 'hostel_floors' }],
   [/^\/hostel\/rooms\/:id/, { id: 'hostel_rooms' }],
   [/^\/hostel\/beds\/:id/, { id: 'hostel_beds' }],
+  // Hostel allotments (Task 5): an allotment, and a student's stays.
+  [/^\/hostel\/allotments\/:id/, { id: 'hostel_allotments' }],
+  [/^\/hostel\/students\/:id/, { id: 'students' }],
 ]
 
 /** Parameters that name a thing every school has (a template, a step, a mode): no record to take from another. */
@@ -208,6 +211,7 @@ const BODY_ID_TABLES: Record<string, string> = {
   routeId: 'route_fees',
   homeworkId: 'homework',
   registerId: 'attendance_registers',
+  bedId: 'hostel_beds',
 }
 
 const NIL = '00000000-0000-7000-8000-000000000000'
@@ -308,7 +312,7 @@ beforeAll(async () => {
     await loadPrivacyFixture(h.db.pool, school.id)
     // Admissions (native app Phase 4): a lead with a note and a visit, and the module on (its routes are 409 when off).
     await loadAdmissionsFixture(h.db.pool, school.id, userId)
-    // Hostel (Dec 2026): a building, floor, room and bed, and the module on (its routes are 409 when off).
+    // Hostel (Dec 2026): a building, floor, room, bed and boarder, and the module on (its routes are 409 when off).
     await loadHostelFixture(h.db.pool, school.id)
     await h.db.pool.query(
       `UPDATE schools

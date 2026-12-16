@@ -19,6 +19,7 @@ import { withSchool } from '../../db/school-scope'
 import { generateAccounts } from '../../fees/accounts'
 import { feeYear, writeStructureVersion } from '../../fees/setup'
 import { pgCodeOf } from '../../lib/errors'
+import { uuidv7 } from '../../lib/uuid'
 import { createPeopleHarness, type PeopleHarness } from './people-harness'
 import { TEST_APP_DATABASE_URL } from './test-db'
 
@@ -60,6 +61,41 @@ async function snapshot(schoolId: string, skip: readonly string[] = []) {
 
 /** Requests leave their own traces (sessions, idempotency keys, rate limits): not school records. */
 const REQUEST_TABLES = ['sessions', 'idempotency_keys', 'rate_limit_counters', 'auth_lockouts']
+
+/** A hostel building with one room of four beds, and each of school A's students in a bed (as the superuser). */
+async function boardEveryone() {
+  const ids = { building: uuidv7(), floor: uuidv7(), room: uuidv7() }
+  await q(
+    `INSERT INTO hostel_buildings (id, school_id, name, gender, position, created_at, updated_at)
+     VALUES ($1, $2, 'Rollover House', 'any', 1, now(), now())`,
+    [ids.building, p.h.a.id],
+  )
+  await q(`INSERT INTO hostel_floors (id, school_id, building_id, name, position) VALUES ($1, $2, $3, 'Ground', 1)`, [
+    ids.floor,
+    p.h.a.id,
+    ids.building,
+  ])
+  await q(`INSERT INTO hostel_rooms (id, school_id, floor_id, number, kind) VALUES ($1, $2, $3, '1', 'bedroom')`, [
+    ids.room,
+    p.h.a.id,
+    ids.floor,
+  ])
+  for (const [i, studentId] of [...classOne, ...classTwo].entries()) {
+    const bedId = uuidv7()
+    await q(`INSERT INTO hostel_beds (id, school_id, room_id, label, position) VALUES ($1, $2, $3, $4, $5)`, [
+      bedId,
+      p.h.a.id,
+      ids.room,
+      String(i + 1),
+      i,
+    ])
+    await q(
+      `INSERT INTO hostel_allotments (id, school_id, student_id, bed_id, from_date, created_at)
+       VALUES ($1, $2, $3, $4, '2026-06-01', now())`,
+      [uuidv7(), p.h.a.id, studentId, bedId],
+    )
+  }
+}
 
 async function status(person: Parameters<PeopleHarness['as']>[0] = 'admin') {
   return (await p.as(person)).get<ApiRolloverStatus>('/api/v1/rollover')
@@ -676,6 +712,8 @@ describe('the commit', () => {
   })
 
   it('commits the reviewed plan: the year turns, and the answer says what was done', async () => {
+    // Every student boards (Hostel, Task 5): the leaver and the graduate lose their beds below.
+    await boardEveryone()
     const before = await snapshot(p.h.a.id, REQUEST_TABLES)
     const r = await commit({ planHash: reviewed.planHash, confirm: '2027-28', acknowledged: ['leave_pending'] })
     expect(r.status, JSON.stringify(r.body)).toBe(200)
@@ -791,6 +829,28 @@ describe('the commit', () => {
     expect(kinds.detain).toMatchObject({ kind: 'detained', fromSection: '1-A', toSection: '1-A', byRollover: true })
     expect(kinds.graduate).toMatchObject({ kind: 'graduated', toStatus: 'graduated', effectiveOn: '2027-03-31' })
     expect(kinds.leave).toMatchObject({ kind: 'withdrawn', reasonCode: 'year_end', toStatus: 'withdrawn' })
+  })
+
+  it('a boarder who leaves or graduates loses their bed on the year’s last day; the others keep theirs', async () => {
+    const stays = await q<{ student_id: string; to_date: string | null; end_reason: string | null }>(
+      `SELECT student_id, to_date::text AS to_date, end_reason FROM hostel_allotments WHERE school_id = $1`,
+      [p.h.a.id],
+    )
+    expect(stays).toHaveLength(4)
+    for (const planned of reviewed.students) {
+      const stay = stays.find((s) => s.student_id === planned.studentId)!
+      const leaving = planned.action === 'leave' || planned.action === 'graduate'
+      expect(stay, planned.action).toEqual(
+        leaving
+          ? { student_id: planned.studentId, to_date: '2027-03-31', end_reason: 'left_school' }
+          : { student_id: planned.studentId, to_date: null, end_reason: null },
+      )
+    }
+    const audits = await q<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit_log WHERE school_id = $1 AND action = 'hostel_allotment.vacate'`,
+      [p.h.a.id],
+    )
+    expect(audits[0]!.n).toBe(2)
   })
 
   it('every balance is carried exactly: old balances equal new opening balances, account by account and in sum', async () => {

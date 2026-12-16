@@ -3,6 +3,8 @@
 // change. Nothing historical is rewritten: a place in class is closed (status, ends_on), never deleted, and the
 // student's ledger, report cards and attendance stay exactly as they were.
 //
+// A boarder's hostel bed is vacated on their last day, in the same transaction (src/hostel/vacate-hook.ts).
+//
 // What follows from a student no longer being active, without anything written here: registers list only students
 // with an active place in the section, so no attendance is taken for them; late fees are charged only to students
 // still at the school (src/fees/late-fees.ts); a parent's sign-in reaches only active children.
@@ -10,6 +12,7 @@ import { sql } from 'drizzle-orm'
 import type { StudentStatus } from '@shared/people'
 import { canTransition, eventKindFor, withdrawalDateProblem, type WithdrawalReason } from '@shared/student-lifecycle'
 import type { SchoolScope } from '../db/school-scope'
+import { vacateOnLeaving } from '../hostel/vacate-hook'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
@@ -122,6 +125,8 @@ export async function leaveSchool(
        WHERE id = ${e.id}`)
   }
   await scope.tx.execute(sql`UPDATE students SET status = ${input.to} WHERE id = ${studentId}`)
+  // A boarder loses their hostel bed on their last day (Hostel, audited; no fee changes).
+  await vacateOnLeaving(scope, studentId, effectiveOn, { userId: actor.userId })
   const eventId = await recordEvent(
     scope,
     clock,

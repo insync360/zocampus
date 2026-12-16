@@ -24,6 +24,7 @@ import { apiHostGate, authenticate, csrfProtection, supportViewGuard } from './a
 import { authenticatePlatform } from './auth/platform'
 import { admissionsRoutes } from './routes/admissions'
 import { admissionsVisitRoutes } from './routes/admissions-visits'
+import { hostelAllotmentRoutes } from './routes/hostel-allotments'
 import { hostelLayoutRoutes } from './routes/hostel-layout'
 import { attendanceRoutes } from './routes/attendance'
 import { attendanceLeaveRoutes } from './routes/attendance-leave'
@@ -258,8 +259,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Native app Phase 4: admissions leads (shared/admissions-field.ts); lane A2 adds the visit routes.
   v1.route('/', admissionsRoutes())
   v1.route('/', admissionsVisitRoutes())
-  // Hostel (Dec 2026, shared/hostel.ts): the layout and the warden grant.
+  // Hostel (Dec 2026, shared/hostel.ts): the layout and the warden grant; allotments.
   v1.route('/', hostelLayoutRoutes())
+  v1.route('/', hostelAllotmentRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

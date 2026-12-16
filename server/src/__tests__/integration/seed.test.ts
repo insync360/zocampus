@@ -470,12 +470,14 @@ describe('db:seed', () => {
     const bBefore = await tableCounts(schoolIdFor('test-school-b'))
     // A lead with a note and a visit (native app Phase 4): the reset empties those too (migration 0046).
     await loadAdmissions(schoolId)
-    // A hostel building with a floor, room, bed and warden (Dec 2026): emptied under the same purge (migration 0051).
+    // A hostel building with a floor, room, bed, warden and boarder (Dec 2026): emptied under the same purge
+    // (migrations 0051 and 0052).
     await loadHostelFixture(db.pool, schoolId)
     const deleted = await resetSchool(app(), schoolId)
     expect(deleted).toMatchObject({ students: 160, guardians: 299, staff: 36, enrolments: 160 })
     expect(deleted).toMatchObject({ admission_visits: 1, admission_lead_notes: 1, admission_leads: 1 })
     expect(deleted).toMatchObject({
+      hostel_allotments: 1,
       hostel_wardens: 1,
       hostel_beds: 1,
       hostel_rooms: 1,
@@ -526,10 +528,10 @@ describe('db:seed', () => {
     expect(rows[0].n).toBe(0)
   })
 
-  it('the app deletes a hostel building, floor, room or bed only inside a reset’s purge; a warden any time (0051)', async () => {
+  it('the app deletes a hostel building, floor, room, bed or allotment only inside a reset’s purge; a warden any time (0051, 0052)', async () => {
     const schoolId = schoolIdFor('aarambh')
     await loadHostelFixture(db.pool, schoolId)
-    for (const table of ['hostel_beds', 'hostel_rooms', 'hostel_floors', 'hostel_buildings']) {
+    for (const table of ['hostel_allotments', 'hostel_beds', 'hostel_rooms', 'hostel_floors', 'hostel_buildings']) {
       const refused = await withSchool(app(), schoolId, ({ tx }) => tx.execute(sql.raw(`DELETE FROM ${table}`))).then(
         () => null,
         (e: unknown) => e,
@@ -540,7 +542,7 @@ describe('db:seed', () => {
     await withSchool(app(), schoolId, ({ tx }) => tx.execute(sql`DELETE FROM hostel_wardens`))
     await withSchool(app(), schoolId, async ({ tx }) => {
       await tx.execute(sql`SELECT set_config('app.year_purge', ${schoolId}, true)`)
-      for (const table of ['hostel_beds', 'hostel_rooms', 'hostel_floors', 'hostel_buildings'])
+      for (const table of ['hostel_allotments', 'hostel_beds', 'hostel_rooms', 'hostel_floors', 'hostel_buildings'])
         await tx.execute(sql.raw(`DELETE FROM ${table}`))
     })
     const { rows } = await db.pool.query(

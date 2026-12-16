@@ -179,7 +179,7 @@ export type BedPatchInput = z.input<typeof bedPatchBody>
 
 // ── Responses ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The boarder in a bed now (always null until allotments arrive). */
+/** The boarder in a bed now: their current allotment, name and class ("7-A"; empty when they have no class this year). */
 export interface ApiBedBoarder {
   allotmentId: string
   studentId: string
@@ -236,4 +236,103 @@ export interface ApiHostelBuilding {
 export interface ApiHostelLayout {
   buildings: ApiHostelBuilding[]
   occupancy: { beds: number; filled: number }
+}
+
+// ── Allotments (Task 5) ──────────────────────────────────────────────────────────────────────────────────────────────
+//
+// An allotment is one student in one bed from a date, until a date. Nothing is overwritten: a move closes the old row
+// ("moved") and opens a new one, a vacate closes it. At most one current (open) allotment per bed and per student.
+
+/** Why an allotment ended (as migration 0052's CHECK). left_school is set only by the student lifecycle. */
+export const ALLOTMENT_END_REASONS = ['moved', 'left_hostel', 'left_school', 'other'] as const
+export type AllotmentEndReason = (typeof ALLOTMENT_END_REASONS)[number]
+/** Who made it: the office, or the day-one upload of current boarders. */
+export const ALLOTMENT_SOURCES = ['office', 'upload'] as const
+export type AllotmentSource = (typeof ALLOTMENT_SOURCES)[number]
+/** The reasons the office may give when vacating a bed. */
+export const VACATE_REASONS = ['left_hostel', 'other'] as const
+export type VacateReason = (typeof VACATE_REASONS)[number]
+
+/**
+ * Allotment refusals (409). bed_taken: the bed has a boarder; already_boarder: the student has a bed; gender_mismatch:
+ * a boys' or girls' building and a student of the other gender; gender_unknown: the student's gender is not recorded as
+ * a boy or a girl (fill it on their profile) and the building is not for anyone; bed_not_usable: the bed is out of
+ * order, or its room is not a bedroom in use, or the building is inactive; student_not_enrolled: the student has no
+ * place in a class this academic year.
+ */
+export const ALLOT_ERRORS = [
+  'bed_taken',
+  'already_boarder',
+  'gender_mismatch',
+  'gender_unknown',
+  'bed_not_usable',
+  'student_not_enrolled',
+] as const
+export type AllotError = (typeof ALLOT_ERRORS)[number]
+
+export const ALLOTMENT_NOTE_MAX = 500
+export const CHARGE_REASON_MAX = 200
+/** The most one hostel charge may be (₹10 lakh). */
+export const HOSTEL_CHARGE_MAX_PAISE = 100_000_000
+
+const isoDate = z.iso.date()
+
+/** The hostel fee to charge with an allotment (Task 7 charges it; until then it is accepted and not charged). */
+const chargeBody = z.strictObject({
+  amountPaise: z.number().int().min(0).max(HOSTEL_CHARGE_MAX_PAISE),
+  dueOn: isoDate,
+  reason: z.string().trim().min(1).max(CHARGE_REASON_MAX).optional(),
+})
+
+/** POST /v1/hostel/allotments: a student into a free bed, from today. */
+export const allotBody = z.strictObject({
+  studentId: z.uuid(),
+  bedId: z.uuid(),
+  charge: chargeBody,
+})
+export type AllotInput = z.input<typeof allotBody>
+
+/** POST /v1/hostel/allotments/:id/move: the boarder to another free bed, from today (the old allotment ends today). */
+export const moveBody = z.strictObject({
+  bedId: z.uuid(),
+  charge: chargeBody.optional(),
+})
+export type MoveInput = z.input<typeof moveBody>
+
+/** POST /v1/hostel/allotments/:id/vacate: the boarder leaves the bed on `on` (not before they came, not after today). */
+export const vacateBody = z.strictObject({
+  reason: z.enum(VACATE_REASONS),
+  on: isoDate,
+  note: z
+    .string()
+    .trim()
+    .max(ALLOTMENT_NOTE_MAX)
+    .optional()
+    .transform((v) => (v ? v : undefined)),
+})
+export type VacateInput = z.input<typeof vacateBody>
+
+/** One allotment, where it was, and when. `to` and `endReason` are null while it is current. */
+export interface ApiAllotment {
+  id: string
+  studentId: string
+  /** The boarder's name (a warden may see it; nothing else of the student is here). */
+  studentName: string
+  bedId: string
+  buildingId: string
+  buildingName: string
+  floorName: string
+  roomNumber: string
+  bedLabel: string
+  from: string
+  to: string | null
+  endReason: AllotmentEndReason | null
+  source: AllotmentSource
+  /** Whether the hostel fee was charged with it (false for the day-one upload: "loaded, not charged"). */
+  charged: boolean
+}
+
+/** GET /v1/hostel/students/:id/allotments and /v1/hostel/beds/:id/allotments: newest first. */
+export interface ApiAllotmentList {
+  allotments: ApiAllotment[]
 }

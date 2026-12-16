@@ -113,6 +113,7 @@ describe('migrate', { timeout: 30_000 }, () => {
       'homework',
       'homework_done',
       'homework_reads',
+      'hostel_allotments',
       'hostel_beds',
       'hostel_buildings',
       'hostel_floors',

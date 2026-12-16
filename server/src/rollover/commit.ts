@@ -21,6 +21,7 @@ import type { ApiRolloverCommit, ApiRolloverPreflight, ApiRolloverSummary, PlanS
 import type { SchoolScope } from '../db/school-scope'
 import { generateAccounts, lockAccounts } from '../fees/accounts'
 import { ensureLeaveTypes } from '../hr/common'
+import { vacateLeavers } from '../hostel/vacate-hook'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
@@ -252,6 +253,9 @@ async function applyPlan(
     await tx.execute(
       sql`UPDATE students SET status = ${status} WHERE id = ANY(${sql.param(ids)}::uuid[]) AND status = 'active'`,
     )
+    // A boarder who leaves or graduates loses their hostel bed on the year's last day (Hostel, audited), as
+    // leaveSchool does for a withdrawal during the year.
+    await vacateLeavers(scope, ids, lastDay, { userId: actor.userId })
   }
 
   const eventOf = (s: PlanStudent): Record<string, unknown> => {

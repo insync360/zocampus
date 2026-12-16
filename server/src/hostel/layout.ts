@@ -1,4 +1,4 @@
-// The hostel layout, read (Hostel, Task 3): buildings, their live floors, rooms and beds, each bed's boarder and how
+// The hostel layout, read (Hostel, Task 3): buildings, their live floors, rooms and beds, each bed's boarder (Task 5) and how
 // full the hostel is; and the pieces the editor (layout-edit.ts) shares: finding a live floor, room or bed (404 when
 // it is not this school's or has been retired) and refusing to retire a bed someone sleeps in.
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
@@ -6,6 +6,7 @@ import type { ApiBedBoarder, ApiHostelBuilding, ApiHostelFloor, ApiHostelLayout,
 import { hostelBeds, hostelBuildings, hostelFloors, hostelRooms } from '../db/hostel-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
+import { currentBoarders } from './allotments-read'
 import { wardensOf } from './wardens'
 
 export type BuildingRow = typeof hostelBuildings.$inferSelect
@@ -16,14 +17,11 @@ export type BedRow = typeof hostelBeds.$inferSelect
 // ── Who sleeps where ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The current boarder of each of these beds that has one. There are no allotments yet (Task 5 adds hostel_allotments
- * and replaces this body), so for now no bed has a boarder. Every layout check that must not move a boarder asks here.
+ * The current boarder of each of these beds that has one (hostel_allotments with no to_date). Every layout check that
+ * must not move a boarder asks here.
  */
-export async function occupiedBeds(
-  _scope: SchoolScope,
-  _bedIds: readonly string[],
-): Promise<Map<string, ApiBedBoarder>> {
-  return new Map()
+export function occupiedBeds(scope: SchoolScope, bedIds: readonly string[]): Promise<Map<string, ApiBedBoarder>> {
+  return currentBoarders(scope, bedIds)
 }
 
 /** 409 bed_occupied, naming the boarder, if any of these beds has one. */

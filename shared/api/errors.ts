@@ -73,6 +73,13 @@ export type ApiErrorCode =
   // Hostel layout (HOSTEL_LAYOUT_ERRORS in shared/hostel.ts).
   | 'bed_occupied'
   | 'room_number_taken'
+  // Hostel allotments (ALLOT_ERRORS in shared/hostel.ts).
+  | 'bed_taken'
+  | 'already_boarder'
+  | 'gender_mismatch'
+  | 'gender_unknown'
+  | 'bed_not_usable'
+  | 'student_not_enrolled'
   | 'internal_error'
   | 'service_unavailable'
   | 'network_error'

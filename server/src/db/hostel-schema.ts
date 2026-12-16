@@ -1,7 +1,7 @@
-// Drizzle definitions of the hostel layout tables created by migration 0051 (Hostel, step 1). The migration is the
+// Drizzle definitions of the hostel tables: the layout (migration 0051, Hostel step 1) and allotments (0052). The migration is the
 // source of truth (constraints, RLS, grants); these must match its columns. School tables: only reachable through
 // withSchool.
-import { boolean, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, date, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -72,4 +72,33 @@ export const hostelWardens = pgTable(
   (t) => [primaryKey({ columns: [t.schoolId, t.buildingId, t.staffId] })],
 )
 
-export const hostelSchema = { hostelBuildings, hostelFloors, hostelRooms, hostelBeds, hostelWardens }
+export type HostelAllotmentEndReason = 'moved' | 'left_hostel' | 'left_school' | 'other'
+export type HostelAllotmentSource = 'office' | 'upload'
+
+/**
+ * One stay of a student in a bed (migration 0052). Current while to_date is NULL; at most one current row per bed and
+ * per student. A closed row never changes, and a row is deleted only by a demo or training reset or an erasure.
+ */
+export const hostelAllotments = pgTable('hostel_allotments', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  studentId: uuid('student_id').notNull(),
+  bedId: uuid('bed_id').notNull(),
+  fromDate: date('from_date', { mode: 'string' }).notNull(),
+  toDate: date('to_date', { mode: 'string' }),
+  endReason: text('end_reason').$type<HostelAllotmentEndReason>(),
+  note: text('note'),
+  source: text('source').$type<HostelAllotmentSource>().notNull().default('office'),
+  charged: boolean('charged').notNull().default(false),
+  createdBy: uuid('created_by'),
+  createdAt: timestamptz('created_at').notNull(),
+})
+
+export const hostelSchema = {
+  hostelBuildings,
+  hostelFloors,
+  hostelRooms,
+  hostelBeds,
+  hostelWardens,
+  hostelAllotments,
+}

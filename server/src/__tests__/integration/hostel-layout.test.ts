@@ -234,8 +234,64 @@ describe('hostel layout', () => {
     expect((await fo.request('PATCH', `${H}/rooms/${roomOf(b1, '101').id}`, { ac: true }, key())).status).toBe(403)
   })
 
-  // The allotments table arrives in Task 5; this test inserts a boarder directly and shrinks the room below them.
-  it.todo('shrink below occupied: a room cut below its boarders is refused with bed_occupied (enabled in Task 5)')
+  // Boarders inserted directly (Review Focus 3): room 104 has 3 boarders, in beds A, B and D; the admin sets 2 beds.
+  it('shrink below occupied: a room cut below its boarders is refused with bed_occupied', async () => {
+    const admin = await p.as('admin')
+    const r104 = roomOf(b1, '104')
+    const { rows: students } = await p.h.db.pool.query<{ id: string; first_name: string; last_name: string | null }>(
+      'SELECT id, first_name, last_name FROM students WHERE school_id = $1 ORDER BY admission_no LIMIT 3',
+      [p.h.a.id],
+    )
+    const allotmentIds: string[] = []
+    for (const [i, label] of ['A', 'B', 'D'].entries()) {
+      const id = uuidv7()
+      allotmentIds.push(id)
+      await p.h.db.pool.query(
+        `INSERT INTO hostel_allotments (id, school_id, student_id, bed_id, from_date, created_at)
+         VALUES ($1, $2, $3, $4, '2026-09-01', now())`,
+        [id, p.h.a.id, students[i]!.id, r104.beds.find((b) => b.label === label)!.id],
+      )
+    }
+    try {
+      const before = await layoutAs(admin)
+      expect(before.occupancy.filled).toBe(3)
+      const r = await admin.request<Refusal>('PATCH', `${H}/rooms/${r104.id}`, { bedCount: 2 }, key())
+      expect(r.status).toBe(409)
+      expect(r.body.error.code).toBe('bed_occupied')
+      const last = students[2]!
+      expect(r.body.error.details).toEqual({
+        studentName: [last.first_name, last.last_name].filter(Boolean).join(' '),
+        bedLabel: 'D',
+      })
+      // Nothing changed.
+      const after = await layoutAs(admin)
+      expect(after).toEqual(before)
+      expect(
+        roomOf(
+          after.buildings.find((b) => b.id === b1.id)!,
+          '104',
+        ).beds.map((b) => b.label),
+      ).toEqual(['A', 'B', 'C', 'D'])
+      // Nor can an occupied bed be retired or put out of order.
+      const bedD = r104.beds.find((b) => b.label === 'D')!
+      expect((await admin.request<Refusal>('PATCH', `${H}/beds/${bedD.id}`, { retired: true }, key())).status).toBe(409)
+      const broken = await admin.request<Refusal>('PATCH', `${H}/beds/${bedD.id}`, { status: 'out_of_order' }, key())
+      expect(broken.status).toBe(409)
+      expect(broken.body.error.code).toBe('bed_occupied')
+      // The bed map names each boarder with their class.
+      const shown = roomOf(
+        after.buildings.find((b) => b.id === b1.id)!,
+        '104',
+      ).beds.find((b) => b.label === 'D')!
+      expect(shown.current).toMatchObject({ allotmentId: allotmentIds[2], studentId: last.id })
+      expect(shown.current!.classLabel).toMatch(/^[12]-A$/)
+    } finally {
+      await p.h.db.pool.query(
+        `UPDATE hostel_allotments SET to_date = '2026-09-02', end_reason = 'other' WHERE id = ANY($1::uuid[])`,
+        [allotmentIds],
+      )
+    }
+  })
 
   it('wardens: a warden of b1 sees only b1; a teacher listed for b1 sees b1 and /me says so', async () => {
     const admin = await p.as('admin')

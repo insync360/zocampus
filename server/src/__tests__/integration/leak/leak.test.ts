@@ -192,12 +192,13 @@ const KNOWN_SCHOOL_TABLES = [
   'support_tickets',
   'support_ticket_messages',
   'platform_notice_schools',
-  // Hostel (Dec 2026): the layout and who is warden of a building.
+  // Hostel (Dec 2026): the layout, who is warden of a building, and who sleeps in which bed.
   'hostel_buildings',
   'hostel_floors',
   'hostel_rooms',
   'hostel_beds',
   'hostel_wardens',
+  'hostel_allotments',
 ]
 
 let db: TestDatabase

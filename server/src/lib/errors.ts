@@ -78,6 +78,14 @@ export const ERROR_STATUS = {
   // (details: studentName, bedLabel); a live room on the floor already has that number.
   bed_occupied: 409,
   room_number_taken: 409,
+  // Hostel allotments (shared/hostel.ts ALLOT_ERRORS): the bed has a boarder, the student has a bed, the building is for
+  // the other gender or the student's gender isn't recorded, the bed can't be slept in, the student has no class.
+  bed_taken: 409,
+  already_boarder: 409,
+  gender_mismatch: 409,
+  gender_unknown: 409,
+  bed_not_usable: 409,
+  student_not_enrolled: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
