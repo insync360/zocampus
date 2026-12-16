@@ -6,24 +6,27 @@
 // use, in an active building; a boys' or girls' building takes only boys or girls (a student whose gender is not
 // recorded as either goes only into a building for anyone); the bed is free and the student has no other bed.
 //
-// Two office users racing for one bed: the bed's row is locked first (lockBed), so the second waits, then finds it
+// Locks follow the hostel's one order (layout.ts): building, floor and room shared, then the bed for update
+// (lockBedForAllot), then the student, then the allotment; the rules read the locked rows. So a layout edit or a
+// building made inactive at the same moment either waits for the allotment (and then sees the boarder) or goes first
+// (and the allotment sees the change). Two office users racing for one bed: the second waits on the bed, then finds it
 // taken (409 bed_taken). Two beds for one student at once: the student's row is locked next. The partial unique
 // indexes behind both (migration 0052) catch anything else, mapped to the same codes.
 //
 // Nothing is overwritten: a move ends the old allotment ("moved") and starts a new one; a vacate ends it. The hostel
 // fee (`charge`) is Task 7: accepted here, not charged (charged = false).
-import { eq, sql } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { allotBody, ApiAllotment, moveBody, vacateBody } from '@shared/hostel'
 import { audit, type AuditContext } from '../audit/audit'
-import { hostelAllotments, hostelBuildings } from '../db/hostel-schema'
+import { hostelAllotments } from '../db/hostel-schema'
 import type { SchoolScope } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { constraintOf, pgErrorCode } from '../people/common'
 import { readAllotment, studentNameSql } from './allotments-read'
-import { lockBed, type BedRow, type BuildingRow, type RoomRow } from './layout'
+import { lockBedForAllot, type BedRow, type BuildingRow, type RoomRow } from './layout'
 
 type AllotInput = z.output<typeof allotBody>
 type MoveInput = z.output<typeof moveBody>
@@ -54,13 +57,6 @@ async function lockStudent({ tx }: SchoolScope, studentId: string): Promise<Stud
   const row = rows[0]
   if (!row) throw new AppError('not_found', "That student doesn't exist.")
   return { name: row.name, gender: row.gender, enrolled: row.status === 'active' && row.placed }
-}
-
-/** The bed, its room and building, locked; 404 when not this school's or retired. */
-async function lockTarget(scope: SchoolScope, bedId: string) {
-  const { bed, room, floor } = await lockBed(scope, bedId)
-  const [building] = await scope.tx.select().from(hostelBuildings).where(eq(hostelBuildings.id, floor.buildingId))
-  return { bed, room, building: building! }
 }
 
 function refuseUnusable(bed: BedRow, room: RoomRow, building: BuildingRow): void {
@@ -174,7 +170,7 @@ export async function allot(
   input: AllotInput,
   actor: AllotActor,
 ): Promise<ApiAllotment> {
-  const { bed, room, building } = await lockTarget(scope, input.bedId)
+  const { bed, room, building } = await lockBedForAllot(scope, input.bedId)
   await actor.guard(building.id)
   refuseUnusable(bed, room, building)
   const student = await lockStudent(scope, input.studentId)
@@ -205,7 +201,7 @@ export async function move(
   actor: AllotActor,
 ): Promise<ApiAllotment> {
   const before = await readAllotment(scope, allotmentId)
-  const { bed, room, building } = await lockTarget(scope, input.bedId)
+  const { bed, room, building } = await lockBedForAllot(scope, input.bedId)
   await actor.guard(before.buildingId)
   await actor.guard(building.id)
   const student = await lockStudent(scope, before.studentId)

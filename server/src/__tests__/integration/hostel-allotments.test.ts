@@ -422,6 +422,72 @@ describe('hostel allotments', () => {
     expect(await rowsOf(kids.girl2)).toHaveLength(1) // only the vacated stay in the guest house
   })
 
+  it('a building made inactive at the moment of an allotment: never both (one lock order)', async () => {
+    const admin = await p.as('admin')
+    const fo = await p.as('frontOffice')
+    const target = bed(anyone, '1', 'B')
+    const [off, allotted] = await Promise.all([
+      admin.request<Refusal>('PATCH', `${H}/buildings/${anyone.id}`, { active: false }, key()),
+      fo.request<ApiAllotment & Refusal>(
+        'POST',
+        `${H}/allotments`,
+        { studentId: kids.girl2, bedId: target, charge: charge() },
+        key(),
+      ),
+    ])
+    expect([off.status, allotted.status]).not.toContain(500)
+    // Exactly one went through: the building went inactive (the allotment refused) or the boarder came first (the
+    // deactivation refused with bed_occupied).
+    expect(off.status === 200 ? allotted.status : off.status).toBe(409)
+    expect(off.status === 200 || allotted.status === 201).toBe(true)
+    if (off.status === 200) {
+      expect(allotted.body.error.code).toBe('bed_not_usable')
+      expect(await q('SELECT 1 FROM hostel_allotments WHERE bed_id = $1 AND to_date IS NULL', [target])).toEqual([])
+      expect((await admin.request('PATCH', `${H}/buildings/${anyone.id}`, { active: true }, key())).status).toBe(200)
+    } else {
+      expect(off.body.error.code).toBe('bed_occupied')
+      const out = await admin.request(
+        'POST',
+        `${H}/allotments/${allotted.body.id}/vacate`,
+        { reason: 'other', on: today },
+        key(),
+      )
+      expect(out.status).toBe(200)
+    }
+  })
+
+  it('a room shrunk at the moment of an allotment in it: no deadlock, and no boarder in a retired bed', async () => {
+    const admin = await p.as('admin')
+    const fo = await p.as('frontOffice')
+    const room = anyone.floors[0]!.rooms.find((r) => r.number === '2')!
+    const target = bed(anyone, '2', 'B')
+    const [shrunk, allotted] = await Promise.all([
+      admin.request<Refusal>('PATCH', `${H}/rooms/${room.id}`, { bedCount: 1 }, key()),
+      fo.request<ApiAllotment & Refusal>(
+        'POST',
+        `${H}/allotments`,
+        { studentId: kids.girl2, bedId: target, charge: charge() },
+        key(),
+      ),
+    ])
+    expect([shrunk.status, allotted.status]).not.toContain(500)
+    const open = await q<{ retired: boolean }>(
+      `SELECT b.retired_at IS NOT NULL AS retired FROM hostel_allotments a JOIN hostel_beds b ON b.id = a.bed_id
+        WHERE a.student_id = $1 AND a.to_date IS NULL`,
+      [kids.girl2],
+    )
+    expect(open.every((r) => !r.retired)).toBe(true)
+    if (allotted.status === 201) {
+      const out = await admin.request(
+        'POST',
+        `${H}/allotments/${allotted.body.id}/vacate`,
+        { reason: 'other', on: today },
+        key(),
+      )
+      expect(out.status).toBe(200)
+    }
+  })
+
   it('refuses everything with module_unavailable while the school has Hostel off', async () => {
     await setHostel(false)
     try {

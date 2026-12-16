@@ -42,6 +42,11 @@ export function bedOccupied(studentName: string, bedLabel: string): AppError {
 }
 
 // ── Finding a live part of the layout (locked for the edit) ─────────────────────────────────────────────────────────
+//
+// THE LOCK ORDER, for every hostel write: building, then floor, then room, then bed, then (allotments) the student and
+// the allotment. A write may skip levels but never locks upward: a lock taken after a lower one is a deadlock waiting
+// to happen with a write going the other way (a room shrink holding the room while an allotment holds a bed in it).
+// Ids are read without a lock first, then locked top-down, and anything a rule depends on is read from the locked rows.
 
 const notFound = (what: string) => new AppError('not_found', `That ${what} doesn't exist.`)
 
@@ -72,18 +77,67 @@ export async function lockRoom(scope: SchoolScope, id: string): Promise<{ room: 
   return { room, floor: floor! }
 }
 
+/** A live bed and its room, locked room first, then the bed (the lock order above). */
 export async function lockBed(
   scope: SchoolScope,
   id: string,
 ): Promise<{ bed: BedRow; room: RoomRow; floor: FloorRow }> {
+  const [peek] = await scope.tx
+    .select({ roomId: hostelBeds.roomId })
+    .from(hostelBeds)
+    .where(and(eq(hostelBeds.id, id), isNull(hostelBeds.retiredAt)))
+  if (!peek) throw notFound('bed')
+  const { room, floor } = await lockRoom(scope, peek.roomId)
   const [bed] = await scope.tx
     .select()
     .from(hostelBeds)
     .where(and(eq(hostelBeds.id, id), isNull(hostelBeds.retiredAt)))
     .for('update')
-  if (!bed) throw notFound('bed')
-  const { room, floor } = await lockRoom(scope, bed.roomId)
+  if (!bed || bed.roomId !== room.id) throw notFound('bed')
   return { bed, room, floor }
+}
+
+/**
+ * The bed an allotment takes, with its room, floor and building as they are once locked, in the lock order above: the
+ * building, floor and room shared (two allotments in one room don't wait for each other; a layout edit of any of them
+ * does, and so does a change to the building's gender or use), then the bed for update. 404 when any of them is not
+ * this school's or has been retired.
+ */
+export async function lockBedForAllot(
+  scope: SchoolScope,
+  id: string,
+): Promise<{ bed: BedRow; room: RoomRow; floor: FloorRow; building: BuildingRow }> {
+  const { tx } = scope
+  const { rows } = await tx.execute<{ room_id: string; floor_id: string; building_id: string }>(sql`
+    SELECT b.room_id, r.floor_id, f.building_id
+      FROM hostel_beds b
+      JOIN hostel_rooms r ON r.school_id = b.school_id AND r.id = b.room_id
+      JOIN hostel_floors f ON f.school_id = r.school_id AND f.id = r.floor_id
+     WHERE b.id = ${id}`)
+  const path = rows[0]
+  if (!path) throw notFound('bed')
+  const [building] = await tx
+    .select()
+    .from(hostelBuildings)
+    .where(eq(hostelBuildings.id, path.building_id))
+    .for('share')
+  const [floor] = await tx
+    .select()
+    .from(hostelFloors)
+    .where(and(eq(hostelFloors.id, path.floor_id), isNull(hostelFloors.retiredAt)))
+    .for('share')
+  const [room] = await tx
+    .select()
+    .from(hostelRooms)
+    .where(and(eq(hostelRooms.id, path.room_id), isNull(hostelRooms.retiredAt)))
+    .for('share')
+  const [bed] = await tx
+    .select()
+    .from(hostelBeds)
+    .where(and(eq(hostelBeds.id, id), isNull(hostelBeds.retiredAt)))
+    .for('update')
+  if (!building || !floor || !room || !bed) throw notFound('bed')
+  return { bed, room, floor, building }
 }
 
 /** A room's live beds, in order. */
