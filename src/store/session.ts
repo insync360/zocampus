@@ -84,6 +84,8 @@ export const APP_ROLE_OF: Record<SchoolRole, AppRole> = {
   // Admissions field visits (Phase 4): app only. The website signs a sales executive out at sign-in
   // ("Use the ZoCampus app"), so this portal is never reached; it is here for the map to be total.
   sales_executive: 'staff',
+  // Hostel: app only, like the sales executive; the website signs a warden out, so this is for the map to be total.
+  warden: 'staff',
 }
 
 const compactPhone = (phone: string) => phone.replace(/[\s()-]/g, '')

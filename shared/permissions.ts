@@ -11,7 +11,7 @@
 import type { RoleScope, SchoolRole } from './auth'
 
 /** The modules of the permission table, keyed like the app's design system (src/lib/design.ts ModuleKey). */
-export const PERMISSION_MODULES = ['adm', 'stu', 'att', 'aca', 'fin', 'hr', 'com', 'ops', 'rep', 'ai'] as const
+export const PERMISSION_MODULES = ['adm', 'stu', 'att', 'aca', 'fin', 'hr', 'com', 'ops', 'hos', 'rep', 'ai'] as const
 export type PermissionModule = (typeof PERMISSION_MODULES)[number]
 
 /** The module's name in action names: `students.view`. */
@@ -24,6 +24,7 @@ export const MODULE_ACTION_NAME = {
   hr: 'hr',
   com: 'communication',
   ops: 'operations',
+  hos: 'hostel',
   rep: 'reports',
   ai: 'ai',
 } as const satisfies Record<PermissionModule, string>
@@ -84,6 +85,7 @@ export const FIXED_ACTIONS = {
     'front_office',
     'counsellor',
     'sales_executive',
+    'warden',
   ],
   // Circulars (Prompt 22, COM-1): the office (Communication → Compose) and the principal (Send circular) send them,
   // see their delivery and read figures, and resend to the failed ones. Templates and the school calendar (COM-7) are
@@ -156,6 +158,7 @@ export const FIXED_ACTIONS = {
     'front_office',
     'counsellor',
     'sales_executive',
+    'warden',
   ],
   'hr.leave.decide': ['principal', 'admin'],
   'hr.claims.submit': [
@@ -167,6 +170,7 @@ export const FIXED_ACTIONS = {
     'front_office',
     'counsellor',
     'sales_executive',
+    'warden',
   ],
   'hr.claims.decide': ['principal', 'admin'],
   'hr.claims.pay': ['admin', 'accountant'],
@@ -190,6 +194,7 @@ export const FIXED_ACTIONS = {
     'front_office',
     'counsellor',
     'sales_executive',
+    'warden',
   ],
   // Privacy (Prompt 35, CMP-1..3). A parent answers the consent questions, raises requests about their own children's
   // data and downloads their own family's export (privacy.own; the routes check each child against the parent's own).
@@ -226,6 +231,7 @@ export const FIXED_ACTIONS = {
     'front_office',
     'counsellor',
     'sales_executive',
+    'warden',
   ],
   'support.tickets.view_all': ['admin', 'principal'],
   'support.access.view': ['admin'],
@@ -249,6 +255,19 @@ export const FIXED_ACTIONS = {
   'admissions.visits.view': ['admin', 'counsellor', 'principal'],
   'admissions.scoreboard.view': ['admin', 'counsellor', 'principal'],
   'admissions.field.manage': ['admin'],
+  // Hostel (Dec 2026; docs/superpowers/specs/2026-12-16-hostel-design.md). The admin designs the layout (buildings,
+  // floors, rooms, beds); the admin and front office allot beds; the warden takes the night roll call, only in the
+  // buildings listed against them (hostel_wardens), and the admin corrects a past one. Fee categories are the admin's
+  // and the accountant's. hostel.view and hostel.rollcall.take also go to anyone on the staff listed as a warden of a
+  // building (Principal.hostelBuildingIds), for that building only (holdsFixedAction, can). NB: 'hostel.view' is also
+  // the name of the module action (hos view): the fixed action wins in can(), and FIXED_ACTION_NEEDS reads the module
+  // level directly (canModule).
+  'hostel.layout.edit': ['admin'],
+  'hostel.allot': ['admin', 'front_office'],
+  'hostel.view': ['admin', 'principal', 'front_office', 'accountant', 'warden'],
+  'hostel.rollcall.take': ['warden'],
+  'hostel.rollcall.correct': ['admin'],
+  'hostel.fees.edit': ['admin', 'accountant'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -262,7 +281,9 @@ export const PUBLISH_RESULTS = 'academics.results.publish' as const satisfies Fi
  * A fixed action that also needs a table action (for roles in the table): one for every role, or one per role (a role
  * not named needs none).
  */
-const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Record<SchoolRole, ModuleAction>>>> = {
+const FIXED_ACTION_NEEDS: Partial<
+  Record<FixedAction, ModuleAction | readonly ModuleAction[] | Partial<Record<SchoolRole, ModuleAction>>>
+> = {
   'students.documents.view': 'students.view',
   'students.documents.edit': 'students.view',
   'students.notes.view': 'students.view',
@@ -308,6 +329,12 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Rec
   'admissions.visits.view': 'admissions.view',
   'admissions.scoreboard.view': 'admissions.view',
   'admissions.field.manage': 'admissions.view',
+  'hostel.layout.edit': ['hostel.view', 'hostel.edit'],
+  'hostel.allot': ['hostel.view', 'hostel.edit'],
+  'hostel.view': 'hostel.view',
+  'hostel.rollcall.take': ['hostel.view', 'hostel.edit'],
+  'hostel.rollcall.correct': ['hostel.view', 'hostel.edit'],
+  'hostel.fees.edit': ['hostel.view', 'finance.edit'],
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`
@@ -323,8 +350,10 @@ const MODULE_BY_NAME = new Map<string, PermissionModule>(
 
 /** Every action, once: the catalogue routes declare from. */
 export const ACTIONS: readonly Action[] = [
-  ...PERMISSION_MODULES.flatMap((m) => PERMISSION_LEVELS.map((l) => actionOf(m, l))),
-  ...(Object.keys(FIXED_ACTIONS) as FixedAction[]),
+  ...new Set<Action>([
+    ...PERMISSION_MODULES.flatMap((m) => PERMISSION_LEVELS.map((l) => actionOf(m, l))),
+    ...(Object.keys(FIXED_ACTIONS) as FixedAction[]),
+  ]),
 ]
 const ACTION_SET = new Set<string>(ACTIONS)
 
@@ -355,9 +384,9 @@ const VEA: PermissionLevel[] = ['view', 'edit', 'approve']
  * (fee_dues), not Finance: teachers see fee status only with "Teachers can see fee status".
  */
 export const DEFAULT_PERMISSIONS: PermissionMatrix = {
-  principal: { adm: VA, stu: V, att: VA, aca: VA, fin: VA, hr: VA, com: VEA, ops: V, rep: V, ai: V },
-  admin: { adm: VEA, stu: VE, att: VEA, aca: VE, fin: V, hr: VE, com: VE, ops: VE, rep: V },
-  accountant: { stu: V, fin: VEA, hr: VE, rep: V },
+  principal: { adm: VA, stu: V, att: VA, aca: VA, fin: VA, hr: VA, com: VEA, ops: V, hos: V, rep: V, ai: V },
+  admin: { adm: VEA, stu: VE, att: VEA, aca: VE, fin: V, hr: VE, com: VE, ops: VE, hos: VE, rep: V },
+  accountant: { stu: V, fin: VEA, hr: VE, hos: V, rep: V },
   teacher: { stu: V, att: VE, aca: VE, com: VE },
   counsellor: { adm: VE, stu: V, com: VE },
   parent: { stu: V, att: V, aca: V, fin: V, com: VE },
@@ -429,6 +458,12 @@ export interface Principal {
    */
   admissionsField?: boolean
   /**
+   * The buildings the person is warden of (hostel_wardens, by their staff id). Non-empty, with a staff id, it grants
+   * hostel.view and hostel.rollcall.take for those buildings only, whatever the staff role. The warden role is limited
+   * to them too (scope own_hostel).
+   */
+  hostelBuildingIds?: readonly string[]
+  /**
    * Set only for a support view (Prompt 33): a platform team member looking at the school read-only. Such a
    * principal is nobody at the school: can() answers it from SUPPORT_VIEW_ACTIONS alone, whatever its role, modules
    * and scope say (they are filled in only so screens built for the office can draw).
@@ -499,15 +534,19 @@ export interface PermissionRecord {
   sectionId?: string | null
   studentId?: string | null
   staffId?: string | null
+  /** A hostel building (hostel.* actions): checked against Principal.hostelBuildingIds for the warden. */
+  buildingId?: string | null
   state?: RecordState
 }
 
 /**
  * Module levels for roles without a column in the school's table, fixed like FIXED_ACTIONS (no edit to the table
- * changes them). Front office does the office's student work, so it views students (whole school).
+ * changes them). Front office does the office's student work, so it views students (whole school) and allots hostel beds.
  */
 export const FIXED_MODULE_LEVELS: Partial<Record<SchoolRole, ModuleLevels>> = {
-  front_office: { stu: ['view'] },
+  front_office: { stu: ['view'], hos: ['view', 'edit'] },
+  // The warden's Hostel levels: the actions are limited to their own buildings (can, own_hostel).
+  warden: { hos: ['view', 'edit'] },
 }
 
 /** A role's module levels: its row of the school's table, or its fixed levels. */
@@ -542,13 +581,35 @@ export function can(principal: Principal, action: Action, record?: PermissionRec
   if (Object.hasOwn(FIXED_ACTIONS, action)) {
     if (!holdsFixedAction(principal, action as FixedAction)) return false
     // The student-file actions also need the school's Students view for a role in its table, so switching Students
-    // off for a role (Settings) switches these off too. Front office has no column and keeps its fixed grant.
+    // off for a role (Settings) switches these off too. Front office has no column and keeps its fixed grant. The
+    // hostel actions need the Hostel levels for every role (the warden and front office have fixed levels), so the
+    // module being off for a role refuses them all.
     const need = FIXED_ACTION_NEEDS[action as FixedAction]
-    const needs = typeof need === 'string' ? need : need?.[principal.role]
-    if (needs && isMatrixRole(principal.role) && !can(principal, needs, record)) return false
+    const needed =
+      typeof need === 'string'
+        ? [need]
+        : Array.isArray(need)
+          ? need
+          : need
+            ? [(need as Record<string, ModuleAction>)[principal.role]]
+            : []
+    const hostel = action.startsWith('hostel.')
+    const bound = buildingBound(principal, action as FixedAction)
+    if (bound && !inOwnBuildings(principal, record)) return false
+    // A building-bound grant is answered on the person's own buildings, not their staff role's scope (a teacher's own
+    // sections), so the table levels are read without the record.
+    for (const n of needed)
+      if (n && (hostel || isMatrixRole(principal.role)) && !canModule(principal, n, bound ? undefined : record))
+        return false
+    if (bound) return true
     // A fixed action on a record is still limited to the role's scope (a parent: own children).
     return !record || inScope(principal, record)
   }
+  return canModule(principal, action, record)
+}
+
+/** The school's table: the role's levels for a module action, with the record's scope and state. */
+function canModule(principal: Principal, action: Action, record?: PermissionRecord): boolean {
   const parsed = parseAction(action)
   if (!parsed) return false
   const levels = principal.modules[parsed.module] ?? []
@@ -566,18 +627,34 @@ export function can(principal: Principal, action: Action, record?: PermissionRec
   }
 }
 
+/** The hostel actions a building's warden holds, and so are limited to the buildings listed against them. */
+const BUILDING_ACTIONS: readonly FixedAction[] = ['hostel.view', 'hostel.rollcall.take']
+
 /**
- * Whether the principal's role (or, for admissions.field.visit, the "Admissions visits" switch on their staff record)
- * holds a fixed action, before the table's needs and the scope. A parent session never takes the switch.
+ * Whether the action is answered on the person's own hostel buildings: the warden always, and anyone on the staff who
+ * holds it only because they are listed as a warden (their role does not name it). School-scope roles that name
+ * hostel.view see every building.
+ */
+function buildingBound(principal: Principal, action: FixedAction): boolean {
+  if (!BUILDING_ACTIONS.includes(action)) return false
+  return principal.role === 'warden' || !(FIXED_ACTIONS[action] as readonly SchoolRole[]).includes(principal.role)
+}
+
+/** The record names a building the principal is warden of (a record with no building is refused). */
+function inOwnBuildings(principal: Principal, record: PermissionRecord | undefined): boolean {
+  return Boolean(record?.buildingId && principal.hostelBuildingIds?.includes(record.buildingId))
+}
+
+/**
+ * Whether the principal's role (or, for admissions.field.visit, the "Admissions visits" switch on their staff record,
+ * and for hostel.view and hostel.rollcall.take, being listed as a warden of a building) holds a fixed action, before
+ * the table's needs and the scope. A parent session never takes either grant.
  */
 export function holdsFixedAction(principal: Principal, action: FixedAction): boolean {
   if ((FIXED_ACTIONS[action] as readonly SchoolRole[]).includes(principal.role)) return true
-  return (
-    action === 'admissions.field.visit' &&
-    principal.admissionsField === true &&
-    principal.staffId !== null &&
-    principal.role !== 'parent'
-  )
+  if (principal.staffId === null || principal.role === 'parent') return false
+  if (action === 'admissions.field.visit') return principal.admissionsField === true
+  return BUILDING_ACTIONS.includes(action) && (principal.hostelBuildingIds?.length ?? 0) > 0
 }
 
 function inScope(p: Principal, record: PermissionRecord): boolean {
@@ -590,6 +667,10 @@ function inScope(p: Principal, record: PermissionRecord): boolean {
     case 'own_children':
       return Boolean(record.studentId && p.childIds.includes(record.studentId))
     case 'self':
+      return Boolean(record.staffId && p.staffId && record.staffId === p.staffId)
+    case 'own_hostel':
+      // A hostel record is the warden's by its building; anything else (check-in, leave, payslips) by their own staff record.
+      if (record.buildingId) return inOwnBuildings(p, record)
       return Boolean(record.staffId && p.staffId && record.staffId === p.staffId)
     default:
       return false

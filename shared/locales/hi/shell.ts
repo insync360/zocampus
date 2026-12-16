@@ -174,6 +174,7 @@ const hi: Translation<typeof en> = {
   'role.front_office': 'फ़्रंट ऑफ़िस',
   'role.counsellor': 'काउंसलर',
   'role.sales_executive': 'सेल्स एग्ज़ीक्यूटिव',
+  'role.warden': 'वार्डन',
   switchToRole: '{role} भूमिका पर जाएँ',
   roleSwitched: 'अब इस भूमिका में: {role}',
 

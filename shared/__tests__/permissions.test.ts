@@ -31,8 +31,9 @@ const principal = (role: SchoolRole, overrides: Partial<Principal> = {}): Princi
 
 describe('the action catalogue', () => {
   it('has one action per module and level, plus the fixed actions, each once', () => {
+    // 'hostel.view' is both the Hostel module's view action and a fixed action: it is listed once (the fixed one wins).
     expect(ACTIONS).toHaveLength(
-      PERMISSION_MODULES.length * PERMISSION_LEVELS.length + Object.keys(FIXED_ACTIONS).length,
+      PERMISSION_MODULES.length * PERMISSION_LEVELS.length + Object.keys(FIXED_ACTIONS).length - 1,
     )
     expect(new Set(ACTIONS).size).toBe(ACTIONS.length)
     expect(ACTIONS).toContain('students.view')
@@ -59,12 +60,16 @@ describe('can(): the role level, every role × module × action', () => {
       for (const level of PERMISSION_LEVELS) {
         const levels = isMatrixRole(role) ? DEFAULT_PERMISSIONS[role][module] : FIXED_MODULE_LEVELS[role]?.[module]
         const granted = (levels ?? []).includes(level)
+        // The fixed action of the same name (hostel.view) answers instead: hostel-permissions.test.ts covers it.
+        if (Object.hasOwn(FIXED_ACTIONS, actionOf(module, level))) continue
         it(`${role} ${granted ? 'may' : 'may not'} ${actionOf(module, level)}`, () => {
           expect(can(principal(role), actionOf(module, level))).toBe(granted)
         })
       }
     }
     for (const [action, roles] of Object.entries(FIXED_ACTIONS)) {
+      // The hostel actions are limited to buildings and need more levels: hostel-permissions.test.ts.
+      if (action.startsWith('hostel.')) continue
       const granted = (roles as readonly SchoolRole[]).includes(role)
       it(`${role} ${granted ? 'may' : 'may not'} ${action}`, () => {
         expect(can(principal(role), action as keyof typeof FIXED_ACTIONS)).toBe(granted)
@@ -168,7 +173,7 @@ describe('fields', () => {
 describe('principalFor', () => {
   it('roles outside the table get only their fixed module levels (front office: Students view) and no fields', () => {
     expect(principal('staff').modules).toEqual({})
-    expect(principal('front_office').modules).toEqual({ stu: ['view'] })
+    expect(principal('front_office').modules).toEqual({ stu: ['view'], hos: ['view', 'edit'] })
     for (const role of ['staff', 'front_office'] as const) expect(principal(role).fields).toEqual({})
   })
 
@@ -241,7 +246,7 @@ describe('can(): the student file actions (Prompt 9)', () => {
       DEFAULT_FIELD_PERMISSIONS,
       ids,
     )
-    expect(emptyTable.modules).toEqual({ stu: ['view'] })
+    expect(emptyTable.modules).toEqual({ stu: ['view'], hos: ['view', 'edit'] })
   })
 })
 

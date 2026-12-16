@@ -284,10 +284,10 @@ const principal = (role: SchoolRole, extra: Partial<Principal> = {}): Principal 
 const fixedOf = (p: Principal) => (Object.keys(FIXED_ACTIONS) as FixedAction[]).filter((a) => can(p, a))
 
 describe('the sales executive role and the admissions permissions', () => {
-  it('is a school role with scope self, ranked just before parent, and an app role', () => {
+  it('is a school role with scope self, ranked just before the warden and parent, and an app role', () => {
     expect(SCHOOL_ROLES).toContain('sales_executive')
     expect(DEFAULT_SCOPE.sales_executive).toBe('self')
-    expect(ROLE_PRIORITY.at(-2)).toBe('sales_executive')
+    expect(ROLE_PRIORITY.at(-3)).toBe('sales_executive')
     expect(ROLE_PRIORITY.at(-1)).toBe('parent')
     expect(appLandingRole(['sales_executive'])).toBe('sales_executive')
     expect(appLandingRole(['counsellor'])).toBeNull()

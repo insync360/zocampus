@@ -15,6 +15,7 @@ const kn: Translation<typeof en> = {
   'module.hr': 'HR ಮತ್ತು ವೇತನ',
   'module.com': 'ಸಂವಹನ',
   'module.ops': 'ಕಾರ್ಯಾಚರಣೆ',
+  'module.hos': 'ವಸತಿ ನಿಲಯ',
   'module.rep': 'ವರದಿಗಳು',
   'module.ai': 'AI ಕೋಪೈಲಟ್',
 

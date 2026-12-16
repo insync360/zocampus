@@ -25,6 +25,7 @@ describe('v1.1 modules (PLAT-9)', () => {
       hr: true,
       com: true,
       ops: false,
+      hos: false,
       rep: true,
       ai: false,
     })

@@ -15,11 +15,14 @@ export const SCHOOL_ROLES = [
   // Admissions field visits (native app Phase 4): a field executive. An app role (shared/app-auth.ts), scope 'self',
   // no console menus; on the website it is sent to the app.
   'sales_executive',
+  // Hostel (Dec 2026): the warden takes the night roll call in the app, in the buildings listed against them
+  // (hostel_wardens). An app role (shared/app-auth.ts), scope 'own_hostel', no console menus.
+  'warden',
 ] as const
 export type SchoolRole = (typeof SCHOOL_ROLES)[number]
 
 /** What a role reaches; Prompt 6's can() reads it. */
-export const ROLE_SCOPES = ['school', 'own_sections', 'own_children', 'self'] as const
+export const ROLE_SCOPES = ['school', 'own_sections', 'own_children', 'self', 'own_hostel'] as const
 export type RoleScope = (typeof ROLE_SCOPES)[number]
 
 export const DEFAULT_SCOPE: Record<SchoolRole, RoleScope> = {
@@ -32,6 +35,7 @@ export const DEFAULT_SCOPE: Record<SchoolRole, RoleScope> = {
   front_office: 'school',
   counsellor: 'school',
   sales_executive: 'self',
+  warden: 'own_hostel',
 }
 
 /** Roles a school can require an authenticator code for (AUTH-4). */
@@ -47,6 +51,7 @@ export const ROLE_PRIORITY: readonly SchoolRole[] = [
   'teacher',
   'staff',
   'sales_executive',
+  'warden',
   'parent',
 ]
 
@@ -99,6 +104,11 @@ export interface MeResponse {
    * Always sent by a current server (absent from an older one: treat as false).
    */
   admissionsField?: boolean
+  /**
+   * Hostel: the buildings this person is warden of (hostel_wardens, by their staff id). Present, and non-empty, only
+   * for a warden or a member of staff listed as one; the app shows its Hostel tab on it.
+   */
+  hostelBuildingIds?: string[]
   /**
    * Present only in a support view (Prompt 33): a platform team member is looking at this school, read-only. `user`
    * is then that team member, not anyone at the school.

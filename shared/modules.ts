@@ -13,7 +13,7 @@ export const MODULE_KEYS = PERMISSION_MODULES
 export const V1_1_MODULES = ['ops', 'ai'] as const satisfies readonly ModuleKey[]
 
 /** Modules a real school has only once its admin switches them on (Settings → Modules). The demo school: on. */
-export const DEFAULT_OFF_MODULES = ['adm'] as const satisfies readonly ModuleKey[]
+export const DEFAULT_OFF_MODULES = ['adm', 'hos'] as const satisfies readonly ModuleKey[]
 
 const isV11 = (key: ModuleKey) => (V1_1_MODULES as readonly string[]).includes(key)
 const isDefaultOff = (key: ModuleKey) => (DEFAULT_OFF_MODULES as readonly string[]).includes(key)

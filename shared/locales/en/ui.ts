@@ -17,6 +17,7 @@ export default {
   'module.hr': 'HR & Payroll',
   'module.com': 'Communication',
   'module.ops': 'Operations',
+  'module.hos': 'Hostel',
   'module.rep': 'Reports',
   'module.ai': 'AI Copilot',
 

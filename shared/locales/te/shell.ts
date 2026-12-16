@@ -184,6 +184,7 @@ const te: Translation<typeof en> = {
   'role.front_office': 'ఫ్రంట్ ఆఫీస్',
   'role.counsellor': 'కౌన్సెలర్',
   'role.sales_executive': 'సేల్స్ ఎగ్జిక్యూటివ్',
+  'role.warden': 'వార్డెన్',
   switchToRole: 'పాత్ర మార్చండి: {role}',
   roleSwitched: 'ప్రస్తుత పాత్ర: {role}',
 
