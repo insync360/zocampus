@@ -73,6 +73,7 @@ import AdminTimetable from '@/pages/admin/timetable/AdminTimetable'
 // #region track-ops imports
 import AdminFees from '@/pages/admin/fees/AdminFees'
 import AdminAdmissions from '@/pages/admin/admissions/AdminAdmissions'
+import AdminHostel from '@/pages/admin/hostel/AdminHostel'
 import AdminHR from '@/pages/admin/hr/AdminHR'
 import AdminTransport from '@/pages/admin/transport/AdminTransport'
 import AdminLibrary from '@/pages/admin/library/AdminLibrary'
@@ -118,6 +119,7 @@ const SCREENS: Record<string, ReactElement> = {
   // #region track-ops screens
   '/admin/fees': <AdminFees />,
   '/admin/admissions': <AdminAdmissions />,
+  '/admin/hostel': <AdminHostel />,
   '/admin/hr': <AdminHR />,
   '/admin/transport': <AdminTransport />,
   '/admin/library': <AdminLibrary />,

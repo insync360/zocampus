@@ -12,6 +12,7 @@ export default {
   'nav.transport': 'Transport',
   'nav.library': 'Library',
   'nav.gate': 'Gate',
+  'nav.hostel': 'Hostel',
   'nav.reports': 'Reports',
   'nav.home': 'Home',
   'nav.attendance': 'Attendance',

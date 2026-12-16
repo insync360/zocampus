@@ -48,7 +48,7 @@ export const MODULES: Record<ModuleKey, ModuleStyle> = {
   com: { key: 'com', name: 'Communication', hex: '#BE123C', tintHex: '#FFF1F2', icon: MessageSquare, bg: 'bg-com', text: 'text-com', tint: 'bg-com-tint', ring: 'ring-com/20', soft: 'bg-com-tint text-com', iconText: 'text-com' },
   ops: { key: 'ops', name: 'Operations', hex: '#4D7C0F', tintHex: '#F7FEE7', icon: Bus, bg: 'bg-ops', text: 'text-ops', tint: 'bg-ops-tint', ring: 'ring-ops/20', soft: 'bg-ops-tint text-ops', iconText: 'text-ops' },
   // Hostel: the Operations colours as a placeholder until the module gets its own (Task 4).
-  hos: { key: 'hos', name: 'Hostel', hex: '#4D7C0F', tintHex: '#F7FEE7', icon: BedDouble, bg: 'bg-ops', text: 'text-ops', tint: 'bg-ops-tint', ring: 'ring-ops/20', soft: 'bg-ops-tint text-ops', iconText: 'text-ops' },
+  hos: { key: 'hos', name: 'Hostel', hex: '#A16207', tintHex: '#FEFCE8', icon: BedDouble, bg: 'bg-hos', text: 'text-hos', tint: 'bg-hos-tint', ring: 'ring-hos/20', soft: 'bg-hos-tint text-hos', iconText: 'text-hos' },
   rep: { key: 'rep', name: 'Reports', hex: '#475569', tintHex: '#F8FAFC', icon: ChartColumn, bg: 'bg-rep', text: 'text-rep', tint: 'bg-rep-tint', ring: 'ring-rep/20', soft: 'bg-rep-tint text-rep', iconText: 'text-rep' },
   ai: { key: 'ai', name: 'AI Copilot', hex: '#4338CA → #DB2777', icon: Sparkles, bg: 'bg-ai', text: 'text-ai', tint: 'bg-paper2', ring: 'ring-brand/20', soft: 'bg-ai text-white', iconText: 'text-brand' },
 }

@@ -40,6 +40,7 @@ export const INVITE_ROLES: { role: SchoolRole; label: string; hint?: string; pri
   { role: 'teacher', label: 'Teacher', principalMay: true },
   { role: 'staff', label: 'Non-teaching staff', principalMay: true },
   { role: 'sales_executive', label: 'Sales executive', hint: 'The ZoCampus app only: records admissions home visits. No website menus.', principalMay: true },
+  { role: 'warden', label: 'Warden', hint: 'The ZoCampus app only: takes the night roll call in the hostel buildings listed against them. No website menus.', principalMay: true },
   { role: 'front_office', label: 'Front office', principalMay: true },
   { role: 'counsellor', label: 'Counsellor', principalMay: true },
   { role: 'principal', label: 'Principal', principalMay: false },

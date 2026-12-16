@@ -27,8 +27,10 @@ describe('menu roles', () => {
     expect(hasMenu('rep', 'accountant', { rep: { accountant: false } })).toBe(false)
   })
 
-  it('have no built-in Hostel menus yet; the school may give them to the office, never to the warden (app only)', () => {
-    expect(DEFAULT_MENU_ROLES.hos).toEqual([])
+  it('Hostel menus are the admin, front office, accountant and principal; never the warden (app only)', () => {
+    expect([...DEFAULT_MENU_ROLES.hos].sort()).toEqual(['accountant', 'admin', 'front_office', 'principal'])
+    expect(hasMenu('hos', 'front_office', {})).toBe(true)
+    expect(hasMenu('hos', 'counsellor', {})).toBe(false)
     expect(hasMenu('hos', 'admin', { hos: { admin: true } })).toBe(true)
     expect(hasMenu('hos', 'accountant', { hos: { accountant: true } })).toBe(true)
     expect(hasMenu('hos', 'teacher', { hos: { teacher: true } })).toBe(false)

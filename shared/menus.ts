@@ -39,8 +39,9 @@ export const DEFAULT_MENU_ROLES: Record<ModuleKey, readonly SchoolRole[]> = {
   hr: [...OFFICE, 'accountant'],
   com: [...OFFICE, 'parent'],
   ops: OFFICE,
-  // The Hostel menus (Task 4) are not built yet; the built-in roles are listed here when they are.
-  hos: [],
+  // Hostel: the admin's menu, front office (it allots beds), the accountant (fees) and the principal view it. The layout
+  // controls are the admin's alone (hostel.layout.edit). The warden works in the app only.
+  hos: ['admin', 'front_office', 'accountant', 'principal'],
   rep: [...OFFICE, 'accountant'],
   ai: ['principal'],
 }

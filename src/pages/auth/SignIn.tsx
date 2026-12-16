@@ -132,7 +132,7 @@ export async function finish(t: TFunction<'auth'>, navigate: ReturnType<typeof u
   }
   // Admissions field visits (Phase 4): a sales executive works only in the app. The website signs them out again
   // and says where to go, rather than open a portal with nothing in it for them.
-  if (me.activeRole === 'sales_executive') {
+  if (me.activeRole === 'sales_executive' || me.activeRole === 'warden') {
     await signOutEverywhere()
     toast.error(t('useApp.title'), { description: t('useApp.body'), duration: 15_000 })
     return

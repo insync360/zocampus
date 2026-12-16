@@ -1304,7 +1304,7 @@ export interface SchoolProfile extends School {
 }
 
 /** Staff login roles. Parents sign in through the parent app, not from Settings → Users. */
-export type LoginRole = Exclude<PermissionRole, 'parent'> | 'staff' | 'sales_executive'
+export type LoginRole = Exclude<PermissionRole, 'parent'> | 'staff' | 'sales_executive' | 'warden'
 
 export interface UserLogin {
   id: string

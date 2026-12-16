@@ -12,6 +12,7 @@ const te: Translation<typeof en> = {
   'nav.transport': 'రవాణా',
   'nav.library': 'లైబ్రరీ',
   'nav.gate': 'గేట్',
+  'nav.hostel': 'వసతి గృహం',
   'nav.reports': 'నివేదికలు',
   'nav.home': 'హోమ్',
   'nav.attendance': 'హాజరు',

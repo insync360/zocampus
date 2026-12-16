@@ -12,6 +12,7 @@ const hi: Translation<typeof en> = {
   'nav.transport': 'परिवहन',
   'nav.library': 'पुस्तकालय',
   'nav.gate': 'गेट',
+  'nav.hostel': 'छात्रावास',
   'nav.reports': 'रिपोर्ट',
   'nav.home': 'होम',
   'nav.attendance': 'उपस्थिति',

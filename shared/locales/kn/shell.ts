@@ -12,6 +12,7 @@ const kn: Translation<typeof en> = {
   'nav.transport': 'ಸಾರಿಗೆ',
   'nav.library': 'ಗ್ರಂಥಾಲಯ',
   'nav.gate': 'ಗೇಟ್',
+  'nav.hostel': 'ವಸತಿ ನಿಲಯ',
   'nav.reports': 'ವರದಿಗಳು',
   'nav.home': 'ಮುಖಪುಟ',
   'nav.attendance': 'ಹಾಜರಾತಿ',
