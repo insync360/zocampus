@@ -54,8 +54,18 @@ export const INVITE_TTL_MS = 7 * 24 * 3600 * 1000
  * the admin's to give).
  */
 export const GRANTABLE: Partial<Record<SchoolRole, readonly SchoolRole[]>> = {
-  admin: ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor', 'sales_executive'],
-  principal: ['teacher', 'staff', 'front_office', 'counsellor', 'sales_executive'],
+  admin: [
+    'teacher',
+    'principal',
+    'staff',
+    'admin',
+    'accountant',
+    'front_office',
+    'counsellor',
+    'sales_executive',
+    'warden',
+  ],
+  principal: ['teacher', 'staff', 'front_office', 'counsellor', 'sales_executive', 'warden'],
 }
 
 /** Whether someone holding `held` may hand out every one of `roles`. */

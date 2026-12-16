@@ -11,6 +11,7 @@ import * as t from '../core-schema'
 import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
 import { holidays, messageTemplates, schoolSetupSteps } from '../onboarding-schema'
 import { admissionLeadNotes, admissionLeads, admissionVisits } from '../admissions-schema'
+import { hostelBeds, hostelBuildings, hostelFloors, hostelRooms, hostelWardens } from '../hostel-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { importBatches, importRecords, importRows } from '../imports-schema'
 import { notifications, pushDevices, pushSubscriptions } from '../notifications-schema'
@@ -1192,6 +1193,14 @@ const RESET_ORDER = [
   admissionVisits,
   admissionLeadNotes,
   admissionLeads,
+  // Hostel (Dec 2026): the wardens name the staff deleted below; beds, rooms and floors before the buildings they are
+  // in. The layout is retired, never deleted, in the app; a reset deletes it under the same year purge (migration
+  // 0051's guard).
+  hostelWardens,
+  hostelBeds,
+  hostelRooms,
+  hostelFloors,
+  hostelBuildings,
   // Privacy (Prompt 35) first of all: requests name their export, and all three name students and guardians. The
   // school's privacy settings and retention periods go too, so a reset puts the seed's back.
   dataRequests,

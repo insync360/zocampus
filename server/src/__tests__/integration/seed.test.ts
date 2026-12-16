@@ -14,6 +14,7 @@ import { loadOnboardingFixture } from './leak/onboarding-fixture'
 import { loadImportFixture } from './leak/import-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { loadAdmissionsFixture } from './leak/admissions-fixture'
+import { loadHostelFixture } from './leak/hostel-fixture'
 import { seedId } from '../../db/seed/ids'
 import { takesPeriod } from '../../attendance/teaching'
 import { approvedLeave } from '../../attendance/leave'
@@ -469,9 +470,18 @@ describe('db:seed', () => {
     const bBefore = await tableCounts(schoolIdFor('test-school-b'))
     // A lead with a note and a visit (native app Phase 4): the reset empties those too (migration 0046).
     await loadAdmissions(schoolId)
+    // A hostel building with a floor, room, bed and warden (Dec 2026): emptied under the same purge (migration 0051).
+    await loadHostelFixture(db.pool, schoolId)
     const deleted = await resetSchool(app(), schoolId)
     expect(deleted).toMatchObject({ students: 160, guardians: 299, staff: 36, enrolments: 160 })
     expect(deleted).toMatchObject({ admission_visits: 1, admission_lead_notes: 1, admission_leads: 1 })
+    expect(deleted).toMatchObject({
+      hostel_wardens: 1,
+      hostel_beds: 1,
+      hostel_rooms: 1,
+      hostel_floors: 1,
+      hostel_buildings: 1,
+    })
     const emptied = await tableCounts(schoolId)
     expect(Object.entries(emptied).filter(([t, n]) => t !== 'audit_log' && n !== 0)).toEqual([])
     const { rows: admissionsLeft } = await db.pool.query(
@@ -514,6 +524,31 @@ describe('db:seed', () => {
       schoolId,
     ])
     expect(rows[0].n).toBe(0)
+  })
+
+  it('the app deletes a hostel building, floor, room or bed only inside a reset’s purge; a warden any time (0051)', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    await loadHostelFixture(db.pool, schoolId)
+    for (const table of ['hostel_beds', 'hostel_rooms', 'hostel_floors', 'hostel_buildings']) {
+      const refused = await withSchool(app(), schoolId, ({ tx }) => tx.execute(sql.raw(`DELETE FROM ${table}`))).then(
+        () => null,
+        (e: unknown) => e,
+      )
+      expect(refused, table).toBeInstanceOf(Error)
+    }
+    // Removing a warden is an ordinary write.
+    await withSchool(app(), schoolId, ({ tx }) => tx.execute(sql`DELETE FROM hostel_wardens`))
+    await withSchool(app(), schoolId, async ({ tx }) => {
+      await tx.execute(sql`SELECT set_config('app.year_purge', ${schoolId}, true)`)
+      for (const table of ['hostel_beds', 'hostel_rooms', 'hostel_floors', 'hostel_buildings'])
+        await tx.execute(sql.raw(`DELETE FROM ${table}`))
+    })
+    const { rows } = await db.pool.query(
+      `SELECT (SELECT count(*) FROM hostel_buildings WHERE school_id = $1)::int AS buildings,
+              (SELECT count(*) FROM hostel_wardens WHERE school_id = $1)::int AS wardens`,
+      [schoolId],
+    )
+    expect(rows[0]).toEqual({ buildings: 0, wardens: 0 })
   })
 })
 
@@ -684,7 +719,7 @@ describe('the permission table (Prompt 6)', () => {
     return rows[0]?.allowed
   }
 
-  it('every seeded school gets the whole default table: 6 roles × 10 modules × 3 levels, 4 fields × 6 roles', async () => {
+  it('every seeded school gets the whole default table: 6 roles × 11 modules × 3 levels, 4 fields × 6 roles', async () => {
     for (const key of ['aarambh', 'test-school-b']) {
       const { rows } = await db.pool.query(
         `SELECT (SELECT count(*)::int FROM role_permissions WHERE school_id = $1) AS cells,
@@ -692,8 +727,9 @@ describe('the permission table (Prompt 6)', () => {
                 (SELECT count(*)::int FROM field_permissions WHERE school_id = $1) AS fields`,
         [schoolIdFor(key)],
       )
-      // granted: the mock's table has 60 ticks (principal 17, admin 18, accountant 7, teacher 7, counsellor 5, parent 6).
-      expect(rows[0]).toEqual({ cells: 180, granted: 60, fields: 24 })
+      // granted: the mock's table has 60 ticks (principal 17, admin 18, accountant 7, teacher 7, counsellor 5, parent 6),
+      // plus Hostel's 4 (migration 0051: principal view, admin view and edit, accountant view).
+      expect(rows[0]).toEqual({ cells: 198, granted: 64, fields: 24 })
     }
     expect(await teacherFeeDues(schoolIdFor('aarambh'))).toBe(false)
   })

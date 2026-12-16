@@ -10,6 +10,7 @@ import { createPlatformDatabase, withPlatform, withSchool } from '../../../db/sc
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAdmissionsFixture } from './admissions-fixture'
+import { loadHostelFixture } from './hostel-fixture'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
 import { loadAppFixture, type AppFixture } from './app-fixture'
@@ -191,6 +192,12 @@ const KNOWN_SCHOOL_TABLES = [
   'support_tickets',
   'support_ticket_messages',
   'platform_notice_schools',
+  // Hostel (Dec 2026): the layout and who is warden of a building.
+  'hostel_buildings',
+  'hostel_floors',
+  'hostel_rooms',
+  'hostel_beds',
+  'hostel_wardens',
 ]
 
 let db: TestDatabase
@@ -240,6 +247,8 @@ beforeAll(async () => {
   await loadLifecycleFixture(db.pool, b.schoolId)
   await loadAdmissionsFixture(db.pool, a.schoolId, authA.userId)
   await loadAdmissionsFixture(db.pool, b.schoolId, authB.userId)
+  await loadHostelFixture(db.pool, a.schoolId)
+  await loadHostelFixture(db.pool, b.schoolId)
   const supportUser = await supportFixtureUser(db.pool)
   support = {
     a: await loadSupportFixture(db.pool, a.schoolId, supportUser, authA.userId),

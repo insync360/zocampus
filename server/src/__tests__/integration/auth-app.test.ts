@@ -10,6 +10,7 @@ import { auditActions, Browser, createAuthHarness, DAY_MS, lastCode, type Harnes
 let h: Harness
 const PASSWORD = 'correct horse battery'
 const SALES_EMAIL = 'sales.person@app.example'
+const WARDEN_EMAIL = 'night.warden@app.example'
 const emails: Record<'teacherAdmin' | 'adminOnly' | 'teacherAccountant', string> = {
   teacherAdmin: '',
   adminOnly: '',
@@ -64,6 +65,19 @@ beforeAll(async () => {
     h.appDb,
     h.a.id,
     [{ name: 'Sales Person', email: SALES_EMAIL, roles: ['sales_executive'], staffId: salesId, password: PASSWORD }],
+    { hasher: h.runtime.deps.auth.hasher },
+  )
+  // Hostel (Dec 2026): a warden (an app role, scope own_hostel), with a staff record of their own.
+  const wardenId = randomUUID()
+  await h.db.pool.query(
+    `INSERT INTO staff (id, school_id, employee_id, name, staff_type, joining_date)
+     VALUES ($1, $2, 'HW-001', 'Night Warden', 'non_teaching', '2026-06-01')`,
+    [wardenId, h.a.id],
+  )
+  await seedSchoolUsers(
+    h.appDb,
+    h.a.id,
+    [{ name: 'Night Warden', email: WARDEN_EMAIL, roles: ['warden'], staffId: wardenId, password: PASSWORD }],
     { hasher: h.runtime.deps.auth.hasher },
   )
 }, 90_000)
@@ -197,6 +211,17 @@ describe('staff', () => {
     expect(me.status).toBe(200)
     // Admissions is off by default in a real school, so no Admissions tab yet.
     expect(me.body).toMatchObject({ activeRole: 'sales_executive', admissionsField: false })
+  })
+
+  it('a warden (Hostel) gets an app session with role warden', async () => {
+    const res = await staffTokens(WARDEN_EMAIL)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect(AppTokens.parse(res.body).role).toBe('warden')
+    const { rows } = await h.db.pool.query(
+      `SELECT ur.scope FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE u.email = $1`,
+      [WARDEN_EMAIL],
+    )
+    expect(rows).toEqual([{ scope: 'own_hostel' }])
   })
 
   it('admin-only person gets 403 desk_role_only', async () => {

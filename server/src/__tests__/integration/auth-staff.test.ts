@@ -487,6 +487,42 @@ describe('invites', () => {
     }
   })
 
+  it('the admin and the principal can hand out the warden role; the warden signs in with the own_hostel scope', async () => {
+    const { rows } = await h.db.pool.query(
+      `INSERT INTO staff (id, school_id, employee_id, name, staff_type, email, joining_date)
+       VALUES (gen_random_uuid(), $1, 'H-001', 'Night Warden', 'non_teaching', 'night.warden@auth-a.example.com', '2026-06-01')
+       RETURNING id, email`,
+      [h.a.id],
+    )
+    const staffId = rows[0].id as string
+    const send = (b: Browser, key: string) =>
+      b.post(
+        '/api/v1/auth/invites',
+        { staffId, roles: ['warden'], channel: 'email' },
+        { headers: { 'idempotency-key': key } },
+      )
+    const principal = new Browser(h.app, 'auth-a')
+    await signIn(principal, principalEmail)
+    expect((await send(principal, '0192f3a4-5b6c-7d8e-9f01-23456789ad01')).status).toBe(201)
+    const admin = new Browser(h.app, 'auth-a')
+    await signIn(admin, officeEmail)
+    expect((await send(admin, '0192f3a4-5b6c-7d8e-9f01-23456789ad02')).status).toBe(201)
+    const token = lastLink(h, rows[0].email)!.split('#token=')[1]!
+    const warden = new Browser(h.app, 'auth-a')
+    await warden.open()
+    expect(
+      (await warden.post('/api/v1/auth/invites/accept', { token, password: 'a warden of the night' })).body,
+    ).toEqual({
+      status: 'signed_in',
+      activeRole: 'warden',
+    })
+    const { rows: roles } = await h.db.pool.query(
+      `SELECT ur.role, ur.scope FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE u.email = $1`,
+      [rows[0].email],
+    )
+    expect(roles).toEqual([{ role: 'warden', scope: 'own_hostel' }])
+  })
+
   it("a disabled inviter's links stop working", async () => {
     const admin = new Browser(h.app, 'auth-a')
     await signIn(admin, officeEmail)
