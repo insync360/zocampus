@@ -596,11 +596,17 @@ export function can(principal: Principal, action: Action, record?: PermissionRec
     const hostel = action.startsWith('hostel.')
     const bound = buildingBound(principal, action as FixedAction)
     if (bound && !inOwnBuildings(principal, record)) return false
-    // A building-bound grant is answered on the person's own buildings, not their staff role's scope (a teacher's own
+    // Someone who holds the action only through being listed as a warden (any role but the warden itself) has no Hostel
+    // levels in their role's row, so no table need applies (like admissions.field.visit): the listing is the grant.
+    // The warden and the school-scope roles keep the needs. The school's own Hostel switch (Settings -> Modules) is
+    // not read here: it never reaches can(), the routes enforce it (requireHostelOn).
+    const grantOnly = bound && principal.role !== 'warden'
+    // A building-bound action is answered on the person's own buildings, not their staff role's scope (a teacher's own
     // sections), so the table levels are read without the record.
-    for (const n of needed)
-      if (n && (hostel || isMatrixRole(principal.role)) && !canModule(principal, n, bound ? undefined : record))
-        return false
+    if (!grantOnly)
+      for (const n of needed)
+        if (n && (hostel || isMatrixRole(principal.role)) && !canModule(principal, n, bound ? undefined : record))
+          return false
     if (bound) return true
     // A fixed action on a record is still limited to the role's scope (a parent: own children).
     return !record || inScope(principal, record)

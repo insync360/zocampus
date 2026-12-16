@@ -102,8 +102,9 @@ describe('hostel: the module, the role and the fixed actions', () => {
       scope: 'own_sections',
       staffId: 's2',
       hostelBuildingIds: ['b1'],
-      hos: 'edit',
     })
+    // The teacher's role has no Hostel levels at all: the listing alone is the grant.
+    expect(t.modules.hos).toBeUndefined()
     expect(can(t, 'hostel.rollcall.take', { buildingId: 'b1' })).toBe(true)
     expect(can(t, 'hostel.view', { buildingId: 'b1' })).toBe(true)
     expect(can(t, 'hostel.view', { buildingId: 'b2' })).toBe(false)
@@ -112,19 +113,30 @@ describe('hostel: the module, the role and the fixed actions', () => {
     expect(can(t, 'hostel.rollcall.correct')).toBe(false)
   })
 
+  it('a non-teaching staff member listed as warden gets view and roll call in that building only', () => {
+    const s1 = principal({ role: 'staff', staffId: 's4', hostelBuildingIds: ['b1'] })
+    expect(s1.modules.hos).toBeUndefined()
+    expect(can(s1, 'hostel.view', { buildingId: 'b1' })).toBe(true)
+    expect(can(s1, 'hostel.rollcall.take', { buildingId: 'b1' })).toBe(true)
+    expect(can(s1, 'hostel.view', { buildingId: 'b2' })).toBe(false)
+    expect(can(s1, 'hostel.rollcall.take', { buildingId: 'b2' })).toBe(false)
+    expect(can(s1, 'hostel.rollcall.take')).toBe(false)
+    expect(can(s1, 'hostel.allot', { buildingId: 'b1' })).toBe(false)
+  })
+
   it('the grant works for any staff role with a staff id, never for a parent', () => {
     for (const role of ['staff', 'principal', 'front_office', 'counsellor'] as const)
       expect(
-        can(principal({ role, hostelBuildingIds: ['b1'], hos: 'edit' }), 'hostel.rollcall.take', { buildingId: 'b1' }),
+        can(principal({ role, hostelBuildingIds: ['b1'] }), 'hostel.rollcall.take', { buildingId: 'b1' }),
         role,
       ).toBe(true)
     expect(
-      can(principal({ role: 'parent', hostelBuildingIds: ['b1'], hos: 'edit' }), 'hostel.rollcall.take', {
+      can(principal({ role: 'parent', hostelBuildingIds: ['b1'] }), 'hostel.rollcall.take', {
         buildingId: 'b1',
       }),
     ).toBe(false)
     expect(
-      can(principal({ role: 'teacher', staffId: null, hostelBuildingIds: ['b1'], hos: 'edit' }), 'hostel.view', {
+      can(principal({ role: 'teacher', staffId: null, hostelBuildingIds: ['b1'] }), 'hostel.view', {
         buildingId: 'b1',
       }),
     ).toBe(false)
@@ -176,9 +188,12 @@ describe('hostel: the module, the role and the fixed actions', () => {
     expect(can(viewOnly, 'hostel.rollcall.correct')).toBe(false)
   })
 
-  it('hostel module off refuses every hostel action', () => {
+  // The school's own Hostel switch (Settings -> Modules) never reaches can(): the routes enforce it (requireHostelOn).
+  // This is the role level: a role with no Hostel levels in its row refuses every hostel action. (Someone holding
+  // hostel.view or roll call only through the warden listing has no levels by design, so only the warden is listed.)
+  it('a role with no Hostel levels is refused every hostel action', () => {
     for (const role of SCHOOL_ROLES) {
-      const p = principal({ role, hos: 'none', hostelBuildingIds: ['b1'] })
+      const p = principal({ role, hos: 'none', ...(role === 'warden' ? { hostelBuildingIds: ['b1'] } : {}) })
       for (const a of HOSTEL_ACTIONS) {
         expect(can(p, a), `${role} ${a}`).toBe(false)
         expect(can(p, a, { buildingId: 'b1' }), `${role} ${a} b1`).toBe(false)
