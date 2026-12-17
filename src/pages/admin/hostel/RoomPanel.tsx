@@ -1,42 +1,43 @@
 import { useState } from 'react'
 import {
   BEDS_PER_ROOM_MAX,
-  BED_LABEL_STYLES,
-  ROOM_KINDS,
-  ROOM_NOTES_MAX,
-  ROOM_NUMBER_MAX,
   ROOM_STATUSES,
-  bedLabelStyleOf,
   type ApiHostelBed,
   type ApiHostelLayout,
   type ApiHostelRoom,
-  type BedLabelStyle,
   type RoomKind,
   type RoomPatchInput,
   type RoomStatus,
 } from '@shared/hostel'
-import { useCreateRoom, usePatchBed, usePatchRoom } from '@/data/hostel/hooks'
+import { usePatchBed, usePatchRoom } from '@/data/hostel/hooks'
 import { hostelErrorText, KIND_LABEL } from '@/data/hostel/view'
 import { ConfirmDialog, SidePanel, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
+import { NewRoomForm } from './NewRoomForm'
+import { CategorySelect, KindSelect, NotesField, RoomErrorAlert, RoomNumberField, roomErrorOf, Toggles, type RoomError } from './RoomFields'
 
 /** A room to look at (its id), or a new room to add on a floor. */
 export type RoomTarget = { roomId: string } | { floorId: string }
 
 const STATUS_LABEL: Record<RoomStatus, string> = { in_use: 'In use', repair: 'Under repair' }
-const LABEL_STYLE_LABEL: Record<BedLabelStyle, string> = { letters: 'Letters (A, B, C)', numbers: 'Numbers (1, 2, 3)' }
 
 function locate(layout: ApiHostelLayout, roomId: string): ApiHostelRoom | null {
   for (const b of layout.buildings) for (const f of b.floors) for (const r of f.rooms) if (r.id === roomId) return r
   return null
 }
 
-interface Props {
+/** What a bed in the list offers (Task 9): Allot for an empty bed, the boarder's details for a filled one. */
+interface BedActions {
+  /** hostel.allot (admin, front office). */
+  canAllot: boolean
+  onAllot: (bedId: string) => void
+  onOpenBoarder: (bedId: string) => void
+}
+
+interface Props extends BedActions {
   layout: ApiHostelLayout
   target: RoomTarget | null
   canEdit: boolean
@@ -44,7 +45,7 @@ interface Props {
 }
 
 /** One room: who sleeps where (everyone), and its facts, bed count and beds (the admin). Also adds a single room. */
-export function RoomPanel({ layout, target, canEdit, onClose }: Props) {
+export function RoomPanel({ layout, target, canEdit, onClose, ...actions }: Props) {
   const room = target && 'roomId' in target ? locate(layout, target.roomId) : null
   const creating = target !== null && 'floorId' in target
   const open = creating || room !== null
@@ -57,21 +58,22 @@ export function RoomPanel({ layout, target, canEdit, onClose }: Props) {
       description={room ? (room.kind === 'bedroom' ? 'Who sleeps where, and what the room has.' : KIND_LABEL[room.kind]) : undefined}
     >
       {creating && target && 'floorId' in target && <NewRoomForm key={key} floorId={target.floorId} onDone={onClose} />}
-      {room && <RoomBody key={key} room={room} canEdit={canEdit} onClose={onClose} />}
+      {room && <RoomBody key={key} room={room} canEdit={canEdit} onClose={onClose} actions={actions} />}
     </SidePanel>
   )
 }
 
-function RoomBody({ room, canEdit, onClose }: { room: ApiHostelRoom; canEdit: boolean; onClose: () => void }) {
+function RoomBody({ room, canEdit, onClose, actions }: { room: ApiHostelRoom; canEdit: boolean; onClose: () => void; actions: BedActions }) {
   return (
     <div className="space-y-6 px-5 py-5">
-      <BedList room={room} canEdit={canEdit} />
+      <BedList room={room} canEdit={canEdit} actions={actions} />
       {canEdit && <EditForm room={room} onClose={onClose} />}
     </div>
   )
 }
 
-function BedList({ room, canEdit }: { room: ApiHostelRoom; canEdit: boolean }) {
+function BedList({ room, canEdit, actions }: { room: ApiHostelRoom; canEdit: boolean; actions: BedActions }) {
+  const bookable = room.kind === 'bedroom' && room.status === 'in_use'
   const patch = usePatchBed()
   const [error, setError] = useState<string | null>(null)
   const [retire, setRetire] = useState<ApiHostelBed | null>(null)
@@ -101,14 +103,24 @@ function BedList({ room, canEdit }: { room: ApiHostelRoom; canEdit: boolean }) {
                 {b.status === 'out_of_order' ? (
                   <StatusPill variant="neutral">Out of order</StatusPill>
                 ) : b.current ? (
-                  <>
+                  <button
+                    type="button"
+                    onClick={() => actions.onOpenBoarder(b.id)}
+                    className="rounded-sm text-left hover:underline focus-visible:outline-2"
+                    aria-label={`${b.current.name}: details`}
+                  >
                     <span className="font-semibold">{b.current.name}</span>
-                    <span className="text-ink3"> · {b.current.classLabel}</span>
-                  </>
+                    {b.current.classLabel && <span className="text-ink3"> · {b.current.classLabel}</span>}
+                  </button>
                 ) : (
                   <span className="text-ink3">Empty</span>
                 )}
               </span>
+              {actions.canAllot && bookable && b.status === 'in_use' && !b.current && (
+                <Button size="sm" onClick={() => actions.onAllot(b.id)} aria-label={`Allot bed ${b.label}`}>
+                  Allot
+                </Button>
+              )}
               {canEdit && (
                 <span className="flex gap-1">
                   <Button
@@ -155,7 +167,8 @@ function EditForm({ room, onClose }: { room: ApiHostelRoom; onClose: () => void 
   const [bath, setBath] = useState(room.attachedBath)
   const [notes, setNotes] = useState(room.notes ?? '')
   const [status, setStatus] = useState<RoomStatus>(room.status)
-  const [error, setError] = useState<string | null>(null)
+  const [category, setCategory] = useState<string | null>(room.feeCategoryId)
+  const [error, setError] = useState<RoomError | null>(null)
   const [retire, setRetire] = useState(false)
 
   const beds = Number(bedCount)
@@ -168,6 +181,7 @@ function EditForm({ room, onClose }: { room: ApiHostelRoom; onClose: () => void 
   if (bath !== room.attachedBath) body.attachedBath = bath
   if (notes.trim() !== (room.notes ?? '')) body.notes = notes.trim()
   if (status !== room.status) body.status = status
+  if (category !== room.feeCategoryId) body.feeCategoryId = category
   const changed = Object.keys(body).length > 0
   const valid = number.trim().length > 0 && bedsValid
 
@@ -180,7 +194,7 @@ function EditForm({ room, onClose }: { room: ApiHostelRoom; onClose: () => void 
           toast.success(done)
           if (close) onClose()
         },
-        onError: (e) => setError(hostelErrorText(e)),
+        onError: (e) => setError(roomErrorOf(e)),
       },
     )
   }
@@ -195,10 +209,7 @@ function EditForm({ room, onClose }: { room: ApiHostelRoom; onClose: () => void 
     >
       <h3 className="text-sm font-bold text-ink">Room details</h3>
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="rm-number" className="text-ink2">Room number</Label>
-          <Input id="rm-number" value={number} maxLength={ROOM_NUMBER_MAX} onChange={(e) => setNumber(e.target.value)} />
-        </div>
+        <RoomNumberField id="rm-number" value={number} onChange={setNumber} error={error} />
         <KindSelect id="rm-kind" value={kind} onChange={setKind} />
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -219,13 +230,10 @@ function EditForm({ room, onClose }: { room: ApiHostelRoom; onClose: () => void 
           </Select>
         </div>
       </div>
+      {kind === 'bedroom' && <CategorySelect id="rm-category" value={category} onChange={setCategory} />}
       <Toggles ac={ac} bath={bath} onAc={setAc} onBath={setBath} />
       <NotesField value={notes} onChange={setNotes} />
-      {error && (
-        <p role="alert" className="rounded-control bg-bad/10 px-3 py-2 text-sm text-bad">
-          {error}
-        </p>
-      )}
+      <RoomErrorAlert error={error} />
       <div className="flex flex-wrap justify-between gap-2 pt-1">
         <Button type="button" variant="outline" onClick={() => setRetire(true)} disabled={patch.isPending}>
           Retire room
@@ -244,111 +252,5 @@ function EditForm({ room, onClose }: { room: ApiHostelRoom; onClose: () => void 
         onConfirm={() => send({ retired: true }, 'Room retired', true)}
       />
     </form>
-  )
-}
-
-function NewRoomForm({ floorId, onDone }: { floorId: string; onDone: () => void }) {
-  const create = useCreateRoom()
-  const [number, setNumber] = useState('')
-  const [kind, setKind] = useState<RoomKind>('bedroom')
-  const [bedCount, setBedCount] = useState('4')
-  const [labels, setLabels] = useState<BedLabelStyle>(bedLabelStyleOf([]))
-  const [ac, setAc] = useState(false)
-  const [bath, setBath] = useState(false)
-  const [notes, setNotes] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const beds = kind === 'bedroom' ? Number(bedCount) : 0
-  const bedsValid = Number.isInteger(beds) && beds >= 0 && beds <= BEDS_PER_ROOM_MAX
-  const valid = number.trim().length > 0 && bedsValid
-
-  return (
-    <form
-      className="space-y-4 px-5 py-5"
-      onSubmit={(ev) => {
-        ev.preventDefault()
-        if (!valid) return
-        setError(null)
-        create.mutate(
-          { floorId, body: { number: number.trim(), kind, bedCount: beds, bedLabels: labels, ac, attachedBath: bath, notes: notes.trim() || null } },
-          { onSuccess: () => { toast.success('Room added'); onDone() }, onError: (e) => setError(hostelErrorText(e)) },
-        )
-      }}
-    >
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="nr-number" className="text-ink2">Room number</Label>
-          <Input id="nr-number" value={number} maxLength={ROOM_NUMBER_MAX} onChange={(e) => setNumber(e.target.value)} autoFocus />
-        </div>
-        <KindSelect id="nr-kind" value={kind} onChange={setKind} />
-      </div>
-      {kind === 'bedroom' && (
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="nr-beds" className="text-ink2">Number of beds</Label>
-            <Input id="nr-beds" type="number" inputMode="numeric" min={0} max={BEDS_PER_ROOM_MAX} value={bedCount} onChange={(e) => setBedCount(e.target.value)} aria-invalid={!bedsValid} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="nr-labels" className="text-ink2">Name the beds</Label>
-            <Select value={labels} onValueChange={(v) => setLabels(v as BedLabelStyle)}>
-              <SelectTrigger id="nr-labels" className="w-full bg-paper"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {BED_LABEL_STYLES.map((s) => (
-                  <SelectItem key={s} value={s}>{LABEL_STYLE_LABEL[s]}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      )}
-      <Toggles ac={ac} bath={bath} onAc={setAc} onBath={setBath} />
-      <NotesField value={notes} onChange={setNotes} />
-      {error && (
-        <p role="alert" className="rounded-control bg-bad/10 px-3 py-2 text-sm text-bad">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
-        <Button type="submit" disabled={!valid || create.isPending}>Add room</Button>
-      </div>
-    </form>
-  )
-}
-
-function KindSelect({ id, value, onChange }: { id: string; value: RoomKind; onChange: (k: RoomKind) => void }) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-ink2">Kind of room</Label>
-      <Select value={value} onValueChange={(v) => onChange(v as RoomKind)}>
-        <SelectTrigger id={id} className="w-full bg-paper"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {ROOM_KINDS.map((k) => (
-            <SelectItem key={k} value={k}>{KIND_LABEL[k]}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
-
-function Toggles({ ac, bath, onAc, onBath }: { ac: boolean; bath: boolean; onAc: (v: boolean) => void; onBath: (v: boolean) => void }) {
-  return (
-    <div className="flex flex-wrap gap-x-8 gap-y-3">
-      <label className="flex items-center gap-2 text-sm text-ink2">
-        <Switch checked={ac} onCheckedChange={onAc} aria-label="Air conditioned" /> Air conditioned
-      </label>
-      <label className="flex items-center gap-2 text-sm text-ink2">
-        <Switch checked={bath} onCheckedChange={onBath} aria-label="Attached bathroom" /> Attached bathroom
-      </label>
-    </div>
-  )
-}
-
-function NotesField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor="rm-notes" className="text-ink2">Notes (optional)</Label>
-      <Textarea id="rm-notes" rows={2} maxLength={ROOM_NOTES_MAX} value={value} onChange={(e) => onChange(e.target.value)} />
-    </div>
   )
 }

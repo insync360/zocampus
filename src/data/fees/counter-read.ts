@@ -68,6 +68,8 @@ export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount 
     credit: toRupees(api.advancePaise ?? 0),
     lateFees: toRupees(api.lateFeePaise ?? 0),
     payerOptions: api.guardians ?? [],
+    // Hostel (Task 7): the office's notes, which only school-wide readers get.
+    ...(api.notes?.length ? { notes: api.notes } : {}),
   }
 }
 

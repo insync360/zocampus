@@ -3,6 +3,13 @@
 // layout is refetched too, for the occupancy line. Each write sends its own idempotency key.
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type {
+  AllotInput,
+  ApiAllotment,
+  FeeCategoryInput,
+  FeeCategoryPatchInput,
+  MoveInput,
+  StayChargeInput,
+  VacateInput,
   ApiHostelBuilding,
   ApiHostelLayout,
   BedPatchInput,
@@ -15,10 +22,18 @@ import type {
   RoomPatchInput,
 } from '@shared/hostel'
 import { newIdempotencyKey } from '@/lib/api'
+import { feesKeys } from '@/data/fees/loaders'
 import { hostelApi } from './api'
 import { occupancyOf } from './view'
 
-export const hostelKeys = { layout: ['hostel', 'layout'] as const }
+export const hostelKeys = {
+  layout: ['hostel', 'layout'] as const,
+  /** Task 9: the current year's fee categories. */
+  categories: ['hostel', 'fee-categories'] as const,
+  allotments: ['hostel', 'allotments'] as const,
+  bedAllotments: (bedId: string) => ['hostel', 'allotments', 'bed', bedId] as const,
+  studentAllotments: (studentId: string) => ['hostel', 'allotments', 'student', studentId] as const,
+}
 
 export const useHostelLayout = (enabled = true) =>
   useQuery({ queryKey: hostelKeys.layout, queryFn: () => hostelApi.layout(), enabled })
@@ -67,3 +82,53 @@ export const usePatchRoom = () =>
   useLayoutWrite((v: { id: string; body: RoomPatchInput }, key) => hostelApi.patchRoom(v.id, v.body, key))
 export const usePatchBed = () =>
   useLayoutWrite((v: { id: string; body: BedPatchInput }, key) => hostelApi.patchBed(v.id, v.body, key))
+
+// ── Allotments and the hostel fee (Task 9) ───────────────────────────────────────────────────────────────────────────
+
+export const useFeeCategories = (enabled = true) =>
+  useQuery({ queryKey: hostelKeys.categories, queryFn: () => hostelApi.feeCategories(), enabled })
+
+export const useBedAllotments = (bedId: string | null) =>
+  useQuery({ queryKey: hostelKeys.bedAllotments(bedId ?? ''), queryFn: () => hostelApi.bedAllotments(bedId!), enabled: Boolean(bedId) })
+
+export const useStudentAllotments = (studentId: string | null | undefined, enabled = true) =>
+  useQuery({
+    queryKey: hostelKeys.studentAllotments(studentId ?? ''),
+    queryFn: () => hostelApi.studentAllotments(studentId!),
+    enabled: enabled && Boolean(studentId),
+  })
+
+/** A write about a boarder: the bed map, every allotment list and the fee accounts (the hostel fee) load again. */
+function useStayWrite<V, R>(write: (v: V, key: string) => Promise<R>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (v: V) => write(v, newIdempotencyKey()),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: hostelKeys.layout }),
+        client.invalidateQueries({ queryKey: hostelKeys.allotments }),
+        client.invalidateQueries({ queryKey: feesKeys.all }),
+      ])
+    },
+  })
+}
+
+export const useAllot = () => useStayWrite((body: AllotInput, key): Promise<ApiAllotment> => hostelApi.allot(body, key))
+export const useMove = () =>
+  useStayWrite((v: { id: string; body: MoveInput }, key): Promise<ApiAllotment> => hostelApi.move(v.id, v.body, key))
+export const useVacate = () =>
+  useStayWrite((v: { id: string; body: VacateInput }, key): Promise<ApiAllotment> => hostelApi.vacate(v.id, v.body, key))
+export const useChargeStay = () =>
+  useStayWrite((v: { id: string; body: StayChargeInput }, key) => hostelApi.chargeStay(v.id, v.body, key))
+
+function useCategoryWrite<V>(write: (v: V, key: string) => Promise<unknown>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (v: V) => write(v, newIdempotencyKey()),
+    onSuccess: () => client.invalidateQueries({ queryKey: hostelKeys.categories }),
+  })
+}
+
+export const useCreateFeeCategory = () => useCategoryWrite((body: FeeCategoryInput, key) => hostelApi.createFeeCategory(body, key))
+export const usePatchFeeCategory = () =>
+  useCategoryWrite((v: { id: string; body: FeeCategoryPatchInput }, key) => hostelApi.patchFeeCategory(v.id, v.body, key))

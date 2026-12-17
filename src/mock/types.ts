@@ -302,6 +302,8 @@ export interface FeeAccount {
   lateFees?: number
   /** The student's guardians, for "Paid by" at the counter. */
   payerOptions?: { id: string; name: string; relation: string | null }[]
+  /** The office's notes on the account, oldest first (Hostel: "Moved to a cheaper room …"). Never on parent screens. */
+  notes?: { body: string; createdAt: string; createdByName: string }[]
 }
 
 export type Channel = 'push' | 'whatsapp' | 'sms'

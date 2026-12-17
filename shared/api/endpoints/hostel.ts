@@ -1,7 +1,19 @@
-// Hostel layout (Dec 2026): the calls to /v1/hostel. The contract is shared/hostel.ts; the server is
-// server/src/routes/hostel-layout.ts. Every write carries an Idempotency-Key and answers with the whole building as it
-// now is; moving a floor, room or bed answers with its building too.
+// Hostel (Dec 2026): the calls to /v1/hostel. The contract is shared/hostel.ts; the server is
+// server/src/routes/hostel-layout.ts (layout writes answer with the whole building as it now is),
+// hostel-allotments.ts (allot, move, vacate: each answers with the allotment) and hostel-fees.ts (fee categories, and
+// charging a stay never charged). Every write carries an Idempotency-Key.
 import type {
+  AllotInput,
+  ApiAllotment,
+  ApiAllotmentList,
+  ApiHostelFeeCategory,
+  ApiHostelFeeCategoryList,
+  ApiStayCharge,
+  FeeCategoryInput,
+  FeeCategoryPatchInput,
+  MoveInput,
+  StayChargeInput,
+  VacateInput,
   ApiHostelBuilding,
   ApiHostelLayout,
   BedPatchInput,
@@ -40,6 +52,25 @@ export function createHostelApi(client: EndpointClient) {
       client.patch<ApiHostelBuilding>(`${BASE}/rooms/${enc(id)}`, body, { idempotencyKey }),
     patchBed: (id: string, body: BedPatchInput, idempotencyKey: string) =>
       client.patch<ApiHostelBuilding>(`${BASE}/beds/${enc(id)}`, body, { idempotencyKey }),
+
+    // Allotments (Task 5) and the hostel fee (Task 7).
+    allot: (body: AllotInput, idempotencyKey: string) =>
+      client.post<ApiAllotment>(`${BASE}/allotments`, body, { idempotencyKey }),
+    move: (id: string, body: MoveInput, idempotencyKey: string) =>
+      client.post<ApiAllotment>(`${BASE}/allotments/${enc(id)}/move`, body, { idempotencyKey }),
+    vacate: (id: string, body: VacateInput, idempotencyKey: string) =>
+      client.post<ApiAllotment>(`${BASE}/allotments/${enc(id)}/vacate`, body, { idempotencyKey }),
+    chargeStay: (id: string, body: StayChargeInput, idempotencyKey: string) =>
+      client.post<ApiStayCharge>(`${BASE}/allotments/${enc(id)}/charge`, body, { idempotencyKey }),
+    studentAllotments: (studentId: string) =>
+      client.get<ApiAllotmentList>(`${BASE}/students/${enc(studentId)}/allotments`),
+    bedAllotments: (bedId: string) => client.get<ApiAllotmentList>(`${BASE}/beds/${enc(bedId)}/allotments`),
+    /** The current year's categories. */
+    feeCategories: () => client.get<ApiHostelFeeCategoryList>(`${BASE}/fee-categories`),
+    createFeeCategory: (body: FeeCategoryInput, idempotencyKey: string) =>
+      client.post<ApiHostelFeeCategory>(`${BASE}/fee-categories`, body, { idempotencyKey }),
+    patchFeeCategory: (id: string, body: FeeCategoryPatchInput, idempotencyKey: string) =>
+      client.patch<ApiHostelFeeCategory>(`${BASE}/fee-categories/${enc(id)}`, body, { idempotencyKey }),
   }
 }
 

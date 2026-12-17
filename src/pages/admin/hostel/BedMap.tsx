@@ -8,12 +8,14 @@ interface BedMapProps {
   layout: ApiHostelLayout
   canEdit: boolean
   onOpenRoom: (roomId: string) => void
+  /** A bed clicked (Task 9): an empty one to allot, a filled one for its boarder. */
+  onBed: (roomId: string, bed: ApiHostelBed) => void
   /** The empty state's action for the admin: go to the layout designer. */
   onDesign: () => void
 }
 
 /** The bed map: per building and floor, rooms as cards with one box per bed. */
-export function BedMap({ layout, canEdit, onOpenRoom, onDesign }: BedMapProps) {
+export function BedMap({ layout, canEdit, onOpenRoom, onBed, onDesign }: BedMapProps) {
   if (layout.buildings.length === 0) {
     return (
       <EmptyState
@@ -28,7 +30,7 @@ export function BedMap({ layout, canEdit, onOpenRoom, onDesign }: BedMapProps) {
     <div className="space-y-5">
       <Legend />
       {layout.buildings.map((b) => (
-        <BuildingMap key={b.id} building={b} onOpenRoom={onOpenRoom} />
+        <BuildingMap key={b.id} building={b} open={{ onOpenRoom, onBed }} />
       ))}
     </div>
   )
@@ -44,13 +46,21 @@ function Legend() {
         <span className="size-4 rounded-sm border-2 border-hos bg-paper" aria-hidden /> Empty
       </li>
       <li className="flex items-center gap-2">
-        <span className="size-4 rounded-sm border border-line bg-paper2 line-through" aria-hidden /> Out of order
+        <span className="flex size-4 items-center justify-center rounded-sm border border-line bg-paper2 text-[9px] font-bold text-ink3 line-through" aria-hidden>
+          A
+        </span>{' '}
+        Out of order
       </li>
     </ul>
   )
 }
 
-function BuildingMap({ building, onOpenRoom }: { building: ApiHostelBuilding; onOpenRoom: (roomId: string) => void }) {
+interface Open {
+  onOpenRoom: (roomId: string) => void
+  onBed: (roomId: string, bed: ApiHostelBed) => void
+}
+
+function BuildingMap({ building, open }: { building: ApiHostelBuilding; open: Open }) {
   return (
     <SectionCard
       title={building.name}
@@ -62,7 +72,7 @@ function BuildingMap({ building, onOpenRoom }: { building: ApiHostelBuilding; on
       ) : (
         <div className="divide-y divide-line">
           {building.floors.map((f) => (
-            <FloorMap key={f.id} floor={f} onOpenRoom={onOpenRoom} />
+            <FloorMap key={f.id} floor={f} open={open} />
           ))}
         </div>
       )}
@@ -70,7 +80,7 @@ function BuildingMap({ building, onOpenRoom }: { building: ApiHostelBuilding; on
   )
 }
 
-function FloorMap({ floor, onOpenRoom }: { floor: ApiHostelFloor; onOpenRoom: (roomId: string) => void }) {
+function FloorMap({ floor, open }: { floor: ApiHostelFloor; open: Open }) {
   return (
     <div className="px-5 py-4">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -83,7 +93,7 @@ function FloorMap({ floor, onOpenRoom }: { floor: ApiHostelFloor; onOpenRoom: (r
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
           {floor.rooms.map((r) => (
             <li key={r.id}>
-              <RoomCard room={r} onOpen={() => onOpenRoom(r.id)} />
+              <RoomCard room={r} open={open} />
             </li>
           ))}
         </ul>
@@ -92,25 +102,26 @@ function FloorMap({ floor, onOpenRoom }: { floor: ApiHostelFloor; onOpenRoom: (r
   )
 }
 
-function RoomCard({ room, onOpen }: { room: ApiHostelRoom; onOpen: () => void }) {
+/** A room: its number opens the room, each bed opens its boarder (or allots an empty bed). */
+function RoomCard({ room, open }: { room: ApiHostelRoom; open: Open }) {
   const bedroom = room.kind === 'bedroom'
   const filled = room.beds.filter((b) => b.current).length
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={bedroom ? `Room ${room.number}, ${filled} of ${room.beds.length} beds filled` : `Room ${room.number}, ${KIND_LABEL[room.kind]}`}
-      className="flex h-full w-full flex-col gap-2 rounded-control border border-line bg-paper p-3 text-left transition-colors hover:border-hos hover:bg-hos-tint focus-visible:outline-2"
-    >
-      <span className="flex items-center justify-between gap-2">
+    <div className="flex h-full w-full flex-col gap-2 rounded-control border border-line bg-paper p-3 transition-colors hover:border-hos">
+      <button
+        type="button"
+        onClick={() => open.onOpenRoom(room.id)}
+        aria-label={bedroom ? `Room ${room.number}, ${filled} of ${room.beds.length} beds filled` : `Room ${room.number}, ${KIND_LABEL[room.kind]}`}
+        className="-m-1 flex items-center justify-between gap-2 rounded-sm p-1 text-left hover:bg-hos-tint focus-visible:outline-2"
+      >
         <span className="text-sm font-bold text-ink">{room.number}</span>
         {room.status === 'repair' && <StatusPill variant="warn">Repair</StatusPill>}
-      </span>
+      </button>
       {bedroom ? (
         room.beds.length > 0 ? (
           <span className="flex flex-wrap gap-1.5">
             {room.beds.map((b) => (
-              <BedBox key={b.id} bed={b} />
+              <BedBox key={b.id} bed={b} roomNumber={room.number} onClick={() => open.onBed(room.id, b)} />
             ))}
           </span>
         ) : (
@@ -122,25 +133,27 @@ function RoomCard({ room, onOpen }: { room: ApiHostelRoom; onOpen: () => void })
           {KIND_LABEL[room.kind]}
         </span>
       )}
-    </button>
+    </div>
   )
 }
 
-function BedBox({ bed }: { bed: ApiHostelBed }) {
+function BedBox({ bed, roomNumber, onClick }: { bed: ApiHostelBed; roomNumber: string; onClick: () => void }) {
   const out = bed.status === 'out_of_order'
   const state = out ? 'out of order' : bed.current ? bed.current.name : 'empty'
   return (
-    <span
+    <button
+      type="button"
+      onClick={onClick}
       title={`Bed ${bed.label}: ${state}`}
+      aria-label={`Room ${roomNumber}, bed ${bed.label}: ${state}`}
       className={cn(
-        'flex size-7 items-center justify-center rounded-sm text-[11px] font-bold',
+        'flex size-7 items-center justify-center rounded-sm text-[11px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2',
         out && 'border border-line bg-paper2 text-ink3 line-through',
-        !out && bed.current && 'bg-hos text-white',
-        !out && !bed.current && 'border-2 border-hos bg-paper text-hos',
+        !out && bed.current && 'bg-hos text-white hover:opacity-85',
+        !out && !bed.current && 'border-2 border-hos bg-paper text-hos hover:bg-hos-tint',
       )}
     >
       {bed.label}
-      <span className="sr-only">{`, ${state}`}</span>
-    </span>
+    </button>
   )
 }

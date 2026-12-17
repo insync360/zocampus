@@ -33,6 +33,8 @@ export function LayoutEditor({ layout, onOpenRoom }: { layout: ApiHostelLayout; 
   const [quick, setQuick] = useState<Floor | null>(null)
   const [rename, setRename] = useState<Floor | null>(null)
   const [retire, setRetire] = useState<Floor | null>(null)
+  /** A refused retire, shown under its floor (as well as the toast). */
+  const [retireError, setRetireError] = useState<{ floorId: string; text: string } | null>(null)
   const patchFloor = usePatchFloor()
 
   return (
@@ -103,6 +105,11 @@ export function LayoutEditor({ layout, onOpenRoom }: { layout: ApiHostelLayout; 
                       <Button size="sm" variant="ghost" onClick={() => setRename({ building: b, floor: f, index })}>Rename</Button>
                       <Button size="sm" variant="ghost" onClick={() => setRetire({ building: b, floor: f, index })}>Retire floor</Button>
                     </div>
+                    {retireError?.floorId === f.id && (
+                      <p role="alert" className="w-full rounded-control bg-bad/10 px-3 py-2 text-sm text-bad">
+                        {retireError.text}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -123,13 +130,22 @@ export function LayoutEditor({ layout, onOpenRoom }: { layout: ApiHostelLayout; 
         description="The floor, its rooms and beds leave the map but stay in the history of past boarders. Refused while anyone sleeps there."
         confirmLabel="Retire floor"
         tone="destructive"
-        onConfirm={() =>
-          retire &&
+        onConfirm={() => {
+          if (!retire) return
+          const floorId = retire.floor.id
+          setRetireError(null)
           patchFloor.mutate(
-            { id: retire.floor.id, body: { retired: true } },
-            { onSuccess: () => toast.success('Floor retired'), onError: (e) => toast.error('Floor not retired', { description: hostelErrorText(e) }) },
+            { id: floorId, body: { retired: true } },
+            {
+              onSuccess: () => toast.success('Floor retired'),
+              onError: (e) => {
+                const text = hostelErrorText(e)
+                setRetireError({ floorId, text })
+                toast.error('Floor not retired', { description: text })
+              },
+            },
           )
-        }
+        }}
       />
     </div>
   )
