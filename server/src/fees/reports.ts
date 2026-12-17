@@ -7,7 +7,8 @@
 // Collections count the receipts that stand (issued, not cancelled), exactly as day-end does (shared/fee-counter.ts
 // dayTotals), so a day in a report is that day's day-end total. A receipt's money by head comes from the receipt's own
 // ledger entries (one per due it paid when it was taken): a part that paid a term is split over the account's heads,
-// late fees, a balance brought forward and an advance are heads of their own (shared/fee-reports.ts headSplit).
+// late fees, a balance brought forward and an advance are heads of their own, and an extra charge is reported under its
+// own name, "Hostel fee" (shared/fee-reports.ts headSplit).
 // Dues are never read here: they come from the ledger readings in ./defaulters.ts.
 //
 // Receipts are read a page at a time (keyed on the day and the receipt's number), never the whole range in one query.
@@ -131,7 +132,7 @@ export async function receiptPage(
     cancelled_by_name: string | null
     day_closed_on: string | null
     cancelled_after_close: boolean
-    parts: { description: string; amount: number | string; instalment: string | null }[]
+    parts: { description: string; amount: number | string; instalment: string | null; charge: string | null }[]
   }>(sql`
     SELECT r.id, r.receipt_no, r.financial_year, r.seq, r.issued_on::text AS issued_on, p.amount_paise, p.mode,
            p.reference, p.bank, p.channel, p.collected_by_name, r.head,
@@ -142,7 +143,8 @@ export async function receiptPage(
            coalesce(x.cancelled_at > (SELECT d.closed_at FROM day_closings d WHERE d.closed_on = r.issued_on), false)
              AS cancelled_after_close,
            (SELECT coalesce(json_agg(json_build_object('description', le.description, 'amount', -le.amount_paise,
-                                                       'instalment', i.name) ORDER BY le.entry_no), '[]'::json)
+                                                       'instalment', i.name, 'charge', le.charge_name)
+                                     ORDER BY le.entry_no), '[]'::json)
               FROM ledger_entries le LEFT JOIN instalments i ON i.id = le.instalment_id
              WHERE le.payment_id = p.id AND le.account_id = p.account_id AND le.entry_type = 'payment') AS parts
       FROM fee_receipts r
@@ -171,8 +173,9 @@ export async function receiptPage(
   return rows.map((r): ReceiptFact => {
     const amountPaise = Number(r.amount_paise)
     const parts = r.parts.map((p) => ({
-      kind: partKindOf(lineOf(p.description), p.instalment),
+      kind: partKindOf(lineOf(p.description), p.instalment, p.charge),
       amountPaise: Number(p.amount),
+      ...(p.charge ? { name: p.charge } : {}),
     }))
     if (parts.reduce((sum, p) => sum + p.amountPaise, 0) !== amountPaise) {
       throw new Error(`receipt ${r.receipt_no}: its ledger entries don’t add up to the payment`)

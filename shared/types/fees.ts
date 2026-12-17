@@ -15,10 +15,10 @@ export interface FeeInstalment {
   /** Latest receipt that paid towards this instalment. */
   receiptNo?: string
   /**
-   * API sessions (Prompt 18): an instalment of the plan, a balance brought forward, an instalment's late fees, or a
-   * refund owed again. Unset (the mock): an instalment.
+   * API sessions (Prompt 18): an instalment of the plan, a balance brought forward, an instalment's late fees, a
+   * refund owed again, or an extra charge such as the hostel fee (Dec 2026). Unset (the mock): an instalment.
    */
-  kind?: 'instalment' | 'brought_forward' | 'late_fee' | 'refund'
+  kind?: 'instalment' | 'brought_forward' | 'late_fee' | 'refund' | 'extra_charge'
   /** Who paid towards it at the counter (API sessions, Prompt 18: two guardians may each pay part). */
   paidBy?: { name: string; amount: number }[]
 }

@@ -128,7 +128,7 @@ export async function generateAccounts(
     SELECT a.id, a.student_id FROM fee_accounts a
      WHERE a.academic_year_id = ${input.year.id}
        AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = a.school_id AND l.account_id = a.id
-                          AND l.entry_type IN ('charge', 'concession', 'late_fee'))`)
+                          AND l.entry_type IN ('charge', 'concession', 'late_fee', 'extra_charge'))`)
   const bareOf = new Map(bareRows.map((a) => [a.student_id, a.id]))
   const rebased: {
     id: string
@@ -398,6 +398,8 @@ export const ledgerLine =
     ruleId: e.concessionRuleId,
     paymentId: e.paymentId,
     refundsPaymentId: e.refundId ? (paymentOfRefund.get(e.refundId) ?? null) : null,
+    dueOn: e.dueOn,
+    chargeName: e.chargeName,
   })
 
 /** An account's plan, ledger and reading (what is paid and due, oldest dues first) as of a day. */
@@ -490,7 +492,7 @@ export async function readAccount(
     lateFeePaise: reading.lateFeePaise,
     refundedPaise: reading.refundedPaise,
     balancePaise: reading.balancePaise,
-    instalments: reading.instalments.map(({ id: _id, paidFrom, ...i }) => ({
+    instalments: reading.instalments.map(({ id: _id, entryId: _entryId, paidFrom, ...i }) => ({
       ...i,
       receiptNo:
         // The latest receipt among the payments that paid it, as the ledger reads (oldest dues first).

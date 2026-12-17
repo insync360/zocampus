@@ -12,6 +12,14 @@
 --      or by the privacy erasure of a student who has left the school (the transaction names the student in
 --      app.erase_student; src/privacy/erasure.ts).
 --   3. The training sandbox's reset deletes the allotments too.
+--   4. ledger_entries gets the 'extra_charge' type (Task 6; spec "Hostel fee"): a charge added to an existing account
+--      after its year was billed, positive, on no instalment, with its own due date (due_on) and name (charge_name,
+--      "Hostel fee"), optionally naming the hostel allotment it is the fee of (one charge per allotment). Reversals may
+--      cancel one. A payment entry that pays an extra charge names it too (charge_name), so the reports put the money
+--      under that name. The old release never writes these columns or this type, and reads an account that has one
+--      only through the new release.
+--   5. fee_reminders may be about an extra charge: due_key is the charge's entry id, with no instalment.
+--   6. 0033's rebase guard counts an extra charge as billing: an account holding one is never re-based.
 SET LOCAL ROLE migrator;
 
 -- See 0040: a lock wait gives up after 5 s (the deploy retries).
@@ -465,3 +473,93 @@ END
 $$;
 REVOKE ALL ON FUNCTION reset_training_sandbox(uuid, uuid, text, jsonb, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION reset_training_sandbox(uuid, uuid, text, jsonb, timestamptz) TO platform_app;
+
+-- ── 4. Extra charges on the ledger (Task 6) ─────────────────────────────────────────────────────────────────────────
+-- New columns are NULL on every existing row, so each new CHECK holds already; every constraint goes in NOT VALID and
+-- is validated after, so the ledger is never locked for a full scan while it is being changed.
+ALTER TABLE ledger_entries
+  ADD COLUMN due_on date,
+  ADD COLUMN charge_name text,
+  ADD COLUMN hostel_allotment_id uuid;
+
+ALTER TABLE ledger_entries DROP CONSTRAINT ledger_entries_entry_type_check;
+ALTER TABLE ledger_entries ADD CONSTRAINT ledger_entries_entry_type_check
+  CHECK (entry_type IN ('charge', 'concession', 'opening_balance', 'imported_payment', 'payment', 'late_fee', 'refund',
+                        'extra_charge', 'reversal')) NOT VALID;
+ALTER TABLE ledger_entries DROP CONSTRAINT ledger_entries_reversed_entry_type_check;
+ALTER TABLE ledger_entries ADD CONSTRAINT ledger_entries_reversed_entry_type_check
+  CHECK (reversed_entry_type IN ('charge', 'concession', 'opening_balance', 'imported_payment', 'payment', 'late_fee',
+                                 'refund', 'extra_charge')) NOT VALID;
+ALTER TABLE ledger_entries
+  -- An extra charge: positive, on no instalment, with its due date and its name.
+  ADD CONSTRAINT ledger_entries_extra_charge_shape CHECK (
+    entry_type <> 'extra_charge'
+    OR (amount_paise > 0 AND instalment_id IS NULL AND due_on IS NOT NULL AND charge_name IS NOT NULL)
+  ) NOT VALID,
+  ADD CONSTRAINT ledger_entries_due_on_only CHECK (due_on IS NULL OR entry_type = 'extra_charge') NOT VALID,
+  -- The name is the extra charge's, or a payment's that pays one (the receipt line's head in the reports).
+  ADD CONSTRAINT ledger_entries_charge_name_only CHECK (
+    charge_name IS NULL OR (entry_type IN ('extra_charge', 'payment') AND btrim(charge_name) <> ''
+                            AND length(charge_name) <= 60)
+  ) NOT VALID,
+  ADD CONSTRAINT ledger_entries_allotment_only CHECK (hostel_allotment_id IS NULL OR entry_type = 'extra_charge')
+    NOT VALID,
+  -- Deferred to the end of the transaction: a reset of a demo, training or draft school deletes the allotments before
+  -- it purges the ledger, in the same transaction.
+  ADD CONSTRAINT ledger_entries_allotment_fk FOREIGN KEY (school_id, hostel_allotment_id)
+    REFERENCES hostel_allotments (school_id, id) DEFERRABLE INITIALLY DEFERRED NOT VALID;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_entry_type_check;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_reversed_entry_type_check;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_extra_charge_shape;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_due_on_only;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_charge_name_only;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_allotment_only;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_allotment_fk;
+-- One charge per allotment (a move opens a new allotment, which has a charge of its own). The app maps a clash to a
+-- conflict by this name.
+CREATE UNIQUE INDEX ledger_entries_allotment_once ON ledger_entries (school_id, hostel_allotment_id)
+  WHERE entry_type = 'extra_charge';
+-- The foreign key's lookups (an allotment deleted by a reset or an erasure).
+CREATE INDEX ledger_entries_allotment_idx ON ledger_entries (school_id, hostel_allotment_id)
+  WHERE hostel_allotment_id IS NOT NULL;
+
+-- ── 5. A reminder may be about an extra charge ──────────────────────────────────────────────────────────────────────
+-- 0025: the instalment was named exactly when the due wasn't the balance brought forward or a refund. An extra charge's
+-- key is its entry id, with no instalment; the brought-forward and refund keys still name none, and a named instalment
+-- is still the key (fee_reminders_check1).
+ALTER TABLE fee_reminders DROP CONSTRAINT fee_reminders_check;
+ALTER TABLE fee_reminders ADD CONSTRAINT fee_reminders_named_due_check
+  CHECK (instalment_id IS NULL OR due_key NOT IN ('brought_forward', 'refund')) NOT VALID;
+ALTER TABLE fee_reminders VALIDATE CONSTRAINT fee_reminders_named_due_check;
+
+-- ── 6. An extra charge is billing: the rebase guard counts it ───────────────────────────────────────────────────────
+-- 0033's function, word for word, with 'extra_charge' added to the entries that make an account billed (the app's own
+-- check, src/fees/accounts.ts generateAccounts, says the same). CREATE OR REPLACE keeps the owner, the grants and the
+-- trigger; the search_path setting is set again below (a replaced function loses its SET clauses).
+CREATE OR REPLACE FUNCTION fee_accounts_rebase_guard() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.id <> OLD.id OR NEW.school_id <> OLD.school_id OR NEW.student_id <> OLD.student_id
+     OR NEW.academic_year_id <> OLD.academic_year_id OR NEW.created_at <> OLD.created_at
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by OR NEW.created_by_name <> OLD.created_by_name THEN
+    RAISE EXCEPTION 'fee_accounts: only the structure, route and sibling rule of an account can be set'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM ledger_entries l
+     WHERE l.school_id = OLD.school_id AND l.account_id = OLD.id
+       AND l.entry_type IN ('charge', 'concession', 'late_fee', 'extra_charge')
+  ) THEN
+    RAISE EXCEPTION 'fee_accounts: an account that has been billed never changes'
+      USING ERRCODE = 'restrict_violation', HINT = 'Only an account that holds no charges can be billed in place.';
+  END IF;
+  RETURN NEW;
+END
+$$;
+DO $$
+BEGIN
+  EXECUTE format('ALTER FUNCTION fee_accounts_rebase_guard() SET search_path = pg_catalog, %I, pg_temp', current_schema());
+END
+$$;
+REVOKE ALL ON FUNCTION fee_accounts_rebase_guard() FROM PUBLIC;

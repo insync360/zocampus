@@ -66,23 +66,27 @@ export function addAgeing(into: Ageing, add: Ageing): Ageing {
 
 /**
  * What a reminder is about, for "not twice for the same instalment on the same day": an instalment's id (its late
- * fees go with it), or the balance brought forward, or a refund owed again.
+ * fees go with it), or the balance brought forward, or a refund owed again, or an extra charge's ledger entry id.
  */
 export type DueKey = string
 
 export const BROUGHT_FORWARD_KEY = 'brought_forward'
 export const REFUND_DUE_KEY = 'refund'
 
-export function dueKeyOf(due: Pick<AllocatedInstalment, 'id' | 'kind'>): DueKey {
+export function dueKeyOf(due: Pick<AllocatedInstalment, 'id' | 'kind' | 'entryId'>): DueKey {
   if (due.kind === 'brought_forward') return BROUGHT_FORWARD_KEY
   if (due.kind === 'refund') return REFUND_DUE_KEY
+  if (due.kind === 'extra_charge') {
+    if (!due.entryId) throw new Error('dueKeyOf: an extra charge must name its ledger entry')
+    return due.entryId
+  }
   if (!due.id) throw new Error('dueKeyOf: an instalment or its late fees must name the instalment')
   return due.id
 }
 
 export interface OverdueDue {
   key: DueKey
-  /** The instalment (null for a balance brought forward or a refund owed again). */
+  /** The instalment (null for a balance brought forward, a refund owed again or an extra charge). */
   instalmentId: string | null
   kind: DueKind
   name: string
@@ -222,12 +226,14 @@ const withoutPart = (label: string) => label.replace(/ \(part\)$/, '')
 
 /**
  * What a receipt line paid, from the line as the counter wrote it (shared/fee-ledger.ts paymentPartLabel: the due's
- * name, "(part)" when it didn't cover it) and the instalment its ledger entry names: the instalment itself when the
- * label is its name, its late fees otherwise; without an instalment, the advance or the balance brought forward.
+ * name, "(part)" when it didn't cover it), the instalment its ledger entry names and the extra charge it names: the
+ * instalment itself when the label is its name, its late fees otherwise; an extra charge when the entry names one
+ * (Hostel, Dec 2026); otherwise the advance or the balance brought forward.
  */
-export function partKindOf(label: string, instalmentName: string | null): PartKind {
+export function partKindOf(label: string, instalmentName: string | null, chargeName: string | null = null): PartKind {
   const name = withoutPart(label.trim())
   if (instalmentName !== null) return name === instalmentName ? 'instalment' : 'late_fee'
+  if (chargeName !== null) return 'extra_charge'
   if (name === ADVANCE_LABEL) return 'advance'
   return name === 'Refunded' ? 'refund' : 'brought_forward'
 }
@@ -241,12 +247,15 @@ export interface HeadWeight {
 export interface ReceiptPart {
   kind: PartKind
   amountPaise: number
+  /** An extra charge's name ("Hostel fee"): the head it is reported under. */
+  name?: string
 }
 
 /**
  * A receipt's money by fee head. A part that paid an instalment is split over the account's heads in proportion to
  * their annual amounts (the plan bills the heads together, so a term's payment isn't for one head); late fees, a
- * balance brought forward and an advance are heads of their own. Always adds up to the receipt.
+ * balance brought forward and an advance are heads of their own, and an extra charge is reported under its own name
+ * ("Hostel fee"). Always adds up to the receipt.
  */
 export function headSplit(
   parts: readonly ReceiptPart[],
@@ -260,6 +269,7 @@ export function headSplit(
     if (p.kind === 'late_fee') add(LATE_FEE_HEAD, p.amountPaise)
     else if (p.kind === 'brought_forward') add(BROUGHT_FORWARD_HEAD, p.amountPaise)
     else if (p.kind === 'advance') add(ADVANCE_HEAD, p.amountPaise)
+    else if (p.kind === 'extra_charge') add(p.name?.trim() || OTHER_DUES_HEAD, p.amountPaise)
     else if (p.kind === 'refund' || !heads.length) add(OTHER_DUES_HEAD, p.amountPaise)
     else {
       const split = splitByWeights(

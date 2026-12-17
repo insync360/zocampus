@@ -102,10 +102,13 @@ function steps(studentId: string) {
     },
     {
       // Hostel stays (migration 0052): history to the school, but the student's own; deleted only by an erasure,
-      // which names the student for its transaction (app.erase_student) before it deletes.
+      // which names the student for its transaction (app.erase_student) before it deletes. A stay the hostel fee was
+      // charged for is named by that ledger entry, a fee record, and stays with it.
       key: 'hostel_allotments',
       label: 'Hostel beds and stays',
-      where: sql`hostel_allotments WHERE student_id = ${s}`,
+      where: sql`hostel_allotments WHERE student_id = ${s} AND NOT EXISTS (
+        SELECT 1 FROM ledger_entries l
+         WHERE l.school_id = hostel_allotments.school_id AND l.hostel_allotment_id = hostel_allotments.id)`,
     },
     { key: 'student_guardians', label: 'Links to guardians', where: sql`student_guardians WHERE student_id = ${s}` },
   ] as const

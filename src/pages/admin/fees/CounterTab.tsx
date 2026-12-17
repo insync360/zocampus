@@ -475,10 +475,11 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
               <ul className="divide-y divide-line rounded-control border border-line">
                 {activity.map((row) => {
                   if (row.kind !== 'payment') {
-                    // A refund, a late fee or a concession: what it is and which way the money goes, in words and sign.
-                    const what = { refund: 'Refund', late_fee: 'Late fee', concession: 'Concession' }[row.kind]
-                    const sign = row.kind === 'late_fee' ? '+' : '−'
-                    const way = { refund: 'handed back', late_fee: 'charged', concession: 'off' }[row.kind]
+                    // A refund, a late fee, a concession or an extra charge: what it is and which way the money goes,
+                    // in words and sign.
+                    const what = { refund: 'Refund', late_fee: 'Late fee', concession: 'Concession', extra_charge: 'Charge' }[row.kind]
+                    const sign = row.kind === 'late_fee' || row.kind === 'extra_charge' ? '+' : '−'
+                    const way = { refund: 'handed back', late_fee: 'charged', concession: 'off', extra_charge: 'charged' }[row.kind]
                     return (
                       <li key={row.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                         <span className="w-24 shrink-0 font-semibold text-ink tabular-nums">{row.receiptNo ?? '—'}</span>

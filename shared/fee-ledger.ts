@@ -36,6 +36,7 @@ export const LEDGER_ENTRY_TYPES = [
   'payment',
   'late_fee',
   'refund',
+  'extra_charge',
   'reversal',
 ] as const
 /**
@@ -51,6 +52,8 @@ export const LEDGER_ENTRY_TYPES = [
  *                   late-fee rule; never twice for the same instalment and period (a unique key)
  * refund            money handed back to the family (positive; Prompt 18), approved, naming the refund and through
  *                   it the receipt it gives back from
+ * extra_charge      a charge added to an existing account after its year was billed (positive; Hostel, Dec 2026):
+ *                   on no instalment, with its own name ("Hostel fee") and due date; a due of its own
  * reversal         cancels the entry it names, with a reason (the same amount, the other sign)
  */
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number]
@@ -279,18 +282,27 @@ export interface LedgerLine {
   paymentId?: string | null
   /** A refund entry: the payment (through its receipt) the money is handed back from. */
   refundsPaymentId?: string | null
+  /** An extra charge: the day it falls due (ISO). */
+  dueOn?: string | null
+  /** An extra charge: what it is for ("Hostel fee"), its due's name. */
+  chargeName?: string | null
 }
 
 /**
  * What a due is: an instalment of the plan, a balance brought forward (an opening balance), the late fees on an
- * instalment (one due per instalment, Prompt 18), or a refund larger than the credit it came from (money handed back
- * that is owed again; can't happen through the API).
+ * instalment (one due per instalment, Prompt 18), a refund larger than the credit it came from (money handed back
+ * that is owed again; can't happen through the API), or an extra charge (Hostel, Dec 2026: one due per entry).
  */
-export type DueKind = 'instalment' | 'brought_forward' | 'late_fee' | 'refund'
+export type DueKind = 'instalment' | 'brought_forward' | 'late_fee' | 'refund' | 'extra_charge'
 
 export interface AllocatedInstalment {
-  /** The instalment (an instalment, or the one its late fees are for); null for a balance brought forward. */
+  /**
+   * The instalment (an instalment, or the one its late fees are for); null for a balance brought forward, a refund
+   * owed again and an extra charge.
+   */
   id: string | null
+  /** An extra charge: its ledger entry (set on extra charges only). */
+  entryId?: string
   kind: DueKind
   seq: number
   name: string
@@ -341,10 +353,11 @@ export function ledgerBalance(entries: readonly Pick<LedgerLine, 'amountPaise'>[
  * fees are one due of their own ("Term 3 late fee", from the first one's day); payments and advances are credits,
  * applied to the dues in due-date order (FEE-2: oldest dues first), each due recording the day of the credit that
  * completed it. A refund (money handed back) takes credit back, from the payment it names (its newest part first), then
- * the newest credit: an advance refunded is gone, and a payment refunded leaves a due open again. Credit left after every due is the advance: a later charge (a late fee)
- * uses it up when the ledger is next read (FEE-7). Throws when the ledger can't be read (a reversal of an entry that
- * isn't there, an entry for an instalment outside the plan) and when its figures don't add up to the sum of the
- * ledger.
+ * the newest credit: an advance refunded is gone, and a payment refunded leaves a due open again. An extra charge (the
+ * hostel fee) is a due of its own, named and dated by itself, after the instalments due the same day. Credit left
+ * after every due is the advance: a later charge (a late fee) uses it up when the ledger is next read (FEE-7). Throws
+ * when the ledger can't be read (a reversal of an entry that isn't there, an entry for an instalment outside the plan,
+ * an extra charge without its name or due date) and when its figures don't add up to the sum of the ledger.
  */
 export function allocateLedger(
   plan: readonly PlanInstalment[],
@@ -372,7 +385,15 @@ export function allocateLedger(
   const buckets = new Map(plan.map((p) => [p.id, 0]))
   const planOf = new Map(plan.map((p) => [p.id, p]))
   const concessions = new Map<string | null, number>()
-  type Due = { id: string | null; kind: DueKind; seq: number; name: string; dueDate: string; amount: number }
+  type Due = {
+    id: string | null
+    entryId?: string
+    kind: DueKind
+    seq: number
+    name: string
+    dueDate: string
+    amount: number
+  }
   // `order`: where the entry is in the ledger (the order entries went in), so two credits of one day apply in the order
   // they were made.
   type Credit = { on: string; amount: number; key: string; order: number; paymentId?: string | null }
@@ -384,6 +405,8 @@ export function allocateLedger(
   let refunded = 0
   let lastRefundOn = ''
   const refunds: { amount: number; paymentId: string | null }[] = []
+  // Extra charges come after every instalment of the same day, in the order they were charged.
+  let extraSeq = plan.reduce((max, p) => Math.max(max, p.seq), 0)
   for (const e of live) {
     if (e.type === 'charge' || e.type === 'concession') {
       if (!e.instalmentId || !buckets.has(e.instalmentId)) {
@@ -434,6 +457,21 @@ export function allocateLedger(
       refunded += e.amountPaise
       refunds.push({ amount: e.amountPaise, paymentId: e.refundsPaymentId ?? null })
       if (e.effectiveOn > lastRefundOn) lastRefundOn = e.effectiveOn
+    } else if (e.type === 'extra_charge') {
+      // A due of its own, named and dated by itself (never an instalment's: late fees and concessions don't reach it).
+      if (e.amountPaise <= 0) throw new FeeRuleError('An extra charge must add to what is owed.')
+      if (e.instalmentId || !e.dueOn || !e.chargeName?.trim()) {
+        throw new FeeRuleError('The ledger has an extra charge without its name or due date.')
+      }
+      dues.push({
+        id: null,
+        entryId: e.id,
+        kind: 'extra_charge',
+        seq: ++extraSeq,
+        name: e.chargeName.trim(),
+        dueDate: e.dueOn,
+        amount: e.amountPaise,
+      })
     } else {
       throw new FeeRuleError(`The ledger has an entry of an unknown type: ${String(e.type)}.`)
     }
@@ -495,7 +533,13 @@ export function allocateLedger(
 
   // Oldest first: the brought-forward balances (seq 0) before an instalment due the same day, an instalment before its
   // late fees.
-  const kindOrder: Record<DueKind, number> = { brought_forward: 0, instalment: 1, late_fee: 2, refund: 3 }
+  const kindOrder: Record<DueKind, number> = {
+    brought_forward: 0,
+    instalment: 1,
+    late_fee: 2,
+    refund: 3,
+    extra_charge: 4,
+  }
   dues.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.seq - b.seq || kindOrder[a.kind] - kindOrder[b.kind])
   let c = 0
   let left = liveCredits[0]?.amount ?? 0
@@ -519,6 +563,7 @@ export function allocateLedger(
     const status: FeeStatus = remaining === 0 ? 'paid' : d.dueDate < today ? 'overdue' : 'due'
     return {
       id: d.id,
+      ...(d.entryId ? { entryId: d.entryId } : {}),
       kind: d.kind,
       seq: d.seq,
       name: d.name,
@@ -553,7 +598,10 @@ export function allocateLedger(
 // ── A payment at the counter ─────────────────────────────────────────────────────────────────────────────────────────
 
 export interface PaymentPart {
-  /** The instalment it pays, or whose late fees it pays (null: the brought-forward balance, or the advance). */
+  /**
+   * The instalment it pays, or whose late fees it pays (null: the brought-forward balance, an extra charge, or the
+   * advance).
+   */
   instalmentId: string | null
   /** What it pays: a due's kind, or 'advance' for what is held as credit. */
   kind: DueKind | 'advance'

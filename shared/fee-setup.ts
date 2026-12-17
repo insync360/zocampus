@@ -151,8 +151,8 @@ export interface ApiLedgerEntry {
 
 export interface ApiFeeAccountInstalment {
   /**
-   * An instalment, a balance brought forward (seq 0), or an instalment's late fees (Prompt 18: "Term 3 late fee", a
-   * due of its own after the instalment).
+   * An instalment, a balance brought forward (seq 0), an instalment's late fees (Prompt 18: "Term 3 late fee", a
+   * due of its own after the instalment), or an extra charge ("Hostel fee", with its own due date; Dec 2026).
    */
   kind: DueKind
   /** 0 for an opening balance brought forward. */

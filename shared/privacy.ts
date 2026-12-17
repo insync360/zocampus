@@ -347,7 +347,7 @@ export const ERASURE_KEPT = [
   {
     key: 'fees',
     label: 'Fee records',
-    what: 'The fee account, charges, payments, receipts, concessions and refunds, with the payer’s name as written on each receipt',
+    what: 'The fee account, charges, payments, receipts, concessions and refunds, with the payer’s name as written on each receipt, and any hostel stay a fee was charged for',
     why: 'Financial records are never edited or deleted in ZoCampus (PRD FEE-2, FEE-4).',
   },
   {
