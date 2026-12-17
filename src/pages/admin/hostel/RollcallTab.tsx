@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ClipboardCheck, Clock } from 'lucide-react'
 import type { ApiRollcallBuildingSummary, ApiRollcallSummary } from '@shared/hostel-rollcall'
 import { LoadGate } from '@/data/LoadGate'
@@ -25,8 +25,21 @@ interface Props {
  * reason. The warden takes the roll call in the app.
  */
 export function RollcallTab({ canCorrect, onDesign }: Props) {
-  const today = tonight()
-  const [night, setNight] = useState(today)
+  // Tonight moves on at 06:00: checked every minute and when the window comes back into focus. A night the user picked
+  // stays; following tonight (nothing picked) moves on with it.
+  const [today, setToday] = useState(() => tonight())
+  const [picked, setPicked] = useState<string | null>(null)
+  useEffect(() => {
+    const tick = () => setToday(tonight())
+    const id = window.setInterval(tick, 60_000)
+    window.addEventListener('focus', tick)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('focus', tick)
+    }
+  }, [])
+  const night = picked ?? today
+  const setNight = (n: string) => setPicked(n === today ? null : n)
   const query = useRollcallNight(night)
   return (
     <div className="space-y-4">

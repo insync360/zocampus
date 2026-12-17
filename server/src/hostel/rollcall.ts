@@ -247,15 +247,25 @@ export async function writeWardenMarks(
       sql`(${schoolId}::uuid, ${rollcall.id}::uuid, ${m.studentId}::uuid, ${m.mark}, ${m.note}, ${actor.userId}::uuid,
            ${time.at}::timestamptz)`
     const values = stored.map(row)
-    // A mark made later (another phone, or the admin) is never replaced by this one.
+    // A mark made later (another phone, or the admin) is never replaced by this one. A copy of the mark already there
+    // (same mark and note) changes nothing, so it keeps its time and who made it: a late duplicate of an unchanged mark
+    // is not a late change ("synced late", src/hostel/rollcall-office.ts).
     const { rows } = await tx.execute<{ student_id: string }>(sql`
       INSERT INTO hostel_rollcall_marks (school_id, rollcall_id, student_id, mark, note, marked_by, marked_at)
       VALUES ${sql.join(values, sql`, `)}
       ON CONFLICT (school_id, rollcall_id, student_id) DO UPDATE
          SET mark = EXCLUDED.mark, note = EXCLUDED.note, marked_by = EXCLUDED.marked_by, marked_at = EXCLUDED.marked_at
        WHERE hostel_rollcall_marks.marked_at <= EXCLUDED.marked_at
+         AND (hostel_rollcall_marks.mark, hostel_rollcall_marks.note) IS DISTINCT FROM (EXCLUDED.mark, EXCLUDED.note)
       RETURNING student_id`)
     for (const r of rows) applied.add(r.student_id)
+    // The unchanged copies count as applied for the phone (not stale) when they are not older than the mark there.
+    for (const m of stored) {
+      const was = existing.get(m.studentId)
+      if (was && was.mark === m.mark && was.note === m.note && was.markedAt.getTime() <= time.at.getTime()) {
+        applied.add(m.studentId)
+      }
+    }
     for (const m of stored) {
       const was = existing.get(m.studentId)
       if (!applied.has(m.studentId) || (was?.mark === m.mark && was.note === m.note)) continue

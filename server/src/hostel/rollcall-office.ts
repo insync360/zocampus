@@ -5,7 +5,9 @@
 // - Synced late: a mark that came from an offline phone's write received after the night's 06:00 cutoff (recorded
 //   before it). A late write stores each applied mark with marked_at = the write's recorded time, the same instant the
 //   submission keeps as recorded_at, so a mark still carrying a late submission's recorded time (by the same person)
-//   is that write's. A later mark (a correction, a newer write) replaces marked_at, and the flag goes.
+//   is that write's. A later mark (a correction, a newer write) replaces marked_at, and the flag goes. A late copy of
+//   an unchanged mark leaves the mark as it was (src/hostel/rollcall.ts), and on_leave (the server's, from approved
+//   leave) is never flagged.
 // - Corrections: every row of hostel_rollcall_corrections for the roll call, newest first (the reason included; the
 //   notes are not).
 import { sql } from 'drizzle-orm'
@@ -26,6 +28,7 @@ async function syncedLateOf({ tx }: SchoolScope, rollcallId: string, night: stri
   const { rows } = await tx.execute<{ student_id: string }>(sql`
     SELECT m.student_id FROM hostel_rollcall_marks m
      WHERE m.rollcall_id = ${rollcallId}
+       AND m.mark <> 'on_leave'
        AND EXISTS (SELECT 1 FROM hostel_rollcall_submissions s
                     WHERE s.school_id = m.school_id AND s.rollcall_id = m.rollcall_id
                       AND s.received_at > ${nightCutoffOf(night)}::timestamptz
