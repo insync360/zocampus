@@ -86,6 +86,8 @@ export const ERROR_STATUS = {
   gender_unknown: 409,
   bed_not_usable: 409,
   student_not_enrolled: 409,
+  // The hostel fee (shared/hostel.ts HOSTEL_CHARGE_ERRORS): the student has no fee account this year to charge.
+  no_fee_account: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
@@ -100,6 +102,8 @@ export const ERROR_STATUS = {
   // WhatsApp sign-in codes: WhatsApp refused a known parent's code and no SMS can carry it (auth/parent.ts). Only for a
   // number that is a parent's; any other number keeps the usual 202.
   code_undeliverable: 422,
+  // The hostel fee: a charge other than the one offered (the room's category, or a move's difference) needs a reason.
+  reason_required: 422,
   // A suspended or offboarded school is read-only for its people (Prompt 7).
   school_suspended: 423,
   rate_limited: 429,

@@ -2,8 +2,10 @@
 // shared/hostel.ts; the rules are src/hostel/allotments*.ts. Every route needs the school's Hostel module on (409
 // module_unavailable).
 //
-//   POST /hostel/allotments                  hostel.allot   201 a student into a free bed from today (audited)
+//   POST /hostel/allotments                  hostel.allot   201 a student into a free bed from today, with the hostel
+//                                                           fee charged on their account (Task 7; audited)
 //   POST /hostel/allotments/:id/move         hostel.allot   201 to another free bed: the old one ends, a new one starts
+//                                                           (a dearer room's difference charged; a cheaper one noted)
 //   POST /hostel/allotments/:id/vacate       hostel.allot   the bed is left on a date, with a reason (audited)
 //   GET  /hostel/students/:id/allotments     hostel.view    the student's stays, newest first; a warden (or staff listed
 //                                                           as one) sees only the stays in their own buildings
@@ -14,6 +16,8 @@ import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { allotBody, moveBody, vacateBody, type ApiAllotment, type ApiAllotmentList } from '@shared/hostel'
 import { auditContextOf } from '../audit/audit'
+import { findUserById } from '../auth/users'
+import { feeActor } from '../fees/setup'
 import type { SchoolScope } from '../db/school-scope'
 import { allot, move, vacate, type AllotActor } from '../hostel/allotments'
 import { allotmentsOfBed, allotmentsOfStudent, buildingOfBed } from '../hostel/allotments-read'
@@ -33,9 +37,14 @@ async function write(
   status: 200 | 201,
   run: (scope: SchoolScope, actor: AllotActor) => Promise<ApiAllotment>,
 ) {
+  const ctx = auditContextOf(c)
+  const accountName = (await findUserById(c.var.deps.db, ctx.actorId))?.name ?? null
   const actor: AllotActor = {
-    audit: auditContextOf(c),
+    audit: ctx,
     guard: (buildingId) => authorize(c, ALLOT, { buildingId }),
+    fee: (scope) => feeActor(scope, ctx.actorId, accountName),
+    // idempotent() has checked it is a UUID.
+    idempotencyKey: c.req.header('idempotency-key')!.toLowerCase(),
   }
   const body = await withSchoolFor(c, async (scope) => {
     await requireHostelOn(scope)

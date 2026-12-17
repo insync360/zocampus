@@ -832,18 +832,29 @@ describe('the commit', () => {
   })
 
   it('a boarder who leaves or graduates loses their bed on the year’s last day; the others keep theirs', async () => {
-    const stays = await q<{ student_id: string; to_date: string | null; end_reason: string | null }>(
-      `SELECT student_id, to_date::text AS to_date, end_reason FROM hostel_allotments WHERE school_id = $1`,
+    const stays = await q<{
+      student_id: string
+      from_date: string
+      to_date: string | null
+      end_reason: string | null
+      source: string
+    }>(
+      `SELECT student_id, from_date::text AS from_date, to_date::text AS to_date, end_reason, source
+         FROM hostel_allotments WHERE school_id = $1 ORDER BY created_at, id`,
       [p.h.a.id],
     )
-    expect(stays).toHaveLength(4)
+    // Four stays, and a new one for each boarder who stays on (Task 7: each year's stay is its own allotment).
+    expect(stays).toHaveLength(6)
     for (const planned of reviewed.students) {
-      const stay = stays.find((s) => s.student_id === planned.studentId)!
+      const mine = stays.filter((s) => s.student_id === planned.studentId).map(({ student_id: _, ...s }) => s)
       const leaving = planned.action === 'leave' || planned.action === 'graduate'
-      expect(stay, planned.action).toEqual(
+      expect(mine, planned.action).toEqual(
         leaving
-          ? { student_id: planned.studentId, to_date: '2027-03-31', end_reason: 'left_school' }
-          : { student_id: planned.studentId, to_date: null, end_reason: null },
+          ? [{ from_date: '2026-06-01', to_date: '2027-03-31', end_reason: 'left_school', source: 'office' }]
+          : [
+              { from_date: '2026-06-01', to_date: '2027-04-01', end_reason: 'year_end', source: 'office' },
+              { from_date: '2027-04-01', to_date: null, end_reason: null, source: 'rollover' },
+            ],
       )
     }
     const audits = await q<{ n: number }>(

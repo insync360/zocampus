@@ -104,6 +104,8 @@ const ID_TABLES: [RegExp, Record<string, string>][] = [
   // Hostel allotments (Task 5): an allotment, and a student's stays.
   [/^\/hostel\/allotments\/:id/, { id: 'hostel_allotments' }],
   [/^\/hostel\/students\/:id/, { id: 'students' }],
+  // Hostel fee categories (Task 7).
+  [/^\/hostel\/fee-categories\/:id/, { id: 'hostel_fee_categories' }],
 ]
 
 /** Parameters that name a thing every school has (a template, a step, a mode): no record to take from another. */
@@ -127,6 +129,7 @@ const BODY_EXTRA: Record<string, Record<string, unknown>> = {
   'PATCH /hostel/floors/:id': { name: 'Matrix floor' },
   'PATCH /hostel/rooms/:id': { ac: true },
   'PATCH /hostel/beds/:id': { label: 'Z' },
+  'PATCH /hostel/fee-categories/:id': { amountPaise: 100 },
 }
 
 /** Rows of the right kind for a route (an import batch of the route's own kind). */

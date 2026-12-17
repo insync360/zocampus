@@ -195,6 +195,7 @@ export function feeRoutes() {
           year,
           classId,
           effectiveOn: clock.todayIST(),
+          now: clock.now(),
           actor: await feeActor(scope, ctx.actorId, accountName),
         })
         await audit(scope, ctx, 'fee_accounts.generate', { type: 'fee_accounts', key: year.label }, null, {
@@ -238,8 +239,9 @@ export function feeRoutes() {
       // asked for, why a receipt was cancelled, the cashier's remarks), nor which member of staff wrote an entry or
       // took a payment, nor who else is a guardian or what each guardian paid (Prompts 18 and 20).
       if (principal.scope !== 'school') {
+        const { notes: _notes, ...family } = account
         return c.json({
-          ...account,
+          ...family,
           instalments: account.instalments.map((i) => ({ ...i, paidBy: [] })),
           ledger: account.ledger.map((e) => ({ ...e, note: null, reason: null, payerName: null, createdByName: '' })),
           payments: account.payments.map((x) => ({ ...x, payerName: null, collectedByName: null, remarks: null })),

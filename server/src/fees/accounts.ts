@@ -16,12 +16,13 @@ import {
   type ConcessionLine,
   type LedgerLine,
 } from '@shared/fee-ledger'
-import type { ApiAccountPayment, ApiFeeAccount, GenerateAccountsResult } from '@shared/fee-setup'
+import type { ApiAccountPayment, ApiFeeAccount, ApiFeeAccountNote, GenerateAccountsResult } from '@shared/fee-setup'
 import type { PaymentMode } from '@shared/types/fees'
-import { concessionRules, feeAccounts, feeRefunds, ledgerEntries } from '../db/fees-schema'
+import { concessionRules, feeAccountNotes, feeAccounts, feeRefunds, ledgerEntries } from '../db/fees-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
+import { chargeNewBoarders } from '../hostel/charges'
 import { lockSeries } from '../people/common'
 import { latestRule, latestStructures, type FeeActor, type FeeYear, type StructureRow } from './setup'
 
@@ -39,6 +40,8 @@ export interface GenerateInput {
   newId?: (kind: 'account' | 'entry', key: string) => string
   /** Concessions approved before the accounts were made (the demo's merit scholarships), by student. */
   approved?: ReadonlyMap<string, readonly ConcessionLine[]>
+  /** The clock's now, for the hostel fee charges' audit and IST day (default: the real time). */
+  now?: Date
 }
 
 interface Enrolled {
@@ -226,6 +229,14 @@ export async function generateAccounts(
   }
   for (let i = 0; i < accounts.length; i += CHUNK) await tx.insert(feeAccounts).values(accounts.slice(i, i + CHUNK))
   for (let i = 0; i < entries.length; i += CHUNK) await tx.insert(ledgerEntries).values(entries.slice(i, i + CHUNK))
+  // Hostel (Task 7): a boarder whose stay was never charged (a rollover's continuing boarder, or one allotted before
+  // their account existed) gets the room's category for this year, once.
+  await chargeNewBoarders(scope, [...accounts.map((a) => a.id), ...rebased.map((a) => a.id)], {
+    effectiveOn: input.effectiveOn,
+    now: input.now ?? new Date(),
+    actor: input.actor,
+    newId: (key) => newId('entry', key),
+  })
   return {
     created: accounts.length + rebased.length,
     existing: alreadyThere,
@@ -464,6 +475,7 @@ export async function readAccount(
     }
     return [...out].map(([name, amountPaise]) => ({ name, amountPaise }))
   }
+  const notes = await accountNotes(scope, account.id)
   const { rows: guardians } = await tx.execute<{ id: string; name: string; relation: string | null }>(sql`
     SELECT g.id, g.name, sg.relation FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
      WHERE sg.student_id = ${studentId} ORDER BY sg.is_primary DESC, g.name, g.id`)
@@ -525,7 +537,18 @@ export async function readAccount(
     payments: payments.map(({ payerGuardianId: _, ...p }) => p),
     guardians: guardians.map((g) => ({ id: g.id, name: g.name, relation: g.relation })),
     payers: [...payers.values()].sort((a, b) => b.paidPaise - a.paidPaise || a.name.localeCompare(b.name)),
+    ...(notes.length ? { notes } : {}),
   }
+}
+
+/** The office's notes on an account, oldest first (Hostel, Task 7). */
+async function accountNotes({ tx }: SchoolScope, accountId: string): Promise<ApiFeeAccountNote[]> {
+  const rows = await tx
+    .select()
+    .from(feeAccountNotes)
+    .where(eq(feeAccountNotes.accountId, accountId))
+    .orderBy(asc(feeAccountNotes.createdAt), asc(feeAccountNotes.id))
+  return rows.map((n) => ({ body: n.body, createdAt: n.createdAt.toISOString(), createdByName: n.createdByName }))
 }
 
 /** A payment whose payer the counter didn't name. */

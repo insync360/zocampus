@@ -1,7 +1,7 @@
 // Drizzle definitions of the hostel tables: the layout (migration 0051, Hostel step 1) and allotments (0052). The migration is the
 // source of truth (constraints, RLS, grants); these must match its columns. School tables: only reachable through
 // withSchool.
-import { boolean, date, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, date, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -72,8 +72,8 @@ export const hostelWardens = pgTable(
   (t) => [primaryKey({ columns: [t.schoolId, t.buildingId, t.staffId] })],
 )
 
-export type HostelAllotmentEndReason = 'moved' | 'left_hostel' | 'left_school' | 'other'
-export type HostelAllotmentSource = 'office' | 'upload'
+export type HostelAllotmentEndReason = 'moved' | 'left_hostel' | 'left_school' | 'year_end' | 'other'
+export type HostelAllotmentSource = 'office' | 'upload' | 'rollover'
 
 /**
  * One stay of a student in a bed (migration 0052). Current while to_date is NULL; at most one current row per bed and
@@ -94,6 +94,17 @@ export const hostelAllotments = pgTable('hostel_allotments', {
   createdAt: timestamptz('created_at').notNull(),
 })
 
+/** A hostel fee category of an academic year (migration 0052, Task 7): a name and a yearly amount in paise. */
+export const hostelFeeCategories = pgTable('hostel_fee_categories', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  academicYearId: uuid('academic_year_id').notNull(),
+  name: text('name').notNull(),
+  amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+  updatedAt: timestamptz('updated_at').notNull(),
+})
+
 export const hostelSchema = {
   hostelBuildings,
   hostelFloors,
@@ -101,4 +112,5 @@ export const hostelSchema = {
   hostelBeds,
   hostelWardens,
   hostelAllotments,
+  hostelFeeCategories,
 }

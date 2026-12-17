@@ -15,6 +15,7 @@ import {
   hostelAllotments,
   hostelBeds,
   hostelBuildings,
+  hostelFeeCategories,
   hostelFloors,
   hostelRooms,
   hostelWardens,
@@ -35,6 +36,7 @@ import {
   concessionRequests,
   concessionRules,
   dayClosings,
+  feeAccountNotes,
   feeAccounts,
   feeHeads,
   feePayments,
@@ -1207,6 +1209,8 @@ const RESET_ORDER = [
   hostelWardens,
   hostelBeds,
   hostelRooms,
+  // Task 7: the fee categories the rooms named.
+  hostelFeeCategories,
   hostelFloors,
   hostelBuildings,
   // Privacy (Prompt 35) first of all: requests name their export, and all three name students and guardians. The
@@ -1229,6 +1233,8 @@ const RESET_ORDER = [
   // instalments, and nothing names them (not financial records: no purge needed).
   feeReminders,
   feeReminderRuns,
+  // Hostel (Task 7): the office's notes on the accounts deleted below.
+  feeAccountNotes,
   ledgerEntries,
   feeRefundDecisions,
   feeRefunds,

@@ -182,6 +182,17 @@ export const ledgerEntries = pgTable('ledger_entries', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 
+/** The office's notes on an account (0052, Task 7): append-only, never shown to the family. */
+export const feeAccountNotes = pgTable('fee_account_notes', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  body: text('body').notNull(),
+  createdBy: uuid('created_by'),
+  createdByName: text('created_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+})
+
 // ── The counter (migration 0019, Prompt 17): append-only like the ledger; a change of state is a new row ────────────
 
 export const PAYMENT_CHANNELS = ['counter', 'online'] as const
@@ -404,6 +415,7 @@ export const feesSchema = {
   oneTimeHeads,
   concessionRules,
   feeAccounts,
+  feeAccountNotes,
   ledgerEntries,
   feePayments,
   feeReceipts,

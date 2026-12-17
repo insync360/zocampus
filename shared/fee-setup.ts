@@ -229,6 +229,17 @@ export interface ApiFeeAccount {
   guardians: { id: string; name: string; relation: string | null }[]
   /** What each payer has paid this year through receipts that stand (Prompt 18), largest first. */
   payers: { guardianId: string | null; name: string; paidPaise: number }[]
+  /**
+   * The office's notes on the account, oldest first (Hostel: "Moved to a cheaper room: consider a concession"). Only
+   * when there are any, and never to the family.
+   */
+  notes?: ApiFeeAccountNote[]
+}
+
+export interface ApiFeeAccountNote {
+  body: string
+  createdAt: string
+  createdByName: string
 }
 
 /** Limits the API checks (and the app's inline edits respect). */

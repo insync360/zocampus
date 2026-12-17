@@ -243,11 +243,14 @@ export interface ApiHostelLayout {
 // An allotment is one student in one bed from a date, until a date. Nothing is overwritten: a move closes the old row
 // ("moved") and opens a new one, a vacate closes it. At most one current (open) allotment per bed and per student.
 
-/** Why an allotment ended (as migration 0052's CHECK). left_school is set only by the student lifecycle. */
-export const ALLOTMENT_END_REASONS = ['moved', 'left_hostel', 'left_school', 'other'] as const
+/**
+ * Why an allotment ended (as migration 0052's CHECK). left_school is set only by the student lifecycle; year_end only by
+ * the year rollover, which opens the same bed again for the new year (each year's stay has its own hostel fee).
+ */
+export const ALLOTMENT_END_REASONS = ['moved', 'left_hostel', 'left_school', 'year_end', 'other'] as const
 export type AllotmentEndReason = (typeof ALLOTMENT_END_REASONS)[number]
-/** Who made it: the office, or the day-one upload of current boarders. */
-export const ALLOTMENT_SOURCES = ['office', 'upload'] as const
+/** Who made it: the office, the day-one upload of current boarders, or the year rollover (a continuing boarder). */
+export const ALLOTMENT_SOURCES = ['office', 'upload', 'rollover'] as const
 export type AllotmentSource = (typeof ALLOTMENT_SOURCES)[number]
 /** The reasons the office may give when vacating a bed. */
 export const VACATE_REASONS = ['left_hostel', 'other'] as const
@@ -277,7 +280,11 @@ export const HOSTEL_CHARGE_MAX_PAISE = 100_000_000
 
 const isoDate = z.iso.date()
 
-/** The hostel fee to charge with an allotment (Task 7 charges it; until then it is accepted and not charged). */
+/**
+ * The hostel fee to charge with an allotment or a move (Task 7). The website offers the room's category amount (on a
+ * move, the difference when the new room's category is dearer, else 0) due 15 days from today; a different amount needs
+ * a reason (422 reason_required). 0 charges nothing.
+ */
 const chargeBody = z.strictObject({
   amountPaise: z.number().int().min(0).max(HOSTEL_CHARGE_MAX_PAISE),
   dueOn: isoDate,
@@ -312,6 +319,19 @@ export const vacateBody = z.strictObject({
 })
 export type VacateInput = z.input<typeof vacateBody>
 
+/**
+ * Hostel fee refusals. reason_required (422): the amount differs from the one offered and no reason was given;
+ * no_fee_account (409): the student has no fee account this year yet (generate accounts first, or allot with no charge:
+ * generating their account then charges the room's category).
+ */
+export const HOSTEL_CHARGE_ERRORS = ['reason_required', 'no_fee_account'] as const
+/** What a hostel fee charge is called on the fee account, the receipts and the reports. */
+export const HOSTEL_FEE_NAME = 'Hostel fee'
+/** The note the accountant sees on the account when a boarder moves to a cheaper room (nothing is refunded). */
+export const CHEAPER_MOVE_NOTE = 'Moved to a cheaper room: consider a concession'
+/** Days from the allotment to the hostel fee's default due date. */
+export const HOSTEL_FEE_DUE_DAYS = 15
+
 /** One allotment, where it was, and when. `to` and `endReason` are null while it is current. */
 export interface ApiAllotment {
   id: string
@@ -335,4 +355,36 @@ export interface ApiAllotment {
 /** GET /v1/hostel/students/:id/allotments and /v1/hostel/beds/:id/allotments: newest first. */
 export interface ApiAllotmentList {
   allotments: ApiAllotment[]
+}
+
+// ── Hostel fee categories (Task 7) ───────────────────────────────────────────────────────────────────────────────────
+//
+// Per academic year, like route fees: a name and a yearly amount ("Non-AC 4-bed", ₹60,000). Each room names one. A
+// change applies to charges made afterwards. The year rollover copies the categories into the new year when it has
+// none; a room's category in another year is the one of the same name.
+
+export const FEE_CATEGORY_NAME_MAX = 80
+
+/** POST /v1/hostel/fee-categories?year= (default: the current year). */
+export const feeCategoryBody = z.strictObject({
+  name: name(FEE_CATEGORY_NAME_MAX),
+  amountPaise: z.number().int().min(1).max(HOSTEL_CHARGE_MAX_PAISE),
+})
+export type FeeCategoryInput = z.input<typeof feeCategoryBody>
+
+/** PATCH /v1/hostel/fee-categories/:id */
+export const feeCategoryPatchBody = feeCategoryBody.partial().refine(somethingToChange, 'nothing to change')
+export type FeeCategoryPatchInput = z.input<typeof feeCategoryPatchBody>
+
+export interface ApiHostelFeeCategory {
+  id: string
+  academicYearId: string
+  name: string
+  amountPaise: number
+}
+
+/** GET /v1/hostel/fee-categories?year=: the year's categories, by name. */
+export interface ApiHostelFeeCategoryList {
+  year: { id: string; label: string }
+  categories: ApiHostelFeeCategory[]
 }

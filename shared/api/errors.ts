@@ -80,6 +80,9 @@ export type ApiErrorCode =
   | 'gender_unknown'
   | 'bed_not_usable'
   | 'student_not_enrolled'
+  // The hostel fee (HOSTEL_CHARGE_ERRORS in shared/hostel.ts).
+  | 'reason_required'
+  | 'no_fee_account'
   | 'internal_error'
   | 'service_unavailable'
   | 'network_error'

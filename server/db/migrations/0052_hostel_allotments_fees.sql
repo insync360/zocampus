@@ -21,6 +21,14 @@
 --   5. fee_reminders may be about an extra charge: due_key is the charge's entry id, with no instalment.
 --   6. 0033's rebase guard is left as it is: an extra charge is not billing, so a placeholder account that holds one
 --      can still be billed in place (its structure is set and its charges raised; the extra charge stays as it is).
+--   7. hostel_fee_categories (Task 7; spec "Hostel fee"): a school table with forced RLS, per academic year like
+--      route_fees: a name and a yearly amount. hostel_rooms.fee_category_id names one (a foreign key). A year that is
+--      archived is read-only (0033's year guard). Deleted only by a reset (year purge).
+--   8. fee_account_notes (Task 7): a note on a fee account for the office ("Moved to a cheaper room: consider a
+--      concession"), append-only, never shown to the family. Deleted only by a reset (year purge).
+--   9. An allotment may end with 'year_end' and start with source 'rollover': the year rollover closes each continuing
+--      boarder's stay on the new year's first day and opens the same bed again from that day, so each year's stay has
+--      its own hostel fee (one charge per allotment). The old release never reads these values (the table is new).
 SET LOCAL ROLE migrator;
 
 -- See 0040: a lock wait gives up after 5 s (the deploy retries).
@@ -35,10 +43,11 @@ CREATE TABLE hostel_allotments (
   -- The first day in the bed, and the day they left it (the bed is free from that day). NULL while current.
   from_date date NOT NULL,
   to_date date,
-  end_reason text CHECK (end_reason IN ('moved', 'left_hostel', 'left_school', 'other')),
+  end_reason text CHECK (end_reason IN ('moved', 'left_hostel', 'left_school', 'year_end', 'other')),
   note text CHECK (length(note) BETWEEN 1 AND 500),
-  -- The office, or the day-one upload of current boarders (Task 8: "loaded, not charged").
-  source text NOT NULL DEFAULT 'office' CHECK (source IN ('office', 'upload')),
+  -- The office, the day-one upload of current boarders (Task 8: "loaded, not charged"), or the year rollover carrying
+  -- a continuing boarder into the new year in the same bed (Task 7).
+  source text NOT NULL DEFAULT 'office' CHECK (source IN ('office', 'upload', 'rollover')),
   -- Whether the hostel fee was charged with this allotment (Task 7).
   charged boolean NOT NULL DEFAULT false,
   -- Who made it (NULL: the system, e.g. a seed).
@@ -192,6 +201,9 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('hostel_beds', n);
   DELETE FROM hostel_rooms WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('hostel_rooms', n);
+  -- 0052 (Task 7): the hostel fee categories the rooms named.
+  DELETE FROM hostel_fee_categories WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('hostel_fee_categories', n);
   DELETE FROM hostel_floors WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('hostel_floors', n);
   DELETE FROM hostel_buildings WHERE school_id = p_school_id;
@@ -318,6 +330,9 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_reconciliation_runs', n);
   DELETE FROM gateway_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_accounts', n);
+  -- 0052 (Task 7): the office's notes on fee accounts, before the accounts.
+  DELETE FROM fee_account_notes WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_account_notes', n);
   -- 0025: fee reminders and their runs name the accounts and instalments deleted next.
   DELETE FROM fee_reminders WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_reminders', n);
@@ -516,8 +531,10 @@ ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_due_on_only;
 ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_charge_name_only;
 ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_allotment_only;
 ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_entries_allotment_fk;
--- One charge per allotment (a move opens a new allotment, which has a charge of its own). The app maps a clash to a
--- conflict by this name.
+-- One charge per allotment: the first allotment of a stay is charged the full amount; a move to a dearer room charges
+-- only the difference, on the new allotment; a move to a cheaper room or an equal one charges nothing (a reduction is
+-- the accountant's concession); a continuing boarder's stay is a new allotment each year (rollover), charged once when
+-- the new year's accounts are generated. The app maps a clash to a conflict by this name.
 CREATE UNIQUE INDEX ledger_entries_allotment_once ON ledger_entries (school_id, hostel_allotment_id)
   WHERE entry_type = 'extra_charge';
 -- The foreign key's lookups (an allotment deleted by a reset or an erasure).
@@ -532,3 +549,88 @@ ALTER TABLE fee_reminders DROP CONSTRAINT fee_reminders_check;
 ALTER TABLE fee_reminders ADD CONSTRAINT fee_reminders_named_due_check
   CHECK (instalment_id IS NULL OR due_key NOT IN ('brought_forward', 'refund')) NOT VALID;
 ALTER TABLE fee_reminders VALIDATE CONSTRAINT fee_reminders_named_due_check;
+
+-- ── 6. Hostel fee categories (Task 7) ───────────────────────────────────────────────────────────────────────────────
+-- Per academic year, like route_fees: "Non-AC 4-bed: Rs 60,000". A change applies to charges made afterwards (charges
+-- already on the ledger stay as they were). A room names one; a year's category is found from the room's by name.
+CREATE TABLE hostel_fee_categories (
+  id uuid PRIMARY KEY,
+  school_id uuid NOT NULL REFERENCES schools (id),
+  academic_year_id uuid NOT NULL,
+  name text NOT NULL CHECK (btrim(name) <> '' AND length(name) <= 80),
+  amount_paise bigint NOT NULL CHECK (amount_paise > 0 AND amount_paise <= 100000000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (school_id, id),
+  -- Leads with school_id; also the index for the year foreign key.
+  CONSTRAINT hostel_fee_categories_name_key UNIQUE (school_id, academic_year_id, name),
+  FOREIGN KEY (school_id, academic_year_id) REFERENCES academic_years (school_id, id)
+);
+SELECT enable_school_isolation('hostel_fee_categories');
+GRANT SELECT, INSERT ON hostel_fee_categories TO app_user;
+GRANT UPDATE (name, amount_paise, updated_at) ON hostel_fee_categories TO app_user;
+GRANT DELETE ON hostel_fee_categories TO app_user;
+GRANT SELECT ON hostel_fee_categories TO platform_app;
+-- An archived year's categories are read-only, like its route fees (0033).
+CREATE TRIGGER hostel_fee_categories_year_archived BEFORE INSERT OR UPDATE OR DELETE ON hostel_fee_categories
+  FOR EACH ROW EXECUTE FUNCTION year_guard_direct();
+ALTER TABLE hostel_fee_categories ENABLE ALWAYS TRIGGER hostel_fee_categories_year_archived;
+
+-- A room's category (0051 left the column without a key until the table existed; no room names one yet).
+ALTER TABLE hostel_rooms ADD CONSTRAINT hostel_rooms_fee_category_fk FOREIGN KEY (school_id, fee_category_id)
+  REFERENCES hostel_fee_categories (school_id, id);
+
+-- ── 7. Notes on a fee account for the office (Task 7) ───────────────────────────────────────────────────────────────
+CREATE TABLE fee_account_notes (
+  id uuid PRIMARY KEY,
+  school_id uuid NOT NULL REFERENCES schools (id),
+  account_id uuid NOT NULL,
+  body text NOT NULL CHECK (btrim(body) <> '' AND length(body) <= 500),
+  -- Who wrote it (NULL: the system), and their name as it was.
+  created_by uuid,
+  created_by_name text NOT NULL CHECK (btrim(created_by_name) <> ''),
+  created_at timestamptz NOT NULL,
+  UNIQUE (school_id, id),
+  FOREIGN KEY (school_id, account_id) REFERENCES fee_accounts (school_id, id)
+);
+CREATE INDEX fee_account_notes_account_idx ON fee_account_notes (school_id, account_id, created_at);
+SELECT enable_school_isolation('fee_account_notes');
+GRANT SELECT, INSERT, DELETE ON fee_account_notes TO app_user;
+GRANT SELECT ON fee_account_notes TO platform_app;
+
+-- Neither table is changed or emptied by the app: a category is edited only through its granted columns, a note never
+-- changes; rows go only with a reset of a demo, training or draft school (0033's year purge).
+CREATE FUNCTION hostel_fees_delete_guard() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF app_year_purge(OLD.school_id) THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION '% rows are deleted only by a reset of a demo, training or draft school', TG_TABLE_NAME
+    USING ERRCODE = 'insufficient_privilege';
+END
+$$;
+CREATE FUNCTION fee_account_notes_update_guard() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'fee_account_notes: a note never changes' USING ERRCODE = 'insufficient_privilege';
+END
+$$;
+DO $$
+BEGIN
+  EXECUTE format('ALTER FUNCTION hostel_fees_delete_guard() SET search_path = pg_catalog, %I, pg_temp',
+                 current_schema());
+  EXECUTE format('ALTER FUNCTION fee_account_notes_update_guard() SET search_path = pg_catalog, %I, pg_temp',
+                 current_schema());
+END
+$$;
+REVOKE ALL ON FUNCTION hostel_fees_delete_guard() FROM PUBLIC;
+REVOKE ALL ON FUNCTION fee_account_notes_update_guard() FROM PUBLIC;
+CREATE TRIGGER hostel_fee_categories_delete_guard BEFORE DELETE ON hostel_fee_categories
+  FOR EACH ROW EXECUTE FUNCTION hostel_fees_delete_guard();
+CREATE TRIGGER fee_account_notes_delete_guard BEFORE DELETE ON fee_account_notes
+  FOR EACH ROW EXECUTE FUNCTION hostel_fees_delete_guard();
+CREATE TRIGGER fee_account_notes_update_guard BEFORE UPDATE ON fee_account_notes
+  FOR EACH ROW EXECUTE FUNCTION fee_account_notes_update_guard();

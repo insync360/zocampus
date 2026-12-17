@@ -16,6 +16,7 @@ import { sql } from 'drizzle-orm'
 import { nextClass, nextYearOf, plusOneYear, type PlanClass } from '@shared/rollover'
 import type { SchoolScope } from '../db/school-scope'
 import { latestStructures, writeStructureVersion, type FeeActor } from '../fees/setup'
+import { copyCategories } from '../hostel/fee-categories'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
@@ -93,6 +94,8 @@ export async function prepareNextYear(
     ? await copyTimetable(scope, from, to, now)
     : { lessons: 0, subjectTeachers: 0 }
   const fees = await copyYearFeeSetup(scope, from, to, now, actor)
+  // Hostel (Task 7): the hostel fee categories, like route fees (only when the new year has none).
+  await copyCategories(scope, from.id, to.id, new Date(now))
 
   await tx.execute(sql`
     INSERT INTO rollover_runs (id, school_id, from_year_id, to_year_id, status, prepared_by, prepared_by_name)

@@ -14,7 +14,10 @@
 // indexes behind both (migration 0052) catch anything else, mapped to the same codes.
 //
 // Nothing is overwritten: a move ends the old allotment ("moved") and starts a new one; a vacate ends it. The hostel
-// fee (`charge`) is Task 7: accepted here, not charged (charged = false).
+// fee (`charge`, Task 7, charges.ts) is written in the same transaction: on allot, the amount offered is the room's
+// category amount for the year; on a move, the difference when the new room's category is dearer (a cheaper room
+// charges nothing and leaves the accountant a note). Any failure, a clash on the ledger's one-charge-per-allotment key
+// included, rolls the whole allotment back.
 import { sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { allotBody, ApiAllotment, moveBody, vacateBody } from '@shared/hostel'
@@ -25,7 +28,10 @@ import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { constraintOf, pgErrorCode } from '../people/common'
+import { feeYear, type FeeActor } from '../fees/setup'
 import { readAllotment, studentNameSql } from './allotments-read'
+import { chargeAllotment, noteCheaperMove } from './charges'
+import { bedCategoryAmount } from './fee-categories'
 import { lockBedForAllot, type BedRow, type BuildingRow, type RoomRow } from './layout'
 
 type AllotInput = z.output<typeof allotBody>
@@ -36,6 +42,31 @@ export interface AllotActor {
   audit: AuditContext
   /** Throws unless the caller may allot in this building. */
   guard: (buildingId: string) => Promise<unknown>
+  /** The person as fee records name them (the hostel fee charge and the account note). */
+  fee: (scope: SchoolScope) => Promise<FeeActor>
+  /** The request's idempotency key (a UUID): the hostel fee charge's ledger entry id. */
+  idempotencyKey: string
+}
+
+/** The amount offered for this bed's room this year (its category's), or null when it has none. */
+async function offeredFor(scope: SchoolScope, bedId: string): Promise<number | null> {
+  const year = await feeYear(scope)
+  return year ? bedCategoryAmount(scope, bedId, year.id) : null
+}
+
+async function chargeIt(
+  scope: SchoolScope,
+  clock: Clock,
+  target: { id: string; studentId: string; offeredPaise: number | null },
+  charge: AllotInput['charge'] | undefined,
+  actor: AllotActor,
+): Promise<string | null> {
+  if (!charge || charge.amountPaise === 0) return null
+  return chargeAllotment(scope, clock, target, charge, {
+    fee: await actor.fee(scope),
+    requestId: actor.audit.requestId ?? null,
+    idempotencyKey: actor.idempotencyKey,
+  })
 }
 
 interface StudentFacts {
@@ -177,17 +208,20 @@ export async function allot(
   refuseStudent(student, building)
   await refuseTaken(scope, bed, input.studentId, student)
   const from = clock.todayIST()
+  const offeredPaise = await offeredFor(scope, bed.id)
   const id = await insertCurrent(
     scope,
     clock,
     { studentId: input.studentId, bed, from, createdBy: actor.audit.actorId },
     student.name,
   )
+  const entryId = await chargeIt(scope, clock, { id, studentId: input.studentId, offeredPaise }, input.charge, actor)
   await audit(scope, actor.audit, 'hostel_allotment.allot', { type: 'hostel_allotment', id }, null, {
     studentId: input.studentId,
     bedId: bed.id,
     buildingId: building.id,
     from,
+    charge: entryId ? { entryId, amountPaise: input.charge.amountPaise, dueOn: input.charge.dueOn } : null,
   })
   return readAllotment(scope, id)
 }
@@ -211,6 +245,9 @@ export async function move(
   refuseStudent(student, building)
   await refuseTaken(scope, bed, current.student_id, student, current.id)
   const today = clock.todayIST()
+  const [was, now] = [await offeredFor(scope, current.bed_id), await offeredFor(scope, bed.id)]
+  // Only a dearer room's difference is offered; with either category unknown, nothing is.
+  const offeredPaise = was !== null && now !== null ? Math.max(0, now - was) : 0
   const { rows } = await scope.tx.execute<{ to_date: string }>(sql`
     UPDATE hostel_allotments SET to_date = GREATEST(from_date, ${today}::date), end_reason = 'moved'
      WHERE id = ${current.id} RETURNING to_date::text AS to_date`)
@@ -220,13 +257,24 @@ export async function move(
     { studentId: current.student_id, bed, from: today, createdBy: actor.audit.actorId },
     student.name,
   )
+  const target = { id, studentId: current.student_id, offeredPaise }
+  const entryId = await chargeIt(scope, clock, target, input.charge, actor)
+  if (was !== null && now !== null && now < was) {
+    await noteCheaperMove(scope, clock, current.student_id, { audit: actor.audit, fee: await actor.fee(scope) })
+  }
   await audit(
     scope,
     actor.audit,
     'hostel_allotment.move',
     { type: 'hostel_allotment', id },
     { allotmentId: current.id, bedId: current.bed_id, to: null },
-    { allotmentId: id, bedId: bed.id, from: today, endedOn: rows[0]!.to_date },
+    {
+      allotmentId: id,
+      bedId: bed.id,
+      from: today,
+      endedOn: rows[0]!.to_date,
+      charge: entryId ? { entryId, amountPaise: input.charge!.amountPaise, dueOn: input.charge!.dueOn } : null,
+    },
   )
   return readAllotment(scope, id)
 }

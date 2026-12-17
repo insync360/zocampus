@@ -28,6 +28,7 @@ import {
   type BedRow,
   type RoomRow,
 } from './layout'
+import { requireCategory } from './fee-categories'
 import { retireBeds, type EditContext } from './layout-edit'
 
 // The parsed bodies (defaults applied, an empty note made null).
@@ -74,7 +75,7 @@ export async function createRoom(
   const floor = await lockFloor(scope, floorId)
   await ec.guard(floor.buildingId)
   await refuseTakenNumbers(scope, floorId, [input.number])
-  checkFeeCategory(input.feeCategoryId)
+  await checkFeeCategory(scope, input.feeCategoryId)
   await insertRoom(scope, ec, floorId, input)
   return floor.buildingId
 }
@@ -95,7 +96,7 @@ export async function patchRoom(
   const beds = await liveBedsOf(scope, [id])
   if (input.number !== undefined && input.number !== room.number)
     await refuseTakenNumbers(scope, floor.id, [input.number], id)
-  if (input.feeCategoryId !== undefined) checkFeeCategory(input.feeCategoryId)
+  if (input.feeCategoryId !== undefined) await checkFeeCategory(scope, input.feeCategoryId)
   if (input.retired || (input.kind !== undefined && input.kind !== 'bedroom' && room.kind === 'bedroom')) {
     await refuseOccupied(scope, beds)
   }
@@ -289,10 +290,7 @@ async function mapRoomNumberClash<T>(write: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * Hostel fee categories arrive with migration 0052 (Task 7, which replaces this): until then a room can't be given
- * one, so no id that names nothing (or another school's row) is ever stored.
- */
-function checkFeeCategory(feeCategoryId: string | null | undefined): void {
-  if (feeCategoryId) throw new AppError('bad_request', 'Hostel fee categories are not available yet.')
+/** A room's hostel fee category must be one of this school's (any year; 404 otherwise). None is fine. */
+async function checkFeeCategory(scope: SchoolScope, feeCategoryId: string | null | undefined): Promise<void> {
+  if (feeCategoryId) await requireCategory(scope, feeCategoryId)
 }

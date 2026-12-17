@@ -199,6 +199,9 @@ const KNOWN_SCHOOL_TABLES = [
   'hostel_beds',
   'hostel_wardens',
   'hostel_allotments',
+  // Hostel fee (Task 7): the categories, and the office's notes on fee accounts.
+  'hostel_fee_categories',
+  'fee_account_notes',
 ]
 
 let db: TestDatabase

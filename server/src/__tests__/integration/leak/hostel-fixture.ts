@@ -2,6 +2,8 @@
 // hostel_wardens; 0052: hostel_allotments) for a leak-suite school, written as the superuser like the other fixtures:
 // one building with a floor, a room on it, a bed in the room, one of the school's staff listed as the building's
 // warden, and the school's first student in the bed, so the leak checks have rows in both schools to try to reach.
+// Task 7: a hostel fee category for the school's current year (the room names it), and a note on one of the school's
+// fee accounts when it has any.
 import type pg from 'pg'
 import { uuidv7 } from '../../../lib/uuid'
 
@@ -23,9 +25,23 @@ export async function loadHostelFixture(admin: pg.Pool, schoolId: string): Promi
     `INSERT INTO hostel_floors (id, school_id, building_id, name, position) VALUES ($1, $2, $3, 'Ground floor', 1)`,
     [floorId, schoolId, buildingId],
   )
+  const categoryId = uuidv7()
   await admin.query(
-    `INSERT INTO hostel_rooms (id, school_id, floor_id, number, kind, status) VALUES ($1, $2, $3, 'G-01', 'bedroom', 'in_use')`,
-    [roomId, schoolId, floorId],
+    `INSERT INTO hostel_fee_categories (id, school_id, academic_year_id, name, amount_paise)
+     SELECT $1, $2, y.id, 'Leak 4-bed', 6000000 FROM academic_years y
+      WHERE y.school_id = $2 ORDER BY y.is_current DESC, y.starts_on DESC LIMIT 1`,
+    [categoryId, schoolId],
+  )
+  await admin.query(
+    `INSERT INTO hostel_rooms (id, school_id, floor_id, number, kind, status, fee_category_id)
+     VALUES ($1, $2, $3, 'G-01', 'bedroom', 'in_use', $4)`,
+    [roomId, schoolId, floorId, categoryId],
+  )
+  await admin.query(
+    `INSERT INTO fee_account_notes (id, school_id, account_id, body, created_by_name, created_at)
+     SELECT $1, $2, a.id, 'Moved to a cheaper room: consider a concession', 'Leak fixture', now()
+       FROM fee_accounts a WHERE a.school_id = $2 ORDER BY a.id LIMIT 1`,
+    [uuidv7(), schoolId],
   )
   await admin.query(
     `INSERT INTO hostel_beds (id, school_id, room_id, label, status, position) VALUES ($1, $2, $3, 'A', 'in_use', 1)`,
