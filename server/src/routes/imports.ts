@@ -61,7 +61,9 @@ import {
   type BatchRow,
 } from '../imports/batches'
 import { INLINE_MAX_ROWS, smallFile, KINDS, runImportBatch, type ImportDeps } from '../imports/steps'
+import { boarderUndoBlockers, undoBoarders } from '../imports/boarders'
 import { openingUndoBlockers, undoOpeningBalances } from '../imports/opening-balances'
+import { requireHostelOn } from '../hostel/gate'
 import { batchRecords, deleteRecords, lockRecords, undoBlockers } from '../imports/undo'
 import { importFileKey, UPLOAD_LINK_SECONDS } from '../storage/files'
 import { readSchool } from './students'
@@ -72,6 +74,8 @@ const ACTION: Record<ImportKind, Action> = {
   opening_balances: 'finance.edit',
   // Prompt 25: the exam cell (the admin) imports last year's marks.
   marks: 'academics.exams.manage',
+  // Hostel Task 8: the day-one boarders, loaded without a fee, by those who may allot.
+  boarders: 'hostel.allot',
 }
 
 const byId = z.object({ id: z.uuid() })
@@ -145,7 +149,9 @@ async function apiBatch(scope: SchoolScope, batch: BatchRow): Promise<ApiImportB
   const reasons =
     batch.kind === 'opening_balances'
       ? await openingUndoBlockers(scope, records.ids.get('ledger_entries') ?? [])
-      : await undoBlockers(scope, batch.id, records)
+      : batch.kind === 'boarders'
+        ? await boarderUndoBlockers(scope, records.ids.get('hostel_allotments') ?? [])
+        : await undoBlockers(scope, batch.id, records)
   return toApiBatch(batch, { allowed: reasons.length === 0, reasons })
 }
 
@@ -170,6 +176,7 @@ export function importRoutes() {
       checkFields(kind, principal)
       const { jobs } = c.var.deps
       const { inline } = await withSchoolFor(c, async (scope) => {
+        if (kind === 'boarders') await requireHostelOn(scope)
         const batch = await loadBatch(scope, kind, id)
         // The same step again, when it is stuck (its job died for good): it can be started over.
         const restart = batch.status === to && (await isStuckBatch(scope, id))
@@ -210,6 +217,7 @@ export function importRoutes() {
       const { clock, files } = c.var.deps
       const session = signedIn(c)
       const body = await withSchoolFor(c, async (scope) => {
+        if (kind === 'boarders') await requireHostelOn(scope)
         const id = uuidv7(clock.now().getTime())
         const fileKey = importFileKey(scope.schoolId, id, input.fileName)
         const batch = await insertBatch(scope, { id, kind, ...input, fileKey, createdBy: session.userId })
@@ -384,6 +392,14 @@ export function importRoutes() {
             nowMs: clock.now().getTime(),
           })
           deleted = { reversed }
+        } else if (kind === 'boarders') {
+          // The stays this batch made, deleted only while each is still as the upload left it (src/imports/boarders.ts).
+          const { removed } = await undoBoarders(scope, {
+            batchId: id,
+            allotmentIds: records.ids.get('hostel_allotments') ?? [],
+            audit: auditContextOf(c),
+          })
+          deleted = { boarders: removed }
         } else {
           // Locked first, so nothing can start depending on them between the check and the delete.
           await lockRecords(scope, records)

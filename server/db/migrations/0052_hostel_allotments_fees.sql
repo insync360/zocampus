@@ -9,8 +9,10 @@
 --      row never changes again, and what a row is about (student, bed, from, source, who made it) never changes. Two
 --      partial unique indexes keep one current allotment per bed and one per student, whatever the app does.
 --   2. Rows are deleted only by a reset of a demo, training or draft school (0051's guard, under 0033's year purge),
---      or by the privacy erasure of a student who has left the school (the transaction names the student in
---      app.erase_student; src/privacy/erasure.ts).
+--      by the privacy erasure of a student who has left the school (the transaction names the student in
+--      app.erase_student; src/privacy/erasure.ts), or by the undo of a day-one boarders import (Task 8) for the
+--      stays that batch made and nothing has touched since (the transaction names the batch in
+--      app.undo_boarders_batch; src/imports/boarders.ts).
 --   3. The training sandbox's reset deletes the allotments too.
 --   4. ledger_entries gets the 'extra_charge' type (Task 6; spec "Hostel fee"): a charge added to an existing account
 --      after its year was billed, positive, on no instalment, with its own due date (due_on) and name (charge_name,
@@ -31,6 +33,7 @@
 --      its own hostel fee (one charge per allotment). The old release never reads these values (the table is new).
 --  10. hostel_allotments.pending_charge_paise, pending_due_on, pending_reason (fix round 1): a hostel fee asked for
 --      before the student had a fee account this year, charged when the account is generated.
+--  11. import_batches.kind gains 'boarders' (Task 8: the day-one boarders upload). The old release never makes one.
 SET LOCAL ROLE migrator;
 
 -- See 0040: a lock wait gives up after 5 s (the deploy retries).
@@ -117,7 +120,16 @@ BEGIN
                   WHERE s.school_id = OLD.school_id AND s.id = OLD.student_id AND s.status <> 'active') THEN
     RETURN OLD;
   END IF;
-  RAISE EXCEPTION 'hostel_allotments rows are history, deleted only by a reset of a demo, training or draft school or the erasure of a student who left'
+  -- Task 8: the undo of a day-one boarders import names its batch; it may delete only the current, uncharged stays
+  -- that batch's records name.
+  IF coalesce(current_setting('app.undo_boarders_batch', true), '') <> '' AND OLD.source = 'upload'
+     AND OLD.to_date IS NULL AND NOT OLD.charged
+     AND EXISTS (SELECT 1 FROM import_records r
+                  WHERE r.school_id = OLD.school_id AND r.batch_id::text = current_setting('app.undo_boarders_batch', true)
+                    AND r.entity_table = 'hostel_allotments' AND r.entity_id = OLD.id) THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'hostel_allotments rows are history, deleted only by a reset of a demo, training or draft school, the erasure of a student who left, or the undo of a day-one boarders import'
     USING ERRCODE = 'insufficient_privilege';
 END
 $$;
@@ -652,3 +664,8 @@ ALTER TABLE hostel_allotments
   ADD CONSTRAINT hostel_allotments_pending_charge CHECK (
     (pending_charge_paise IS NULL) = (pending_due_on IS NULL) AND (pending_reason IS NULL OR pending_charge_paise IS NOT NULL)
   );
+
+-- ── 9. The day-one boarders import (Task 8) ────────────────────────────────────────────────────────────────────────
+ALTER TABLE import_batches DROP CONSTRAINT import_batches_kind_check;
+ALTER TABLE import_batches ADD CONSTRAINT import_batches_kind_check
+  CHECK (kind IN ('students', 'staff', 'opening_balances', 'marks', 'boarders'));

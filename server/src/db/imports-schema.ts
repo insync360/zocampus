@@ -9,7 +9,7 @@ const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode
 export const importBatches = pgTable('import_batches', {
   id: uuid('id').primaryKey(),
   schoolId: uuid('school_id').notNull(),
-  kind: text('kind', { enum: ['students', 'staff', 'opening_balances', 'marks'] }).notNull(),
+  kind: text('kind', { enum: ['students', 'staff', 'opening_balances', 'marks', 'boarders'] }).notNull(),
   status: text('status', { enum: IMPORT_STATUSES }).notNull(),
   params: jsonb('params').$type<Record<string, unknown>>().notNull().default({}),
   fileName: text('file_name').notNull(),

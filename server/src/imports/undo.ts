@@ -85,6 +85,8 @@ export const UNDOABLE_TABLES = [
   'ledger_entries',
   // Last year's marks (Prompt 25).
   'past_marks',
+  // Day-one boarders (Hostel Task 8): its undo is src/imports/boarders.ts (the stays are deleted there, not here).
+  'hostel_allotments',
 ] as const
 
 /** Tables whose rows an undo never deletes. */

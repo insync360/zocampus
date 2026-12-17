@@ -8,6 +8,7 @@ import { queryClient } from '@/data/queryClient'
 import { peopleKeys } from '@/data/people/loaders'
 import { feesKeys } from '@/data/fees/loaders'
 import { examsKeys } from '@/data/exams/loaders'
+import { hostelKeys } from '@/data/hostel/hooks'
 import { actionErrorMessage } from '@/data/people/actions'
 import { downloadText, importsApi } from '@/data/imports/api'
 import { ImportFlow, SIGNED_OUT_MESSAGE } from '@/data/imports/flow'
@@ -54,6 +55,12 @@ const PREVIEW: Record<ImportKind, { headers: string[]; name: (c: Record<string, 
     name: (c) => c.studentName || c.admissionNo || '',
     cells: (c) => [c.admissionNo ?? '', c.academicYear ?? '', c.exam ?? '', c.subject ?? '', [c.marks, c.maxMarks].filter(Boolean).join(' / ')],
   },
+  // Hostel Task 8: day-one boarders, loaded without a fee.
+  boarders: {
+    headers: ['Row', 'Adm no', 'Building', 'Floor', 'Room', 'Bed'],
+    name: (c) => c.admissionNo ?? '',
+    cells: (c) => [c.building ?? '', c.floor ?? '', c.room ?? '', c.bed ?? ''],
+  },
 }
 
 /** What a commit or an undo changes, so its screens load again. */
@@ -62,6 +69,7 @@ const LIST_KEYS: Record<ImportKind, readonly unknown[]> = {
   staff: peopleKeys.staffList,
   opening_balances: feesKeys.all,
   marks: examsKeys.all,
+  boarders: hostelKeys.layout,
 }
 const listKey = (kind: ImportKind) => LIST_KEYS[kind]
 

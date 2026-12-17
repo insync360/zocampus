@@ -359,7 +359,7 @@ beforeAll(async () => {
                                    problem, created_by)
        SELECT gen_random_uuid(), $1::uuid, k, 'failed', k || '.csv', 'schools/' || $1::text || '/imports/x/' || k || '.csv',
               'text/csv', 120, 'fixture', $2::uuid
-         FROM unnest(ARRAY['staff', 'opening_balances', 'marks']) AS k`,
+         FROM unnest(ARRAY['staff', 'opening_balances', 'marks', 'boarders']) AS k`,
       [school.id, userId],
     )
   }
