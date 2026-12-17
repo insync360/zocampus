@@ -26,6 +26,7 @@ import type {
   RoomPatchInput,
   WardensInput,
 } from '../../hostel'
+import type { ApiRollcall, ApiRollcallSummary, ApiRollcallWrite, RollcallMarksInput } from '../../hostel-rollcall'
 import type { EndpointClient } from './client'
 
 const BASE = '/v1/hostel'
@@ -71,6 +72,15 @@ export function createHostelApi(client: EndpointClient) {
       client.post<ApiHostelFeeCategory>(`${BASE}/fee-categories`, body, { idempotencyKey }),
     patchFeeCategory: (id: string, body: FeeCategoryPatchInput, idempotencyKey: string) =>
       client.patch<ApiHostelFeeCategory>(`${BASE}/fee-categories/${enc(id)}`, body, { idempotencyKey }),
+
+    // Night roll call (Task 10; server/src/routes/hostel-rollcall.ts). A warden sees and marks their own buildings.
+    /** The night's overview, one line per building (tonight by default). */
+    rollcalls: (night?: string) => client.get<ApiRollcallSummary>(`${BASE}/rollcalls`, { query: { night } }),
+    rollcall: (buildingId: string, night: string) =>
+      client.get<ApiRollcall>(`${BASE}/rollcalls/${enc(buildingId)}/${enc(night)}`),
+    /** The warden's marks (any subset). Resend with the same key and clientId: a replay changes nothing. */
+    putRollcall: (buildingId: string, night: string, body: RollcallMarksInput, idempotencyKey: string) =>
+      client.put<ApiRollcallWrite>(`${BASE}/rollcalls/${enc(buildingId)}/${enc(night)}`, body, { idempotencyKey }),
   }
 }
 

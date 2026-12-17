@@ -18,6 +18,8 @@ export default function StaffToday() {
   }, [ready])
   // A sales executive has no Today: their tab is Admissions.
   if (me.data?.role === 'sales_executive') return <Redirect href={'/(staff)/admissions' as Href} />
+  // A warden has no Today either: their tab is Hostel.
+  if (me.data?.role === 'warden') return <Redirect href={'/(staff)/hostel' as Href} />
   if (me.data?.role === 'principal') return <PrincipalToday />
   if (me.data?.role === 'staff') return <NonTeachingToday me={me.data} />
   if (me.data) return <TeacherToday me={me.data} />

@@ -6,6 +6,7 @@ import { Platform } from 'react-native'
 import { createAppApi } from '../src/api/client'
 import { clearTokens, saveTokens } from '../src/api/tokens'
 import { linkOfResponse, useNotificationTaps, usePendingLink } from '../src/notificationTaps'
+import { hostelAbsentLink } from '@shared/notifications'
 import { routeForLink } from '../src/links'
 import { devicePlatform, watchPushToken } from '../src/push'
 import { createPrefsStore } from '../src/store/prefs'
@@ -57,6 +58,11 @@ describe('routeForLink', () => {
 
   it('reads percent-encoded ids', () => {
     expect(routeForLink('/parent/inbox?tab=circulars&id=a%2Db', KIDS).params).toEqual({ tab: 'circulars', id: 'a-b' })
+  })
+
+  it('hostel absence notice opens Home on that child', () => {
+    expect(routeForLink(hostelAbsentLink('S'), KIDS)).toEqual({ ...HOME, childId: 'S' })
+    expect(routeForLink('/parent?child=someone-else', KIDS)).toEqual(HOME)
   })
 
   it('ignores child not in children', () => {

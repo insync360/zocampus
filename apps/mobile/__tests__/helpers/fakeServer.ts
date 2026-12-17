@@ -62,7 +62,7 @@ export function fakeServer(base = 'https://api.staging.zocampus.in/api') {
 
 export function appTokens(
   n: number,
-  role: 'parent' | 'teacher' | 'principal' | 'staff' | 'sales_executive' = 'parent',
+  role: 'parent' | 'teacher' | 'principal' | 'staff' | 'sales_executive' | 'warden' = 'parent',
 ) {
   return {
     accessToken: `ACCESS-SECRET-${n}`,

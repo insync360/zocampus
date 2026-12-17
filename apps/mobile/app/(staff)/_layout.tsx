@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router/tabs'
 import { useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
+  BedDouble,
   BookOpen,
   CalendarCheck,
   CircleUserRound,
@@ -36,6 +37,7 @@ const ORDER: readonly TabName[] = [
   'people',
   'money',
   'admissions',
+  'hostel',
   'me',
 ]
 
@@ -50,6 +52,7 @@ const ICONS: Record<TabName, LucideIcon> = {
   people: Users,
   money: Wallet,
   admissions: UserPlus,
+  hostel: BedDouble,
 }
 
 // Teachers, the principal and non-teaching staff: each role's tabs (src/data/staff/tabs.ts), in the role's accent.
@@ -76,7 +79,7 @@ function StaffTabs({ role }: { role: StaffRole }) {
   // What the outbox couldn't send in the background is told to the person (a register someone else marked first, a
   // refusal, a write that waited too long).
   useOutboxReporter()
-  // A tapped notification waits until the school's modules (and /v1/me's admissionsField) are known, so it never opens a tab that then hides.
+  // A tapped notification waits until the school's modules (and /v1/me's admissionsField, hostelBuildingIds) are known, so it never opens a tab that then hides.
   useOpenPendingStaffLink(tabs, (status.isSuccess || status.isError) && (me.isSuccess || me.isError))
   const { fontScale } = useWindowDimensions()
   const insets = useSafeAreaInsets()

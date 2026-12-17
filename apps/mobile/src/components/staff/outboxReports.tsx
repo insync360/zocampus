@@ -9,6 +9,7 @@ import { ApiError } from '@shared/api/client'
 import type { DrainOutcome, OutboxItem } from '@shared/outbox'
 import { formatTime, parseISODate, formatDate } from '@shared/format'
 import { isAnsweredOnScreen } from '../../data/staff/attendance'
+import { refusalCode } from '../../data/staff/hostelView'
 import { onOutboxFlushed, useOutboxState } from '../../data/staff/outbox'
 import { t as translate, useT, type TFunction } from '../../i18n'
 import { visitRefusedText } from '../admissions/visitText'
@@ -19,6 +20,7 @@ import { Button, Text, useToast } from '../../ui'
 export function describeOutcome(outcome: DrainOutcome<OutboxItem>, t: TFunction): string | null {
   const { item } = outcome
   if (item.kind === 'visit') return describeVisitOutcome(outcome)
+  if (item.kind === 'rollcall') return describeRollcallOutcome(outcome)
   if (outcome.kind === 'sent' || outcome.kind === 'resolved' || outcome.kind === 'kept') return null
   const register = item.label ?? t('native.staff.outbox.aRegister')
   const reason = (e: unknown) => (e instanceof ApiError && e.message ? ` ${e.message}` : '')
@@ -66,6 +68,28 @@ function describeVisitOutcome(outcome: DrainOutcome<OutboxItem>): string | null 
   if (outcome.kind === 'refused')
     return `${n('admissions.visitNotSent', { family: outcome.item.label ?? '' })} ${visitRefusedText(outcome.error, n)}`
   return null
+}
+
+/**
+ * A hostel roll call sent in the background: why it was refused (nothing of it was saved), or, when it went in, that
+ * the office had already corrected some of its boarders (their corrected marks stand). The screen shows each boarder.
+ */
+export function describeRollcallOutcome(outcome: DrainOutcome<OutboxItem>): string | null {
+  const n = (key: string, vars?: Record<string, string>) => translate('native', key, vars)
+  const rollcall = outcome.item.label ?? n('hostel.aRollcall')
+  if (outcome.kind === 'sent') {
+    const stale = (outcome.result as { stale?: string[] } | undefined)?.stale ?? []
+    return stale.length ? n('hostel.staleReport', { rollcall }) : null
+  }
+  if (outcome.kind !== 'refused' && outcome.kind !== 'expired') return null
+  const code = outcome.kind === 'refused' ? refusalCode(outcome.error) : 'refused'
+  const why =
+    code === 'refused'
+      ? outcome.kind === 'refused' && outcome.error instanceof ApiError && outcome.error.message
+        ? outcome.error.message
+        : ''
+      : n(`hostel.reason.${code}`)
+  return [n('hostel.notSent', { rollcall }), why].filter(Boolean).join(' ')
 }
 
 interface Report {

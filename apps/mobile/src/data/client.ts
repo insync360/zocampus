@@ -6,6 +6,7 @@ import { createCommsApi } from '@shared/api/endpoints/comms'
 import { createDashboardsApi } from '@shared/api/endpoints/dashboards'
 import { createExamsApi } from '@shared/api/endpoints/exams'
 import { createFeesApi } from '@shared/api/endpoints/fees'
+import { createHostelApi } from '@shared/api/endpoints/hostel'
 import { createHrApi } from '@shared/api/endpoints/hr'
 import { createLearningApi } from '@shared/api/endpoints/learning'
 import { createNotificationsApi } from '@shared/api/endpoints/notifications'
@@ -32,3 +33,4 @@ export const hrApi = createHrApi(api)
 export const payrollApi = createPayrollApi(api)
 export const dashboardsApi = createDashboardsApi(api)
 export const admissionsApi = createAdmissionsApi(api)
+export const hostelApi = createHostelApi(api)

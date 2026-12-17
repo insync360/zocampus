@@ -13,6 +13,8 @@ export function homeFor(role: AppRole): Href {
   if (role === 'parent') return '/(parent)'
   // A sales executive has no Today: their app opens on Admissions (src/data/staff/tabs.ts).
   if (role === 'sales_executive') return '/(staff)/admissions'
+  // A warden's app is the night roll call: Hostel and Me, no Today.
+  if (role === 'warden') return '/(staff)/hostel'
   return '/(staff)'
 }
 

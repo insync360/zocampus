@@ -18,7 +18,7 @@ export interface StaffMe {
 }
 
 const isStaffRole = (role: unknown): role is StaffRole =>
-  role === 'teacher' || role === 'principal' || role === 'staff' || role === 'sales_executive'
+  role === 'teacher' || role === 'principal' || role === 'staff' || role === 'sales_executive' || role === 'warden'
 
 export function useStaffMe() {
   const me = useMe()
