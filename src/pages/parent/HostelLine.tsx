@@ -3,6 +3,7 @@ import { useT } from '@/i18n'
 import { useSession } from '@/store'
 import { useDataSource } from '@/data/source'
 import { hostelLineStudentId, useChildHostelLine } from '@/data/hostel/rollcall-hooks'
+import { usePeopleCache } from '@/store/peopleCache'
 
 /**
  * The child card's hostel line (Hostel, Task 12): "Hostel: Boys Block A, room 104, bed B" for a current boarder, from
@@ -13,6 +14,8 @@ export function HostelLine({ studentId }: { studentId: string }) {
   const t = useT('parentCore')
   const hostelOn = useSession((s) => s.activeModules.hos)
   const fromApi = useDataSource() === 'api'
+  // Subscribe to the id bridge so the line asks again once the child's API id arrives.
+  usePeopleCache((s) => s.apiId[studentId])
   const line = useChildHostelLine(hostelLineStudentId(studentId), hostelOn && fromApi).data?.hostel
   if (!line) return null
   return (
