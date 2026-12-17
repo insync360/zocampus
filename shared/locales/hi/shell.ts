@@ -12,6 +12,7 @@ const hi: Translation<typeof en> = {
   'nav.transport': 'परिवहन',
   'nav.library': 'पुस्तकालय',
   'nav.gate': 'गेट',
+  'nav.hostel': 'छात्रावास',
   'nav.reports': 'रिपोर्ट',
   'nav.home': 'होम',
   'nav.attendance': 'उपस्थिति',
@@ -126,6 +127,7 @@ const hi: Translation<typeof en> = {
   // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
   'notice.studentLeaveApproved': '{name} की {date} से छुट्टी स्वीकृत हो गई',
   'notice.studentLeaveDeclined': '{name} की {date} से छुट्टी स्वीकृत नहीं हुई',
+  'notice.hostelAbsent': '{firstName} को {date} की हॉस्टल हाज़िरी में अनुपस्थित दर्ज किया गया',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',
@@ -174,6 +176,7 @@ const hi: Translation<typeof en> = {
   'role.front_office': 'फ़्रंट ऑफ़िस',
   'role.counsellor': 'काउंसलर',
   'role.sales_executive': 'सेल्स एग्ज़ीक्यूटिव',
+  'role.warden': 'वार्डन',
   switchToRole: '{role} भूमिका पर जाएँ',
   roleSwitched: 'अब इस भूमिका में: {role}',
 

@@ -518,6 +518,11 @@ export interface ApiRolloverSummary {
   riders: number
   leaveEntries: number
   leaveHalfDays: number
+  /**
+   * Hostel: continuing boarders whose hostel fee couldn't be charged (Hostel off, or the room's category has no namesake
+   * in the new year). Present only when there are some: charge each from the allotment.
+   */
+  hostelUncharged?: number
 }
 
 /** GET /v1/rollover: where the school stands. */

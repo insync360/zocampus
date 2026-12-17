@@ -1,7 +1,7 @@
 // Design tokens, copied from CLAUDE.md "Design system" (the web app's src/index.css @theme).
 // Every colour here means something: neutral, status, role accent or module identity.
 
-export type AppRole = 'parent' | 'teacher' | 'principal' | 'staff' | 'sales_executive'
+export type AppRole = 'parent' | 'teacher' | 'principal' | 'staff' | 'sales_executive' | 'warden'
 
 export const colors = {
   ink: '#14213D',
@@ -23,6 +23,8 @@ export const roleAccent: Record<AppRole, string> = {
   staff: '#0F766E',
   // Admissions field visits (Phase 4): staff, so the staff teal.
   sales_executive: '#0F766E',
+  // The hostel warden (night roll call): staff, so the staff teal.
+  warden: '#0F766E',
   parent: '#BE123C',
 }
 
@@ -37,6 +39,8 @@ export const modules = {
   communication: { color: '#BE123C', tint: '#FFF1F2' },
   operations: { color: '#4D7C0F', tint: '#F7FEE7' },
   reports: { color: '#475569', tint: '#F8FAFC' },
+  // Hostel (Dec 2026): Operations' family, as the web's module chip.
+  hostel: { color: '#4D7C0F', tint: '#F7FEE7' },
   ai: { color: '#4338CA', tint: '#EEF2FF' },
 } as const
 

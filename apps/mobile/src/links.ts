@@ -1,7 +1,7 @@
 // A notification's link (an app path from shared/notifications.ts, e.g. "/parent/fees?child=<id>") → the app's
 // route. A parent session maps only parent links and a staff session only staff links (shared/notifications.ts
 // circularLink, shared/hr.ts MY_LEAVE_LINK / MY_CLAIMS_LINK, shared/payroll.ts MY_PAYSLIPS_LINK, shared/threads.ts
-// threadLink, shared/learning.ts nudgeLink). Anything else, a link that isn't an app path, a bad parameter, or a
+// threadLink, shared/learning.ts nudgeLink, hostelAbsentLink). Anything else, a link that isn't an app path, a bad parameter, or a
 // child who isn't one of the parent's opens that session's home and changes nothing. School web links
 // (src/webLinks.ts) use the same mapping; hasScreenFor tells them when a path has no screen, so they open the browser.
 import { isAppPath } from '@shared/notifications'
@@ -113,8 +113,9 @@ function resolveLink(link: string, children: readonly { id: string }[], session:
   const withChild = (route: LinkRoute): LinkRoute => (child ? { ...route, childId: child } : route)
 
   switch (path) {
+    // A child's page on Home: the hostel's "marked absent at roll call" notice (shared/notifications.ts hostelAbsentLink).
     case '/parent':
-      return HOME
+      return withChild(HOME)
     case '/parent/inbox': {
       if (query.tab === 'messages') return { pathname: '/(parent)/inbox', params: { tab: 'messages' } }
       if (query.tab === 'circulars') {

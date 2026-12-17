@@ -21,6 +21,8 @@ import type { ApiRolloverCommit, ApiRolloverPreflight, ApiRolloverSummary, PlanS
 import type { SchoolScope } from '../db/school-scope'
 import { generateAccounts, lockAccounts } from '../fees/accounts'
 import { ensureLeaveTypes } from '../hr/common'
+import { carryBoarders } from '../hostel/rollover'
+import { vacateLeavers } from '../hostel/vacate-hook'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
@@ -252,6 +254,9 @@ async function applyPlan(
     await tx.execute(
       sql`UPDATE students SET status = ${status} WHERE id = ANY(${sql.param(ids)}::uuid[]) AND status = 'active'`,
     )
+    // A boarder who leaves or graduates loses their hostel bed on the year's last day (Hostel, audited), as
+    // leaveSchool does for a withdrawal during the year.
+    await vacateLeavers(scope, ids, lastDay, { userId: actor.userId })
   }
 
   const eventOf = (s: PlanStudent): Record<string, unknown> => {
@@ -347,6 +352,9 @@ async function applyPlan(
       SELECT count(*)::int AS n FROM added`)
     riders = rows[0]?.n ?? 0
   }
+  // Hostel (Task 7): a continuing boarder keeps their bed. Last year's stay ends on the new year's first day and a new
+  // one starts there, so the accounts generated next charge each of them this year's hostel fee, once.
+  await carryBoarders(scope, continuing, turnOn, { userId: actor.userId, now })
 
   // ── Fees ───────────────────────────────────────────────────────────────────────────────────────────────────────────
   // An account in the new year for everyone with a class there, from their class's structure (the pre-flight made
@@ -354,6 +362,7 @@ async function applyPlan(
   const generated = await generateAccounts(scope, {
     year: { id: to.id, label: to.label, startsOn: to.starts_on },
     effectiveOn: feeDay,
+    now,
     actor,
   })
   if (generated.missingStructure.length) {
@@ -518,5 +527,6 @@ async function applyPlan(
     riders,
     leaveEntries,
     leaveHalfDays: loaded.leave.reduce((sum, l) => sum + l.carryHalfDays, 0),
+    ...(generated.hostelUncharged ? { hostelUncharged: generated.hostelUncharged } : {}),
   }
 }

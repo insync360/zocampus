@@ -58,7 +58,8 @@ export function pgErrorCode(error: unknown): string | undefined {
   return undefined
 }
 
-function constraintOf(error: unknown): string {
+/** The name of the constraint a Postgres error is about (drizzle wraps it in `cause`), or "". */
+export function constraintOf(error: unknown): string {
   let current: unknown = error
   for (let depth = 0; current && depth < 5; depth++) {
     const name = (current as { constraint?: unknown }).constraint

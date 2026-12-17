@@ -23,6 +23,8 @@ export const MENU_ROLES = [
   // Phase 4: the sales executive works in the app only, so no module's menus are ever its (menuGrantable: scope 'self'
   // and no row in the permission table).
   'sales_executive',
+  // Hostel: the warden works in the app only, so no module's menus are ever its (scope 'own_hostel').
+  'warden',
 ] as const satisfies readonly SchoolRole[]
 
 const OFFICE: readonly SchoolRole[] = ['admin', 'front_office', 'counsellor']
@@ -37,6 +39,9 @@ export const DEFAULT_MENU_ROLES: Record<ModuleKey, readonly SchoolRole[]> = {
   hr: [...OFFICE, 'accountant'],
   com: [...OFFICE, 'parent'],
   ops: OFFICE,
+  // Hostel: the admin's menu, front office (it allots beds), the accountant (fees) and the principal view it. The layout
+  // controls are the admin's alone (hostel.layout.edit). The warden works in the app only.
+  hos: ['admin', 'front_office', 'accountant', 'principal'],
   rep: [...OFFICE, 'accountant'],
   ai: ['principal'],
 }

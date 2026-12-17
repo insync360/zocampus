@@ -74,6 +74,23 @@ export const ERROR_STATUS = {
   // admission year (details: leadId, ownerName); an Admitted lead's owner is fixed.
   duplicate_lead: 409,
   admitted_locked: 409,
+  // Hostel layout (shared/hostel.ts HOSTEL_LAYOUT_ERRORS): a bed with a boarder can't be retired or put out of order
+  // (details: studentName, bedLabel); a live room on the floor already has that number.
+  bed_occupied: 409,
+  room_number_taken: 409,
+  // Hostel allotments (shared/hostel.ts ALLOT_ERRORS): the bed has a boarder, the student has a bed, the building is for
+  // the other gender or the student's gender isn't recorded, the bed can't be slept in, the student has no class.
+  bed_taken: 409,
+  already_boarder: 409,
+  gender_mismatch: 409,
+  gender_unknown: 409,
+  bed_not_usable: 409,
+  student_not_enrolled: 409,
+  // The night roll call (shared/hostel-rollcall.ts ROLLCALL_ERRORS): the warden's window is over, the admin corrected
+  // the night (a late sync can't change it), or the night hasn't started.
+  rollcall_closed: 409,
+  rollcall_corrected: 409,
+  rollcall_not_open: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
@@ -88,6 +105,10 @@ export const ERROR_STATUS = {
   // WhatsApp sign-in codes: WhatsApp refused a known parent's code and no SMS can carry it (auth/parent.ts). Only for a
   // number that is a parent's; any other number keeps the usual 202.
   code_undeliverable: 422,
+  // The hostel fee: a charge other than the one offered (the room's category, or a move's difference) needs a reason.
+  reason_required: 422,
+  // The night roll call: "Away with permission" needs a note.
+  note_required: 422,
   // A suspended or offboarded school is read-only for its people (Prompt 7).
   school_suspended: 423,
   rate_limited: 429,

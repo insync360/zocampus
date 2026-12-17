@@ -512,7 +512,7 @@ describe('an erasure request', { timeout: 60_000 }, () => {
 })
 
 describe('a student nothing kept refers to', { timeout: 60_000 }, () => {
-  it('is deleted altogether, class history included', async () => {
+  it('is deleted altogether, class history and hostel stays included', async () => {
     // A student with no fee account and no marks: only a name, a class and a guardian.
     const studentId = uuidv7()
     const guardianId = uuidv7()
@@ -538,6 +538,55 @@ describe('a student nothing kept refers to', { timeout: 60_000 }, () => {
       `INSERT INTO student_guardians (school_id, student_id, guardian_id, relation, is_primary) VALUES ($1, $2, $3, 'mother', true)`,
       [A(), studentId, guardianId],
     )
+    // A stay in the hostel that ended when they left (migration 0052): the erasure deletes it, nobody else may.
+    const ids = { building: uuidv7(), floor: uuidv7(), room: uuidv7(), bed: uuidv7(), stay: uuidv7() }
+    await p.h.db.pool.query(
+      `INSERT INTO hostel_buildings (id, school_id, name, gender, position, created_at, updated_at)
+       VALUES ($1, $2, 'Erasure House', 'girls', 1, now(), now())`,
+      [ids.building, A()],
+    )
+    await p.h.db.pool.query(
+      `INSERT INTO hostel_floors (id, school_id, building_id, name, position) VALUES ($1, $2, $3, 'Ground', 1)`,
+      [ids.floor, A(), ids.building],
+    )
+    await p.h.db.pool.query(
+      `INSERT INTO hostel_rooms (id, school_id, floor_id, number, kind) VALUES ($1, $2, $3, '1', 'bedroom')`,
+      [ids.room, A(), ids.floor],
+    )
+    await p.h.db.pool.query(
+      `INSERT INTO hostel_beds (id, school_id, room_id, label, position) VALUES ($1, $2, $3, 'A', 0)`,
+      [ids.bed, A(), ids.room],
+    )
+    await p.h.db.pool.query(
+      `INSERT INTO hostel_allotments (id, school_id, student_id, bed_id, from_date, to_date, end_reason, created_at)
+       VALUES ($1, $2, $3, $4, '2026-04-01', '2026-06-30', 'left_school', now())`,
+      [ids.stay, A(), studentId, ids.bed],
+    )
+    await expect(p.h.db.pool.query('DELETE FROM hostel_allotments WHERE id = $1', [ids.stay])).rejects.toThrow(
+      /history/,
+    )
+    // A night's roll-call mark and the office's correction of it (migration 0053): the erasure deletes them; the roll
+    // call itself is the building's and stays.
+    const rollcall = uuidv7()
+    await p.h.db.pool.query(
+      `INSERT INTO hostel_rollcalls (id, school_id, building_id, night, status, submitted_at, created_at, updated_at)
+       VALUES ($1, $2, $3, '2026-06-15', 'submitted', now(), now(), now())`,
+      [rollcall, A(), ids.building],
+    )
+    await p.h.db.pool.query(
+      `INSERT INTO hostel_rollcall_marks (school_id, rollcall_id, student_id, mark, marked_at)
+       VALUES ($1, $2, $3, 'present', now())`,
+      [A(), rollcall, studentId],
+    )
+    await p.h.db.pool.query(
+      `INSERT INTO hostel_rollcall_corrections (id, school_id, rollcall_id, student_id, before_mark, after_mark, reason,
+                                                corrected_by_name, corrected_at)
+       VALUES ($1, $2, $3, $4, 'absent', 'present', 'Was in the sick room', 'Office', now())`,
+      [uuidv7(), A(), rollcall, studentId],
+    )
+    await expect(
+      p.h.db.pool.query('DELETE FROM hostel_rollcall_marks WHERE rollcall_id = $1', [rollcall]),
+    ).rejects.toThrow(/record of the night/)
     const admin = await p.as('admin')
     const logged = await p.write<PrivacyRequest>(admin, 'POST', '/api/v1/privacy/requests', {
       guardianId,
@@ -550,6 +599,9 @@ describe('a student nothing kept refers to', { timeout: 60_000 }, () => {
     expect(plan.body.blockers).toEqual([])
     expect(plan.body.kept.map((k) => k.key)).toEqual(['audit', 'request'])
     expect(plan.body.deletes.map((d) => d.key)).toContain('students')
+    expect(plan.body.deletes.find((d) => d.key === 'hostel_allotments')?.count).toBe(1)
+    expect(plan.body.deletes.find((d) => d.key === 'hostel_rollcall_marks')?.count).toBe(1)
+    expect(plan.body.deletes.find((d) => d.key === 'hostel_rollcall_corrections')?.count).toBe(1)
     expect((await p.write(admin, 'POST', `/api/v1/privacy/requests/${logged.body.id}/erasure/review`)).status).toBe(200)
     const run = await p.write<PrivacyRequest>(
       await p.as('principal'),
@@ -563,6 +615,12 @@ describe('a student nothing kept refers to', { timeout: 60_000 }, () => {
     expect(run.body).toMatchObject({ status: 'completed', student: null, guardian: null })
     expect(await p.one('SELECT 1 FROM students WHERE id = $1', [studentId])).toEqual([])
     expect(await p.one('SELECT 1 FROM enrolments WHERE student_id = $1', [studentId])).toEqual([])
+    expect(await p.one('SELECT 1 FROM hostel_allotments WHERE student_id = $1', [studentId])).toEqual([])
+    expect(await p.one('SELECT 1 FROM hostel_rollcall_marks WHERE student_id = $1', [studentId])).toEqual([])
+    expect(await p.one('SELECT 1 FROM hostel_rollcall_corrections WHERE student_id = $1', [studentId])).toEqual([])
+    expect(await p.one('SELECT 1 FROM hostel_rollcalls WHERE id = $1', [rollcall])).toHaveLength(1)
+    // The bed stays (it is the school's layout).
+    expect(await p.one('SELECT 1 FROM hostel_beds WHERE id = $1', [ids.bed])).toHaveLength(1)
     expect(await p.one('SELECT 1 FROM guardians WHERE id = $1', [guardianId])).toEqual([])
   })
 })

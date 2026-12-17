@@ -163,6 +163,12 @@ function StructureTabView() {
         const parts = [`${result.created} new`, `${result.existing} already had one`]
         if (result.siblingDiscounts) parts.push(`${result.siblingDiscounts} with the sibling discount`)
         toast.success('Fee accounts generated', { description: parts.join(' · ') })
+        // Hostel (Task 7): boarders whose hostel fee generation could not charge (no category of the same name this year).
+        if (result.hostelUncharged > 0) {
+          toast.info(`${result.hostelUncharged} ${result.hostelUncharged === 1 ? 'boarder' : 'boarders'} could not be charged the hostel fee`, {
+            description: 'Their room has no hostel fee category this year, or Hostel was off. Open each boarder in Hostel and choose Charge hostel fee.',
+          })
+        }
         if (result.missingStructure.length) {
           toast.info('Some classes have no fee structure yet', {
             description: `No accounts for Class ${result.missingStructure.join(', ')}. Set up their heads, then generate again.`,

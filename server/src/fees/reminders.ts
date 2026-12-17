@@ -36,8 +36,6 @@ import { sql } from 'drizzle-orm'
 import { paidChannelFor } from '@shared/circulars'
 import { rupeesOfPaise } from '@shared/fee-ledger'
 import {
-  BROUGHT_FORWARD_KEY,
-  REFUND_DUE_KEY,
   reminderDues,
   type AccountDues,
   type ApiReminderEstimate,
@@ -454,15 +452,18 @@ export async function sendReminders(
     t.fresh.map((key) => ({
       accountId: t.account.id,
       key,
+      // The instalment the due is of (its late fees go with it); none for a balance brought forward, a refund owed
+      // again or an extra charge (its key is its ledger entry).
+      instalmentId: t.dues.overdue.find((d) => d.key === key)?.instalmentId ?? null,
       channel: planned.channelOfAccount.get(t.account.id) ?? 'app',
     })),
   )
   for (let i = 0; i < rows.length; i += 500) {
-    const values = rows.slice(i, i + 500).map((r) => {
-      const instalment = r.key === BROUGHT_FORWARD_KEY || r.key === REFUND_DUE_KEY ? null : r.key
-      return sql`(${uuidv7(now.getTime())}::uuid, ${schoolId}::uuid, ${runId}::uuid, ${r.accountId}::uuid, ${r.key},
-                  ${instalment}::uuid, ${today}::date, ${r.channel}, ${at}::timestamptz)`
-    })
+    const values = rows.slice(i, i + 500).map(
+      (r) =>
+        sql`(${uuidv7(now.getTime())}::uuid, ${schoolId}::uuid, ${runId}::uuid, ${r.accountId}::uuid, ${r.key},
+             ${r.instalmentId}::uuid, ${today}::date, ${r.channel}, ${at}::timestamptz)`,
+    )
     const inserted = await tx.execute<{ account_id: string }>(sql`
       INSERT INTO fee_reminders (id, school_id, run_id, account_id, due_key, instalment_id, sent_on, channel, created_at)
       VALUES ${sql.join(values, sql`, `)}

@@ -20,7 +20,7 @@ const SEARCH: LimitRule = { name: 'costly-search', limit: 240, windowSeconds: 60
 const IMPORTS: LimitRule = { name: 'costly-imports', limit: 300, windowSeconds: 3600, by: 'user' }
 const UPLOADS: LimitRule = { name: 'costly-uploads', limit: 600, windowSeconds: 3600, by: 'user' }
 
-const IMPORT_KINDS = ['students', 'staff', 'opening_balances', 'marks']
+const IMPORT_KINDS = ['students', 'staff', 'opening_balances', 'marks', 'boarders']
 
 export const COSTLY_ROUTES: readonly { method: string; path: string; rule: LimitRule }[] = [
   { method: 'POST', path: '/api/v1/fees/exports', rule: EXPORTS },

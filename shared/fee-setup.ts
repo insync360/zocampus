@@ -129,6 +129,13 @@ export interface GenerateAccountsResult {
   siblingDiscounts: number
   /** Classes whose students got no account: the class has no fee structure this year. */
   missingStructure: string[]
+  /** Hostel (Task 7): boarders among these accounts charged their hostel fee now. */
+  hostelCharged: number
+  /**
+   * Boarders among these accounts whose hostel fee could not be charged (Hostel off, or the room's category has no
+   * namesake this year): charge them from the allotment (POST /v1/hostel/allotments/:id/charge).
+   */
+  hostelUncharged: number
 }
 
 export interface ApiLedgerEntry {
@@ -151,8 +158,8 @@ export interface ApiLedgerEntry {
 
 export interface ApiFeeAccountInstalment {
   /**
-   * An instalment, a balance brought forward (seq 0), or an instalment's late fees (Prompt 18: "Term 3 late fee", a
-   * due of its own after the instalment).
+   * An instalment, a balance brought forward (seq 0), an instalment's late fees (Prompt 18: "Term 3 late fee", a
+   * due of its own after the instalment), or an extra charge ("Hostel fee", with its own due date; Dec 2026).
    */
   kind: DueKind
   /** 0 for an opening balance brought forward. */
@@ -229,6 +236,17 @@ export interface ApiFeeAccount {
   guardians: { id: string; name: string; relation: string | null }[]
   /** What each payer has paid this year through receipts that stand (Prompt 18), largest first. */
   payers: { guardianId: string | null; name: string; paidPaise: number }[]
+  /**
+   * The office's notes on the account, oldest first (Hostel: "Moved to a cheaper room: consider a concession"). Only
+   * when there are any, and never to the family.
+   */
+  notes?: ApiFeeAccountNote[]
+}
+
+export interface ApiFeeAccountNote {
+  body: string
+  createdAt: string
+  createdByName: string
 }
 
 /** Limits the API checks (and the app's inline edits respect). */

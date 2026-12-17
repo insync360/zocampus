@@ -221,6 +221,8 @@ export async function postPayment(
       amountPaise: -p.amountPaise,
       instalmentId: p.instalmentId,
       structureId: p.instalmentId ? structure.id : null,
+      // A part that pays an extra charge names it, so the reports put the money under its name ("Hostel fee").
+      chargeName: p.kind === 'extra_charge' ? p.name : null,
       effectiveOn: day,
       description: `${paymentPartLabel(p)} · receipt ${number.no}`.slice(0, 200),
       paymentId,

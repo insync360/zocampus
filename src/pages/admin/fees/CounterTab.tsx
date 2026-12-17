@@ -37,6 +37,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { cashierOf, ReceiptDialog } from './ReceiptDialog'
+import { AccountNotes } from './AccountNotes'
 import { useYearWriteBlock } from '@/data/years/mode'
 import { YearLockHint } from '@/components/app'
 
@@ -426,14 +427,16 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
             </p>
           )}
 
+          <AccountNotes notes={account.notes} />
+
           <div>
             <h3 className="mb-1.5 text-xs font-bold tracking-wide text-ink3 uppercase">Instalments</h3>
             <ul className="divide-y divide-line rounded-control border border-line">
-              {account.instalments.map((i) => {
+              {account.instalments.map((i, index) => {
                 const pill = instalmentPill(i)
                 const part = (i.paidAmount ?? 0) > 0 && instalmentRemaining(i) > 0
                 return (
-                  <li key={i.name} className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <li key={`${index}-${i.name}`} className="flex items-center gap-3 px-3 py-2 text-sm">
                     <span className="w-16 font-semibold text-ink">{i.name}</span>
                     <span className="flex-1 text-ink3">
                       Due {dayMonth(i.dueDate)}
@@ -475,10 +478,11 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
               <ul className="divide-y divide-line rounded-control border border-line">
                 {activity.map((row) => {
                   if (row.kind !== 'payment') {
-                    // A refund, a late fee or a concession: what it is and which way the money goes, in words and sign.
-                    const what = { refund: 'Refund', late_fee: 'Late fee', concession: 'Concession' }[row.kind]
-                    const sign = row.kind === 'late_fee' ? '+' : '−'
-                    const way = { refund: 'handed back', late_fee: 'charged', concession: 'off' }[row.kind]
+                    // A refund, a late fee, a concession or an extra charge: what it is and which way the money goes,
+                    // in words and sign.
+                    const what = { refund: 'Refund', late_fee: 'Late fee', concession: 'Concession', extra_charge: 'Charge' }[row.kind]
+                    const sign = row.kind === 'late_fee' || row.kind === 'extra_charge' ? '+' : '−'
+                    const way = { refund: 'handed back', late_fee: 'charged', concession: 'off', extra_charge: 'charged' }[row.kind]
                     return (
                       <li key={row.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                         <span className="w-24 shrink-0 font-semibold text-ink tabular-nums">{row.receiptNo ?? '—'}</span>

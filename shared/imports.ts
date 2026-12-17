@@ -12,7 +12,7 @@
 // type opening_balance per student) and last year's marks (Prompt 25: one past_marks row per student, exam and
 // subject). Each kind adds a definition and a commit function, not a schema change: a batch's per-kind options live in
 // `params`, and what a commit creates is recorded per table in import_records.
-export const IMPORT_KINDS = ['students', 'staff', 'opening_balances', 'marks'] as const
+export const IMPORT_KINDS = ['students', 'staff', 'opening_balances', 'marks', 'boarders'] as const
 export type ImportKind = (typeof IMPORT_KINDS)[number]
 
 export function isImportKind(value: string): value is ImportKind {
@@ -316,7 +316,32 @@ const PAST_MARKS_FIELDS: readonly ImportFieldDef[] = [
   f('maxMarks', 'Max marks', 'Max marks', ['Maximum marks', 'Out of', 'Max', 'Total marks', 'Full marks'], '80'),
 ]
 
+/**
+ * Day-one boarders (Hostel, Task 8): the students already living in the hostel (and already paid for it) when the
+ * school starts on ZoCampus, one row per student and bed. Loaded without a hostel fee. The rules are
+ * shared/boarders-import-rules.ts.
+ */
+const BOARDER_FIELDS: readonly ImportFieldDef[] = [
+  f('admissionNo', 'Admission no', 'Admission no', ADMISSION_NO_ALIASES, 'APS-2019-1004'),
+  f('building', 'Building', 'Building', ['Hostel', 'Hostel building', 'Block', 'Hostel name'], 'Boys Hostel'),
+  f('floor', 'Floor', 'Floor', ['Floor name', 'Level', 'Storey'], 'Ground'),
+  f('room', 'Room', 'Room', ['Room no', 'Room number', 'Room name'], '101'),
+  f('bed', 'Bed', 'Bed', ['Bed no', 'Bed number', 'Bed label', 'Cot'], 'A'),
+]
+
 export const IMPORT_KIND_DEFS: Record<ImportKind, ImportKindDef> = {
+  boarders: {
+    kind: 'boarders',
+    noun: { one: 'boarder', many: 'boarders' },
+    fields: BOARDER_FIELDS,
+    requirements: [
+      { label: 'Admission no', anyOf: [['admissionNo']] },
+      { label: 'Building', anyOf: [['building']] },
+      { label: 'Floor', anyOf: [['floor']] },
+      { label: 'Room', anyOf: [['room']] },
+      { label: 'Bed', anyOf: [['bed']] },
+    ],
+  },
   students: {
     kind: 'students',
     noun: { one: 'student', many: 'students' },
@@ -383,6 +408,7 @@ const TEMPLATE_NAMES: Record<ImportKind, string> = {
   staff: 'staff-import-template.csv',
   opening_balances: 'opening-balances-import-template.csv',
   marks: 'last-years-marks-import-template.csv',
+  boarders: 'hostel-boarders-import-template.csv',
 }
 
 export function importTemplateName(kind: ImportKind): string {
@@ -470,6 +496,8 @@ export interface ImportRowProblem {
   message: string
   /** What the cell held (empty when it is hidden from the caller, such as pay). */
   value: string
+  /** A machine-readable reason, for the kinds that give one (the day-one boarders: bed_taken, gender_mismatch …). */
+  code?: string
 }
 
 export type ImportRowStatus = 'new' | 'existing' | 'error'

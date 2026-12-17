@@ -50,6 +50,9 @@ describe('route permissions on the real app', () => {
     expect(access.get('GET /api/v1/staff/:id')).toBe('hr.view')
     expect(access.get('POST /api/v1/auth/invites')).toBe('users.invite')
     expect(access.get('GET /api/v1/me')).toBe('signed_in')
+    // Hostel (Task 12): the parent's line, and the admin's "roll call expected by" time.
+    expect(access.get('GET /api/v1/hostel/children/:studentId')).toBe('hostel.child.view')
+    expect(access.get('PUT /api/v1/hostel/rollcall-settings')).toBe('hostel.rollcall.correct')
   })
 
   it('refuses an unknown action when the route is defined', () => {

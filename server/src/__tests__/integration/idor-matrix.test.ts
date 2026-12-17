@@ -35,6 +35,7 @@ import { loadTimetableFixture } from './leak/timetable-fixture'
 import { loadSupportFixture, supportFixtureUser } from './leak/support-fixture'
 import { loadPrivacyFixture } from './leak/privacy-fixture'
 import { loadAdmissionsFixture } from './leak/admissions-fixture'
+import { loadHostelFixture } from './leak/hostel-fixture'
 import { schoolTables } from './leak/leak-checks'
 import type { Browser } from './auth-harness'
 import { createPeopleHarness, type PeopleHarness, type Person } from './people-harness'
@@ -95,10 +96,31 @@ const ID_TABLES: [RegExp, Record<string, string>][] = [
   [/^\/admissions\/leads\/:id/, { id: 'admission_leads' }],
   [/^\/admissions\/staff\/:id/, { id: 'staff' }],
   [/^\/admissions\/visits\/:id/, { id: 'admission_visits' }],
+  // Hostel (Dec 2026): the layout's buildings, floors, rooms and beds.
+  [/^\/hostel\/buildings\/:id/, { id: 'hostel_buildings' }],
+  [/^\/hostel\/floors\/:id/, { id: 'hostel_floors' }],
+  [/^\/hostel\/rooms\/:id/, { id: 'hostel_rooms' }],
+  [/^\/hostel\/beds\/:id/, { id: 'hostel_beds' }],
+  // Hostel allotments (Task 5): an allotment, and a student's stays.
+  [/^\/hostel\/allotments\/:id/, { id: 'hostel_allotments' }],
+  [/^\/hostel\/students\/:id/, { id: 'students' }],
+  // Hostel fee categories (Task 7).
+  [/^\/hostel\/fee-categories\/:id/, { id: 'hostel_fee_categories' }],
+  // The night roll call (Task 10): a building's register for a night.
+  [/^\/hostel\/rollcalls\/:buildingId/, { buildingId: 'hostel_buildings' }],
+  // The parent's hostel line (Task 12): a child.
+  [/^\/hostel\/children\/:studentId/, { studentId: 'students' }],
 ]
 
 /** Parameters that name a thing every school has (a template, a step, a mode): no record to take from another. */
-const LITERALS: Record<string, string> = { key: 'x', mode: 'test', kind: 'epf', step: 'profile', date: '2026-10-01' }
+const LITERALS: Record<string, string> = {
+  key: 'x',
+  mode: 'test',
+  kind: 'epf',
+  step: 'profile',
+  date: '2026-10-01',
+  night: '2026-10-01',
+}
 
 /** Required query strings, by route path; {table} is replaced with a row of that table at the same school. */
 const QUERIES: Record<string, string> = {
@@ -113,6 +135,12 @@ const QUERIES: Record<string, string> = {
  */
 const BODY_EXTRA: Record<string, Record<string, unknown>> = {
   'PATCH /admissions/leads/:id': { stage: 'contacted' }, // "nothing to change" refuses {}
+  // The hostel layout's patches refuse {} too.
+  'PATCH /hostel/buildings/:id': { name: 'Matrix Block' },
+  'PATCH /hostel/floors/:id': { name: 'Matrix floor' },
+  'PATCH /hostel/rooms/:id': { ac: true },
+  'PATCH /hostel/beds/:id': { label: 'Z' },
+  'PATCH /hostel/fee-categories/:id': { amountPaise: 100 },
 }
 
 /** Rows of the right kind for a route (an import batch of the route's own kind). */
@@ -136,6 +164,9 @@ const NO_POSITIVE_CONTROL = new Set([
   '/exams/:id/analysis', // 409 until the exam is published; the fixture's isn't
   '/privacy/requests/:id/erasure', // 409 unless the request is an erasure; the fixtures' are access requests
   '/admissions/visits/:id/photo', // the fixture's visit has no photo (and no consent for one)
+  // Only a parent reads it, for their own child, and the matrix takes the school's first student (any family's); the
+  // parent's own child reading it is hostel-rollcall-office.test.ts.
+  '/hostel/children/:studentId',
 ])
 
 /** Who may try a route, in order: a refusal by role (403 with a school-wide role) moves on to the next. */
@@ -197,6 +228,7 @@ const BODY_ID_TABLES: Record<string, string> = {
   routeId: 'route_fees',
   homeworkId: 'homework',
   registerId: 'attendance_registers',
+  bedId: 'hostel_beds',
 }
 
 const NIL = '00000000-0000-7000-8000-000000000000'
@@ -297,10 +329,12 @@ beforeAll(async () => {
     await loadPrivacyFixture(h.db.pool, school.id)
     // Admissions (native app Phase 4): a lead with a note and a visit, and the module on (its routes are 409 when off).
     await loadAdmissionsFixture(h.db.pool, school.id, userId)
+    // Hostel (Dec 2026): a building, floor, room, bed and boarder, and the module on (its routes are 409 when off).
+    await loadHostelFixture(h.db.pool, school.id)
     await h.db.pool.query(
       `UPDATE schools
           SET settings = settings || jsonb_build_object('modules',
-                           coalesce(settings -> 'modules', '{}'::jsonb) || '{"adm": true}'::jsonb)
+                           coalesce(settings -> 'modules', '{}'::jsonb) || '{"adm": true, "hos": true}'::jsonb)
         WHERE id = $1`,
       [school.id],
     )
@@ -339,7 +373,7 @@ beforeAll(async () => {
                                    problem, created_by)
        SELECT gen_random_uuid(), $1::uuid, k, 'failed', k || '.csv', 'schools/' || $1::text || '/imports/x/' || k || '.csv',
               'text/csv', 120, 'fixture', $2::uuid
-         FROM unnest(ARRAY['staff', 'opening_balances', 'marks']) AS k`,
+         FROM unnest(ARRAY['staff', 'opening_balances', 'marks', 'boarders']) AS k`,
       [school.id, userId],
     )
   }

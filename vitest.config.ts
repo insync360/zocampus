@@ -64,6 +64,7 @@ export default defineConfig({
             'src/data/**/*.test.ts',
             'src/pages/auth/__tests__/*.test.ts',
             'src/pages/admin/admissions/__tests__/*.test.tsx',
+            'src/pages/admin/hostel/__tests__/*.test.{ts,tsx}',
             'src/pages/admin/staff/__tests__/*.test.{ts,tsx}',
             'src/pages/platform/__tests__/*.test.ts',
           ],

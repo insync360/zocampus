@@ -46,6 +46,7 @@ import {
 import { findUserById, rolesIn } from '../auth/users'
 import { guardians, schools, staff, studentGuardians, students } from '../db/core-schema'
 import { withSchool } from '../db/school-scope'
+import { hostelOn } from '../hostel/gate'
 import { idempotent } from '../http/idempotency'
 import { permission, withSchoolFor } from '../http/permission'
 import { rateLimit, type RateLimitRule } from '../http/rate-limit'
@@ -286,6 +287,9 @@ export function meRoutes() {
       const { tx } = scope
       // Admissions field visits (Phase 4): the app's Admissions tab, for whoever may record visits where the module is on.
       const admissionsField = can(principal, 'admissions.field.visit') && (await admissionsOn(scope))
+      // Hostel: the buildings the person is warden of, where the module is on (the app's Hostel tab).
+      const hostelBuildingIds =
+        principal.hostelBuildingIds?.length && (await hostelOn(scope)) ? [...principal.hostelBuildingIds] : []
       const [school] = await tx.select({ name: schools.name, subdomain: schools.subdomain }).from(schools)
       const all = await rolesIn(scope, user.id)
       const allowed = rolesAllowedFor(
@@ -341,6 +345,7 @@ export function meRoutes() {
         today: c.var.deps.clock.todayIST(),
         now: c.var.deps.clock.now().toISOString(),
         admissionsField,
+        ...(hostelBuildingIds.length > 0 ? { hostelBuildingIds } : {}),
       }
       return me
     })

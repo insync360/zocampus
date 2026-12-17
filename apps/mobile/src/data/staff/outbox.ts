@@ -2,7 +2,9 @@
 // check-in and check-out made without a connection are saved on the phone (AsyncStorage, key `zocampus.outbox`) and
 // resent with their first Idempotency-Key until the server accepts or refuses them for good. The rules (filter by
 // person and school, 7-day expiry, what counts as sent or refused) are shared with the web: shared/outbox.ts.
-// Admissions visits ride the same outbox with no expiry (src/data/staff/visitOutbox.ts sends them).
+// Admissions visits ride the same outbox with no expiry (src/data/staff/visitOutbox.ts sends them), and so do the
+// hostel warden's night roll calls (src/data/staff/rollcallOutbox.ts): a refused one (closed at 6 am, corrected by the
+// office, no longer the warden) leaves the queue as failed, with its reason, and each boarder's outcome is recorded.
 //
 // It flushes when the app starts, when it comes back to the foreground, every 30 s while anything waits, and after
 // any signed-in call the server answered (the connection is back). Only the signed-in person's own items are sent,
@@ -25,6 +27,7 @@ import { queryClient } from '../../api/queryClient'
 import { usePrefs } from '../../store/prefs'
 import { attendanceApi, officeApi } from '../client'
 import { useMe } from '../me'
+import { recordRollcallOutcomes, resetRollcallOutcomesForTests, sendRollcallItem } from './rollcallOutbox'
 import { isVisitReady, resetVisitOutboxForTests, sendVisitItem } from './visitOutbox'
 
 export type { OutboxItem } from '@shared/outbox'
@@ -35,7 +38,7 @@ export const OUTBOX_RETRY_MS = 30_000
 /** A successful call starts a flush at most this often, so a busy screen doesn't resend on every answer. */
 const OK_TRIGGER_GAP_MS = 5_000
 
-const KINDS = new Set(['register', 'correction', 'checkIn', 'checkOut', 'visit'])
+const KINDS = new Set(['register', 'correction', 'checkIn', 'checkOut', 'visit', 'rollcall'])
 
 function isItem(value: unknown): value is OutboxItem {
   const v = value as Partial<OutboxItem> | null
@@ -85,6 +88,8 @@ export function sendOutboxItem(item: OutboxItem): Promise<unknown> {
       return officeApi.checkOut(item.target, item.idempotencyKey)
     case 'visit':
       return sendVisitItem(item)
+    case 'rollcall':
+      return sendRollcallItem(item)
   }
 }
 
@@ -149,6 +154,8 @@ export async function flushOutbox(): Promise<OutboxFlushResult | null> {
   if (!who) return null
   lastFlushAt = Date.now()
   const result = await outbox.flush(who)
+  // Before the pending list changes: a roll-call row never loses its "not sent" mark without its outcome in place.
+  recordRollcallOutcomes(result.outcomes)
   await refreshPending()
   if (reported.has(result)) return result
   reported.add(result)
@@ -243,6 +250,7 @@ export function resetOutboxForTests(): void {
   flushListeners.clear()
   useOutboxState.setState({ identity: null, pending: [], lastResult: null })
   resetVisitOutboxForTests()
+  resetRollcallOutcomesForTests()
 }
 
 /** Keeps the outbox's identity on the signed-in person (GET /v1/me and the saved session). */

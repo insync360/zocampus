@@ -12,6 +12,7 @@ const kn: Translation<typeof en> = {
   'nav.transport': 'ಸಾರಿಗೆ',
   'nav.library': 'ಗ್ರಂಥಾಲಯ',
   'nav.gate': 'ಗೇಟ್',
+  'nav.hostel': 'ವಸತಿ ನಿಲಯ',
   'nav.reports': 'ವರದಿಗಳು',
   'nav.home': 'ಮುಖಪುಟ',
   'nav.attendance': 'ಹಾಜರಾತಿ',
@@ -126,6 +127,7 @@ const kn: Translation<typeof en> = {
   // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
   'notice.studentLeaveApproved': '{date} ರಿಂದ ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ: {name}',
   'notice.studentLeaveDeclined': '{date} ರಿಂದ ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ: {name}',
+  'notice.hostelAbsent': '{date} ರಂದು ಹಾಸ್ಟೆಲ್ ಹಾಜರಾತಿಯಲ್ಲಿ ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: {firstName}',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',
@@ -175,6 +177,7 @@ const kn: Translation<typeof en> = {
   'role.front_office': 'ಫ್ರಂಟ್ ಆಫೀಸ್',
   'role.counsellor': 'ಸಲಹೆಗಾರರು',
   'role.sales_executive': 'ಸೇಲ್ಸ್ ಎಕ್ಸಿಕ್ಯೂಟಿವ್',
+  'role.warden': 'ವಾರ್ಡನ್',
   switchToRole: 'ಪಾತ್ರ ಬದಲಿಸಿ: {role}',
   roleSwitched: 'ಈಗಿನ ಪಾತ್ರ: {role}',
 

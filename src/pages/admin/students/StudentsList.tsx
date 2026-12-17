@@ -5,6 +5,8 @@ import { formatDate, formatNumber, parseISODate, resultCount } from '@/lib/forma
 import { fullName, getAllStudents, getGuardian, getSection, getLastRemarkDates, getNewStudentIds, getStudentsBelow75, routes, schoolSections, STUDENTS_BELOW_75, TODAY_ISO, type Guardian, type Student } from '@/mock'
 import { useLiveData } from '@/store'
 import { usePeopleCache } from '@/store/peopleCache'
+import { apiIdOf } from '@/data/people/read'
+import { useBoarderIds } from '@/pages/admin/hostel/HostelBedLine'
 import { LoadGate } from '@/data/LoadGate'
 import { useStudentsListLoader } from '@/data/people/loaders'
 import { useSchoolDashboardStatus, useStudentFiguresStatus } from '@/data/dashboards/loaders'
@@ -56,6 +58,8 @@ function StudentsListScreen() {
   const canMessage = useCan('communication.circulars.manage')
   // The people cache (an API session), which getAllStudents reads; the mock store otherwise.
   const people = usePeopleCache()
+  // Hostel (Task 9): the students in a bed now, when this school and role read Hostel.
+  const boarderIds = useBoarderIds()
   const allStudents = getAllStudents()
   const newStudentIds = getNewStudentIds()
   const navigate = useNavigate()
@@ -115,6 +119,7 @@ function StudentsListScreen() {
     { type: 'select', id: 'fee', label: 'Fees', options: (['paid', 'due', 'overdue'] as const).map((f) => ({ value: f, label: FEE_STATUS[f].label })) },
     { type: 'toggle', id: 'below75', label: 'Attendance below 75%' },
     { type: 'select', id: 'route', label: 'Transport', options: [...routes.map((r) => ({ value: r.id, label: `${r.name} · ${r.area}` })), { value: 'none', label: 'No transport' }] },
+    ...(boarderIds ? [{ type: 'toggle', id: 'boarders', label: 'Boarders' } as const] : []),
   ]
 
   function changeFilters(next: FilterValues) {
@@ -138,6 +143,7 @@ function StudentsListScreen() {
       (!filters.fee || (feeStatusKnown(r.student) && r.student.feeStatus === filters.fee)) &&
       (!filters.below75 || below75.has(r.student.id)) &&
       (!filters.route || (filters.route === 'none' ? !r.student.routeId : r.student.routeId === filters.route)) &&
+      (!filters.boarders || !boarderIds || boarderIds.has(apiIdOf(r.student.id) ?? r.student.id)) &&
       (!q || matches(r)),
   )
 

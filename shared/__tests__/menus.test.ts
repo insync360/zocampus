@@ -27,6 +27,16 @@ describe('menu roles', () => {
     expect(hasMenu('rep', 'accountant', { rep: { accountant: false } })).toBe(false)
   })
 
+  it('Hostel menus are the admin, front office, accountant and principal; never the warden (app only)', () => {
+    expect([...DEFAULT_MENU_ROLES.hos].sort()).toEqual(['accountant', 'admin', 'front_office', 'principal'])
+    expect(hasMenu('hos', 'front_office', {})).toBe(true)
+    expect(hasMenu('hos', 'counsellor', {})).toBe(false)
+    expect(hasMenu('hos', 'admin', { hos: { admin: true } })).toBe(true)
+    expect(hasMenu('hos', 'accountant', { hos: { accountant: true } })).toBe(true)
+    expect(hasMenu('hos', 'teacher', { hos: { teacher: true } })).toBe(false)
+    expect(hasMenu('hos', 'warden', { hos: { warden: true } })).toBe(false)
+  })
+
   it('give office pages only to roles that work across the school', () => {
     expect(menuGrantable('stu', 'accountant')).toBe(true)
     expect(menuGrantable('hr', 'principal')).toBe(true)

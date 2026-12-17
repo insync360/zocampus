@@ -54,7 +54,12 @@ export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount 
   return {
     studentId,
     heads: api.heads.map((h) => ({ name: h.name, amount: toRupees(h.amountPaise) })),
-    annualFee: toRupees(api.annualFeePaise + Math.max(0, api.openingBalancePaise)),
+    // The year's fee, a balance brought forward, and extra charges such as the hostel fee (each a due of its own).
+    annualFee: toRupees(
+      api.annualFeePaise +
+        Math.max(0, api.openingBalancePaise) +
+        api.instalments.reduce((s, i) => s + (i.kind === 'extra_charge' ? i.amountPaise : 0), 0),
+    ),
     paid: toRupees(api.paidPaise),
     due: toRupees(api.instalments.reduce((s, i) => s + i.remainingPaise, 0)),
     concessions: api.concessions.map((c) => ({ name: c.name, amount: toRupees(c.amountPaise) })),
@@ -63,6 +68,8 @@ export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount 
     credit: toRupees(api.advancePaise ?? 0),
     lateFees: toRupees(api.lateFeePaise ?? 0),
     payerOptions: api.guardians ?? [],
+    // Hostel (Task 7): the office's notes, which only school-wide readers get.
+    ...(api.notes?.length ? { notes: api.notes } : {}),
   }
 }
 
@@ -199,17 +206,21 @@ export function cachedFeeLedger(studentId: string): LedgerRow[] | undefined {
 
 /**
  * One line of the account's activity (the counter's Ledger list, the parent's refunds): a receipt or a payment made
- * before ZoCampus (`payment`), money handed back from a receipt, a late fee charged, or a concession taken off.
+ * before ZoCampus (`payment`), money handed back from a receipt, a late fee charged, a concession taken off, or an
+ * extra charge added (the hostel fee).
  */
 export type AccountActivity =
   | { kind: 'payment'; id: string; date: string; payment: Payment }
   | {
-      kind: 'refund' | 'late_fee' | 'concession'
+      kind: 'refund' | 'late_fee' | 'concession' | 'extra_charge'
       id: string
       date: string
       /** Refunds: the receipt the money was handed back from. */
       receiptNo?: string
-      /** What it is, after its kind: "Cash" (how a refund was handed back), "Term 3 (10 Oct)", "Merit (Term 3)". */
+      /**
+       * What it is, after its kind: "Cash" (how a refund was handed back), "Term 3 (10 Oct)", "Merit (Term 3)",
+       * "Hostel fee".
+       */
       detail: string
       /** Rupees, always positive: the kind says which way it goes. */
       amount: number
@@ -217,8 +228,8 @@ export type AccountActivity =
 
 /**
  * An API account's activity, newest first: every payment (cancelled receipts included, marked), and from the ledger
- * every refund, late fee and concession that stands (one that was reversed is gone, like its reversal). The fee
- * charges themselves are the instalments above the list.
+ * every refund, late fee, concession and extra charge that stands (one that was reversed is gone, like its reversal).
+ * The fee charges themselves are the instalments above the list.
  */
 export function accountActivityOf(api: ApiFeeAccount, payments: readonly Payment[]): AccountActivity[] {
   const gone = new Set<string>()
@@ -231,10 +242,14 @@ export function accountActivityOf(api: ApiFeeAccount, payments: readonly Payment
   }))
   for (const e of api.ledger) {
     if (gone.has(e.id)) continue
-    if (e.type !== 'refund' && e.type !== 'late_fee' && e.type !== 'concession') continue
-    // "Refund of AY26-0336 · Cash", "Late fee · Term 3 (10 Oct)", "Merit scholarship (Term 3)".
+    if (e.type !== 'refund' && e.type !== 'late_fee' && e.type !== 'concession' && e.type !== 'extra_charge') continue
+    // "Refund of AY26-0336 · Cash", "Late fee · Term 3 (10 Oct)", "Merit scholarship (Term 3)", "Hostel fee".
     const detail =
-      e.type === 'concession' ? e.description : e.description.includes(' · ') ? e.description.split(' · ').slice(1).join(' · ') : ''
+      e.type === 'concession' || e.type === 'extra_charge'
+        ? e.description
+        : e.description.includes(' · ')
+          ? e.description.split(' · ').slice(1).join(' · ')
+          : ''
     rows.push({
       at: `${e.effectiveOn}T${istTime(e.createdAt)}`,
       row: {

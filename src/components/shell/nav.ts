@@ -1,6 +1,7 @@
 import {
   Banknote,
   BookOpen,
+  BedDouble,
   Bus,
   CalendarCheck,
   CalendarClock,
@@ -75,6 +76,7 @@ const A = {
   transport: { label: 'Transport', labelKey: 'nav.transport', to: '/admin/transport', icon: Bus, module: 'ops' },
   library: { label: 'Library', labelKey: 'nav.library', to: '/admin/library', icon: Library, module: 'ops' },
   gate: { label: 'Gate', labelKey: 'nav.gate', to: '/admin/gate', icon: DoorOpen, module: 'ops' },
+  hostel: { label: 'Hostel', labelKey: 'nav.hostel', to: '/admin/hostel', icon: BedDouble, module: 'hos' },
   reports: { label: 'Reports', labelKey: 'nav.reports', to: '/admin/reports', icon: ChartColumn, module: 'rep' },
   settings: { label: 'Settings', to: '/admin/settings', icon: Settings },
   setup: { label: 'Setup wizard', to: '/admin/setup', icon: WandSparkles },
@@ -116,6 +118,7 @@ export const NAV: Record<AppRole, NavGroup[]> = {
         { label: 'Money', labelKey: 'nav.money', to: '/staff/money', icon: Wallet, module: 'fin' },
         // Owner, 8 Dec 2026: the principal sees Admissions by default (DEFAULT_MENU_ROLES.adm).
         A.admissions,
+        A.hostel,
         { label: 'Ask AI', labelKey: 'nav.askAi', to: '/staff/ask', icon: Sparkles, module: 'ai' },
       ],
     },
@@ -126,13 +129,13 @@ export const NAV: Record<AppRole, NavGroup[]> = {
     { label: 'Grow', items: [A.admissions] },
     { label: 'Run the day', items: [A.students, A.staff, A.attendance, A.timetable, A.academics, A.exams, A.communication] },
     { label: 'Money', items: [A.fees, A.payroll] },
-    { label: 'Operate', items: [A.transport, A.library, A.gate, A.reports] },
+    { label: 'Operate', items: [A.transport, A.library, A.gate, A.hostel, A.reports] },
     { bottom: true, items: [A.settings, A.setup] },
   ],
   accountant: [
     { label: 'Overview', items: [A.dashboard] },
     { label: 'Money', items: [A.fees, A.payroll] },
-    { label: 'Operate', items: [A.reports] },
+    { label: 'Operate', items: [A.hostel, A.reports] },
     { bottom: true, items: [A.settings] },
   ],
 }

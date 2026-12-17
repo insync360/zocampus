@@ -259,6 +259,33 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
           JOIN route_fees rf ON rf.school_id = sr.school_id AND rf.id = sr.route_fee_id
          WHERE sr.student_id = ANY(${students}::uuid[]) ORDER BY sr.student_id, y.label`,
   )
+  // Hostel stays (Hostel, Task 5): which bed, from when until when.
+  await file(
+    'hostel-stays.csv',
+    ['student_id', 'building', 'floor', 'room', 'bed', 'from', 'to', 'end_reason'],
+    sql`SELECT a.student_id, bl.name AS building, f.name AS floor, r.number AS room, b.label AS bed,
+               a.from_date::text AS "from", a.to_date::text AS "to", a.end_reason
+          FROM hostel_allotments a
+          JOIN hostel_beds b ON b.school_id = a.school_id AND b.id = a.bed_id
+          JOIN hostel_rooms r ON r.school_id = b.school_id AND r.id = b.room_id
+          JOIN hostel_floors f ON f.school_id = r.school_id AND f.id = r.floor_id
+          JOIN hostel_buildings bl ON bl.school_id = f.school_id AND bl.id = f.building_id
+         WHERE a.student_id = ANY(${students}::uuid[]) ORDER BY a.student_id, a.from_date, a.created_at`,
+  )
+  // The hostel night roll call (Task 10): each night's mark and its note ("Away with permission"), and the reason for
+  // any correction the office made to it.
+  await file(
+    'hostel-roll-call.csv',
+    ['student_id', 'night', 'building', 'mark', 'note', 'corrected_reason'],
+    sql`SELECT m.student_id, rc.night::text AS night, bl.name AS building, m.mark, m.note,
+               (SELECT string_agg(c.reason, '; ' ORDER BY c.corrected_at) FROM hostel_rollcall_corrections c
+                 WHERE c.school_id = m.school_id AND c.rollcall_id = m.rollcall_id
+                   AND c.student_id = m.student_id) AS corrected_reason
+          FROM hostel_rollcall_marks m
+          JOIN hostel_rollcalls rc ON rc.school_id = m.school_id AND rc.id = m.rollcall_id
+          JOIN hostel_buildings bl ON bl.school_id = rc.school_id AND bl.id = rc.building_id
+         WHERE m.student_id = ANY(${students}::uuid[]) ORDER BY m.student_id, rc.night, bl.name`,
+  )
   // The asking guardian's own conversations with the school. A child has one conversation with each teacher, which
   // both parents can write in: the teacher's messages are the family's, the other parent's own messages are theirs.
   await file(

@@ -23,6 +23,7 @@ const te: Translation<typeof en> = {
   'home.title': '{name} రోజు',
   'home.details': '{name} వివరాలు',
   'home.house': '{house} హౌస్',
+  'home.hostel': 'హాస్టల్: {building}, గది {room}, మంచం {bed}',
   'home.classTeacher': 'క్లాస్ టీచర్',
   'home.message': 'సందేశం',
   'home.tile.thisTerm': 'ఈ టర్మ్',

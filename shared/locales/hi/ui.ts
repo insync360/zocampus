@@ -15,6 +15,7 @@ const hi: Translation<typeof en> = {
   'module.hr': 'HR और वेतन',
   'module.com': 'संचार',
   'module.ops': 'संचालन',
+  'module.hos': 'छात्रावास',
   'module.rep': 'रिपोर्ट',
   'module.ai': 'AI कोपायलट',
 

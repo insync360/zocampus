@@ -57,6 +57,8 @@ import { validateOpeningBalanceRows, type OpeningBalanceRecord } from '@shared/o
 import { commitOpeningBalances, openingBalanceContext } from './opening-balances'
 import { validatePastMarksRows, type PastMarksRecord } from '@shared/past-marks-rules'
 import { commitPastMarks, pastMarksContext } from './past-marks'
+import { validateBoarderRows, type BoarderRecord } from '@shared/boarders-import-rules'
+import { boarderContext, commitBoarders, lockBoarderRows } from './boarders'
 import { readSheet, SheetError, type Sheet } from './sheet'
 import { commitStaff, staffContext } from './staff'
 import { commitStudents, studentContext } from './students'
@@ -153,6 +155,37 @@ export const KINDS: Record<ImportKind, KindHandler> = {
       return {
         results: validatePastMarksRows(rows, ctx),
         write: (results, options) => commitPastMarks(scope, results as ImportRowResult<PastMarksRecord>[], options),
+      }
+    },
+  },
+  // Hostel Task 8: the boarders already in the hostel, allotted without a fee (src/imports/boarders.ts).
+  boarders: {
+    series: 'hostel.boarders',
+    async check(scope, today, rows, batch) {
+      const ctx = await boarderContext(scope)
+      return {
+        results: validateBoarderRows(rows, ctx),
+        write: async (results, options) => {
+          if (!batch.committedBy) throw new Error('a boarders commit without its committer')
+          const mine = results as ImportRowResult<BoarderRecord>[]
+          // Lock the beds and students (the hostel's order), then check the rows again against what is there now.
+          await lockBoarderRows(scope, mine)
+          const cells = new Map(rows.map((r) => [r.rowNo, r]))
+          const again = validateBoarderRows(
+            mine.map((r) => cells.get(r.rowNo)!),
+            await boarderContext(scope),
+          )
+          if (again.some((r) => r.status !== 'new')) {
+            throw new StaleBatchError('Beds or boarders changed since the check. Check the file again.')
+          }
+          return commitBoarders(scope, mine, {
+            ...options,
+            batchId: batch.id,
+            committedBy: batch.committedBy,
+            audit: { actorId: batch.committedBy },
+            today,
+          })
+        },
       }
     },
   },

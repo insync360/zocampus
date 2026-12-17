@@ -23,6 +23,7 @@ export default {
   'home.title': "{name}'s day",
   'home.details': "{name}'s details",
   'home.house': '{house} house',
+  'home.hostel': 'Hostel: {building}, room {room}, bed {bed}',
   'home.classTeacher': 'Class teacher',
   'home.message': 'Message',
   'home.tile.thisTerm': 'This term',

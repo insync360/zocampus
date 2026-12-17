@@ -421,6 +421,7 @@ describe('resetting a sandbox', () => {
       'concession_decisions',
       'concession_requests',
       'late_fee_rules',
+      'fee_account_notes', // the office's notes on accounts (0052, Hostel Task 7)
       'fee_reminders', // reminders (0025): they name the accounts and instalments
       'fee_reminder_runs',
       'fee_receipt_cancellations', // the counter (0019): what the ledger names, before the accounts
@@ -451,6 +452,17 @@ describe('resetting a sandbox', () => {
       'admission_visits', // Phase 4: leads and visits name the staff and students the reset deletes
       'admission_lead_notes',
       'admission_leads',
+      'hostel_rollcall_corrections', // Hostel (0053): the night roll call names buildings, students and staff
+      'hostel_rollcall_marks',
+      'hostel_rollcall_submissions',
+      'hostel_rollcalls',
+      'hostel_allotments', // Hostel (0052): allotments name the students and beds the reset deletes
+      'hostel_wardens', // Hostel (0051): a warden names the staff the reset deletes; beds, rooms, floors, buildings
+      'hostel_beds',
+      'hostel_rooms',
+      'hostel_fee_categories', // Hostel (0052, Task 7): the categories the rooms named
+      'hostel_floors',
+      'hostel_buildings',
       'circular_recipients', // circulars name the guardians and staff the reset deletes (Prompt 22)
       'circulars',
       'homework_done', // homework's reads and ticks name the students and guardians the reset deletes (Prompt 24)

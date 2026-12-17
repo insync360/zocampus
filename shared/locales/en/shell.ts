@@ -12,6 +12,7 @@ export default {
   'nav.transport': 'Transport',
   'nav.library': 'Library',
   'nav.gate': 'Gate',
+  'nav.hostel': 'Hostel',
   'nav.reports': 'Reports',
   'nav.home': 'Home',
   'nav.attendance': 'Attendance',
@@ -130,6 +131,7 @@ export default {
   // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
   'notice.studentLeaveApproved': 'Leave for {name} from {date} was approved',
   'notice.studentLeaveDeclined': 'Leave for {name} from {date} was not approved',
+  'notice.hostelAbsent': '{firstName} was marked absent at the hostel roll call on {date}',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',
@@ -181,6 +183,7 @@ export default {
   'role.front_office': 'Front office',
   'role.counsellor': 'Counsellor',
   'role.sales_executive': 'Sales executive',
+  'role.warden': 'Warden',
   switchToRole: 'Switch to {role}',
   roleSwitched: 'Now working as: {role}',
 

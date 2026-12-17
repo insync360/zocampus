@@ -17,6 +17,7 @@ import { holidayDates } from '../../src/data/calendar'
 import { useChildren, useSelectedChild, type Child } from '../../src/data/children'
 import {
   useFeeAccount,
+  useHostelLine,
   useLatestHomework,
   useLatestMarks,
   useLatestUnreadCircular,
@@ -89,6 +90,7 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
   const circular = useLatestUnreadCircular(child.id)
   const week = useWeekCalendar(child.id, today)
   const marks = useLatestMarks(child.id)
+  const hostel = useHostelLine(child.id).data
 
   // The oldest answer on screen: what "Updated" tells a parent reading the saved copy offline.
   const stamps = [days, leaves, fees, homework, circular, week, marks].map((q) => q.dataUpdatedAt).filter((n) => n > 0)
@@ -109,6 +111,11 @@ function HomeBody({ child, today }: { child: Child; today: string }) {
   return (
     <View style={styles.stack}>
       <PUpdatedAt at={updatedAt} />
+      {hostel ? (
+        <PText variant="body" tone="variant">
+          {t('home.hostel', { building: hostel.buildingName, room: hostel.roomNumber, bed: hostel.bedLabel })}
+        </PText>
+      ) : null}
       <HomeAttendanceCard
         status={loadStatus(days.status === 'success' ? leaves.status : days.status)}
         error={days.error ?? leaves.error}

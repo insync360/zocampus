@@ -14,6 +14,7 @@ import { useCan } from '@/lib/permissions'
 import { useStudentLifecycle } from '@/data/lifecycle/loaders'
 import { feesToday } from '@/data/fees/counter-read'
 import { certificateForLeaving, currentEnrolment, STATUS_LABEL, STATUS_VARIANT } from '@/data/lifecycle/read'
+import { HostelBedLine } from '@/pages/admin/hostel/HostelBedLine'
 import { Avatar, EmptyState, PageHeader, SidePanel, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -130,6 +131,7 @@ function StudentProfileScreen({ id }: { id: string }) {
               </div>
             ))}
           </dl>
+          {fromApi && <HostelBedLine studentId={student.id} />}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" className="bg-paper" onClick={() => setMessageOpen(true)}>

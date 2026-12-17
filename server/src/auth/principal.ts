@@ -25,6 +25,7 @@ import { withSchool } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
 import { loadRolePermissions } from '../permissions/store'
+import { hostelBuildingIdsOf } from '../hostel/wardens'
 import { findUserById } from './users'
 
 /** The request's principal (401 without a signed-in school session). Loaded on first use, then reused. */
@@ -87,6 +88,8 @@ export async function principalOf(c: Context<AppEnv>): Promise<Principal> {
               .where(and(eq(guardians.phone, phone), sql`${students.status} = 'active'`))
           ).map((r) => r.id)
         : []
+    // Hostel: the buildings the person is listed as warden of (a grant of its own, whatever their role; never a parent's).
+    const hostelBuildingIds = staffId && role !== 'parent' ? await hostelBuildingIdsOf(scope, staffId) : []
     const table = isMatrixRole(role) ? await loadRolePermissions(scope, role) : { modules: {}, fields: {} }
     const p: Principal = {
       userId: session.userId,
@@ -99,6 +102,7 @@ export async function principalOf(c: Context<AppEnv>): Promise<Principal> {
       fields: table.fields,
       // Admissions field visits (Phase 4): the staff profile's "Admissions visits" switch (can() reads it).
       admissionsField: me?.admissionsField ?? false,
+      hostelBuildingIds,
     }
     return p
   })
@@ -119,7 +123,12 @@ export function myPermissions(p: Principal): MyPermissions {
     // A support view holds only what can() gives it: the read-only settings, never a fixed action of the role its
     // screens are drawn as.
     actions: (Object.keys(FIXED_ACTIONS) as FixedAction[]).filter((a) =>
-      p.support ? can(p, a) : holdsFixedAction(p, a),
+      p.support ? can(p, a) : holdsFixedAction(p, a) && !idleWarden(p, a),
     ),
   }
+}
+
+/** A warden (scope own_hostel) listed against no building can take no hostel action yet: /me says so. */
+function idleWarden(p: Principal, action: FixedAction): boolean {
+  return p.scope === 'own_hostel' && action.startsWith('hostel.') && (p.hostelBuildingIds?.length ?? 0) === 0
 }

@@ -149,7 +149,16 @@ export const ledgerEntries = pgTable('ledger_entries', {
   reversesEntryId: uuid('reverses_entry_id'),
   reversedAmountPaise: paise('reversed_amount_paise'),
   reversedEntryType: text('reversed_entry_type', {
-    enum: ['charge', 'concession', 'opening_balance', 'imported_payment', 'payment', 'late_fee', 'refund'],
+    enum: [
+      'charge',
+      'concession',
+      'opening_balance',
+      'imported_payment',
+      'payment',
+      'late_fee',
+      'refund',
+      'extra_charge',
+    ],
   }),
   reason: text('reason'),
   importBatchId: uuid('import_batch_id'),
@@ -162,9 +171,26 @@ export const ledgerEntries = pgTable('ledger_entries', {
   lateFeePeriod: date('late_fee_period'),
   /** Refunds (0022): the approved refund (of the same account). */
   refundId: uuid('refund_id'),
+  /** Extra charges (0052): the day it falls due. */
+  dueOn: date('due_on'),
+  /** Extra charges, and the payment entries that pay them (0052): what it is for ("Hostel fee"). */
+  chargeName: text('charge_name'),
+  /** Extra charges (0052): the hostel allotment it is the fee of (one charge per allotment). */
+  hostelAllotmentId: uuid('hostel_allotment_id'),
   createdBy: uuid('created_by'),
   createdByName: text('created_by_name').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+/** The office's notes on an account (0052, Task 7): append-only, never shown to the family. */
+export const feeAccountNotes = pgTable('fee_account_notes', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  body: text('body').notNull(),
+  createdBy: uuid('created_by'),
+  createdByName: text('created_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull(),
 })
 
 // ── The counter (migration 0019, Prompt 17): append-only like the ledger; a change of state is a new row ────────────
@@ -372,7 +398,7 @@ export const feeReminders = pgTable('fee_reminders', {
   schoolId: uuid('school_id').notNull(),
   runId: uuid('run_id').notNull(),
   accountId: uuid('account_id').notNull(),
-  /** The instalment's id, or 'brought_forward' or 'refund' (shared/fee-reports.ts dueKeyOf). */
+  /** The instalment's id, 'brought_forward', 'refund', or an extra charge's entry id (shared/fee-reports.ts dueKeyOf). */
   dueKey: text('due_key').notNull(),
   instalmentId: uuid('instalment_id'),
   sentOn: date('sent_on').notNull(),
@@ -389,6 +415,7 @@ export const feesSchema = {
   oneTimeHeads,
   concessionRules,
   feeAccounts,
+  feeAccountNotes,
   ledgerEntries,
   feePayments,
   feeReceipts,

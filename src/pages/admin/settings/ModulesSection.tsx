@@ -23,6 +23,7 @@ const DESCRIPTION: Record<ModuleKey, string> = {
   hr: 'Staff records, leave, payroll and statutory filings.',
   com: 'Circulars, messages, PTMs and the parent inbox.',
   ops: 'Transport, library and the gate.',
+  hos: 'Hostel layout, bed allotment, fees and the warden\'s night roll call.',
   rep: 'The report library and compliance filings.',
   ai: 'Ask AI, for the principal.',
 }
@@ -37,6 +38,7 @@ const ROLE_LABEL: Record<SchoolRole, string> = {
   staff: 'Non-teaching',
   parent: 'Parent',
   sales_executive: 'Sales executive',
+  warden: 'Warden',
 }
 
 /**

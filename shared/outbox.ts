@@ -141,7 +141,7 @@ async function drainUntilKept<I, R>(
   return items.length
 }
 
-export type OutboxKind = 'register' | 'correction' | 'checkIn' | 'checkOut' | 'visit'
+export type OutboxKind = 'register' | 'correction' | 'checkIn' | 'checkOut' | 'visit' | 'rollcall'
 
 export interface OutboxItem {
   /** Unique per item; the same id enqueued again replaces the waiting one. Usually the idempotency key. */
@@ -161,7 +161,8 @@ export interface OutboxItem {
   body: unknown
   /**
    * What the write is aimed at, for `send` and for screens showing it as waiting: a register's
-   * "sectionId:date:period|morning", a correction's register id, check-in / check-out's date (YYYY-MM-DD).
+   * "sectionId:date:period|morning", a correction's register id, check-in / check-out's date (YYYY-MM-DD), a hostel
+   * roll call's "buildingId:night".
    */
   target: string
   /** When it was saved (ms since the epoch). */

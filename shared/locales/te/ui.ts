@@ -15,6 +15,7 @@ const te: Translation<typeof en> = {
   'module.hr': 'HR & జీతాలు',
   'module.com': 'సమాచారం',
   'module.ops': 'కార్యకలాపాలు',
+  'module.hos': 'వసతి గృహం',
   'module.rep': 'నివేదికలు',
   'module.ai': 'AI కోపైలట్',
 

@@ -298,13 +298,13 @@ function ParentFees({
 
           <SectionCard title={t('fees.instalments')} aside={t('fees.paidCount', { paid: paidCount, total: planInstalments.length })}>
             <ul className="divide-y divide-line">
-              {account.instalments.map((inst) => {
+              {account.instalments.map((inst, index) => {
                 const remaining = instalmentRemaining(inst)
                 const paid = remaining === 0
                 const partPaid = !paid && (inst.paidAmount ?? 0) > 0
                 const pill = paid ? undefined : duePill(inst)
                 return (
-                  <li key={inst.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+                  <li key={`${index}-${inst.name}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
                     <span
                       className={cn(
                         'flex size-10 shrink-0 items-center justify-center rounded-full',

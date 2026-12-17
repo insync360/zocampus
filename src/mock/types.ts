@@ -302,6 +302,8 @@ export interface FeeAccount {
   lateFees?: number
   /** The student's guardians, for "Paid by" at the counter. */
   payerOptions?: { id: string; name: string; relation: string | null }[]
+  /** The office's notes on the account, oldest first (Hostel: "Moved to a cheaper room …"). Never on parent screens. */
+  notes?: { body: string; createdAt: string; createdByName: string }[]
 }
 
 export type Channel = 'push' | 'whatsapp' | 'sms'
@@ -1304,7 +1306,7 @@ export interface SchoolProfile extends School {
 }
 
 /** Staff login roles. Parents sign in through the parent app, not from Settings → Users. */
-export type LoginRole = Exclude<PermissionRole, 'parent'> | 'staff' | 'sales_executive'
+export type LoginRole = Exclude<PermissionRole, 'parent'> | 'staff' | 'sales_executive' | 'warden'
 
 export interface UserLogin {
   id: string

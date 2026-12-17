@@ -73,6 +73,8 @@ export const MESSAGE_PURPOSES = [
   'admissions_assigned',
   // Launch fix: a child's leave request decided by the class teacher, pushed to the family (migration 0047).
   'student_leave',
+  // Hostel: a boarder marked absent at the night roll call, pushed to the family (migration 0053).
+  'hostel_absent',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

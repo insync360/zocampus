@@ -101,9 +101,11 @@ export async function readDues(
       concession_rule_id: string | null
       payment_id: string | null
       refund_id: string | null
+      due_on: string | null
+      charge_name: string | null
     }>(sql`
       SELECT id, account_id, entry_type, amount_paise, instalment_id, effective_on::text AS effective_on,
-             reverses_entry_id, concession_rule_id, payment_id, refund_id
+             reverses_entry_id, concession_rule_id, payment_id, refund_id, due_on::text AS due_on, charge_name
         FROM ledger_entries
        WHERE account_id = ANY(${sql.param(ids)}::uuid[])
        ORDER BY account_id, entry_no`)
@@ -123,6 +125,8 @@ export async function readDues(
         ruleId: e.concession_rule_id,
         paymentId: e.payment_id,
         refundsPaymentId: e.refund_id ? (refunds.get(e.refund_id) ?? null) : null,
+        dueOn: e.due_on,
+        chargeName: e.charge_name,
       })
       byAccount.set(e.account_id, list)
     }

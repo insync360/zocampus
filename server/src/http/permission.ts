@@ -72,8 +72,13 @@ export function permission(access: RouteAccess, options: PermissionOptions = {})
         throw new AppError('unauthorized', 'Sign in to continue.')
       }
       if (access !== 'signed_in') {
-        const principal = await authorize(c, access)
-        if (principal.scope !== 'school') {
+        const principal = await principalOf(c)
+        // A hostel action someone holds only on their own buildings (a warden, or staff listed as one) is answered on a
+        // building, never on its own: the route must check it on the record (or take its list scope).
+        const allowed = can(principal, access)
+        const onOwnBuildings = !allowed && ownBuildingsFor(principal, access).length > 0
+        if (!allowed && !onOwnBuildings) throw forbidden()
+        if (principal.scope !== 'school' || onOwnBuildings) {
           if (options.scope === 'school-only') throw forbidden()
           scoped = true
           c.set('scopeRequired', access)
@@ -172,16 +177,36 @@ export async function authorize(c: Context<AppEnv>, action: Action, record?: Per
   return principal
 }
 
-/** What a list endpoint must filter by: everything, or the principal's own sections, children or staff record. */
+/**
+ * What a list endpoint must filter by: everything, or the principal's own sections, children, staff record or hostel
+ * buildings.
+ */
 export type ListScope =
-  { all: true } | { sectionIds: readonly string[] } | { childIds: readonly string[] } | { staffId: string | null }
+  | { all: true }
+  | { sectionIds: readonly string[] }
+  | { childIds: readonly string[] }
+  | { staffId: string | null }
+  | { buildingIds: readonly string[] }
+
+/** The buildings on which the principal may take this action (a warden's, or staff listed as one). */
+function ownBuildingsFor(principal: Principal, action: Action): readonly string[] {
+  if (!action.startsWith('hostel.')) return []
+  return (principal.hostelBuildingIds ?? []).filter((buildingId) => can(principal, action, { buildingId }))
+}
 
 /**
  * For list endpoints: 403 unless the role may do this at all, then the scope the route must filter its query by. It
  * counts as the scope check for this action, so the route can't pass one by inventing a record.
  */
 export async function authorizeList(c: Context<AppEnv>, action: Action): Promise<ListScope> {
-  const principal = await authorize(c, action)
+  const principal = await principalOf(c)
+  // A hostel action held only on the person's own buildings: the list is those buildings, whatever their role's scope.
+  if (!can(principal, action)) {
+    const buildingIds = ownBuildingsFor(principal, action)
+    if (buildingIds.length === 0) throw forbidden()
+    c.set('scopeChecked', action)
+    return { buildingIds }
+  }
   c.set('scopeChecked', action)
   switch (principal.scope) {
     case 'school':
@@ -190,6 +215,11 @@ export async function authorizeList(c: Context<AppEnv>, action: Action): Promise
       return { sectionIds: principal.sectionIds }
     case 'own_children':
       return { childIds: principal.childIds }
+    case 'own_hostel':
+      // The warden role: hostel lists are their buildings; anything else (leave, payslips) their own staff record.
+      return action.startsWith('hostel.')
+        ? { buildingIds: ownBuildingsFor(principal, action) }
+        : { staffId: principal.staffId }
     default:
       return { staffId: principal.staffId }
   }

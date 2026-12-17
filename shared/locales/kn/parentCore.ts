@@ -21,6 +21,7 @@ const kn: Translation<typeof en> = {
   'home.title': '{name} ಅವರ ದಿನ',
   'home.details': '{name} ಅವರ ವಿವರಗಳು',
   'home.house': '{house} ಹೌಸ್',
+  'home.hostel': 'ವಸತಿ ನಿಲಯ: {building}, ಕೊಠಡಿ {room}, ಹಾಸಿಗೆ {bed}',
   'home.classTeacher': 'ತರಗತಿ ಶಿಕ್ಷಕರು',
   'home.message': 'ಸಂದೇಶ ಕಳುಹಿಸಿ',
   'home.tile.thisTerm': 'ಈ ಟರ್ಮ್‌ನಲ್ಲಿ',

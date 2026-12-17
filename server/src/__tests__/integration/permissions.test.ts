@@ -15,6 +15,7 @@ import { withSchool, type SchoolActor } from '../../db/school-scope'
 import { authorize, authorizeList, permission, withSchoolFor } from '../../http/permission'
 import { SECTION_FIELDS, STAFF_FIELDS } from '../../routes/people'
 import { seedSchoolUsers } from '../../db/seed/users'
+import { defaultRows } from '../../permissions/defaults'
 import { applyPermissionChanges } from '../../permissions/store'
 import { pgCode } from './leak/leak-checks'
 import { Browser, createAuthHarness, type Harness } from './auth-harness'
@@ -267,7 +268,8 @@ describe('the database checks who changes permissions too (RESTRICTIVE policies)
     const { rows } = await h.db.pool.query(`SELECT count(*)::int AS n FROM role_permissions WHERE school_id = $1`, [
       h.c.id,
     ])
-    expect(rows[0].n).toBe(180) // written by loadSchool through withPlatform
+    // Written by loadSchool through withPlatform: every default cell (198 with Hostel's, migration 0051).
+    expect(rows[0].n).toBe(defaultRows(h.c.id).roles.length)
   })
 
   it('an admin of school A, acting as admin, still can’t reach school B’s table (the school policy, not just the actor)', async () => {

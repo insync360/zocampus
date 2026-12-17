@@ -12,6 +12,7 @@ const te: Translation<typeof en> = {
   'nav.transport': 'రవాణా',
   'nav.library': 'లైబ్రరీ',
   'nav.gate': 'గేట్',
+  'nav.hostel': 'వసతి గృహం',
   'nav.reports': 'నివేదికలు',
   'nav.home': 'హోమ్',
   'nav.attendance': 'హాజరు',
@@ -132,6 +133,7 @@ const te: Translation<typeof en> = {
   // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
   'notice.studentLeaveApproved': '{date} నుండి సెలవు ఆమోదించబడింది: {name}',
   'notice.studentLeaveDeclined': '{date} నుండి సెలవు ఆమోదించబడలేదు: {name}',
+  'notice.hostelAbsent': '{date} న హాస్టల్ హాజరులో గైర్హాజరుగా నమోదు చేయబడింది: {firstName}',
 
   language: 'భాష',
   languageSet: 'భాష మార్చబడింది: {language}',
@@ -184,6 +186,7 @@ const te: Translation<typeof en> = {
   'role.front_office': 'ఫ్రంట్ ఆఫీస్',
   'role.counsellor': 'కౌన్సెలర్',
   'role.sales_executive': 'సేల్స్ ఎగ్జిక్యూటివ్',
+  'role.warden': 'వార్డెన్',
   switchToRole: 'పాత్ర మార్చండి: {role}',
   roleSwitched: 'ప్రస్తుత పాత్ర: {role}',
 
