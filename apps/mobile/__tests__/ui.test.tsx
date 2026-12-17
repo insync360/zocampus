@@ -26,6 +26,7 @@ describe('theme', () => {
       academics: { color: '#6D28D9', tint: '#F5F3FF' },
       finance: { color: '#047857', tint: '#ECFDF5' },
       hr: { color: '#C2410C', tint: '#FFF7ED' },
+      hostel: { color: '#4D7C0F', tint: '#F7FEE7' },
       communication: { color: '#BE123C', tint: '#FFF1F2' },
       operations: { color: '#4D7C0F', tint: '#F7FEE7' },
       reports: { color: '#475569', tint: '#F8FAFC' },
@@ -35,6 +36,7 @@ describe('theme', () => {
       principal: '#4338CA',
       teacher: '#0F766E',
       staff: '#0F766E',
+      warden: '#0F766E',
       sales_executive: '#0F766E',
       parent: '#BE123C',
     })
