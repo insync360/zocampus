@@ -4,9 +4,9 @@
 //
 // WHAT GOES: everything ZoCampus holds about the student that the PRD does not make permanent. The health record,
 // documents and their files, attendance marks, leave requests, homework ticks, messages and queries, PTM bookings,
-// hostel stays, remarks, last year's imported marks, marks still being entered, consent answers, earlier privacy
-// requests and exports, the import spreadsheets the student came in on, and the links to guardians. A guardian with no
-// other child here goes too, with their sign-in.
+// hostel stays and roll-call marks, remarks, last year's imported marks, marks still being entered, consent answers,
+// earlier privacy requests and exports, the import spreadsheets the student came in on, and the links to guardians. A
+// guardian with no other child here goes too, with their sign-in.
 //
 // WHAT STAYS, and why (shared/privacy.ts ERASURE_KEPT): fee records, exam results on submitted papers and published
 // report cards, the audit log. ZoCampus can't delete these at a real school at all: database triggers refuse, and
@@ -109,6 +109,18 @@ function steps(studentId: string) {
       where: sql`hostel_allotments WHERE student_id = ${s} AND NOT EXISTS (
         SELECT 1 FROM ledger_entries l
          WHERE l.school_id = hostel_allotments.school_id AND l.hostel_allotment_id = hostel_allotments.id)`,
+    },
+    {
+      // The hostel night roll call (migration 0053): the student's marks and the admin's corrections of them. The
+      // roll call itself is the building's and stays. Deleted only by an erasure naming the student (as above).
+      key: 'hostel_rollcall_corrections',
+      label: 'Hostel roll-call corrections',
+      where: sql`hostel_rollcall_corrections WHERE student_id = ${s}`,
+    },
+    {
+      key: 'hostel_rollcall_marks',
+      label: 'Hostel roll-call marks',
+      where: sql`hostel_rollcall_marks WHERE student_id = ${s}`,
     },
     { key: 'student_guardians', label: 'Links to guardians', where: sql`student_guardians WHERE student_id = ${s}` },
   ] as const

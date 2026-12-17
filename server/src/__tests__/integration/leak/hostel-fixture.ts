@@ -3,7 +3,7 @@
 // one building with a floor, a room on it, a bed in the room, one of the school's staff listed as the building's
 // warden, and the school's first student in the bed, so the leak checks have rows in both schools to try to reach.
 // Task 7: a hostel fee category for the school's current year (the room names it), and a note on one of the school's
-// fee accounts when it has any.
+// fee accounts when it has any. Task 10 (0053): a night roll call with a mark, a correction and a phone's submission.
 import type pg from 'pg'
 import { uuidv7 } from '../../../lib/uuid'
 
@@ -59,5 +59,29 @@ export async function loadHostelFixture(admin: pg.Pool, schoolId: string): Promi
     `INSERT INTO hostel_allotments (id, school_id, student_id, bed_id, from_date, created_at)
      VALUES ($1, $2, $3, $4, '2026-06-01', now())`,
     [uuidv7(), schoolId, students[0]!.id, bedId],
+  )
+  // Task 10: a submitted night roll call with the boarder's mark, an office correction of it, and the phone's write.
+  const rollcallId = uuidv7()
+  await admin.query(
+    `INSERT INTO hostel_rollcalls (id, school_id, building_id, night, status, submitted_by_name, submitted_at, created_at,
+                                   updated_at)
+     VALUES ($1, $2, $3, '2026-06-02', 'submitted', 'Leak warden', now(), now(), now())`,
+    [rollcallId, schoolId, buildingId],
+  )
+  await admin.query(
+    `INSERT INTO hostel_rollcall_marks (school_id, rollcall_id, student_id, mark, note, marked_at)
+     VALUES ($1, $2, $3, 'away_permitted', 'Weekend at home', now())`,
+    [schoolId, rollcallId, students[0]!.id],
+  )
+  await admin.query(
+    `INSERT INTO hostel_rollcall_corrections (id, school_id, rollcall_id, student_id, before_mark, after_mark,
+                                              after_note, reason, corrected_by_name, corrected_at)
+     VALUES ($1, $2, $3, $4, 'absent', 'away_permitted', 'Weekend at home', 'Leak correction', 'Leak admin', now())`,
+    [uuidv7(), schoolId, rollcallId, students[0]!.id],
+  )
+  await admin.query(
+    `INSERT INTO hostel_rollcall_submissions (school_id, client_id, rollcall_id, received_at)
+     VALUES ($1, $2, $3, now())`,
+    [schoolId, uuidv7(), rollcallId],
   )
 }

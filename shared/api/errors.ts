@@ -82,6 +82,11 @@ export type ApiErrorCode =
   | 'student_not_enrolled'
   // The hostel fee (HOSTEL_CHARGE_ERRORS in shared/hostel.ts).
   | 'reason_required'
+  // The night roll call (ROLLCALL_ERRORS in shared/hostel-rollcall.ts).
+  | 'rollcall_closed'
+  | 'rollcall_corrected'
+  | 'rollcall_not_open'
+  | 'note_required'
   | 'internal_error'
   | 'service_unavailable'
   | 'network_error'

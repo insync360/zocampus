@@ -452,6 +452,10 @@ describe('resetting a sandbox', () => {
       'admission_visits', // Phase 4: leads and visits name the staff and students the reset deletes
       'admission_lead_notes',
       'admission_leads',
+      'hostel_rollcall_corrections', // Hostel (0053): the night roll call names buildings, students and staff
+      'hostel_rollcall_marks',
+      'hostel_rollcall_submissions',
+      'hostel_rollcalls',
       'hostel_allotments', // Hostel (0052): allotments name the students and beds the reset deletes
       'hostel_wardens', // Hostel (0051): a warden names the staff the reset deletes; beds, rooms, floors, buildings
       'hostel_beds',

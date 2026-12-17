@@ -86,6 +86,11 @@ export const ERROR_STATUS = {
   gender_unknown: 409,
   bed_not_usable: 409,
   student_not_enrolled: 409,
+  // The night roll call (shared/hostel-rollcall.ts ROLLCALL_ERRORS): the warden's window is over, the admin corrected
+  // the night (a late sync can't change it), or the night hasn't started.
+  rollcall_closed: 409,
+  rollcall_corrected: 409,
+  rollcall_not_open: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
@@ -102,6 +107,8 @@ export const ERROR_STATUS = {
   code_undeliverable: 422,
   // The hostel fee: a charge other than the one offered (the room's category, or a move's difference) needs a reason.
   reason_required: 422,
+  // The night roll call: "Away with permission" needs a note.
+  note_required: 422,
   // A suspended or offboarded school is read-only for its people (Prompt 7).
   school_suspended: 423,
   rate_limited: 429,

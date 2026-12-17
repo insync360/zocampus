@@ -133,6 +133,7 @@ const te: Translation<typeof en> = {
   // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
   'notice.studentLeaveApproved': '{date} నుండి సెలవు ఆమోదించబడింది: {name}',
   'notice.studentLeaveDeclined': '{date} నుండి సెలవు ఆమోదించబడలేదు: {name}',
+  'notice.hostelAbsent': '{date} న హాస్టల్ హాజరులో గైర్హాజరుగా నమోదు చేయబడింది: {firstName}',
 
   language: 'భాష',
   languageSet: 'భాష మార్చబడింది: {language}',

@@ -127,6 +127,7 @@ const hi: Translation<typeof en> = {
   // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
   'notice.studentLeaveApproved': '{name} की {date} से छुट्टी स्वीकृत हो गई',
   'notice.studentLeaveDeclined': '{name} की {date} से छुट्टी स्वीकृत नहीं हुई',
+  'notice.hostelAbsent': '{firstName} को {date} की हॉस्टल हाज़िरी में अनुपस्थित दर्ज किया गया',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

@@ -1,4 +1,4 @@
-// Drizzle definitions of the hostel tables: the layout (migration 0051, Hostel step 1) and allotments (0052). The migration is the
+// Drizzle definitions of the hostel tables: the layout (migration 0051, Hostel step 1), allotments (0052) and the night roll call (0053). The migration is the
 // source of truth (constraints, RLS, grants); these must match its columns. School tables: only reachable through
 // withSchool.
 import { bigint, boolean, date, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
@@ -109,6 +109,65 @@ export const hostelFeeCategories = pgTable('hostel_fee_categories', {
   updatedAt: timestamptz('updated_at').notNull(),
 })
 
+/** One building's roll call for one night (migration 0053). Submitted stays submitted. */
+export const hostelRollcalls = pgTable('hostel_rollcalls', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  buildingId: uuid('building_id').notNull(),
+  night: date('night', { mode: 'string' }).notNull(),
+  status: text('status').$type<'open' | 'submitted'>().notNull().default('open'),
+  submittedBy: uuid('submitted_by'),
+  submittedByName: text('submitted_by_name'),
+  submittedAt: timestamptz('submitted_at'),
+  createdAt: timestamptz('created_at').notNull(),
+  updatedAt: timestamptz('updated_at').notNull(),
+})
+
+/** One boarder's mark on a roll call (0053). marked_at: when it was made (an offline phone's recorded time). */
+export const hostelRollcallMarks = pgTable(
+  'hostel_rollcall_marks',
+  {
+    schoolId: uuid('school_id').notNull(),
+    rollcallId: uuid('rollcall_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    mark: text('mark').$type<'present' | 'absent' | 'on_leave' | 'away_permitted'>().notNull(),
+    note: text('note'),
+    markedBy: uuid('marked_by'),
+    markedAt: timestamptz('marked_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.schoolId, t.rollcallId, t.studentId] })],
+)
+
+/** The admin's change to one boarder's mark on a roll call, with a reason (0053). Append-only. */
+export const hostelRollcallCorrections = pgTable('hostel_rollcall_corrections', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  rollcallId: uuid('rollcall_id').notNull(),
+  studentId: uuid('student_id').notNull(),
+  beforeMark: text('before_mark'),
+  beforeNote: text('before_note'),
+  afterMark: text('after_mark').notNull(),
+  afterNote: text('after_note'),
+  reason: text('reason').notNull(),
+  correctedBy: uuid('corrected_by'),
+  correctedByName: text('corrected_by_name').notNull(),
+  correctedAt: timestamptz('corrected_at').notNull(),
+})
+
+/** Each roll-call write a phone sent, by its clientId (0053): the same clientId again changes nothing. */
+export const hostelRollcallSubmissions = pgTable(
+  'hostel_rollcall_submissions',
+  {
+    schoolId: uuid('school_id').notNull(),
+    clientId: uuid('client_id').notNull(),
+    rollcallId: uuid('rollcall_id').notNull(),
+    userId: uuid('user_id'),
+    recordedAt: timestamptz('recorded_at'),
+    receivedAt: timestamptz('received_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.schoolId, t.clientId] })],
+)
+
 export const hostelSchema = {
   hostelBuildings,
   hostelFloors,
@@ -117,4 +176,8 @@ export const hostelSchema = {
   hostelWardens,
   hostelAllotments,
   hostelFeeCategories,
+  hostelRollcalls,
+  hostelRollcallMarks,
+  hostelRollcallCorrections,
+  hostelRollcallSubmissions,
 }

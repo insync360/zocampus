@@ -44,6 +44,9 @@ import type { ModuleKey } from './modules'
  * request for the person's child; for the child's guardians (every parent account behind them, as homework and the
  * absent alert reach), in the bell and pushed. They carry the child's first name and the leave's first day, never the
  * reason or the family's note (often about health).
+ * notice.hostelAbsent (Hostel, Dec 2026): a boarder was marked absent at the night roll call; for the child's guardians
+ * (every parent account behind them), in the bell and pushed. It carries the child's first name and the night's date,
+ * nothing else (never the building, the room or the warden's note).
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
@@ -73,6 +76,7 @@ export const NOTIFICATION_KEYS = [
   'notice.admissionsAssigned',
   'notice.studentLeaveApproved',
   'notice.studentLeaveDeclined',
+  'notice.hostelAbsent',
 ] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
@@ -163,6 +167,11 @@ export function absentAlertLink(studentId: string): string {
 /** Where a student leave decision opens: the parent's attendance (its leave requests), on that child. */
 export function studentLeaveLink(studentId: string): string {
   return `/parent/attendance?child=${encodeURIComponent(studentId)}`
+}
+
+/** Where a hostel roll-call absence opens: the parent's home, on that child. */
+export function hostelAbsentLink(studentId: string): string {
+  return `/parent?child=${encodeURIComponent(studentId)}`
 }
 
 // ── Push endpoints ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -413,6 +422,16 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     hi: { title: 'छुट्टी अस्वीकृत', body: '{name} की {date} से छुट्टी स्वीकृत नहीं हुई' },
     kn: { title: 'ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ', body: '{date} ರಿಂದ ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ: {name}' },
     te: { title: 'సెలవు ఆమోదించబడలేదు', body: '{date} నుండి సెలవు ఆమోదించబడలేదు: {name}' },
+  },
+  // Hostel: a boarder marked absent at the night roll call. The child's first name and the night's date only.
+  'notice.hostelAbsent': {
+    en: { title: 'Hostel roll call', body: '{firstName} was marked absent at the hostel roll call on {date}' },
+    hi: { title: 'हॉस्टल हाज़िरी', body: '{firstName} को {date} की हॉस्टल हाज़िरी में अनुपस्थित दर्ज किया गया' },
+    kn: {
+      title: 'ಹಾಸ್ಟೆಲ್ ಹಾಜರಾತಿ',
+      body: '{date} ರಂದು ಹಾಸ್ಟೆಲ್ ಹಾಜರಾತಿಯಲ್ಲಿ ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: {firstName}',
+    },
+    te: { title: 'హాస్టల్ హాజరు', body: '{date} న హాస్టల్ హాజరులో గైర్హాజరుగా నమోదు చేయబడింది: {firstName}' },
   },
   'notice.message': {
     en: { title: 'New message', body: 'New message from {name}' },

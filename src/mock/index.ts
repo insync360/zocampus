@@ -747,6 +747,7 @@ export interface NotificationItem {
     | 'notice.admissionsAssigned'
     | 'notice.studentLeaveApproved'
     | 'notice.studentLeaveDeclined'
+    | 'notice.hostelAbsent'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */

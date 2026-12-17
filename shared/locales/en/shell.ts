@@ -131,6 +131,7 @@ export default {
   // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
   'notice.studentLeaveApproved': 'Leave for {name} from {date} was approved',
   'notice.studentLeaveDeclined': 'Leave for {name} from {date} was not approved',
+  'notice.hostelAbsent': '{firstName} was marked absent at the hostel roll call on {date}',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

@@ -202,6 +202,11 @@ const KNOWN_SCHOOL_TABLES = [
   // Hostel fee (Task 7): the categories, and the office's notes on fee accounts.
   'hostel_fee_categories',
   'fee_account_notes',
+  // The night roll call (Task 10): registers, marks, the office's corrections and the phones' submissions.
+  'hostel_rollcalls',
+  'hostel_rollcall_marks',
+  'hostel_rollcall_corrections',
+  'hostel_rollcall_submissions',
 ]
 
 let db: TestDatabase

@@ -71,6 +71,8 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   // Launch fix: a child's leave request decided by the class teacher, to the family's devices.
   'notice.studentLeaveApproved': 'student_leave',
   'notice.studentLeaveDeclined': 'student_leave',
+  // Hostel: a boarder marked absent at the night roll call, to the family's devices.
+  'notice.hostelAbsent': 'hostel_absent',
 }
 
 export type PushOutcome = {

@@ -272,6 +272,20 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
           JOIN hostel_buildings bl ON bl.school_id = f.school_id AND bl.id = f.building_id
          WHERE a.student_id = ANY(${students}::uuid[]) ORDER BY a.student_id, a.from_date, a.created_at`,
   )
+  // The hostel night roll call (Task 10): each night's mark and its note ("Away with permission"), and the reason for
+  // any correction the office made to it.
+  await file(
+    'hostel-roll-call.csv',
+    ['student_id', 'night', 'building', 'mark', 'note', 'corrected_reason'],
+    sql`SELECT m.student_id, rc.night::text AS night, bl.name AS building, m.mark, m.note,
+               (SELECT string_agg(c.reason, '; ' ORDER BY c.corrected_at) FROM hostel_rollcall_corrections c
+                 WHERE c.school_id = m.school_id AND c.rollcall_id = m.rollcall_id
+                   AND c.student_id = m.student_id) AS corrected_reason
+          FROM hostel_rollcall_marks m
+          JOIN hostel_rollcalls rc ON rc.school_id = m.school_id AND rc.id = m.rollcall_id
+          JOIN hostel_buildings bl ON bl.school_id = rc.school_id AND bl.id = rc.building_id
+         WHERE m.student_id = ANY(${students}::uuid[]) ORDER BY m.student_id, rc.night, bl.name`,
+  )
   // The asking guardian's own conversations with the school. A child has one conversation with each teacher, which
   // both parents can write in: the teacher's messages are the family's, the other parent's own messages are theirs.
   await file(

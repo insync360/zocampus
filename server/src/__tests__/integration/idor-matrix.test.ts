@@ -106,10 +106,19 @@ const ID_TABLES: [RegExp, Record<string, string>][] = [
   [/^\/hostel\/students\/:id/, { id: 'students' }],
   // Hostel fee categories (Task 7).
   [/^\/hostel\/fee-categories\/:id/, { id: 'hostel_fee_categories' }],
+  // The night roll call (Task 10): a building's register for a night.
+  [/^\/hostel\/rollcalls\/:buildingId/, { buildingId: 'hostel_buildings' }],
 ]
 
 /** Parameters that name a thing every school has (a template, a step, a mode): no record to take from another. */
-const LITERALS: Record<string, string> = { key: 'x', mode: 'test', kind: 'epf', step: 'profile', date: '2026-10-01' }
+const LITERALS: Record<string, string> = {
+  key: 'x',
+  mode: 'test',
+  kind: 'epf',
+  step: 'profile',
+  date: '2026-10-01',
+  night: '2026-10-01',
+}
 
 /** Required query strings, by route path; {table} is replaced with a row of that table at the same school. */
 const QUERIES: Record<string, string> = {

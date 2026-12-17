@@ -17,6 +17,10 @@ import {
   hostelBuildings,
   hostelFeeCategories,
   hostelFloors,
+  hostelRollcallCorrections,
+  hostelRollcallMarks,
+  hostelRollcalls,
+  hostelRollcallSubmissions,
   hostelRooms,
   hostelWardens,
 } from '../hostel-schema'
@@ -1204,7 +1208,12 @@ const RESET_ORDER = [
   admissionLeads,
   // Hostel (Dec 2026): allotments name the students and beds deleted below; the wardens name the staff; beds, rooms
   // and floors before the buildings they are in. The layout is retired and allotments are closed, never deleted, in
-  // the app; a reset deletes them under the same year purge (migrations 0051 and 0052's guards).
+  // the app; a reset deletes them under the same year purge (migrations 0051 and 0052's guards). The night roll calls
+  // (0053) name the buildings and students: their corrections, marks and the phones' submissions first.
+  hostelRollcallCorrections,
+  hostelRollcallMarks,
+  hostelRollcallSubmissions,
+  hostelRollcalls,
   hostelAllotments,
   hostelWardens,
   hostelBeds,

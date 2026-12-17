@@ -127,6 +127,7 @@ const kn: Translation<typeof en> = {
   // Launch fix: a child's leave request decided by the class teacher (PUSH_TEXT has the same bodies). Never the reason.
   'notice.studentLeaveApproved': '{date} ರಿಂದ ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ: {name}',
   'notice.studentLeaveDeclined': '{date} ರಿಂದ ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ: {name}',
+  'notice.hostelAbsent': '{date} ರಂದು ಹಾಸ್ಟೆಲ್ ಹಾಜರಾತಿಯಲ್ಲಿ ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: {firstName}',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',
