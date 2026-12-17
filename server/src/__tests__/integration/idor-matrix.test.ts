@@ -108,6 +108,8 @@ const ID_TABLES: [RegExp, Record<string, string>][] = [
   [/^\/hostel\/fee-categories\/:id/, { id: 'hostel_fee_categories' }],
   // The night roll call (Task 10): a building's register for a night.
   [/^\/hostel\/rollcalls\/:buildingId/, { buildingId: 'hostel_buildings' }],
+  // The parent's hostel line (Task 12): a child.
+  [/^\/hostel\/children\/:studentId/, { studentId: 'students' }],
 ]
 
 /** Parameters that name a thing every school has (a template, a step, a mode): no record to take from another. */
@@ -162,6 +164,9 @@ const NO_POSITIVE_CONTROL = new Set([
   '/exams/:id/analysis', // 409 until the exam is published; the fixture's isn't
   '/privacy/requests/:id/erasure', // 409 unless the request is an erasure; the fixtures' are access requests
   '/admissions/visits/:id/photo', // the fixture's visit has no photo (and no consent for one)
+  // Only a parent reads it, for their own child, and the matrix takes the school's first student (any family's); the
+  // parent's own child reading it is hostel-rollcall-office.test.ts.
+  '/hostel/children/:studentId',
 ])
 
 /** Who may try a route, in order: a refusal by role (403 with a school-wide role) moves on to the next. */

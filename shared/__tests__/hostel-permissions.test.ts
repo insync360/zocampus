@@ -42,7 +42,10 @@ function principal({ role = 'admin', hos, ...extra }: Opts = {}): Principal {
   return { ...base, modules, ...extra }
 }
 
-const HOSTEL_ACTIONS = (Object.keys(FIXED_ACTIONS) as FixedAction[]).filter((a) => a.startsWith('hostel.'))
+/** The school's hostel actions (the parent's own-child line, hostel.child.view, is a family action: tested below). */
+const HOSTEL_ACTIONS = (Object.keys(FIXED_ACTIONS) as FixedAction[]).filter(
+  (a) => a.startsWith('hostel.') && a !== 'hostel.child.view',
+)
 
 describe('hostel: the module, the role and the fixed actions', () => {
   it('adds the hos module, the warden role (scope own_hostel, before parent) and the six hostel actions', () => {
@@ -60,6 +63,7 @@ describe('hostel: the module, the role and the fixed actions', () => {
     expect(FIXED_ACTIONS['hostel.rollcall.take']).toEqual(['warden'])
     expect(FIXED_ACTIONS['hostel.rollcall.correct']).toEqual(['admin'])
     expect(FIXED_ACTIONS['hostel.fees.edit']).toEqual(['admin', 'accountant'])
+    expect(FIXED_ACTIONS['hostel.child.view']).toEqual(['parent'])
     expect(HOSTEL_ACTIONS).toHaveLength(6)
     expect(new Set(ACTIONS).size).toBe(ACTIONS.length)
   })
@@ -206,5 +210,18 @@ describe('hostel: the module, the role and the fixed actions', () => {
     expect(moduleOn('hos', {}, false)).toBe(false)
     expect(moduleOn('hos', {}, true)).toBe(true)
     expect(moduleOn('hos', { hos: true }, false)).toBe(true)
+  })
+
+  // Task 12: the parent's hostel line. Parents have no Hostel column (the school's Hostel switch is the route's check).
+  it('a parent reads the hostel line of their own children only; nobody else holds it', () => {
+    const parent = principal({ role: 'parent', childIds: ['c1'], staffId: null })
+    expect(can(parent, 'hostel.child.view', { studentId: 'c1' })).toBe(true)
+    expect(can(parent, 'hostel.child.view', { studentId: 'c2' })).toBe(false)
+    expect(can(parent, 'hostel.child.view', { studentId: null })).toBe(false)
+    expect(can(parent, 'hostel.view')).toBe(false)
+    for (const role of SCHOOL_ROLES.filter((r) => r !== 'parent')) {
+      const p = principal({ role, hostelBuildingIds: ['b1'] })
+      expect(can(p, 'hostel.child.view', { studentId: 'c1' }), role).toBe(false)
+    }
   })
 })

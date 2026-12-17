@@ -299,6 +299,22 @@ describe('home tab', () => {
     // The circular is a button that opens Inbox.
     expect(screen.getByRole('button', { name: title })).toBeTruthy()
   })
+
+  it("shows the child's hostel line for a current boarder, and nothing for a day scholar", async () => {
+    serveParent(server)
+    server.on('GET', '/v1/hostel/children/c1', () => ({
+      status: 200,
+      body: { hostel: { buildingName: 'Boys Block A', roomNumber: '104', bedLabel: 'B' } },
+    }))
+    server.on('GET', '/v1/hostel/children/c2', () => ({ status: 200, body: { hostel: null } }))
+    await renderHome()
+    expect(await screen.findByText('Hostel: Boys Block A, room 104, bed B')).toBeTruthy()
+    await fireEvent.press(await screen.findByRole('button', { name: 'Viewing Rahul Sharma. Switch child' }))
+    await fireEvent.press(await screen.findByRole('button', { name: /Ananya Sharma, 6-B/ }))
+    expect(await screen.findByText("Ananya's day")).toBeTruthy()
+    await waitFor(() => expect(server.callsTo('GET', '/v1/hostel/children/c2')).toHaveLength(1))
+    expect(screen.queryByText(/^Hostel:/)).toBeNull()
+  })
 })
 
 describe('home redesign (home_dashboard)', () => {

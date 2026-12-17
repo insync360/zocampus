@@ -7,6 +7,7 @@
 // - circulars: GET /v1/circulars/inbox, the unread ones addressed to this child
 // - this week: GET /v1/calendar for today and the next six days
 // - marks: GET /v1/students/:id/results, the latest published exam (none yet reads as null)
+// - hostel: GET /v1/hostel/children/:studentId, the child's building, room and bed (a day scholar, or Hostel off, null)
 import { useQuery } from '@tanstack/react-query'
 import { ApiError } from '@shared/api/client'
 import type { ApiInboxCircular } from '@shared/circulars'
@@ -16,7 +17,7 @@ import type { ApiHomework, LearningRefs } from '@shared/learning'
 import type { ApiReportCard, ResultExam } from '@shared/report-cards'
 import { useCalendarEntries } from './calendar'
 import { childKey } from './children'
-import { commsApi, examsApi, feesApi, learningApi } from './client'
+import { commsApi, examsApi, feesApi, hostelApi, learningApi } from './client'
 import { addDays } from './today'
 
 /** A read the API refuses or doesn't have for this child ("not theirs", "not set up", "not published") is an empty section. */
@@ -104,5 +105,14 @@ export function useLatestMarks(childId: string) {
       const latest = results?.results.at(-1)
       return latest ? { exam: latest.exam, card: latest.card, scheme: results?.gradingScheme ?? 'cbse' } : null
     },
+  })
+}
+
+/** Where the child sleeps, for a current boarder: { buildingName, roomNumber, bedLabel }, or null. */
+export function useHostelLine(childId: string) {
+  return useQuery({
+    queryKey: childKey(childId, 'home', 'hostel'),
+    queryFn: async () => (await orNull(() => hostelApi.childLine(childId)))?.hostel ?? null,
+    staleTime: 5 * 60_000,
   })
 }

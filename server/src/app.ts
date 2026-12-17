@@ -27,6 +27,7 @@ import { admissionsVisitRoutes } from './routes/admissions-visits'
 import { hostelAllotmentRoutes } from './routes/hostel-allotments'
 import { hostelFeeRoutes } from './routes/hostel-fees'
 import { hostelLayoutRoutes } from './routes/hostel-layout'
+import { hostelChildRoutes } from './routes/hostel-child'
 import { hostelRollcallRoutes } from './routes/hostel-rollcall'
 import { attendanceRoutes } from './routes/attendance'
 import { attendanceLeaveRoutes } from './routes/attendance-leave'
@@ -267,6 +268,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', hostelAllotmentRoutes())
   v1.route('/', hostelFeeRoutes())
   v1.route('/', hostelRollcallRoutes())
+  // Task 12: the parent's hostel line (own children only).
+  v1.route('/', hostelChildRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

@@ -26,7 +26,16 @@ import type {
   RoomPatchInput,
   WardensInput,
 } from '../../hostel'
-import type { ApiRollcall, ApiRollcallSummary, ApiRollcallWrite, RollcallMarksInput } from '../../hostel-rollcall'
+import type {
+  ApiHostelChildLine,
+  ApiRollcall,
+  ApiRollcallSettings,
+  ApiRollcallSummary,
+  ApiRollcallWrite,
+  RollcallCorrectInput,
+  RollcallMarksInput,
+  RollcallSettingsInput,
+} from '../../hostel-rollcall'
 import type { EndpointClient } from './client'
 
 const BASE = '/v1/hostel'
@@ -81,6 +90,15 @@ export function createHostelApi(client: EndpointClient) {
     /** The warden's marks (any subset). Resend with the same key and clientId: a replay changes nothing. */
     putRollcall: (buildingId: string, night: string, body: RollcallMarksInput, idempotencyKey: string) =>
       client.put<ApiRollcallWrite>(`${BASE}/rollcalls/${enc(buildingId)}/${enc(night)}`, body, { idempotencyKey }),
+    /** The admin's correction, with a reason (Task 12's website). */
+    correctRollcall: (buildingId: string, night: string, body: RollcallCorrectInput, idempotencyKey: string) =>
+      client.post<ApiRollcall>(`${BASE}/rollcalls/${enc(buildingId)}/${enc(night)}/correct`, body, { idempotencyKey }),
+    /** The admin's "roll call expected by" time. */
+    setRollcallSettings: (body: RollcallSettingsInput, idempotencyKey: string) =>
+      client.put<ApiRollcallSettings>(`${BASE}/rollcall-settings`, body, { idempotencyKey }),
+
+    // The parent's hostel line (Task 12): their own child's building, room and bed, or null.
+    childLine: (studentId: string) => client.get<ApiHostelChildLine>(`${BASE}/children/${enc(studentId)}`),
   }
 }
 

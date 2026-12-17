@@ -268,6 +268,10 @@ export const FIXED_ACTIONS = {
   'hostel.rollcall.take': ['warden'],
   'hostel.rollcall.correct': ['admin'],
   'hostel.fees.edit': ['admin', 'accountant'],
+  // The parent's hostel line (Task 12): where their own child sleeps (building, room, bed), nothing else of the hostel.
+  // Own children only (the parent's scope). No table level: parents have no Hostel column; the route needs the school's
+  // Hostel switch on (requireHostelOn).
+  'hostel.child.view': ['parent'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 

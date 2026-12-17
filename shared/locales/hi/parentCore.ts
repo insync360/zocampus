@@ -21,6 +21,7 @@ const hi: Translation<typeof en> = {
   'home.title': '{name} का दिन',
   'home.details': '{name} का विवरण',
   'home.house': '{house} सदन',
+  'home.hostel': 'छात्रावास: {building}, कमरा {room}, बिस्तर {bed}',
   'home.classTeacher': 'कक्षा अध्यापक',
   'home.message': 'संदेश भेजें',
   'home.tile.thisTerm': 'इस टर्म में',

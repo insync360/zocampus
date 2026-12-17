@@ -14,6 +14,11 @@
 //                                                                             clientId replays change nothing (audited)
 //   POST /hostel/rollcalls/:buildingId/:night/correct hostel.rollcall.correct the admin's change, with a reason
 //                                                                             (audited, one row per boarder changed)
+//   PUT  /hostel/rollcall-settings                   hostel.rollcall.correct the school's "roll call expected by"
+//                                                                             time (Task 12; audited)
+//
+// School-wide readers (the office, not a warden) also get each mark's syncedLate and the night's corrections
+// (src/hostel/rollcall-office.ts). The overview names the "expected by" time (22:00 unless the admin set another).
 //
 // A submitted roll call's absent boarders' parents hear (bell + push; src/hostel/rollcall-notify.ts), once per night.
 // Building-scoped checks name the building (authorize(c, action, { buildingId })), so a warden removed from the
@@ -21,11 +26,14 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { can } from '@shared/permissions'
 import {
   nightOf,
   rollcallCorrectBody,
   rollcallMarksBody,
+  rollcallSettingsBody,
   rollcallSummaryQuery,
+  type ApiRollcallSettings,
   type ApiRollcallSummary,
   type ApiRollcallWrite,
 } from '@shared/hostel-rollcall'
@@ -35,6 +43,7 @@ import { queueStaffPush } from '../hr/notify'
 import { requireHostelOn } from '../hostel/gate'
 import { correctMarks, writeWardenMarks, type RollcallActor, type RollcallChange } from '../hostel/rollcall'
 import { noticeHostelAbsences } from '../hostel/rollcall-notify'
+import { readRollcallForOffice, rollcallByOn, setRollcallBy } from '../hostel/rollcall-office'
 import { readRollcall, summarizeNight } from '../hostel/rollcall-read'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, authorizeList, permission, withSchoolFor } from '../http/permission'
@@ -80,7 +89,11 @@ export function hostelRollcallRoutes() {
     const body = await withSchoolFor(c, async (scope): Promise<ApiRollcallSummary> => {
       await requireHostelOn(scope)
       const buildingIds = 'buildingIds' in list ? list.buildingIds : undefined
-      return { night, buildings: await summarizeNight(scope, night, buildingIds) }
+      return {
+        night,
+        rollcallBy: await rollcallByOn(scope),
+        buildings: await summarizeNight(scope, night, buildingIds),
+      }
     })
     return c.json(body)
   })
@@ -89,8 +102,10 @@ export function hostelRollcallRoutes() {
     const { buildingId, night } = c.req.valid('param')
     const body = await withSchoolFor(c, async (scope) => {
       await requireHostelOn(scope)
-      await authorize(c, VIEW, { buildingId })
-      return readRollcall(scope, c.var.deps.clock.now(), buildingId, night)
+      const principal = await authorize(c, VIEW, { buildingId })
+      // Whole-school readers (not a warden, held on their own buildings only) see the office's view.
+      const read = can(principal, VIEW) ? readRollcallForOffice : readRollcall
+      return read(scope, c.var.deps.clock.now(), buildingId, night)
     })
     return c.json(body)
   })
@@ -173,11 +188,38 @@ export function hostelRollcallRoutes() {
         )
         const ids = await noticeHostelAbsences(scope, clock, change.rollcallId)
         const queued = await queueStaffPush(scope, jobs.enqueue, ids)
-        const body = await readRollcall(scope, clock.now(), buildingId, night)
+        const body = await readRollcallForOffice(scope, clock.now(), buildingId, night)
         await completeIdempotentIn(c, scope.tx, 200, body)
         return { body, queued, ids }
       })
       await pushAfter(c, queued, ids)
+      return c.json(body)
+    },
+  )
+
+  r.put(
+    '/hostel/rollcall-settings',
+    permission(CORRECT, { scope: 'school-only' }),
+    idempotent(),
+    validate('json', rollcallSettingsBody),
+    async (c) => {
+      const { rollcallBy } = c.req.valid('json')
+      const body = await withSchoolFor(c, async (scope): Promise<ApiRollcallSettings> => {
+        await requireHostelOn(scope)
+        await authorize(c, CORRECT)
+        const before = await setRollcallBy(scope, rollcallBy)
+        await audit(
+          scope,
+          auditContextOf(c),
+          'hostel_rollcall.settings',
+          { type: 'school', id: scope.schoolId },
+          { rollcallBy: before },
+          { rollcallBy },
+        )
+        const result = { rollcallBy }
+        await completeIdempotentIn(c, scope.tx, 200, result)
+        return result
+      })
       return c.json(body)
     },
   )

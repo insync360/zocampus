@@ -51,6 +51,7 @@ import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { attendanceToday, schoolTodayDate } from '@/data/attendance/today'
 import { BusPanel } from './BusPanel'
+import { HostelLine } from './HostelLine'
 
 const ATTENDANCE_TEXT: Record<AttendanceStatus, [Key<'parentCore'>, StatusKey]> = {
   present: ['home.att.present', 'good'],
@@ -230,6 +231,7 @@ function ParentHome() {
                 </h2>
                 <p className="text-sm text-ink2">{t('classRoll', { section: sectionLabel(child.sectionId), roll: child.rollNo })}</p>
                 <p className="text-sm text-ink2">{t('home.house', { house: child.house })}</p>
+                <HostelLine studentId={child.id} />
               </div>
             </div>
             {classTeacher && (

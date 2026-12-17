@@ -183,6 +183,11 @@ export interface ApiRollcallBoarder {
   onLeave: boolean
   /** The primary guardian (else the first linked), for night emergencies; null with none. */
   guardian: { name: string; phone: string } | null
+  /**
+   * School-wide readers only (never a warden): the mark came from a phone that synced after the night's 06:00 cutoff
+   * (recorded before it, received after).
+   */
+  syncedLate?: boolean
 }
 
 export interface ApiRollcallFloor {
@@ -205,6 +210,19 @@ export interface ApiRollcall {
   /** Whether the admin has corrected it. */
   corrected: boolean
   floors: ApiRollcallFloor[]
+  /** School-wide readers only (the office; never a warden): every correction, newest first. */
+  corrections?: ApiRollcallCorrection[]
+}
+
+/** One boarder changed by an admin correction (append-only history). */
+export interface ApiRollcallCorrection {
+  studentId: string
+  name: string
+  beforeMark: RollcallMark | null
+  afterMark: RollcallMark
+  reason: string
+  correctedByName: string
+  correctedAt: string
 }
 
 /** The answer to a PUT: the roll call, plus what the write did. */
@@ -236,6 +254,8 @@ export interface ApiRollcallBuildingSummary {
 
 export interface ApiRollcallSummary {
   night: string
+  /** The school's "roll call expected by" time, HH:MM IST (schools.settings.hostel.rollcallBy; 22:00 by default). */
+  rollcallBy: string
   buildings: ApiRollcallBuildingSummary[]
 }
 
@@ -250,4 +270,52 @@ export function countMarks(boarders: readonly Pick<ApiRollcallBoarder, 'mark' | 
     else counts.unmarked++
   }
   return counts
+}
+
+// ── "Roll call expected by" (schools.settings.hostel.rollcallBy) ────────────────────────────────────────────────────
+
+/** When a night's roll call is expected by, unless the admin sets another time. */
+export const ROLLCALL_BY_DEFAULT = '22:00'
+const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+/** An evening or night time: 17:00 to 23:59, or 00:00 to 05:59 (after midnight, still that night). */
+export function isRollcallBy(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const m = HH_MM.exec(value)
+  if (!m) return false
+  const hour = Number(m[1])
+  return hour >= 17 || hour < 6
+}
+
+/** The school's time from its settings JSON (schools.settings), the default when unset or not a valid time. */
+export function rollcallByOf(settings: unknown): string {
+  const hostel = (settings as { hostel?: { rollcallBy?: unknown } } | null)?.hostel
+  return isRollcallBy(hostel?.rollcallBy) ? hostel.rollcallBy : ROLLCALL_BY_DEFAULT
+}
+
+/** The instant a night's roll call is expected by: that time IST on the night's date (before 06:00: the next date). */
+export function rollcallDeadlineOf(night: string, rollcallBy: string): Date {
+  const [h, m] = (isRollcallBy(rollcallBy) ? rollcallBy : ROLLCALL_BY_DEFAULT).split(':').map(Number) as [
+    number,
+    number,
+  ]
+  const minutes = h * 60 + m
+  const sinceStart = (minutes - 6 * 60 + 24 * 60) % (24 * 60)
+  return new Date(nightStartOf(night).getTime() + sinceStart * 60 * 1000)
+}
+
+/** PUT /v1/hostel/rollcall-settings: the admin's "roll call expected by" time. */
+export const rollcallSettingsBody = z.strictObject({
+  rollcallBy: z.string().refine(isRollcallBy, 'Pick a time between 5 pm and 6 am (HH:MM).'),
+})
+export type RollcallSettingsInput = z.input<typeof rollcallSettingsBody>
+export interface ApiRollcallSettings {
+  rollcallBy: string
+}
+
+// ── The parent's hostel line (GET /v1/hostel/children/:studentId, hostel.child.view, own children) ─────────────────
+
+/** Where the parent's own child sleeps now; null when the child is not a current boarder. Nothing else of the hostel. */
+export interface ApiHostelChildLine {
+  hostel: { buildingName: string; roomNumber: string; bedLabel: string } | null
 }

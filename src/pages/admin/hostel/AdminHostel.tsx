@@ -12,14 +12,16 @@ import { BoarderPanel } from './BoarderPanel'
 import { BoardersTab } from './BoardersTab'
 import { FeeCategoriesTab } from './FeeCategoriesTab'
 import { LayoutEditor } from './LayoutEditor'
+import { RollcallTab } from './RollcallTab'
 import { MovePanel, type MoveTarget } from './MovePanel'
 import { RoomPanel, type RoomTarget } from './RoomPanel'
 import { VacateDialog, type VacateTarget } from './VacateDialog'
 
-type Tab = 'map' | 'boarders' | 'layout' | 'fees'
+type Tab = 'map' | 'boarders' | 'rollcall' | 'layout' | 'fees'
 
 /**
- * /admin/hostel, ?tab=map|boarders|layout|fees. The bed map and the boarders (everyone who may open Hostel), the layout
+ * /admin/hostel, ?tab=map|boarders|rollcall|layout|fees. The bed map, the boarders and the night roll call (everyone who
+ * may open Hostel; the admin corrects a roll call and sets its time: hostel.rollcall.correct), the layout
  * designer (the admin: hostel.layout.edit) and the hostel fee categories (the admin and the accountant:
  * hostel.fees.edit). The admin and the front office allot, move and vacate (hostel.allot). Hostel reads the API in
  * every school.
@@ -33,6 +35,7 @@ function HostelScreen({ layout }: { layout: ApiHostelLayout }) {
   const canEdit = useCan('hostel.layout.edit')
   const canAllot = useCan('hostel.allot')
   const canFees = useCan('hostel.fees.edit')
+  const canCorrect = useCan('hostel.rollcall.correct')
   const [param, setTab] = useTabParam<Tab>('map')
   const tab: Tab = (param === 'layout' && !canEdit) || (param === 'fees' && !canFees) ? 'map' : param
   const [room, setRoom] = useState<RoomTarget | null>(null)
@@ -57,6 +60,7 @@ function HostelScreen({ layout }: { layout: ApiHostelLayout }) {
           <TabsTrigger value="boarders" count={boardersOf(layout).length}>
             Boarders
           </TabsTrigger>
+          <TabsTrigger value="rollcall">Roll call</TabsTrigger>
           {canEdit && <TabsTrigger value="layout">Layout</TabsTrigger>}
           {canFees && <TabsTrigger value="fees">Hostel fees</TabsTrigger>}
         </TabsList>
@@ -65,6 +69,9 @@ function HostelScreen({ layout }: { layout: ApiHostelLayout }) {
         </TabsContent>
         <TabsContent value="boarders" className="pt-5">
           <BoardersTab layout={layout} canAllot={canAllot} onAllot={() => setAllot({ bedId: null })} onOpenBoarder={setBoarderBed} />
+        </TabsContent>
+        <TabsContent value="rollcall" className="pt-5">
+          <RollcallTab canCorrect={canCorrect} onDesign={() => setTab(canEdit ? 'layout' : 'map')} />
         </TabsContent>
         {canEdit && (
           <TabsContent value="layout" className="pt-5">
