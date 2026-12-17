@@ -230,8 +230,8 @@ export async function generateAccounts(
   for (let i = 0; i < accounts.length; i += CHUNK) await tx.insert(feeAccounts).values(accounts.slice(i, i + CHUNK))
   for (let i = 0; i < entries.length; i += CHUNK) await tx.insert(ledgerEntries).values(entries.slice(i, i + CHUNK))
   // Hostel (Task 7): a boarder whose stay was never charged (a rollover's continuing boarder, or one allotted before
-  // their account existed) gets the room's category for this year, once.
-  await chargeNewBoarders(scope, [...accounts.map((a) => a.id), ...rebased.map((a) => a.id)], {
+  // their account existed) gets the office's waiting terms, else the room's category for this year, once.
+  const hostel = await chargeNewBoarders(scope, [...accounts.map((a) => a.id), ...rebased.map((a) => a.id)], {
     effectiveOn: input.effectiveOn,
     now: input.now ?? new Date(),
     actor: input.actor,
@@ -242,6 +242,8 @@ export async function generateAccounts(
     existing: alreadyThere,
     siblingDiscounts,
     missingStructure: [...missing].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })),
+    hostelCharged: hostel.charged,
+    hostelUncharged: hostel.uncharged,
     accountIds: accounts.map((a) => a.id),
   }
 }

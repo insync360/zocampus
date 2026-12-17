@@ -129,6 +129,13 @@ export interface GenerateAccountsResult {
   siblingDiscounts: number
   /** Classes whose students got no account: the class has no fee structure this year. */
   missingStructure: string[]
+  /** Hostel (Task 7): boarders among these accounts charged their hostel fee now. */
+  hostelCharged: number
+  /**
+   * Boarders among these accounts whose hostel fee could not be charged (Hostel off, or the room's category has no
+   * namesake this year): charge them from the allotment (POST /v1/hostel/allotments/:id/charge).
+   */
+  hostelUncharged: number
 }
 
 export interface ApiLedgerEntry {

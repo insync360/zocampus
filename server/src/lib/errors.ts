@@ -86,8 +86,6 @@ export const ERROR_STATUS = {
   gender_unknown: 409,
   bed_not_usable: 409,
   student_not_enrolled: 409,
-  // The hostel fee (shared/hostel.ts HOSTEL_CHARGE_ERRORS): the student has no fee account this year to charge.
-  no_fee_account: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,

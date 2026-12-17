@@ -222,7 +222,14 @@ describe('generating accounts for every enrolled student', () => {
     const r = await accountant.post<GenerateAccountsResult>('/api/v1/fees/accounts/generate', {}, key())
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     result = r.body
-    expect(result).toEqual({ created: 4, existing: 0, siblingDiscounts: 1, missingStructure: [] })
+    expect(result).toEqual({
+      created: 4,
+      existing: 0,
+      siblingDiscounts: 1,
+      missingStructure: [],
+      hostelCharged: 0,
+      hostelUncharged: 0,
+    })
 
     const asha = await account(accountant, studentsA.asha)
     expect(asha.heads.map((h) => [h.name, h.amountPaise])).toEqual([
@@ -271,7 +278,14 @@ describe('generating accounts for every enrolled student', () => {
 
   it('running it again changes nothing: one account per student per year', async () => {
     const r = await (await p.as('accountant')).post<GenerateAccountsResult>('/api/v1/fees/accounts/generate', {}, key())
-    expect(r.body).toEqual({ created: 0, existing: 4, siblingDiscounts: 0, missingStructure: [] })
+    expect(r.body).toEqual({
+      created: 0,
+      existing: 4,
+      siblingDiscounts: 0,
+      missingStructure: [],
+      hostelCharged: 0,
+      hostelUncharged: 0,
+    })
     expect(await q(`SELECT count(*)::int AS n FROM fee_accounts WHERE school_id = $1`, [p.h.a.id])).toEqual([{ n: 4 }])
   })
 

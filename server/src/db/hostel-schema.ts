@@ -90,6 +90,10 @@ export const hostelAllotments = pgTable('hostel_allotments', {
   note: text('note'),
   source: text('source').$type<HostelAllotmentSource>().notNull().default('office'),
   charged: boolean('charged').notNull().default(false),
+  /** A hostel fee asked for before the student had a fee account this year (0052 §8): charged at generation. */
+  pendingChargePaise: bigint('pending_charge_paise', { mode: 'number' }),
+  pendingDueOn: date('pending_due_on', { mode: 'string' }),
+  pendingReason: text('pending_reason'),
   createdBy: uuid('created_by'),
   createdAt: timestamptz('created_at').notNull(),
 })

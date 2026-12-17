@@ -527,5 +527,6 @@ async function applyPlan(
     riders,
     leaveEntries,
     leaveHalfDays: loaded.leave.reduce((sum, l) => sum + l.carryHalfDays, 0),
+    ...(generated.hostelUncharged ? { hostelUncharged: generated.hostelUncharged } : {}),
   }
 }

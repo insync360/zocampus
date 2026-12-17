@@ -16,7 +16,8 @@
 // Nothing is overwritten: a move ends the old allotment ("moved") and starts a new one; a vacate ends it. The hostel
 // fee (`charge`, Task 7, charges.ts) is written in the same transaction: on allot, the amount offered is the room's
 // category amount for the year; on a move, the difference when the new room's category is dearer (a cheaper room
-// charges nothing and leaves the accountant a note). Any failure, a clash on the ledger's one-charge-per-allotment key
+// charges nothing and leaves the accountant a note). Less than offered, nothing included, needs a reason. A student
+// with no fee account this year yet keeps the terms on the allotment for the account's generation. Any failure, a clash on the ledger's one-charge-per-allotment key
 // included, rolls the whole allotment back.
 import { sql } from 'drizzle-orm'
 import type { z } from 'zod'
@@ -30,7 +31,7 @@ import { uuidv7 } from '../lib/uuid'
 import { constraintOf, pgErrorCode } from '../people/common'
 import { feeYear, type FeeActor } from '../fees/setup'
 import { readAllotment, studentNameSql } from './allotments-read'
-import { chargeAllotment, noteCheaperMove } from './charges'
+import { carryTerms, chargeAllotment, noteCheaperMove, type ChargeOutcome } from './charges'
 import { bedCategoryAmount } from './fee-categories'
 import { lockBedForAllot, type BedRow, type BuildingRow, type RoomRow } from './layout'
 
@@ -58,15 +59,26 @@ async function chargeIt(
   scope: SchoolScope,
   clock: Clock,
   target: { id: string; studentId: string; offeredPaise: number | null },
-  charge: AllotInput['charge'] | undefined,
+  charge: AllotInput['charge'],
   actor: AllotActor,
-): Promise<string | null> {
-  if (!charge || charge.amountPaise === 0) return null
+): Promise<ChargeOutcome> {
   return chargeAllotment(scope, clock, target, charge, {
     fee: await actor.fee(scope),
     requestId: actor.audit.requestId ?? null,
     idempotencyKey: actor.idempotencyKey,
   })
+}
+
+/** The hostel fee as the audit entry records it: what was offered, what was asked, why, and what became of it. */
+function chargeAudit(offeredPaise: number | null, charge: AllotInput['charge'], outcome: ChargeOutcome) {
+  return {
+    offeredPaise,
+    amountPaise: charge.amountPaise,
+    dueOn: charge.dueOn,
+    reason: charge.reason ?? null,
+    entryId: outcome.entryId,
+    waiting: outcome.waiting,
+  }
 }
 
 interface StudentFacts {
@@ -215,13 +227,13 @@ export async function allot(
     { studentId: input.studentId, bed, from, createdBy: actor.audit.actorId },
     student.name,
   )
-  const entryId = await chargeIt(scope, clock, { id, studentId: input.studentId, offeredPaise }, input.charge, actor)
+  const outcome = await chargeIt(scope, clock, { id, studentId: input.studentId, offeredPaise }, input.charge, actor)
   await audit(scope, actor.audit, 'hostel_allotment.allot', { type: 'hostel_allotment', id }, null, {
     studentId: input.studentId,
     bedId: bed.id,
     buildingId: building.id,
     from,
-    charge: entryId ? { entryId, amountPaise: input.charge.amountPaise, dueOn: input.charge.dueOn } : null,
+    charge: chargeAudit(offeredPaise, input.charge, outcome),
   })
   return readAllotment(scope, id)
 }
@@ -258,7 +270,10 @@ export async function move(
     student.name,
   )
   const target = { id, studentId: current.student_id, offeredPaise }
-  const entryId = await chargeIt(scope, clock, target, input.charge, actor)
+  // No charge given is charging nothing: a reason is needed when a dearer room's difference was offered.
+  const charge = input.charge ?? { amountPaise: 0, dueOn: today }
+  const outcome = await chargeIt(scope, clock, target, charge, actor)
+  if (outcome.waiting) await carryTerms(scope, current.id, id)
   if (was !== null && now !== null && now < was) {
     await noteCheaperMove(scope, clock, current.student_id, { audit: actor.audit, fee: await actor.fee(scope) })
   }
@@ -273,7 +288,7 @@ export async function move(
       bedId: bed.id,
       from: today,
       endedOn: rows[0]!.to_date,
-      charge: entryId ? { entryId, amountPaise: input.charge!.amountPaise, dueOn: input.charge!.dueOn } : null,
+      charge: chargeAudit(offeredPaise, charge, outcome),
     },
   )
   return readAllotment(scope, id)

@@ -29,6 +29,8 @@
 --   9. An allotment may end with 'year_end' and start with source 'rollover': the year rollover closes each continuing
 --      boarder's stay on the new year's first day and opens the same bed again from that day, so each year's stay has
 --      its own hostel fee (one charge per allotment). The old release never reads these values (the table is new).
+--  10. hostel_allotments.pending_charge_paise, pending_due_on, pending_reason (fix round 1): a hostel fee asked for
+--      before the student had a fee account this year, charged when the account is generated.
 SET LOCAL ROLE migrator;
 
 -- See 0040: a lock wait gives up after 5 s (the deploy retries).
@@ -85,8 +87,12 @@ BEGIN
     RAISE EXCEPTION 'hostel_allotments: an allotment''s student, bed, start and maker never change'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
+  -- The pending hostel fee (§8) is history too once the stay has ended.
   IF OLD.to_date IS NOT NULL AND (NEW.to_date IS DISTINCT FROM OLD.to_date
-     OR NEW.end_reason IS DISTINCT FROM OLD.end_reason OR NEW.note IS DISTINCT FROM OLD.note) THEN
+     OR NEW.end_reason IS DISTINCT FROM OLD.end_reason OR NEW.note IS DISTINCT FROM OLD.note
+     OR NEW.pending_charge_paise IS DISTINCT FROM OLD.pending_charge_paise
+     OR NEW.pending_due_on IS DISTINCT FROM OLD.pending_due_on
+     OR NEW.pending_reason IS DISTINCT FROM OLD.pending_reason) THEN
     RAISE EXCEPTION 'hostel_allotments: an allotment that ended is history and stays as it is'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
@@ -634,3 +640,15 @@ CREATE TRIGGER fee_account_notes_delete_guard BEFORE DELETE ON fee_account_notes
   FOR EACH ROW EXECUTE FUNCTION hostel_fees_delete_guard();
 CREATE TRIGGER fee_account_notes_update_guard BEFORE UPDATE ON fee_account_notes
   FOR EACH ROW EXECUTE FUNCTION fee_account_notes_update_guard();
+
+-- ── 8. A hostel fee waiting for the student's fee account (Task 7, fix round 1) ────────────────────────────────────
+-- Allotted before the student has a fee account for the year: the office's terms (the amount, 0 for none, the due date
+-- and the reason) wait on the allotment, and generating the account charges them (or, with none stored, the room's
+-- category). Set only while the stay is current; kept afterwards as what was asked.
+ALTER TABLE hostel_allotments
+  ADD COLUMN pending_charge_paise bigint CHECK (pending_charge_paise BETWEEN 0 AND 100000000),
+  ADD COLUMN pending_due_on date,
+  ADD COLUMN pending_reason text CHECK (length(btrim(pending_reason)) BETWEEN 1 AND 200),
+  ADD CONSTRAINT hostel_allotments_pending_charge CHECK (
+    (pending_charge_paise IS NULL) = (pending_due_on IS NULL) AND (pending_reason IS NULL OR pending_charge_paise IS NOT NULL)
+  );

@@ -299,6 +299,25 @@ export const allotBody = z.strictObject({
 })
 export type AllotInput = z.input<typeof allotBody>
 
+/**
+ * POST /v1/hostel/allotments/:id/charge (hostel.fees.edit): charges the hostel fee of a current stay that was never
+ * charged (the rollover found no category of the same name, or Hostel was off). Refused (409) when the student already
+ * has a hostel fee on this year's account, or has no account yet. A reason is needed unless the amount is the room's
+ * category amount.
+ */
+export const stayChargeBody = z.strictObject({
+  amountPaise: z.number().int().min(1).max(HOSTEL_CHARGE_MAX_PAISE),
+  dueOn: isoDate,
+  reason: z.string().trim().min(1).max(CHARGE_REASON_MAX).optional(),
+})
+export type StayChargeInput = z.input<typeof stayChargeBody>
+
+/** POST /v1/hostel/allotments/:id/charge: the stay and its hostel fee's ledger entry. */
+export interface ApiStayCharge {
+  allotmentId: string
+  entryId: string
+}
+
 /** POST /v1/hostel/allotments/:id/move: the boarder to another free bed, from today (the old allotment ends today). */
 export const moveBody = z.strictObject({
   bedId: z.uuid(),
@@ -320,11 +339,11 @@ export const vacateBody = z.strictObject({
 export type VacateInput = z.input<typeof vacateBody>
 
 /**
- * Hostel fee refusals. reason_required (422): the amount differs from the one offered and no reason was given;
- * no_fee_account (409): the student has no fee account this year yet (generate accounts first, or allot with no charge:
- * generating their account then charges the room's category).
+ * Hostel fee refusals. reason_required (422): the amount differs from the one offered (charging less, or nothing,
+ * included) and no reason was given. A student with no fee account this year yet is not refused: the charge waits on
+ * the allotment and is made when their account is generated.
  */
-export const HOSTEL_CHARGE_ERRORS = ['reason_required', 'no_fee_account'] as const
+export const HOSTEL_CHARGE_ERRORS = ['reason_required'] as const
 /** What a hostel fee charge is called on the fee account, the receipts and the reports. */
 export const HOSTEL_FEE_NAME = 'Hostel fee'
 /** The note the accountant sees on the account when a boarder moves to a cheaper room (nothing is refunded). */

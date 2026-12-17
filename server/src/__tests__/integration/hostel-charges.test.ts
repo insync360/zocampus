@@ -260,13 +260,16 @@ describe('charging at allotment', () => {
     ])
   })
 
-  it('a charge of 0 saves the allotment uncharged and writes no ledger entry', async () => {
+  it('a charge of 0 needs a reason, then saves the allotment uncharged and writes no ledger entry', async () => {
     const [girl] = await q<{ id: string }>(
       `SELECT s.id FROM students s JOIN enrolments e ON e.student_id = s.id AND e.status = 'active'
         WHERE s.school_id = $1 AND s.id <> ALL($2::uuid[]) ORDER BY s.admission_no LIMIT 1`,
       [p.h.a.id, [kids.a, kids.b]],
     )
-    const r = await allot(girl!.id, bed('3', 'A'), { amountPaise: 0, dueOn })
+    const silent = await allot(girl!.id, bed('3', 'A'), { amountPaise: 0, dueOn })
+    expect(silent.status).toBe(422)
+    expect(silent.body.error.code).toBe('reason_required')
+    const r = await allot(girl!.id, bed('3', 'A'), { amountPaise: 0, dueOn, reason: 'Staff ward' })
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.charged).toBe(false)
     expect(await hostelCharges(girl!.id)).toEqual([])
@@ -279,6 +282,9 @@ describe('charging at allotment', () => {
 
 describe('moving rooms', () => {
   it('a move to a dearer room charges the difference on the new allotment', async () => {
+    // Charging nothing for a dearer room (no charge given) is a waiver: it needs a reason.
+    const silent = await move(await currentOf(kids.a), bed('2', 'A'))
+    expect(silent.status).toBe(422)
     const r = await move(await currentOf(kids.a), bed('2', 'A'), { amountPaise: rupees(35_000), dueOn })
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.charged).toBe(true)
