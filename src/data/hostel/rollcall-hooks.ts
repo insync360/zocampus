@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ApiRollcall, RollcallCorrectInput } from '@shared/hostel-rollcall'
 import { newIdempotencyKey } from '@/lib/api'
+import { apiIdOf } from '@/data/people/read'
 import { hostelApi } from './api'
 
 export const rollcallKeys = {
@@ -45,6 +46,13 @@ export function useSetRollcallBy() {
 }
 
 /** The parent's hostel line for their child, only while the school has Hostel on. */
+/**
+ * The id the parent's hostel line asks with: the API id of the child (parent screens hold app ids such as stu-ananya
+ * for bridged demo children, which the server refuses), or nothing for a child the API does not know.
+ */
+export const hostelLineStudentId = (appId: string | null | undefined): string | undefined =>
+  appId ? apiIdOf(appId) : undefined
+
 export const useChildHostelLine = (studentId: string | null | undefined, hostelOn: boolean) =>
   useQuery({
     queryKey: rollcallKeys.childLine(studentId ?? ''),

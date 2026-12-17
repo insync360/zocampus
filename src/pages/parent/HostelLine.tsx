@@ -2,7 +2,7 @@ import { BedDouble } from 'lucide-react'
 import { useT } from '@/i18n'
 import { useSession } from '@/store'
 import { useDataSource } from '@/data/source'
-import { useChildHostelLine } from '@/data/hostel/rollcall-hooks'
+import { hostelLineStudentId, useChildHostelLine } from '@/data/hostel/rollcall-hooks'
 
 /**
  * The child card's hostel line (Hostel, Task 12): "Hostel: Boys Block A, room 104, bed B" for a current boarder, from
@@ -13,7 +13,7 @@ export function HostelLine({ studentId }: { studentId: string }) {
   const t = useT('parentCore')
   const hostelOn = useSession((s) => s.activeModules.hos)
   const fromApi = useDataSource() === 'api'
-  const line = useChildHostelLine(studentId, hostelOn && fromApi).data?.hostel
+  const line = useChildHostelLine(hostelLineStudentId(studentId), hostelOn && fromApi).data?.hostel
   if (!line) return null
   return (
     <p className="mt-1 flex items-center gap-1.5 text-sm text-ink2">
