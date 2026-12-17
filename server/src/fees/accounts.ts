@@ -123,12 +123,13 @@ export async function generateAccounts(
   // or for a late payment or a bounced cheque of last year) is a placeholder: no charge was ever raised on it. Once
   // its student has a class here it is billed exactly like a new account, in place: its structure, route and sibling
   // rule are set to what a new account would get (the database allows that only while it has no charges), and its
-  // charges and concessions are raised. Without this a reinstated student would never be billed.
+  // charges and concessions are raised. Without this a reinstated student would never be billed. An extra charge (a
+  // hostel fee) is not billing here: it has no instalment or structure, so it never blocks this, and it stays as it is.
   const { rows: bareRows } = await tx.execute<{ id: string; student_id: string }>(sql`
     SELECT a.id, a.student_id FROM fee_accounts a
      WHERE a.academic_year_id = ${input.year.id}
        AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = a.school_id AND l.account_id = a.id
-                          AND l.entry_type IN ('charge', 'concession', 'late_fee', 'extra_charge'))`)
+                          AND l.entry_type IN ('charge', 'concession', 'late_fee'))`)
   const bareOf = new Map(bareRows.map((a) => [a.student_id, a.id]))
   const rebased: {
     id: string

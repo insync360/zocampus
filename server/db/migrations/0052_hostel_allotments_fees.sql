@@ -19,7 +19,8 @@
 --      under that name. The old release never writes these columns or this type, and reads an account that has one
 --      only through the new release.
 --   5. fee_reminders may be about an extra charge: due_key is the charge's entry id, with no instalment.
---   6. 0033's rebase guard counts an extra charge as billing: an account holding one is never re-based.
+--   6. 0033's rebase guard is left as it is: an extra charge is not billing, so a placeholder account that holds one
+--      can still be billed in place (its structure is set and its charges raised; the extra charge stays as it is).
 SET LOCAL ROLE migrator;
 
 -- See 0040: a lock wait gives up after 5 s (the deploy retries).
@@ -531,35 +532,3 @@ ALTER TABLE fee_reminders DROP CONSTRAINT fee_reminders_check;
 ALTER TABLE fee_reminders ADD CONSTRAINT fee_reminders_named_due_check
   CHECK (instalment_id IS NULL OR due_key NOT IN ('brought_forward', 'refund')) NOT VALID;
 ALTER TABLE fee_reminders VALIDATE CONSTRAINT fee_reminders_named_due_check;
-
--- ── 6. An extra charge is billing: the rebase guard counts it ───────────────────────────────────────────────────────
--- 0033's function, word for word, with 'extra_charge' added to the entries that make an account billed (the app's own
--- check, src/fees/accounts.ts generateAccounts, says the same). CREATE OR REPLACE keeps the owner, the grants and the
--- trigger; the search_path setting is set again below (a replaced function loses its SET clauses).
-CREATE OR REPLACE FUNCTION fee_accounts_rebase_guard() RETURNS trigger
-LANGUAGE plpgsql
-AS $$
-BEGIN
-  IF NEW.id <> OLD.id OR NEW.school_id <> OLD.school_id OR NEW.student_id <> OLD.student_id
-     OR NEW.academic_year_id <> OLD.academic_year_id OR NEW.created_at <> OLD.created_at
-     OR NEW.created_by IS DISTINCT FROM OLD.created_by OR NEW.created_by_name <> OLD.created_by_name THEN
-    RAISE EXCEPTION 'fee_accounts: only the structure, route and sibling rule of an account can be set'
-      USING ERRCODE = 'restrict_violation';
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM ledger_entries l
-     WHERE l.school_id = OLD.school_id AND l.account_id = OLD.id
-       AND l.entry_type IN ('charge', 'concession', 'late_fee', 'extra_charge')
-  ) THEN
-    RAISE EXCEPTION 'fee_accounts: an account that has been billed never changes'
-      USING ERRCODE = 'restrict_violation', HINT = 'Only an account that holds no charges can be billed in place.';
-  END IF;
-  RETURN NEW;
-END
-$$;
-DO $$
-BEGIN
-  EXECUTE format('ALTER FUNCTION fee_accounts_rebase_guard() SET search_path = pg_catalog, %I, pg_temp', current_schema());
-END
-$$;
-REVOKE ALL ON FUNCTION fee_accounts_rebase_guard() FROM PUBLIC;

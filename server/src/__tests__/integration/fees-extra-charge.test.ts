@@ -351,3 +351,53 @@ describe('the database keeps it safe', () => {
     expect(after.balancePaise).toBe(before.balancePaise - rupees(5_000))
   })
 })
+
+describe('a placeholder account', () => {
+  it('an extra charge on it never blocks billing it in place; the charge stays, once', async () => {
+    // A student who left with dues and is back: the rollover's placeholder account (no charges), then a bed and the
+    // hostel fee before the accountant generates the year's accounts.
+    const [asha] = await q<{ section_id: string; academic_year_id: string; structure_id: string }>(
+      `SELECT e.section_id, e.academic_year_id, a.structure_id FROM enrolments e
+         JOIN fee_accounts a ON a.student_id = e.student_id
+        WHERE e.student_id = $1`,
+      [students.asha],
+    )
+    const studentId = uuidv7()
+    const accountId = uuidv7()
+    await q(
+      `INSERT INTO students (id, school_id, admission_no, first_name, last_name, dob, gender)
+       VALUES ($1, $2, 'BACK-1', 'Esha', 'Rao', '2019-05-05', 'F')`,
+      [studentId, p.h.a.id],
+    )
+    await q(
+      `INSERT INTO enrolments (id, school_id, student_id, academic_year_id, section_id, roll_no, status, starts_on)
+       VALUES ($1, $2, $3, $4, $5, 91, 'active', '2026-04-01')`,
+      [uuidv7(), p.h.a.id, studentId, asha!.academic_year_id, asha!.section_id],
+    )
+    await q(
+      `INSERT INTO fee_accounts (id, school_id, student_id, academic_year_id, structure_id, created_by_name)
+       VALUES ($1, $2, $3, $4, $5, 'Rollover')`,
+      [accountId, p.h.a.id, studentId, asha!.academic_year_id, asha!.structure_id],
+    )
+    accountOf[studentId] = accountId
+    const chargeId = await charge(studentId)
+
+    const generated = await withSchool(p.h.appDb, p.h.a.id, async (scope) =>
+      generateAccounts(scope, { year: (await feeYear(scope))!, effectiveOn: '2026-06-01', actor }),
+    )
+    expect(generated.created).toBe(1)
+    expect(await q(`SELECT id FROM fee_accounts WHERE student_id = $1`, [studentId])).toEqual([{ id: accountId }])
+    expect(
+      await q(`SELECT id FROM ledger_entries WHERE account_id = $1 AND entry_type = 'extra_charge'`, [accountId]),
+    ).toEqual([{ id: chargeId }])
+
+    const read = await account(studentId)
+    expect(read.instalments.map((i) => [i.kind, i.name, i.dueDate, i.remainingPaise])).toEqual([
+      ['instalment', 'Term 1', '2026-06-10', rupees(10_000)],
+      ['instalment', 'Term 2', '2026-07-10', rupees(10_000)],
+      ['instalment', 'Term 3', '2026-09-15', rupees(10_000)],
+      ['extra_charge', 'Hostel fee', '2026-10-01', rupees(60_000)],
+    ])
+    expect(read.balancePaise).toBe(rupees(90_000))
+  })
+})
