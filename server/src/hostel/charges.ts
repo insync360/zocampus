@@ -23,7 +23,6 @@ import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { uuidArray } from '../people/common'
-import { bedCategoryAmount } from './fee-categories'
 import { hostelOn } from './gate'
 
 /** The allotment to charge, and the amount offered for it (the category amount, or a move's difference; null: none). */
@@ -47,7 +46,7 @@ export interface ChargeActor {
 }
 
 /** The student's fee account in the request's year, or null. */
-async function accountOf({ tx }: SchoolScope, studentId: string, yearId: string): Promise<string | null> {
+export async function accountOf({ tx }: SchoolScope, studentId: string, yearId: string): Promise<string | null> {
   const { rows } = await tx.execute<{ id: string }>(sql`
     SELECT id FROM fee_accounts WHERE student_id = ${studentId} AND academic_year_id = ${yearId}`)
   return rows[0]?.id ?? null
@@ -57,7 +56,7 @@ async function accountOf({ tx }: SchoolScope, studentId: string, yearId: string)
  * A live hostel fee on account `a` (SQL, `a` an alias of fee_accounts): an extra charge for an allotment, or one named
  * "Hostel fee", that has not been reversed. One per student per year.
  */
-const liveHostelFeeOn = (a: string) => sql`EXISTS (
+export const liveHostelFeeOn = (a: string) => sql`EXISTS (
   SELECT 1 FROM ledger_entries l
    WHERE l.school_id = ${sql.raw(a)}.school_id AND l.account_id = ${sql.raw(a)}.id AND l.entry_type = 'extra_charge'
      AND (l.hostel_allotment_id IS NOT NULL OR l.charge_name = ${HOSTEL_FEE_NAME})
@@ -67,7 +66,7 @@ const liveHostelFeeOn = (a: string) => sql`EXISTS (
  * The office's amount needs a reason when it isn't the one offered: less (nothing included) than a known offer, or any
  * other amount but 0 (with no category, 0 is what is offered).
  */
-function requireReason(offeredPaise: number | null, charge: HostelCharge): void {
+export function requireReason(offeredPaise: number | null, charge: HostelCharge): void {
   const differs = charge.amountPaise === 0 ? (offeredPaise ?? 0) > 0 : charge.amountPaise !== offeredPaise
   if (differs && !charge.reason?.trim()) {
     throw new AppError('reason_required', 'Give a reason for charging an amount other than the one offered.', {
@@ -109,6 +108,11 @@ export async function chargeAllotment(
   const year = await feeYear(scope)
   const accountId = year ? await accountOf(scope, allotment.studentId, year.id) : null
   if (!accountId || charge.amountPaise === 0) {
+    // Nothing offered (no category) and nothing asked, before the account exists: nothing is kept, so generation
+    // decides (the category, if the room gets one by then; else the stay is counted as uncharged).
+    if (!accountId && charge.amountPaise === 0 && allotment.offeredPaise === null) {
+      return { entryId: null, waiting: true }
+    }
     await keepTerms(scope, allotment.id, charge)
     return { entryId: null, waiting: !accountId }
   }
@@ -133,19 +137,64 @@ export async function chargeAllotment(
 /**
  * A move before the student's account exists: the new stay's waiting terms add the old stay's (the fee asked for at
  * allotment, plus this move's difference). An old stay with no terms (a rollover's) leaves none on the new one either,
- * so generation charges the new room's category in full.
+ * so generation charges the new room's category in full. An old stay already charged carries nothing.
  */
 export async function carryTerms({ tx }: SchoolScope, fromId: string, toId: string): Promise<void> {
   await tx.execute(sql`
     UPDATE hostel_allotments n
        SET pending_charge_paise = CASE WHEN o.pending_charge_paise IS NULL THEN NULL
-                                       ELSE o.pending_charge_paise + n.pending_charge_paise END,
+                                       ELSE o.pending_charge_paise + COALESCE(n.pending_charge_paise, 0) END,
            pending_due_on = CASE WHEN o.pending_charge_paise IS NULL THEN NULL
-                                 WHEN o.pending_charge_paise > 0 THEN o.pending_due_on ELSE n.pending_due_on END,
+                                 WHEN o.pending_charge_paise > 0 THEN o.pending_due_on
+                                 ELSE COALESCE(n.pending_due_on, o.pending_due_on) END,
            pending_reason = CASE WHEN o.pending_charge_paise IS NULL THEN NULL
                                  ELSE COALESCE(n.pending_reason, o.pending_reason) END
       FROM hostel_allotments o
-     WHERE n.id = ${toId} AND o.id = ${fromId}`)
+     WHERE n.id = ${toId} AND o.id = ${fromId} AND NOT o.charged`)
+}
+
+/**
+ * A move once the student's account exists (a placeholder account, say): terms the old stay kept while there was none,
+ * never charged, are charged on the account now, on the old stay, so the move doesn't drop them. Nothing when the old
+ * stay has no terms or a waiver (0), or the account already has a live hostel fee. Returns the entry's id, or null.
+ */
+export async function chargeKeptTerms(
+  scope: SchoolScope,
+  clock: Clock,
+  from: { id: string; studentId: string },
+  actor: ChargeActor,
+): Promise<string | null> {
+  const { rows } = await scope.tx.execute<{ amount: string | null; due_on: string | null; reason: string | null }>(sql`
+    SELECT pending_charge_paise::text AS amount, pending_due_on::text AS due_on, pending_reason AS reason
+      FROM hostel_allotments h
+     WHERE id = ${from.id} AND NOT charged AND pending_charge_paise > 0
+       AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = h.school_id AND l.hostel_allotment_id = h.id
+                          AND l.entry_type = 'extra_charge')`)
+  const kept = rows[0]
+  if (!kept?.amount || !kept.due_on) return null
+  const year = await feeYear(scope)
+  const accountId = year ? await accountOf(scope, from.studentId, year.id) : null
+  if (!accountId) return null
+  const { rows: live } = await scope.tx.execute<{ live: boolean }>(sql`
+    SELECT ${liveHostelFeeOn('a')} AS live FROM fee_accounts a WHERE a.id = ${accountId} FOR UPDATE OF a`)
+  if (live[0]?.live) return null
+  const id = await addExtraCharge(
+    scope,
+    {
+      accountId,
+      amountPaise: Number(kept.amount),
+      dueOn: kept.due_on,
+      chargeName: HOSTEL_FEE_NAME,
+      hostelAllotmentId: from.id,
+      reason: kept.reason,
+      // The request's own key is the move's charge; the request's idempotency record answers a retry.
+      idempotencyKey: uuidv7(),
+      now: clock.now(),
+    },
+    { ...actor.fee, requestId: actor.requestId ?? null },
+  )
+  await scope.tx.execute(sql`UPDATE hostel_allotments SET charged = true WHERE id = ${from.id}`)
+  return id
 }
 
 /**
@@ -242,72 +291,12 @@ export async function chargeNewBoarders(
 }
 
 /**
- * POST /v1/hostel/allotments/:id/charge: the hostel fee of a current stay that was never charged (generation found no
- * category of the same name, or Hostel was off), on the student's account for the year. 409 when the stay has ended,
- * the student has no account yet (generating it charges the fee), or the account already has a live hostel fee. A
- * reason is needed unless the amount is the room's category amount. Returns the ledger entry's id.
- */
-export async function chargeStay(
-  scope: SchoolScope,
-  clock: Clock,
-  allotmentId: string,
-  charge: HostelCharge,
-  actor: ChargeActor & { audit: AuditContext },
-): Promise<string> {
-  const { rows } = await scope.tx.execute<{ student_id: string; bed_id: string; ended: boolean; once: boolean }>(sql`
-    SELECT student_id, bed_id, to_date IS NOT NULL AS ended,
-           EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = h.school_id AND l.hostel_allotment_id = h.id
-                      AND l.entry_type = 'extra_charge') AS once
-      FROM hostel_allotments h WHERE id = ${allotmentId} FOR UPDATE OF h`)
-  const stay = rows[0]
-  if (!stay) throw new AppError('not_found', "That allotment doesn't exist.")
-  if (stay.ended) throw new AppError('conflict', 'This stay has ended: only a current stay can be charged.')
-  const year = await feeYear(scope)
-  const accountId = year ? await accountOf(scope, stay.student_id, year.id) : null
-  if (!year || !accountId) {
-    throw new AppError(
-      'conflict',
-      'This student has no fee account for the year yet. Generating their account charges the hostel fee.',
-    )
-  }
-  const { rows: live } = await scope.tx.execute<{ live: boolean }>(sql`
-    SELECT ${liveHostelFeeOn('a')} AS live FROM fee_accounts a WHERE a.id = ${accountId} FOR UPDATE OF a`)
-  if (live[0]?.live) throw new AppError('conflict', 'This student already has a hostel fee for the year.')
-  const offeredPaise = await bedCategoryAmount(scope, stay.bed_id, year.id)
-  requireReason(offeredPaise, charge)
-  const entryId = await addExtraCharge(
-    scope,
-    {
-      accountId,
-      amountPaise: charge.amountPaise,
-      dueOn: charge.dueOn,
-      chargeName: HOSTEL_FEE_NAME,
-      // A stay whose charge was reversed is charged again without naming it (the ledger names an allotment once).
-      hostelAllotmentId: stay.once ? null : allotmentId,
-      reason: charge.reason ?? null,
-      idempotencyKey: actor.idempotencyKey,
-      now: clock.now(),
-    },
-    { ...actor.fee, requestId: actor.requestId ?? null },
-  )
-  await scope.tx.execute(sql`UPDATE hostel_allotments SET charged = true WHERE id = ${allotmentId}`)
-  await audit(scope, actor.audit, 'hostel_allotment.charge', { type: 'hostel_allotment', id: allotmentId }, null, {
-    studentId: stay.student_id,
-    accountId,
-    entryId,
-    offeredPaise,
-    amountPaise: charge.amountPaise,
-    dueOn: charge.dueOn,
-    reason: charge.reason ?? null,
-  })
-  return entryId
-}
-
-/**
- * The year rollover: each continuing boarder's current stay that began before `on` (the new year's first day) ends
- * that day with 'year_end', and a new stay in the same bed starts that day ('rollover', not yet charged), one audit
- * entry each. A stay that began on or after `on` (allotted after the new year started, before the commit) stays as it
- * is: it already belongs to the new year and has its own charge. Students with no bed are left alone.
+ * The year rollover: each continuing boarder whose run of stays (a stay and the ones it was moved from) began before
+ * `on` (the new year's first day) has the current stay end that day, or the day it began if later, with 'year_end',
+ * and a new stay in the same bed starts then ('rollover', not yet charged, so generation charges the new year's fee in
+ * full), one audit entry each. A boarder moved after `on` is carried too: the move's difference stays on last year's
+ * account. Only a new boarder, whose first stay began on or after `on` (allotted after the new year started, before
+ * the commit), is left as is: that stay already has the new year's charge. Students with no bed are left alone.
  */
 export async function carryBoarders(
   scope: SchoolScope,
@@ -317,8 +306,16 @@ export async function carryBoarders(
 ): Promise<number> {
   if (studentIds.length === 0) return 0
   const { rows } = await scope.tx.execute<{ id: string; student_id: string; bed_id: string; to_date: string }>(sql`
+    WITH RECURSIVE run AS (
+      SELECT h.id AS current_id, h.student_id, h.from_date FROM hostel_allotments h
+       WHERE h.student_id = ANY(${uuidArray(studentIds)}) AND h.to_date IS NULL
+      UNION
+      SELECT run.current_id, p.student_id, p.from_date FROM run
+        JOIN hostel_allotments p ON p.student_id = run.student_id AND p.end_reason = 'moved'
+                                AND p.to_date = run.from_date
+    )
     UPDATE hostel_allotments SET to_date = GREATEST(from_date, ${on}::date), end_reason = 'year_end'
-     WHERE student_id = ANY(${uuidArray(studentIds)}) AND to_date IS NULL AND from_date < ${on}::date
+     WHERE id IN (SELECT current_id FROM run GROUP BY current_id HAVING min(from_date) < ${on}::date)
     RETURNING id, student_id, bed_id, to_date::text AS to_date`)
   for (const row of rows) {
     const id = uuidv7(actor.now.getTime())

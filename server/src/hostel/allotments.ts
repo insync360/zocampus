@@ -31,7 +31,7 @@ import { uuidv7 } from '../lib/uuid'
 import { constraintOf, pgErrorCode } from '../people/common'
 import { feeYear, type FeeActor } from '../fees/setup'
 import { readAllotment, studentNameSql } from './allotments-read'
-import { carryTerms, chargeAllotment, noteCheaperMove, type ChargeOutcome } from './charges'
+import { carryTerms, chargeAllotment, chargeKeptTerms, noteCheaperMove, type ChargeOutcome } from './charges'
 import { bedCategoryAmount } from './fee-categories'
 import { lockBedForAllot, type BedRow, type BuildingRow, type RoomRow } from './layout'
 
@@ -272,6 +272,17 @@ export async function move(
   const target = { id, studentId: current.student_id, offeredPaise }
   // No charge given is charging nothing: a reason is needed when a dearer room's difference was offered.
   const charge = input.charge ?? { amountPaise: 0, dueOn: today }
+  // Terms the old stay kept before the account existed are charged now that it does (before this move's difference).
+  const keptEntryId = await chargeKeptTerms(
+    scope,
+    clock,
+    { id: current.id, studentId: current.student_id },
+    {
+      fee: await actor.fee(scope),
+      requestId: actor.audit.requestId ?? null,
+      idempotencyKey: actor.idempotencyKey,
+    },
+  )
   const outcome = await chargeIt(scope, clock, target, charge, actor)
   if (outcome.waiting) await carryTerms(scope, current.id, id)
   if (was !== null && now !== null && now < was) {
@@ -289,6 +300,7 @@ export async function move(
       from: today,
       endedOn: rows[0]!.to_date,
       charge: chargeAudit(offeredPaise, charge, outcome),
+      keptTermsEntryId: keptEntryId,
     },
   )
   return readAllotment(scope, id)
