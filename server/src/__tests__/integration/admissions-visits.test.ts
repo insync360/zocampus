@@ -879,8 +879,15 @@ describe('retention (injected clock)', () => {
       ])
       const sweep = runAt(NOW + 8 * DAY)
       await new Promise((resolve) => setTimeout(resolve, 400))
+      // Only this sweep's photo locks: other test files running in parallel take advisory locks of their own.
+      const lockKeys = [...named, ...orphans].map((key) => `admission_photo:${p.h.a.id}:${key}`)
       const { rows } = await client.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid <> pg_backend_pid()`,
+        `SELECT count(*)::int AS n
+           FROM pg_locks l
+           JOIN (SELECT hashtextextended(k, 0) AS h FROM unnest($1::text[]) AS k) x
+             ON l.classid = ((x.h >> 32) & 4294967295)::oid AND l.objid = (x.h & 4294967295)::oid AND l.objsubid = 1
+          WHERE l.locktype = 'advisory' AND l.granted AND l.pid <> pg_backend_pid()`,
+        [lockKeys],
       )
       locks.push(String(rows[0]!.n))
       await client.query('COMMIT')
