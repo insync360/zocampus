@@ -12,6 +12,8 @@
 //   working. The office picks what the person signs in with (phone by default, or email).
 // The demo school keeps "Send" on the page only (it never messages anyone) but copies a REAL link, since nothing is
 // sent (inviteFlow.ts). A dev-switcher session keeps both on the page only, like the rest of the mock.
+// The switch can't be saved in the demo school (it's off the server path there), so a signed-in demo session shows it
+// off and greyed out with a note, rather than a switch that says "switched on" and is off again after a refresh.
 import { useState } from 'react'
 import type { SchoolRole } from '@shared/auth'
 import { ADMISSIONS_ERRORS } from '@shared/admissions-field'
@@ -70,7 +72,9 @@ export function AppAccessCard({ member }: { member: Staff }) {
   const byRole = real && Boolean(listed?.field) && !listed?.fieldSwitch
   const on = switchOn || byRole
   const known = !real || assignees.data !== undefined
-  const disabled = !canManage || !admissionsOn || saving || !known || byRole
+  // A signed-in session on the demo school: the switch isn't saved there.
+  const demoSchool = serverSession && !real
+  const disabled = demoSchool || !canManage || !admissionsOn || saving || !known || byRole
 
   async function toggle(next: boolean) {
     if (!real) {
@@ -116,8 +120,11 @@ export function AppAccessCard({ member }: { member: Staff }) {
               to Unassigned.
             </p>
             {byRole && <p className="mt-1 text-xs text-ink3">Always on: their Sales executive role records visits.</p>}
-            {!admissionsOn && <p className="mt-1 text-xs text-ink3">Switch on Admissions in Settings → Modules first.</p>}
-            {admissionsOn && !canManage && <p className="mt-1 text-xs text-ink3">Only the admin or the principal can change this.</p>}
+            {demoSchool && (
+              <p className="mt-1 text-xs text-ink3">Demo school: this switch isn't saved. A Sales executive records visits by their role anyway.</p>
+            )}
+            {!demoSchool && !admissionsOn && <p className="mt-1 text-xs text-ink3">Switch on Admissions in Settings → Modules first.</p>}
+            {!demoSchool && admissionsOn && !canManage && <p className="mt-1 text-xs text-ink3">Only the admin or the principal can change this.</p>}
           </div>
           <Switch id="adm-field" checked={on} disabled={disabled} onCheckedChange={(v) => void toggle(v)} aria-label={`Admissions visits for ${member.name}`} className="mt-1" />
         </div>
