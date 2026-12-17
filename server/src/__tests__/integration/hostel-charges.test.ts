@@ -9,7 +9,14 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ApiFeeAccount } from '@shared/fee-setup'
-import type { ApiAllotment, ApiHostelBuilding, ApiHostelFeeCategory, ApiHostelFeeCategoryList } from '@shared/hostel'
+import type {
+  ApiAllotment,
+  ApiAllotmentList,
+  ApiHostelBuilding,
+  ApiHostelFeeCategory,
+  ApiHostelFeeCategoryList,
+  ApiHostelLayout,
+} from '@shared/hostel'
 import type { ApiRolloverCommit, ApiRolloverPlan } from '@shared/rollover'
 import { withSchool } from '../../db/school-scope'
 import { generateAccounts } from '../../fees/accounts'
@@ -215,6 +222,15 @@ describe('fee categories', () => {
     }
     const bad = await admin.request('PATCH', `${H}/rooms/${rooms[0]!.id}`, { feeCategoryId: p.key() }, key())
     expect(bad.status).toBe(404)
+    // The layout names each room's category this year (Task 9 fix), for the website's offer.
+    const layout = await (await p.as('frontOffice')).get<ApiHostelLayout>(`${H}/layout`)
+    expect(
+      layout.body.buildings[0]!.floors[0]!.rooms.map((r) => [r.number, r.category?.name, r.category?.amountPaise]),
+    ).toEqual([
+      ['1', 'Non-AC 4-bed', rupees(60_000)],
+      ['2', 'AC 2-bed', rupees(95_000)],
+      ['3', 'Basic dorm', rupees(45_000)],
+    ])
   })
 })
 
@@ -225,6 +241,7 @@ describe('charging at allotment', () => {
     const r = await allot(kids.a, bed('1', 'A'), charge, headers)
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.charged).toBe(true)
+    expect(r.body.fee).toEqual({ state: 'charged' })
     const again = await allot(kids.a, bed('1', 'A'), charge, headers)
     expect(again.status).toBe(201)
     expect(again.body.id).toBe(r.body.id)
@@ -272,6 +289,7 @@ describe('charging at allotment', () => {
     const r = await allot(girl!.id, bed('3', 'A'), { amountPaise: 0, dueOn, reason: 'Staff ward' })
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.charged).toBe(false)
+    expect(r.body.fee).toEqual({ state: 'waived', reason: 'Staff ward' })
     expect(await hostelCharges(girl!.id)).toEqual([])
     const vacated = await (
       await p.as('admin')
@@ -300,6 +318,8 @@ describe('moving rooms', () => {
     const r = await move(await currentOf(kids.b), bed('3', 'B'), { amountPaise: 0, dueOn })
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.charged).toBe(false)
+    // The year's hostel fee stands on the account through the old stay: charged, not waived.
+    expect(r.body.fee).toEqual({ state: 'charged' })
     expect((await hostelCharges(kids.b)).map((c) => Number(c.amount_paise))).toEqual([rupees(50_000)])
     const account = await (await p.as('accountant')).get<ApiFeeAccount>(`/api/v1/fees/accounts/${kids.b}`)
     expect(account.body.notes).toEqual([
@@ -372,5 +392,19 @@ describe('the year rollover', () => {
     expect(again.status, JSON.stringify(again.body)).toBe(200)
     expect(again.body.created).toBe(0)
     expect(await newYear()).toHaveLength(1)
+
+    // Task 9 fix: room 2 still names last year's AC 2-bed; the layout resolves it to this year's of the same name.
+    const room2 = (await (await p.as('admin')).get<ApiHostelLayout>(`${H}/layout`)).body.buildings[0]!.floors[0]!
+      .rooms[1]!
+    expect(room2.feeCategoryId).toBe(cat.ac)
+    const thisYear = (await (await p.as('admin')).get<ApiHostelFeeCategoryList>(`${H}/fee-categories`)).body
+    expect(thisYear.year.label).toBe('2027-28')
+    const acNow = thisYear.categories.find((c) => c.name === 'AC 2-bed')!
+    expect(acNow.id).not.toBe(cat.ac)
+    expect(room2.category).toEqual(acNow)
+    // A's rolled-over stay, charged by generation.
+    const stay = (await (await p.as('accountant')).get<ApiAllotmentList>(`${H}/students/${kids.a}/allotments`)).body
+      .allotments[0]!
+    expect([stay.source, stay.fee]).toEqual(['rollover', { state: 'charged' }])
   })
 })

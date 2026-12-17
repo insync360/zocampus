@@ -6,6 +6,8 @@ import type { AllotmentEndReason, AllotmentSource, ApiAllotment, ApiBedBoarder }
 import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
 import { uuidArray } from '../people/common'
+import { liveHostelFeeOn } from './charges'
+import { stayFeeOf } from './stay-fee'
 
 interface AllotmentRow extends Record<string, unknown> {
   id: string
@@ -22,22 +24,45 @@ interface AllotmentRow extends Record<string, unknown> {
   end_reason: AllotmentEndReason | null
   source: AllotmentSource
   charged: boolean
+  pending_paise: string | null
+  pending_due_on: string | null
+  pending_reason: string | null
+  has_account: boolean
+  live_hostel_fee: boolean
+  charged_once: boolean
+  live_own: boolean
 }
 
 /** The student's full name as the school writes it. */
 export const studentNameSql = (alias: string): SQL =>
   sql.raw(`concat_ws(' ', ${alias}.first_name, nullif(btrim(${alias}.last_name), ''))`)
 
+/** Who reads: a school-wide reader also gets each stay's hostel fee (`fee`); a warden does not. */
+export interface ReadOpts {
+  withFee: boolean
+}
+
 /**
  * Allotments with where they were, filtered by `where` (on a: hostel_allotments, bl: hostel_buildings), newest first:
- * by start, then the current one before one that ended the same day (a move), then by when it was written.
+ * by start, then the current one before one that ended the same day (a move), then by when it was written. The fee
+ * facts read the student's account in the request's year (fa).
  */
-async function select({ tx }: SchoolScope, where: SQL): Promise<ApiAllotment[]> {
+async function select({ tx }: SchoolScope, where: SQL, opts: ReadOpts): Promise<ApiAllotment[]> {
   const { rows } = await tx.execute<AllotmentRow>(sql`
     SELECT a.id, a.student_id, ${studentNameSql('s')} AS student_name, a.bed_id, bl.id AS building_id,
            bl.name AS building_name, f.name AS floor_name, r.number AS room_number, b.label AS bed_label,
-           a.from_date::text AS from_date, a.to_date::text AS to_date, a.end_reason, a.source, a.charged
+           a.from_date::text AS from_date, a.to_date::text AS to_date, a.end_reason, a.source, a.charged,
+           a.pending_charge_paise::text AS pending_paise, a.pending_due_on::text AS pending_due_on, a.pending_reason,
+           fa.id IS NOT NULL AS has_account, ${liveHostelFeeOn('fa')} AS live_hostel_fee,
+           EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = a.school_id AND l.hostel_allotment_id = a.id
+                      AND l.entry_type = 'extra_charge') AS charged_once,
+           EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = a.school_id AND l.hostel_allotment_id = a.id
+                      AND l.entry_type = 'extra_charge'
+                      AND NOT EXISTS (SELECT 1 FROM ledger_entries x
+                                       WHERE x.school_id = l.school_id AND x.reverses_entry_id = l.id)) AS live_own
       FROM hostel_allotments a
+      LEFT JOIN fee_accounts fa ON fa.school_id = a.school_id AND fa.student_id = a.student_id
+                               AND fa.academic_year_id = (SELECT app_year_id())
       JOIN students s ON s.school_id = a.school_id AND s.id = a.student_id
       JOIN hostel_beds b ON b.school_id = a.school_id AND b.id = a.bed_id
       JOIN hostel_rooms r ON r.school_id = b.school_id AND r.id = b.room_id
@@ -60,12 +85,27 @@ async function select({ tx }: SchoolScope, where: SQL): Promise<ApiAllotment[]> 
     endReason: r.end_reason,
     source: r.source,
     charged: r.charged,
+    ...(opts.withFee
+      ? {
+          fee: stayFeeOf({
+            charged: r.charged,
+            source: r.source,
+            pendingPaise: r.pending_paise === null ? null : Number(r.pending_paise),
+            pendingDueOn: r.pending_due_on,
+            pendingReason: r.pending_reason,
+            hasAccount: r.has_account,
+            liveHostelFee: r.live_hostel_fee,
+            chargedOnce: r.charged_once,
+            liveOwn: r.live_own,
+          }),
+        }
+      : {}),
   }))
 }
 
-/** One allotment (404 when it is not this school's). */
+/** One allotment (404 when it is not this school's), with its fee: its readers (the writes) are school-wide. */
 export async function readAllotment(scope: SchoolScope, id: string): Promise<ApiAllotment> {
-  const [row] = await select(scope, sql`a.id = ${id}`)
+  const [row] = await select(scope, sql`a.id = ${id}`, { withFee: true })
   if (!row) throw new AppError('not_found', "That allotment doesn't exist.")
   return row
 }
@@ -78,6 +118,7 @@ export async function allotmentsOfStudent(
   scope: SchoolScope,
   studentId: string,
   buildingIds?: readonly string[],
+  opts: ReadOpts = { withFee: false },
 ): Promise<ApiAllotment[]> {
   const { rows } = await scope.tx.execute<{ id: string }>(sql`SELECT id FROM students WHERE id = ${studentId}`)
   if (!rows[0]) throw new AppError('not_found', "That student doesn't exist.")
@@ -87,12 +128,17 @@ export async function allotmentsOfStudent(
     buildingIds
       ? sql`a.student_id = ${studentId} AND bl.id = ANY(${uuidArray(buildingIds)})`
       : sql`a.student_id = ${studentId}`,
+    opts,
   )
 }
 
 /** A bed's boarders, newest first. */
-export function allotmentsOfBed(scope: SchoolScope, bedId: string): Promise<ApiAllotment[]> {
-  return select(scope, sql`a.bed_id = ${bedId}`)
+export function allotmentsOfBed(
+  scope: SchoolScope,
+  bedId: string,
+  opts: ReadOpts = { withFee: false },
+): Promise<ApiAllotment[]> {
+  return select(scope, sql`a.bed_id = ${bedId}`, opts)
 }
 
 /** The building a bed is in, retired beds too (404 when the bed is not this school's). */

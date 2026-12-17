@@ -16,7 +16,8 @@ vi.hoisted(() => {
   g.document ??= { documentElement: {}, head: node(), createElement: node, createTextNode: () => ({}), getElementsByTagName: () => [node()] }
 })
 
-const CATEGORIES: ApiHostelFeeCategory[] = [{ id: 'cat-60', academicYearId: 'y', name: 'Non-AC 4-bed', amountPaise: 6_000_000 }]
+/** This year's Non-AC 4-bed, as the layout resolves it for a room that still names last year's (cat-60-old). */
+const NON_AC: ApiHostelFeeCategory = { id: 'cat-60', academicYearId: 'y', name: 'Non-AC 4-bed', amountPaise: 6_000_000 }
 
 const LAYOUT: ApiHostelLayout = {
   buildings: [
@@ -37,7 +38,8 @@ const LAYOUT: ApiHostelLayout = {
               id: 'rm',
               number: '101',
               kind: 'bedroom',
-              feeCategoryId: 'cat-60',
+              feeCategoryId: 'cat-60-old',
+              category: NON_AC,
               ac: false,
               attachedBath: false,
               notes: null,
@@ -88,7 +90,7 @@ function view(overrides: Partial<AllotFormViewProps>): string {
 describe('AllotPanel', () => {
   it("pre-fills ₹60,000 from the bed's room category, due today + 15 days, with no reason field", () => {
     const html = render(
-      <AllotForm layout={LAYOUT} bedId="bed-a" categories={CATEGORIES} students={[ARJUN]} today="2026-12-17" onDone={() => {}} />,
+      <AllotForm layout={LAYOUT} bedId="bed-a" students={[ARJUN]} today="2026-12-17" onDone={() => {}} />,
     )
     expect(html).toContain('Boys Block A · Ground floor · Room 101 · Bed A')
     expect(html).toContain('₹60,000')

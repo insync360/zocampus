@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { ApiAllotment, ApiHostelLayout } from '@shared/hostel'
+import type { ApiAllotment, ApiHostelLayout, ApiHostelRoom } from '@shared/hostel'
 import { formatDate, parseISODate } from '@/lib/format'
-import { useBedAllotments, useChargeStay, useFeeCategories } from '@/data/hostel/hooks'
-import { allotErrorText, allotOffer, chargeDraft, checkCharge, findBed, placeText, type ChargeDraft } from '@/data/hostel/view'
+import { useBedAllotments, useChargeStay } from '@/data/hostel/hooks'
+import { allotErrorText, allotOffer, chargeDraft, checkCharge, findBed, placeText, stayFeeView, type ChargeDraft } from '@/data/hostel/view'
 import { feesToday } from '@/data/fees/counter-read'
 import { Dialog, SidePanel, Skeleton, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -128,21 +128,21 @@ function BoarderBody({ layout, bedId, canAllot, canFees, onMove, onVacate }: Omi
   )
 }
 
+/** The stay's hostel fee as the server reads it; "Charge hostel fee" only when none is on the account. */
 function FeeLine({ stay, canFees, onCharge }: { stay: ApiAllotment; canFees: boolean; onCharge: () => void }) {
-  if (stay.charged) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-ink2">
-        <StatusPill variant="good" size="sm">Charged</StatusPill> The hostel fee for this stay is on the fee account.
-      </p>
-    )
-  }
+  // A school-wide reader always gets `fee`; without it, say only whether this stay was charged.
+  const view = stay.fee
+    ? stayFeeView(stay.fee)
+    : { pill: { variant: stay.charged ? ('good' as const) : ('neutral' as const), label: stay.charged ? 'Charged' : 'Not charged' }, text: '', canCharge: false }
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line px-3 py-2.5">
       <p className="flex items-center gap-2 text-sm text-ink2">
-        <StatusPill variant="neutral" size="sm">Not charged</StatusPill>
-        {stay.source === 'upload' ? 'Loaded from the boarders upload, without a hostel fee.' : 'No hostel fee is on the fee account for this stay.'}
+        <StatusPill variant={view.pill.variant} size="sm">
+          {view.pill.label}
+        </StatusPill>
+        {view.text}
       </p>
-      {canFees && (
+      {canFees && view.canCharge && (
         <Button size="sm" variant="outline" onClick={onCharge}>
           Charge hostel fee
         </Button>
@@ -152,7 +152,7 @@ function FeeLine({ stay, canFees, onCharge }: { stay: ApiAllotment; canFees: boo
 }
 
 /** Charge the hostel fee of a current stay never charged (the accountant or the admin). */
-function StayChargeDialog({ open, onClose, stay, offeredRoom }: { open: boolean; onClose: () => void; stay: ApiAllotment; offeredRoom: { feeCategoryId: string | null } }) {
+function StayChargeDialog({ open, onClose, stay, offeredRoom }: { open: boolean; onClose: () => void; stay: ApiAllotment; offeredRoom: Pick<ApiHostelRoom, 'category'> }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()} title="Charge hostel fee" description={`${stay.studentName}, on this year's fee account.`}>
       {open && <StayChargeForm stay={stay} room={offeredRoom} onDone={onClose} />}
@@ -160,17 +160,16 @@ function StayChargeDialog({ open, onClose, stay, offeredRoom }: { open: boolean;
   )
 }
 
-function StayChargeForm({ stay, room, onDone }: { stay: ApiAllotment; room: { feeCategoryId: string | null }; onDone: () => void }) {
-  const categories = useFeeCategories()
+function StayChargeForm({ stay, room, onDone }: { stay: ApiAllotment; room: Pick<ApiHostelRoom, 'category'>; onDone: () => void }) {
   const charge = useChargeStay()
   const today = feesToday()
-  const offered = categories.data ? allotOffer(room, categories.data.categories) : null
+  // The server's offer: the room's category this year (resolved by name, as stay-charge checks it).
+  const offered = allotOffer(room)
   const [draft, setDraft] = useState<ChargeDraft | null>(null)
   const value = draft ?? chargeDraft(offered, today)
   const check = checkCharge(offered, value, 1)
   const [showErrors, setShowErrors] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (categories.isPending) return <Skeleton className="h-40 w-full" />
 
   return (
     <form

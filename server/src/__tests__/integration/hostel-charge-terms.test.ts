@@ -11,7 +11,13 @@
 // none until the test generates them.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { GenerateAccountsResult } from '@shared/fee-setup'
-import type { ApiAllotment, ApiHostelBuilding, ApiHostelFeeCategory, ApiStayCharge } from '@shared/hostel'
+import type {
+  ApiAllotment,
+  ApiAllotmentList,
+  ApiHostelBuilding,
+  ApiHostelFeeCategory,
+  ApiStayCharge,
+} from '@shared/hostel'
 import type { ApiRolloverCommit, ApiRolloverPlan } from '@shared/rollover'
 import { withSchool } from '../../db/school-scope'
 import { generateAccounts } from '../../fees/accounts'
@@ -219,6 +225,8 @@ describe('no fee account yet', () => {
     const r = await allot(kids.late, bed('1', 'A'), { amountPaise: rupees(55_000), dueOn, reason: 'Joined late' })
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.charged).toBe(false)
+    // No account yet: the terms wait (Task 9 fix: the website says so).
+    expect(r.body.fee).toEqual({ state: 'waiting', amountPaise: rupees(55_000), dueOn })
     expect(await hostelCharges(kids.late)).toEqual([])
     const [audit] = await q<{ after: { charge: Record<string, unknown> } }>(
       `SELECT after FROM audit_log WHERE action = 'hostel_allotment.allot' AND entity_id = $1`,
@@ -291,6 +299,13 @@ describe('a stay generation could not charge', () => {
     expect(await hostelCharges(kids.c2a)).toEqual([])
     await setHostel(true)
 
+    // Task 9 fix: the stay reads as not charged, the one state the accountant may charge.
+    const feeOf = async (id: string) =>
+      (
+        await (await p.as('accountant')).get<ApiAllotmentList>(`${H}/students/${kids.c2a}/allotments`)
+      ).body.allotments.find((a) => a.id === id)!.fee
+    expect(await feeOf(x.body.id)).toEqual({ state: 'none', reversed: false })
+
     const url = `${H}/allotments/${x.body.id}/charge`
     const front = await (await p.as('frontOffice')).request('POST', url, { amountPaise: rupees(60_000), dueOn }, key())
     expect(front.status).toBe(403)
@@ -306,6 +321,7 @@ describe('a stay generation could not charge', () => {
     const twice = await accountant.request<Refusal>('POST', url, { amountPaise: rupees(60_000), dueOn }, key())
     expect(twice.status).toBe(409)
     expect((await hostelCharges(kids.c2a)).map((c) => c.amount_paise)).toEqual([String(rupees(60_000))])
+    expect(await feeOf(x.body.id)).toEqual({ state: 'charged' })
     const audits = await q(`SELECT 1 FROM audit_log WHERE action = 'hostel_allotment.charge' AND entity_id = $1`, [
       x.body.id,
     ])

@@ -2,11 +2,20 @@
 // full the hostel is; and the pieces the editor (layout-edit.ts) shares: finding a live floor, room or bed (404 when
 // it is not this school's or has been retired) and refusing to retire a bed someone sleeps in.
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
-import type { ApiBedBoarder, ApiHostelBuilding, ApiHostelFloor, ApiHostelLayout, ApiHostelRoom } from '@shared/hostel'
+import type {
+  ApiBedBoarder,
+  ApiHostelBuilding,
+  ApiHostelFeeCategory,
+  ApiHostelFloor,
+  ApiHostelLayout,
+  ApiHostelRoom,
+} from '@shared/hostel'
 import { hostelBeds, hostelBuildings, hostelFloors, hostelRooms } from '../db/hostel-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
+import { feeYear } from '../fees/setup'
 import { currentBoarders } from './allotments-read'
+import { roomCategoriesIn } from './fee-categories'
 import { wardensOf } from './wardens'
 
 export type BuildingRow = typeof hostelBuildings.$inferSelect
@@ -155,10 +164,11 @@ export async function liveBedsOf({ tx }: SchoolScope, roomIds: readonly string[]
 /**
  * The layout of every building, or of `buildingIds` only (a warden's own). Retired floors, rooms and beds are left
  * out; inactive buildings are shown (as inactive). Occupancy counts the in-use beds of bedrooms in active buildings.
+ * `withFees` (school-wide readers) adds each room's category this year, by the name rule (fee-categories.ts).
  */
 export async function readLayout(
   scope: SchoolScope,
-  opts: { buildingIds?: readonly string[] } = {},
+  opts: { buildingIds?: readonly string[]; withFees?: boolean } = {},
 ): Promise<ApiHostelLayout> {
   const { tx } = scope
   const empty: ApiHostelLayout = { buildings: [], occupancy: { beds: 0, filled: 0 } }
@@ -200,6 +210,15 @@ export async function readLayout(
     beds.map((b) => b.id),
   )
   const wardens = await wardensOf(scope, buildingIds)
+  const year = opts.withFees ? await feeYear(scope) : null
+  const categories =
+    opts.withFees && year
+      ? await roomCategoriesIn(
+          scope,
+          rooms.map((r) => r.id),
+          year.id,
+        )
+      : new Map<string, ApiHostelFeeCategory>()
 
   const bedsOf = groupBy(beds, (b) => b.roomId)
   const roomsOf = groupBy(rooms, (r) => r.floorId)
@@ -243,6 +262,7 @@ export async function readLayout(
           notes: r.notes,
           status: r.status,
           beds: roomBeds,
+          ...(opts.withFees ? { category: categories.get(r.id) ?? null } : {}),
         }
       }),
     })),
@@ -250,9 +270,9 @@ export async function readLayout(
   return { buildings: view, occupancy }
 }
 
-/** One building as the layout shows it (after an edit). */
+/** One building as the layout shows it after an edit (the editor is the admin, a school-wide reader: with fees). */
 export async function readBuilding(scope: SchoolScope, id: string): Promise<ApiHostelBuilding> {
-  const [building] = (await readLayout(scope, { buildingIds: [id] })).buildings
+  const [building] = (await readLayout(scope, { buildingIds: [id], withFees: true })).buildings
   if (!building) throw notFound('building')
   return building
 }

@@ -95,17 +95,19 @@ export function hostelAllotmentRoutes() {
     const body = await withSchoolFor(c, async (scope): Promise<ApiAllotmentList> => {
       await requireHostelOn(scope)
       const buildingIds = 'buildingIds' in list ? list.buildingIds : undefined
-      return { allotments: await allotmentsOfStudent(scope, id, buildingIds) }
+      // A warden's view leaves the fees out; school-wide readers get each stay's hostel fee.
+      return { allotments: await allotmentsOfStudent(scope, id, buildingIds, { withFee: !buildingIds }) }
     })
     return c.json(body)
   })
 
   r.get('/hostel/beds/:id/allotments', permission(VIEW), validate('param', byId), async (c) => {
     const { id } = c.req.valid('param')
+    const list = await authorizeList(c, VIEW)
     const body = await withSchoolFor(c, async (scope): Promise<ApiAllotmentList> => {
       await requireHostelOn(scope)
       await authorize(c, VIEW, { buildingId: await buildingOfBed(scope, id) })
-      return { allotments: await allotmentsOfBed(scope, id) }
+      return { allotments: await allotmentsOfBed(scope, id, { withFee: !('buildingIds' in list) }) }
     })
     return c.json(body)
   })

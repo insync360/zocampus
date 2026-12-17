@@ -1,14 +1,15 @@
 // Hostel (Dec 2026): what the screens work out from the layout the API sends (shared/hostel.ts ApiHostelLayout). Pure.
 // Counts as the server does: the in-use beds of bedrooms, and the ones with a boarder. Retired beds never reach the
 // website (the API leaves them out).
+import { formatRupeesFromPaise } from '@shared/format'
 import {
   CHARGE_REASON_MAX,
   HOSTEL_CHARGE_MAX_PAISE,
   HOSTEL_FEE_DUE_DAYS,
   type ApiAllotment,
+  type ApiStayFee,
   type ApiHostelBed,
   type ApiHostelBuilding,
-  type ApiHostelFeeCategory,
   type ApiHostelFloor,
   type ApiHostelLayout,
   type ApiHostelRoom,
@@ -101,20 +102,27 @@ export function rupeesInput(paise: number): string {
   return rest ? `${whole}.${String(rest).padStart(2, '0')}` : String(whole)
 }
 
-/** The yearly amount of the room's fee category this year, or null (no category, or none of that id this year). */
-export function allotOffer(room: Pick<ApiHostelRoom, 'feeCategoryId'>, categories: readonly ApiHostelFeeCategory[]): number | null {
-  if (!room.feeCategoryId) return null
-  return categories.find((c) => c.id === room.feeCategoryId)?.amountPaise ?? null
+/**
+ * What an allotment offers: the yearly amount of the room's category this year, as the server resolves it (by name:
+ * after the rollover a room still names last year's category), or null with none.
+ */
+export function allotOffer(room: Pick<ApiHostelRoom, 'category'>): number | null {
+  return room.category?.amountPaise ?? null
 }
 
 /** A move offers a dearer room's difference; 0 when it is cheaper or the same, or either room's amount is unknown. */
-export function moveOffer(
-  from: Pick<ApiHostelRoom, 'feeCategoryId'>,
-  to: Pick<ApiHostelRoom, 'feeCategoryId'>,
-  categories: readonly ApiHostelFeeCategory[],
-): number {
-  const [was, now] = [allotOffer(from, categories), allotOffer(to, categories)]
+export function moveOffer(from: Pick<ApiHostelRoom, 'category'>, to: Pick<ApiHostelRoom, 'category'>): number {
+  const [was, now] = [allotOffer(from), allotOffer(to)]
   return was !== null && now !== null ? Math.max(0, now - was) : 0
+}
+
+/** How many rooms have each of this year's categories (by the server's resolution). */
+export function roomsByCategory(layout: ApiHostelLayout): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const b of layout.buildings)
+    for (const f of b.floors)
+      for (const r of f.rooms) if (r.category) out.set(r.category.id, (out.get(r.category.id) ?? 0) + 1)
+  return out
 }
 
 /** Whether the amount needs a reason: anything but the offer (less, nothing, or more); with no offer, anything but 0. */
@@ -213,8 +221,47 @@ export function boardersOf(layout: ApiHostelLayout): BoarderRow[] {
  * After an allotment or a move: a fee was asked for and nothing was charged, so the student has no fee account this
  * year yet and the terms wait on the allotment (charged when the account is made).
  */
-export function waitingForAccount(allotment: Pick<ApiAllotment, 'charged'>, amountPaise: number): boolean {
+export function waitingForAccount(allotment: Pick<ApiAllotment, 'charged' | 'fee'>, amountPaise: number): boolean {
+  if (allotment.fee) return allotment.fee.state === 'waiting' && amountPaise > 0
   return amountPaise > 0 && !allotment.charged
+}
+
+export interface StayFeeView {
+  pill: { variant: 'good' | 'warn' | 'neutral'; label: string }
+  text: string
+  /** Only a stay with no hostel fee on the account may be charged (the server refuses the rest). */
+  canCharge: boolean
+}
+
+/** The line a boarder shows for their stay's hostel fee (ApiStayFee, from the server). */
+export function stayFeeView(fee: ApiStayFee): StayFeeView {
+  switch (fee.state) {
+    case 'charged':
+      return { pill: { variant: 'good', label: 'Charged' }, text: "This year's hostel fee is on the fee account.", canCharge: false }
+    case 'waiting':
+      return {
+        pill: { variant: 'neutral', label: 'Waiting' },
+        text:
+          fee.amountPaise !== null
+            ? `${formatRupeesFromPaise(fee.amountPaise)} will be added when this student's fee account is made.`
+            : "The hostel fee will be added when this student's fee account is made.",
+        canCharge: false,
+      }
+    case 'waived':
+      return {
+        pill: { variant: 'neutral', label: 'Waived' },
+        text: fee.reason ? `No hostel fee charged: ${fee.reason}.` : 'No hostel fee charged for this stay.',
+        canCharge: false,
+      }
+    case 'upload':
+      return { pill: { variant: 'neutral', label: 'Not charged' }, text: 'Loaded from the boarders upload, without a hostel fee.', canCharge: false }
+    case 'none':
+      return {
+        pill: { variant: 'warn', label: 'Not charged' },
+        text: fee.reversed ? 'The hostel fee charged for this stay was reversed.' : 'No hostel fee is on the fee account for this stay.',
+        canCharge: true,
+      }
+  }
 }
 
 export const WAITING_TEXT = "The hostel fee will be added when this student's fee account is made."

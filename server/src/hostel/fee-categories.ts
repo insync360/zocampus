@@ -14,7 +14,7 @@ import type { SchoolScope } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
-import { pgErrorCode } from '../people/common'
+import { pgErrorCode, uuidArray } from '../people/common'
 
 type CategoryInput = z.output<typeof feeCategoryBody>
 type CategoryPatch = z.output<typeof feeCategoryPatchBody>
@@ -115,6 +115,15 @@ export async function requireCategory({ tx }: SchoolScope, id: string): Promise<
 }
 
 /**
+ * The one rule for a room's category in a year (SQL, `r` an alias of hostel_rooms): `c` is that year's category with
+ * the name of the one the room names (rc, of any year). A room with no category, or a year with none of that name,
+ * joins no row.
+ */
+const categoryOfRoomIn = (yearId: string) => sql`
+      JOIN hostel_fee_categories rc ON rc.school_id = r.school_id AND rc.id = r.fee_category_id
+      JOIN hostel_fee_categories c ON c.school_id = rc.school_id AND c.academic_year_id = ${yearId} AND c.name = rc.name`
+
+/**
  * The yearly amount of the bed's room's category in a year (the category of that year with the room's category's
  * name), or null when the room has no category or the year has none of that name.
  */
@@ -123,10 +132,24 @@ export async function bedCategoryAmount({ tx }: SchoolScope, bedId: string, year
     SELECT c.amount_paise::text AS amount_paise
       FROM hostel_beds b
       JOIN hostel_rooms r ON r.school_id = b.school_id AND r.id = b.room_id
-      JOIN hostel_fee_categories rc ON rc.school_id = r.school_id AND rc.id = r.fee_category_id
-      JOIN hostel_fee_categories c ON c.school_id = rc.school_id AND c.academic_year_id = ${yearId} AND c.name = rc.name
+      ${categoryOfRoomIn(yearId)}
      WHERE b.id = ${bedId}`)
   return rows[0] ? Number(rows[0].amount_paise) : null
+}
+
+/** Each of these rooms' category in a year, by the same rule (rooms with none are left out). */
+export async function roomCategoriesIn(
+  { tx }: SchoolScope,
+  roomIds: readonly string[],
+  yearId: string,
+): Promise<Map<string, ApiHostelFeeCategory>> {
+  if (roomIds.length === 0) return new Map()
+  const { rows } = await tx.execute<CategoryRow & { room_id: string }>(sql`
+    SELECT r.id AS room_id, c.id, c.academic_year_id, c.name, c.amount_paise::text AS amount_paise
+      FROM hostel_rooms r
+      ${categoryOfRoomIn(yearId)}
+     WHERE r.id = ANY(${uuidArray(roomIds)})`)
+  return new Map(rows.map((r) => [r.room_id, toApi(r)]))
 }
 
 /**

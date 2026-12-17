@@ -3,19 +3,11 @@ import { Plus, Wallet } from 'lucide-react'
 import { FEE_CATEGORY_NAME_MAX, type ApiHostelFeeCategory, type ApiHostelLayout } from '@shared/hostel'
 import { formatRupeesFromPaise } from '@/lib/format'
 import { useCreateFeeCategory, useFeeCategories, usePatchFeeCategory } from '@/data/hostel/hooks'
-import { allotErrorText, parseRupees, rupeesInput } from '@/data/hostel/view'
+import { allotErrorText, parseRupees, roomsByCategory, rupeesInput } from '@/data/hostel/view'
 import { EmptyState, SectionCard, SidePanel, Skeleton, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-
-/** How many rooms name each category. */
-function roomsByCategory(layout: ApiHostelLayout): Map<string, number> {
-  const out = new Map<string, number>()
-  for (const b of layout.buildings)
-    for (const f of b.floors) for (const r of f.rooms) if (r.feeCategoryId) out.set(r.feeCategoryId, (out.get(r.feeCategoryId) ?? 0) + 1)
-  return out
-}
 
 /**
  * The year's hostel fee categories (hostel.fees.edit: the admin and the accountant): a name and a yearly amount. A

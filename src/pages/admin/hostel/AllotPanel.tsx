@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
-import type { ApiHostelFeeCategory, ApiHostelLayout } from '@shared/hostel'
+import type { ApiHostelLayout } from '@shared/hostel'
 import {
   allotErrorText,
   allotOffer,
@@ -16,7 +16,7 @@ import {
   type ChargeCheck,
   type ChargeDraft,
 } from '@/data/hostel/view'
-import { useAllot, useFeeCategories } from '@/data/hostel/hooks'
+import { useAllot } from '@/data/hostel/hooks'
 import { useStudentsListLoader } from '@/data/people/loaders'
 import { apiIdOf, cachedStudents } from '@/data/people/read'
 import { feesToday } from '@/data/fees/counter-read'
@@ -50,9 +50,8 @@ export function AllotPanel({ layout, target, onClose }: { layout: ApiHostelLayou
 
 function AllotLoader({ layout, bedId, onDone }: { layout: ApiHostelLayout; bedId: string | null; onDone: () => void }) {
   const loader = useStudentsListLoader()
-  const categories = useFeeCategories()
   const boarders = useMemo(() => new Set(boardersOf(layout).map((b) => b.studentId)), [layout])
-  const ready = loader.status === 'success' && categories.isSuccess
+  const ready = loader.status === 'success'
   const students = useMemo(
     () =>
       ready
@@ -64,25 +63,24 @@ function AllotLoader({ layout, bedId, onDone }: { layout: ApiHostelLayout; bedId
         : [],
     [ready, boarders],
   )
-  if (loader.status === 'error' || categories.isError) {
+  if (loader.status === 'error') {
     return (
       <div className="space-y-3">
-        <p role="alert" className="text-sm text-bad">The students or the fee categories did not load.</p>
-        <Button variant="outline" onClick={() => (loader.status === 'error' ? loader.retry() : void categories.refetch())}>
+        <p role="alert" className="text-sm text-bad">The students did not load.</p>
+        <Button variant="outline" onClick={loader.retry}>
           Try again
         </Button>
       </div>
     )
   }
   if (!ready) return <Skeleton className="h-64 w-full" />
-  return <AllotForm layout={layout} bedId={bedId} categories={categories.data.categories} students={students} today={feesToday()} onDone={onDone} />
+  return <AllotForm layout={layout} bedId={bedId} students={students} today={feesToday()} onDone={onDone} />
 }
 
 interface FormProps {
   layout: ApiHostelLayout
   /** The bed chosen on the map, or null to choose one here. */
   bedId: string | null
-  categories: readonly ApiHostelFeeCategory[]
   students: readonly AllotStudent[]
   /** Today in India (the server's clock). */
   today: string
@@ -90,13 +88,14 @@ interface FormProps {
 }
 
 /** The form's state and the write; AllotFormView draws it. */
-export function AllotForm({ layout, bedId, categories, students, today, onDone }: FormProps) {
+export function AllotForm({ layout, bedId, students, today, onDone }: FormProps) {
   const allot = useAllot()
   const [query, setQuery] = useState('')
   const [student, setStudent] = useState<AllotStudent | null>(null)
   const [chosen, setChosen] = useState(bedId ?? '')
   const place = chosen ? findBed(layout, chosen) : null
-  const offered = place ? allotOffer(place.room, categories) : null
+  // The server's offer: the room's category this year (resolved by name, as the API charges it).
+  const offered = place ? allotOffer(place.room) : null
   // The fee opens at the bed's offer, and again whenever another bed is chosen.
   const [draft, setDraft] = useState<{ bedId: string; value: ChargeDraft }>(() => ({ bedId: chosen, value: chargeDraft(offered, today) }))
   const value = draft.bedId === chosen ? draft.value : chargeDraft(offered, today)

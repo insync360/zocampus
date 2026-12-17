@@ -319,6 +319,13 @@ describe('hostel layout', () => {
 
     const w = await asWarden()
     expect((await layoutAs(w)).buildings.map((b) => b.id)).toEqual([b1.id])
+    // A warden's layout leaves the fees out (Task 9 fix); the admin's names each room's category this year.
+    expect('category' in roomOf((await layoutAs(w)).buildings[0]!, '101')).toBe(false)
+    const adminRoom = roomOf(
+      (await layoutAs(admin)).buildings.find((b) => b.id === b1.id)!,
+      '101',
+    )
+    expect(adminRoom.category).toBeNull()
     expect((await w.request('POST', `${H}/buildings`, { name: 'Mine', gender: 'any' }, key())).status).toBe(403)
     expect((await w.request('PATCH', `${H}/rooms/${roomOf(b1, '101').id}`, { ac: true }, key())).status).toBe(403)
     expect((await w.get<MeResponse>('/api/v1/me')).body.hostelBuildingIds).toEqual([b1.id])

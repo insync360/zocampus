@@ -167,7 +167,9 @@ function EditForm({ room, onClose }: { room: ApiHostelRoom; onClose: () => void 
   const [bath, setBath] = useState(room.attachedBath)
   const [notes, setNotes] = useState(room.notes ?? '')
   const [status, setStatus] = useState<RoomStatus>(room.status)
-  const [category, setCategory] = useState<string | null>(room.feeCategoryId)
+  // This year's category (the server resolves last year's by name after the rollover), else the one the room names.
+  const roomCategory = room.category !== undefined ? (room.category?.id ?? null) : room.feeCategoryId
+  const [category, setCategory] = useState<string | null>(roomCategory)
   const [error, setError] = useState<RoomError | null>(null)
   const [retire, setRetire] = useState(false)
 
@@ -181,7 +183,7 @@ function EditForm({ room, onClose }: { room: ApiHostelRoom; onClose: () => void 
   if (bath !== room.attachedBath) body.attachedBath = bath
   if (notes.trim() !== (room.notes ?? '')) body.notes = notes.trim()
   if (status !== room.status) body.status = status
-  if (category !== room.feeCategoryId) body.feeCategoryId = category
+  if (category !== roomCategory) body.feeCategoryId = category
   const changed = Object.keys(body).length > 0
   const valid = number.trim().length > 0 && bedsValid
 

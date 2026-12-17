@@ -205,6 +205,12 @@ export interface ApiHostelRoom {
   notes: string | null
   status: RoomStatus
   beds: ApiHostelBed[]
+  /**
+   * The room's hostel fee category this year (Task 9 fix): the current year's category with the name of the one the
+   * room names (`feeCategoryId` may be last year's after the rollover), or null. What an allotment offers. Only for
+   * school-wide readers: a warden's layout leaves it out.
+   */
+  category?: ApiHostelFeeCategory | null
 }
 
 export interface ApiHostelFloor {
@@ -369,7 +375,26 @@ export interface ApiAllotment {
   source: AllotmentSource
   /** Whether the hostel fee was charged with it (false for the day-one upload: "loaded, not charged"). */
   charged: boolean
+  /** What became of the stay's hostel fee this year (Task 9 fix). Only for school-wide readers, not a warden. */
+  fee?: ApiStayFee
 }
+
+/**
+ * A stay's hostel fee, as the fee account stands this year:
+ * - charged: a hostel fee for it (or another live hostel fee for the year) is on the student's account;
+ * - waiting: the student has no account this year yet; the terms asked for (if any) are charged when it is made;
+ * - waived: the office charged nothing (0, with its reason);
+ * - upload: loaded by the day-one boarders upload, without a fee;
+ * - none: no hostel fee on the account (the rollover found no category, Hostel was off, or the charge was reversed):
+ *   the accountant may charge it (POST /v1/hostel/allotments/:id/charge).
+ */
+export type ApiStayFee =
+  | { state: 'charged' }
+  | { state: 'waiting'; amountPaise: number | null; dueOn: string | null }
+  | { state: 'waived'; reason: string | null }
+  | { state: 'upload' }
+  | { state: 'none'; reversed: boolean }
+export type StayFeeState = ApiStayFee['state']
 
 /** GET /v1/hostel/students/:id/allotments and /v1/hostel/beds/:id/allotments: newest first. */
 export interface ApiAllotmentList {

@@ -18,15 +18,19 @@ import {
   parseRupees,
   placeText,
   reasonNeeded,
+  roomsByCategory,
   rupeesInput,
+  stayFeeView,
   waitingForAccount,
 } from '../view'
 
 const cat = (id: string, rupees: number): ApiHostelFeeCategory => ({ id, academicYearId: 'y', name: id, amountPaise: rupees * 100 })
-const CATS = [cat('c60', 60_000), cat('c75', 75_000)]
+const CATS: Record<string, ApiHostelFeeCategory> = { c60: cat('c60', 60_000), c75: cat('c75', 75_000) }
 
-function room(id: string, feeCategoryId: string | null, beds: ApiHostelRoom['beds'], extra: Partial<ApiHostelRoom> = {}): ApiHostelRoom {
-  return { id, number: id, kind: 'bedroom', feeCategoryId, ac: false, attachedBath: false, notes: null, status: 'in_use', beds, ...extra }
+/** A room as the server sends it: `feeCategoryId` as stored, `category` resolved for this year. */
+function room(id: string, categoryId: string | null, beds: ApiHostelRoom['beds'], extra: Partial<ApiHostelRoom> = {}): ApiHostelRoom {
+  const category = categoryId ? (CATS[categoryId] ?? null) : null
+  return { id, number: id, kind: 'bedroom', feeCategoryId: categoryId, category, ac: false, attachedBath: false, notes: null, status: 'in_use', beds, ...extra }
 }
 const bed = (id: string, label: string, boarder?: string, status: 'in_use' | 'out_of_order' = 'in_use') => ({
   id,
@@ -81,17 +85,27 @@ describe('rupees in, paise out', () => {
 })
 
 describe('what is offered', () => {
-  it("an allotment offers the room's category amount, or nothing known", () => {
-    expect(allotOffer(LAYOUT.buildings[0]!.floors[0]!.rooms[0]!, CATS)).toBe(6_000_000)
-    expect(allotOffer(LAYOUT.buildings[1]!.floors[0]!.rooms[0]!, CATS)).toBeNull()
-    expect(allotOffer(room('r', 'gone', []), CATS)).toBeNull()
+  it("an allotment offers the room's category amount this year, as the server resolved it, or nothing known", () => {
+    expect(allotOffer(LAYOUT.buildings[0]!.floors[0]!.rooms[0]!)).toBe(6_000_000)
+    expect(allotOffer(LAYOUT.buildings[1]!.floors[0]!.rooms[0]!)).toBeNull()
+    // The room still names last year's category; the server resolved this year's of the same name.
+    const rolled = { ...room('r', null, []), feeCategoryId: 'last-years-c60', category: CATS.c60! }
+    expect(allotOffer(rolled)).toBe(6_000_000)
+    // A year with no category of that name.
+    expect(allotOffer({ category: null })).toBeNull()
   })
   it('a move offers only a dearer room’s difference; 0 when cheaper, the same, or either is unknown', () => {
     const [r60, r75] = [room('a', 'c60', []), room('b', 'c75', [])]
-    expect(moveOffer(r60, r75, CATS)).toBe(1_500_000)
-    expect(moveOffer(r75, r60, CATS)).toBe(0)
-    expect(moveOffer(r60, r60, CATS)).toBe(0)
-    expect(moveOffer(room('c', null, []), r75, CATS)).toBe(0)
+    expect(moveOffer(r60, r75)).toBe(1_500_000)
+    expect(moveOffer(r75, r60)).toBe(0)
+    expect(moveOffer(r60, r60)).toBe(0)
+    expect(moveOffer(room('c', null, []), r75)).toBe(0)
+    // Last year's ids on both rooms: still this year's difference.
+    const [old60, old75]: ApiHostelRoom[] = [
+      { ...r60, feeCategoryId: 'old-60' },
+      { ...r75, feeCategoryId: 'old-75' },
+    ]
+    expect(moveOffer(old60!, old75!)).toBe(1_500_000)
   })
   it('pre-fills the offer (0 when none) due in 15 days', () => {
     expect(chargeDraft(6_000_000, '2026-12-17')).toEqual({ amount: '60000', dueOn: '2027-01-01', reason: '' })
@@ -148,6 +162,49 @@ describe('after an allotment', () => {
     expect(waitingForAccount({ charged: false }, 6_000_000)).toBe(true)
     expect(waitingForAccount({ charged: true }, 6_000_000)).toBe(false)
     expect(waitingForAccount({ charged: false }, 0)).toBe(false)
+  })
+  it("takes the server's word when it sends the stay's fee", () => {
+    expect(waitingForAccount({ charged: false, fee: { state: 'waiting', amountPaise: 1, dueOn: null } }, 100)).toBe(true)
+    expect(waitingForAccount({ charged: false, fee: { state: 'charged' } }, 100)).toBe(false)
+  })
+})
+
+describe("a stay's hostel fee line", () => {
+  it('offers Charge hostel fee only when no hostel fee is on the account', () => {
+    const states = [
+      { state: 'charged' },
+      { state: 'waiting', amountPaise: 6_000_000, dueOn: '2027-01-01' },
+      { state: 'waived', reason: 'Staff ward' },
+      { state: 'upload' },
+      { state: 'none', reversed: false },
+      { state: 'none', reversed: true },
+    ] as const
+    expect(states.map((f) => [f.state, stayFeeView(f).pill.label, stayFeeView(f).canCharge])).toEqual([
+      ['charged', 'Charged', false],
+      ['waiting', 'Waiting', false],
+      ['waived', 'Waived', false],
+      ['upload', 'Not charged', false],
+      ['none', 'Not charged', true],
+      ['none', 'Not charged', true],
+    ])
+  })
+  it('says what happens, in plain words', () => {
+    expect(stayFeeView({ state: 'waiting', amountPaise: 6_000_000, dueOn: null }).text).toBe(
+      "₹60,000 will be added when this student's fee account is made.",
+    )
+    expect(stayFeeView({ state: 'waived', reason: 'Staff ward' }).text).toBe('No hostel fee charged: Staff ward.')
+    expect(stayFeeView({ state: 'upload' }).text).toMatch(/upload/)
+    expect(stayFeeView({ state: 'none', reversed: true }).text).toMatch(/reversed/)
+  })
+})
+
+describe('rooms per category', () => {
+  it("counts by this year's resolved category, not the id a room stores", () => {
+    const counted = roomsByCategory({
+      buildings: [building('Z', 'any', [{ ...room('1', 'c60', []), feeCategoryId: 'old' }, room('2', 'c60', []), room('3', null, [])])],
+      occupancy: { beds: 0, filled: 0 },
+    })
+    expect([...counted]).toEqual([['c60', 2]])
   })
 })
 

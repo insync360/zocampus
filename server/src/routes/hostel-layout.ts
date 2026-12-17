@@ -79,7 +79,8 @@ export function hostelLayoutRoutes() {
     const list = await authorizeList(c, 'hostel.view')
     const layout = await withSchoolFor(c, async (scope) => {
       await requireHostelOn(scope)
-      return readLayout(scope, 'buildingIds' in list ? { buildingIds: list.buildingIds } : {})
+      // A warden's own buildings, without the fees; school-wide readers get each room's category this year.
+      return readLayout(scope, 'buildingIds' in list ? { buildingIds: list.buildingIds } : { withFees: true })
     })
     return c.json(layout)
   })
