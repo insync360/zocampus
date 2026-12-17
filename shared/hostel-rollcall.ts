@@ -181,6 +181,8 @@ export interface ApiRollcallBoarder {
   note: string | null
   /** On approved student leave that date: shown as on leave, never markable absent or away. */
   onLeave: boolean
+  /** The primary guardian (else the first linked), for night emergencies; null with none. */
+  guardian: { name: string; phone: string } | null
 }
 
 export interface ApiRollcallFloor {

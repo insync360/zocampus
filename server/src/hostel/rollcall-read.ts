@@ -6,7 +6,8 @@
 // a stay split by a move or the year rollover (closed 'moved' / 'year_end' and reopened the same day) neither
 // duplicates nor drops a boarder. A boarder on approved student leave that date shows onLeave.
 //
-// What a warden sees of a boarder is what roll call needs (as the bed map): name, class, room and bed.
+// What a warden sees of a boarder is what roll call needs (as the bed map): name, class, room and bed, plus the primary
+// guardian's name and phone for night emergencies (spec "Night roll call"). Students have no photo on record yet.
 import { sql } from 'drizzle-orm'
 import {
   countMarks,
@@ -35,6 +36,7 @@ export interface RosterRow {
   floorName: string
   roomNumber: string
   bedLabel: string
+  guardian: { name: string; phone: string } | null
 }
 
 /** The boarders of these buildings (all of the school's when omitted) on a night, in floor, room and bed order. */
@@ -54,6 +56,8 @@ export async function rosterOn(
     floor_name: string
     room_number: string
     bed_label: string
+    guardian_name: string | null
+    guardian_phone: string | null
   }>(sql`
     WITH stays AS (
       SELECT DISTINCT ON (a.student_id) a.student_id, a.bed_id
@@ -62,7 +66,8 @@ export async function rosterOn(
        ORDER BY a.student_id, a.from_date DESC, a.created_at DESC, a.id DESC
     )
     SELECT st.student_id, ${studentNameSql('s')} AS name, s.first_name, coalesce(cl.label, '') AS class_label,
-           f.building_id, f.id AS floor_id, f.name AS floor_name, r.number AS room_number, b.label AS bed_label
+           f.building_id, f.id AS floor_id, f.name AS floor_name, r.number AS room_number, b.label AS bed_label,
+           gd.name AS guardian_name, gd.phone AS guardian_phone
       FROM stays st
       JOIN students s ON s.id = st.student_id
       JOIN hostel_beds b ON b.id = st.bed_id
@@ -77,6 +82,13 @@ export async function rosterOn(
          WHERE e.school_id = s.school_id AND e.student_id = s.id AND e.status = 'active'
          ORDER BY e.starts_on DESC
          LIMIT 1) cl ON true
+      LEFT JOIN LATERAL (
+        SELECT g.name, g.phone
+          FROM student_guardians sg
+          JOIN guardians g ON g.school_id = sg.school_id AND g.id = sg.guardian_id
+         WHERE sg.school_id = s.school_id AND sg.student_id = s.id
+         ORDER BY sg.is_primary DESC, g.id
+         LIMIT 1) gd ON true
      WHERE ${buildingIds ? sql`f.building_id = ANY(${uuidArray(buildingIds)})` : sql`TRUE`}
      ORDER BY f.building_id, f.position, f.id, length(r.number), r.number, b.position, b.label`)
   return rows.map((r) => ({
@@ -89,6 +101,8 @@ export async function rosterOn(
     floorName: r.floor_name,
     roomNumber: r.room_number,
     bedLabel: r.bed_label,
+    guardian:
+      r.guardian_name === null || r.guardian_phone === null ? null : { name: r.guardian_name, phone: r.guardian_phone },
   }))
 }
 
@@ -195,6 +209,7 @@ function boardersOf(roster: readonly RosterRow[], marks: Map<string, MarkRow>, l
     mark: marks.get(r.studentId)?.mark ?? null,
     note: marks.get(r.studentId)?.note ?? null,
     onLeave: leave.has(r.studentId),
+    guardian: r.guardian,
     floorId: r.floorId,
     floorName: r.floorName,
   }))

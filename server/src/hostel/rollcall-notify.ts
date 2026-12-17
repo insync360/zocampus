@@ -9,9 +9,10 @@
 //
 // One notice per child per night (dedupe hostel-absent:<night>:<studentId>): a replay, a resubmit or a correction that
 // marks the child absent again adds nothing; a correction from absent to present sends nothing; a correction to absent
-// sends the one notice the night hasn't sent yet. It carries the child's first name and the night's date, nothing else.
+// sends the one notice the night hasn't sent yet. A child on approved leave that date is never told about. It carries the child's first name and the night's date, nothing else.
 import { sql } from 'drizzle-orm'
 import { hostelAbsentLink, pushLanguageOf } from '@shared/notifications'
+import { approvedLeave } from '../attendance/leave'
 import { parentAccountsByPhone } from '../auth/push-recipients'
 import type { SchoolScope } from '../db/school-scope'
 import { writeNotices, type Notice } from '../hr/notify'
@@ -20,13 +21,27 @@ import { uuidArray } from '../people/common'
 
 /** Bell items for each boarder marked absent on a submitted roll call. Returns the ids actually added. */
 export async function noticeHostelAbsences(scope: SchoolScope, clock: Clock, rollcallId: string): Promise<string[]> {
-  const { rows: absent } = await scope.tx.execute<{ student_id: string; first_name: string; night: string }>(sql`
+  const { rows } = await scope.tx.execute<{ student_id: string; first_name: string; night: string }>(sql`
     SELECT m.student_id, s.first_name, rc.night::text AS night
       FROM hostel_rollcall_marks m
       JOIN hostel_rollcalls rc ON rc.school_id = m.school_id AND rc.id = m.rollcall_id
       JOIN students s ON s.school_id = m.school_id AND s.id = m.student_id
      WHERE m.rollcall_id = ${rollcallId} AND m.mark = 'absent' AND rc.status = 'submitted'
      ORDER BY m.student_id`)
+  // Never for a child on approved leave that date (the roll call stores them on_leave; this holds even if it didn't).
+  const night = rows[0]?.night
+  const leave = night
+    ? new Set(
+        (
+          await approvedLeave(
+            scope,
+            rows.map((a) => a.student_id),
+            night,
+          )
+        ).map((l) => l.studentId),
+      )
+    : new Set<string>()
+  const absent = rows.filter((a) => !leave.has(a.student_id))
   if (absent.length === 0) return []
   const { rows: links } = await scope.tx.execute<{ student_id: string; phone: string; language: string }>(sql`
     SELECT sg.student_id, g.phone, g.language

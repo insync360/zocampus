@@ -5,11 +5,15 @@
 //     may send them up to a day after it (wardenWriteTime), unless the admin has corrected that night (409
 //     rollcall_corrected: a late sync never overwrites a correction). Each mark keeps when it was made (the phone's
 //     recorded time), and a mark is never replaced by one made earlier: two phones syncing out of order keep the newer
-//     mark, and the answer names the stale ones. The phone's clientId is unique per school: the same write sent again
-//     (the outbox resending with a new key) changes nothing.
+//     mark, and the answer names the stale ones. A mark recorded at or before the admin's latest correction of that
+//     boarder that night is stale too, whenever it arrives. The phone's clientId is unique per school: the same write
+//     sent again (the outbox resending with a new key) changes nothing and gets the replay answer, even after the window
+//     closed.
 //   - The admin's correction (correctMarks): any time, with a reason; one append-only row per boarder changed.
 //   - A boarder on approved student leave that date is stored on_leave whatever was sent, unless sent present (back
-//     early); submitting stores on_leave for every boarder on leave left unmarked.
+//     early). Whenever a write leaves the register submitted (a submit, a later write, a correction), every boarder on
+//     leave left unmarked, or still marked absent or away from before the leave was approved, is stored on_leave; so
+//     a leave approved after the warden's draft never sends the family an absence alert.
 //
 // The caller has checked who may do it (the route: hostel.rollcall.take or hostel.rollcall.correct on the building).
 import { sql } from 'drizzle-orm'
@@ -26,6 +30,7 @@ import type { SchoolScope } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
+import { uuidArray } from '../people/common'
 import { buildingName, marksOf, onLeaveOn, rosterOn, type MarkRow } from './rollcall-read'
 
 export interface RollcallActor {
@@ -108,27 +113,83 @@ async function setSubmitted(
      WHERE id = ${rollcallId} AND status = 'open'`)
 }
 
-/** Stores on_leave for each boarder on leave with no mark yet (at submit). */
-async function fillLeave(
+/**
+ * On a submitted register, each boarder on leave is on_leave: stored for those with no mark yet, and over an absent or
+ * away mark made before the leave was approved. Returns each one changed, with the mark it had.
+ */
+async function settleLeave(
   { tx, schoolId }: SchoolScope,
   rollcallId: string,
   leave: Set<string>,
   actor: RollcallActor,
   at: Date,
-): Promise<string[]> {
-  if (leave.size === 0) return []
+): Promise<Map<string, RollcallMark | null>> {
+  const changed = new Map<string, RollcallMark | null>()
+  if (leave.size === 0) return changed
+  const ids = uuidArray([...leave])
+  const { rows: was } = await tx.execute<{ student_id: string; mark: RollcallMark }>(sql`
+    SELECT student_id, mark FROM hostel_rollcall_marks
+     WHERE rollcall_id = ${rollcallId} AND student_id = ANY(${ids}) AND mark IN ('absent', 'away_permitted')
+     FOR UPDATE`)
+  await tx.execute(sql`
+    UPDATE hostel_rollcall_marks SET mark = 'on_leave', note = NULL, marked_by = ${actor.userId},
+           marked_at = greatest(marked_at, ${at}::timestamptz)
+     WHERE rollcall_id = ${rollcallId} AND student_id = ANY(${ids}) AND mark IN ('absent', 'away_permitted')`)
+  for (const r of was) changed.set(r.student_id, r.mark)
   const values = [...leave].map(
-    (
-      studentId,
-    ) => sql`(${schoolId}::uuid, ${rollcallId}::uuid, ${studentId}::uuid, 'on_leave', NULL, ${actor.userId}::uuid,
-                       ${at}::timestamptz)`,
+    (studentId) => sql`(${schoolId}::uuid, ${rollcallId}::uuid, ${studentId}::uuid, 'on_leave', NULL,
+                        ${actor.userId}::uuid, ${at}::timestamptz)`,
   )
   const { rows } = await tx.execute<{ student_id: string }>(sql`
     INSERT INTO hostel_rollcall_marks (school_id, rollcall_id, student_id, mark, note, marked_by, marked_at)
     VALUES ${sql.join(values, sql`, `)}
     ON CONFLICT (school_id, rollcall_id, student_id) DO NOTHING
     RETURNING student_id`)
-  return rows.map((r) => r.student_id)
+  for (const r of rows) changed.set(r.student_id, null)
+  return changed
+}
+
+/** The latest correction of each boarder's mark on a roll call. */
+async function correctedAt({ tx }: SchoolScope, rollcallId: string): Promise<Map<string, Date>> {
+  const { rows } = await tx.execute<{ student_id: string; at: Date | string }>(sql`
+    SELECT student_id, max(corrected_at) AS at FROM hostel_rollcall_corrections
+     WHERE rollcall_id = ${rollcallId} GROUP BY student_id`)
+  return new Map(rows.map((r) => [r.student_id, new Date(r.at)]))
+}
+
+/** A write already applied (the outbox resending it): the replay answer, or 400 for another roll call's clientId. */
+async function replayOf(
+  { tx }: SchoolScope,
+  buildingId: string,
+  night: string,
+  clientId: string,
+): Promise<WardenWrite | null> {
+  const { rows } = await tx.execute<{
+    rollcall_id: string
+    building_id: string
+    night: string
+    status: RollcallStatus
+  }>(
+    sql`
+    SELECT s.rollcall_id, rc.building_id, rc.night::text AS night, rc.status
+      FROM hostel_rollcall_submissions s
+      JOIN hostel_rollcalls rc ON rc.school_id = s.school_id AND rc.id = s.rollcall_id
+     WHERE s.client_id = ${clientId}`,
+  )
+  const seen = rows[0]
+  if (!seen) return null
+  if (seen.building_id !== buildingId || seen.night !== night) {
+    throw new AppError('bad_request', 'This clientId was already used for another roll call.')
+  }
+  return {
+    rollcallId: seen.rollcall_id,
+    statusBefore: seen.status,
+    status: seen.status,
+    before: {},
+    after: {},
+    replayed: true,
+    stale: [],
+  }
 }
 
 export type WardenWrite = RollcallChange & { replayed: boolean; stale: string[] }
@@ -145,21 +206,16 @@ export async function writeWardenMarks(
   const { tx, schoolId } = scope
   const now = clock.now()
   await buildingName(scope, buildingId)
+  // The same write again (the outbox resending it): nothing changes, whenever it arrives.
+  const replay = await replayOf(scope, buildingId, night, input.clientId)
+  if (replay) return replay
   const time = wardenWriteTime(night, now, input.recordedAt)
   if (!time.ok) throw new AppError(time.code, time.message)
   const rollcall = await lockRollcall(scope, now, buildingId, night)
   const statusBefore: RollcallStatus | 'not_taken' = rollcall.existed ? rollcall.status : 'not_taken'
-  const unchanged = { rollcallId: rollcall.id, statusBefore, status: rollcall.status, before: {}, after: {}, stale: [] }
-
-  // The same write again (the outbox resending it): nothing changes.
-  const { rows: seen } = await tx.execute<{ rollcall_id: string }>(sql`
-    SELECT rollcall_id FROM hostel_rollcall_submissions WHERE client_id = ${input.clientId}`)
-  if (seen[0]) {
-    if (seen[0].rollcall_id !== rollcall.id) {
-      throw new AppError('bad_request', 'This clientId was already used for another roll call.')
-    }
-    return { ...unchanged, replayed: true }
-  }
+  // Two sends of one clientId racing: the second waits on the lock above, then replays.
+  const raced = await replayOf(scope, buildingId, night, input.clientId)
+  if (raced) return raced
   if (time.late) {
     const { rows: corrected } = await tx.execute(sql`
       SELECT 1 FROM hostel_rollcall_corrections WHERE rollcall_id = ${rollcall.id} LIMIT 1`)
@@ -179,8 +235,14 @@ export async function writeWardenMarks(
   const before: Record<string, RollcallMark | null> = {}
   const after: Record<string, RollcallMark> = {}
   const applied = new Set<string>()
-  if (input.marks.length > 0) {
-    const stored = input.marks.map((m) => ({ studentId: m.studentId, ...storedMark(m, leave.has(m.studentId)) }))
+  // A boarder the admin corrected after (or at) the moment these marks were taken keeps the correction.
+  const corrected = await correctedAt(scope, rollcall.id)
+  const current = input.marks.filter((m) => {
+    const fixed = corrected.get(m.studentId)
+    return fixed === undefined || time.at.getTime() > fixed.getTime()
+  })
+  if (current.length > 0) {
+    const stored = current.map((m) => ({ studentId: m.studentId, ...storedMark(m, leave.has(m.studentId)) }))
     const row = (m: (typeof stored)[number]) =>
       sql`(${schoolId}::uuid, ${rollcall.id}::uuid, ${m.studentId}::uuid, ${m.mark}, ${m.note}, ${actor.userId}::uuid,
            ${time.at}::timestamptz)`
@@ -203,12 +265,14 @@ export async function writeWardenMarks(
   }
   let status = rollcall.status
   if (input.submit) {
-    for (const studentId of await fillLeave(scope, rollcall.id, leave, actor, time.at)) {
-      before[studentId] = null
-      after[studentId] = 'on_leave'
-    }
     await setSubmitted(scope, rollcall.id, actor, time.at, now)
     status = 'submitted'
+  }
+  if (status === 'submitted') {
+    for (const [studentId, was] of await settleLeave(scope, rollcall.id, leave, actor, time.at)) {
+      before[studentId] ??= was
+      after[studentId] = 'on_leave'
+    }
   }
   await tx.execute(sql`UPDATE hostel_rollcalls SET updated_at = ${now} WHERE id = ${rollcall.id}`)
   return {
@@ -262,6 +326,10 @@ export async function correctMarks(
   }
   // A correction closes a register the warden never sent.
   await setSubmitted(scope, rollcall.id, actor, now, now)
+  for (const [studentId, was] of await settleLeave(scope, rollcall.id, leave, actor, now)) {
+    before[studentId] ??= was
+    after[studentId] = 'on_leave'
+  }
   await tx.execute(sql`UPDATE hostel_rollcalls SET updated_at = ${now} WHERE id = ${rollcall.id}`)
   return {
     rollcallId: rollcall.id,
