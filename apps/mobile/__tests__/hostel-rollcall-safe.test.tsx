@@ -13,7 +13,7 @@ import {
 } from '../src/data/staff/rollcallDrafts'
 import { usePrefs } from '../src/store/prefs'
 import { fail } from './helpers/fakeServer'
-import { label, renderScreen, rollcall, row, signedIn, signedInWarden, submitAll } from './helpers/hostelFixtures'
+import { label, NOW, renderScreen, rollcall, row, signedIn, signedInWarden, submitAll } from './helpers/hostelFixtures'
 
 jest.setTimeout(40_000)
 
@@ -51,8 +51,10 @@ describe('roll call drafts', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Back to Hostel' }))
     await fireEvent.press(await screen.findByRole('button', { name: 'Leave, keep my marks' }))
     expect(mockBack).toHaveBeenCalledTimes(1)
-    // What an app restart reads back: the marks from AsyncStorage.
+    // What an app restart reads back: the marks from AsyncStorage (that evening, so the sweep of old drafts keeps them).
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse(NOW))
     await useRollcallDrafts.persist.rehydrate()
+    now.mockRestore()
     expect(draft()).toEqual({ 'stu-1': { mark: 'present' }, 'stu-3': { mark: 'absent' } })
     expect(await label('Dev K')).toBe('Roll call for Dev K: Absent')
   })

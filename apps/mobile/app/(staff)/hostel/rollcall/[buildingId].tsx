@@ -20,6 +20,9 @@ export default function RollcallScreen() {
   const rollcall = useRollcall(buildingId || undefined, night)
   const status = (rollcall.error as { status?: number } | null)?.status
   const mine = (me.data?.hostelBuildingIds ?? []).includes(buildingId)
+  // Closed for sure: the server's read says so, or the server's clock (known only once /v1/me has loaded) is past 06:00.
+  // Before /v1/me loads, canEdit is false too, but that must never drop the warden's unsent marks.
+  const closed = rollcall.data?.wardenCanEdit === false || (!!me.data && !clock.canEdit(night))
   return (
     // The list scrolls itself (a building can have a few hundred boarders).
     <Screen scroll={false}>
@@ -33,6 +36,7 @@ export default function RollcallScreen() {
               data={rollcall.data}
               canEdit={mine && clock.canEdit(night)}
               nowMs={clock.nowMs}
+              closed={closed}
             />
           ) : null}
         </Loadable>

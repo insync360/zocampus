@@ -7,7 +7,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import type { RollcallMarksInput } from '@shared/hostel-rollcall'
+import { nightOf, type RollcallMarksInput } from '@shared/hostel-rollcall'
 import { usePrefs } from '../../store/prefs'
 import type { LocalMarks } from './hostelView'
 
@@ -19,7 +19,14 @@ interface RollcallDraftsState {
   set: (key: string, marks: LocalMarks) => void
   clear: (key: string) => void
   clearAll: () => void
+  /** Drops drafts for nights before yesterday (as of `nowMs`): nothing of them can be sent any more. */
+  sweep: (nowMs: number) => void
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** The night ("YYYY-MM-DD") a draft key ("school|buildingId:night") is for. */
+const nightOfKey = (key: string) => key.slice(key.lastIndexOf(':') + 1)
 
 export const useRollcallDrafts = create<RollcallDraftsState>()(
   persist(
@@ -39,12 +46,20 @@ export const useRollcallDrafts = create<RollcallDraftsState>()(
           return { drafts }
         }),
       clearAll: () => set({ drafts: {} }),
+      sweep: (nowMs) =>
+        set((s) => {
+          const yesterday = nightOf(new Date(nowMs - DAY_MS))
+          const drafts = Object.fromEntries(Object.entries(s.drafts).filter(([key]) => nightOfKey(key) >= yesterday))
+          return Object.keys(drafts).length === Object.keys(s.drafts).length ? s : { drafts }
+        }),
     }),
     {
       name: ROLLCALL_DRAFTS_KEY,
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ drafts: s.drafts }) as RollcallDraftsState,
+      // Nothing else sweeps old drafts: drop those for nights before yesterday each time the app reads them back.
+      onRehydrateStorage: () => (state) => state?.sweep(Date.now()),
     },
   ),
 )

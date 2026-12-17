@@ -60,7 +60,11 @@ export function rollcall(
   }
 }
 
-export async function signedInWarden(read: () => ApiRollcall = () => rollcall()) {
+/** `me.gate`: /v1/me answers only once it settles (the app still loading); `me.now`: the server's time it gives. */
+export async function signedInWarden(
+  read: () => ApiRollcall = () => rollcall(),
+  me: { gate?: Promise<unknown>; now?: string } = {},
+) {
   resetOutboxForTests()
   useRollcallDrafts.getState().clearAll()
   await AsyncStorage.clear()
@@ -69,22 +73,25 @@ export async function signedInWarden(read: () => ApiRollcall = () => rollcall())
   await saveTokens(appTokens(1, 'warden'))
   const server = fakeServer()
   globalThis.fetch = server.fetch as unknown as typeof fetch
-  server.on('GET', '/v1/me', () => ({
-    status: 200,
-    body: {
-      user: { id: 'u-ramu', name: 'Ramu Gowda', phone: null, email: null },
-      school: AARAMBH,
-      roles: [{ role: 'warden', scope: 'own_hostel' }],
-      activeRole: 'warden',
-      staff: { id: 'st-ramu', employeeId: 'W1', name: 'Ramu Gowda', designation: 'Warden' },
-      children: [],
-      permissions: { scope: 'own_hostel', modules: {}, fields: {}, actions: [] },
-      session: { method: 'password', expiresAt: '2027-12-05T00:00:00Z', idleExpiresAt: '2027-06-05T00:00:00Z' },
-      today: '2026-12-07',
-      now: NOW,
-      hostelBuildingIds: ['b1'],
-    },
-  }))
+  server.on('GET', '/v1/me', async () => {
+    await me.gate
+    return {
+      status: 200,
+      body: {
+        user: { id: 'u-ramu', name: 'Ramu Gowda', phone: null, email: null },
+        school: AARAMBH,
+        roles: [{ role: 'warden', scope: 'own_hostel' }],
+        activeRole: 'warden',
+        staff: { id: 'st-ramu', employeeId: 'W1', name: 'Ramu Gowda', designation: 'Warden' },
+        children: [],
+        permissions: { scope: 'own_hostel', modules: {}, fields: {}, actions: [] },
+        session: { method: 'password', expiresAt: '2027-12-05T00:00:00Z', idleExpiresAt: '2027-06-05T00:00:00Z' },
+        today: '2026-12-07',
+        now: me.now ?? NOW,
+        hostelBuildingIds: ['b1'],
+      },
+    }
+  })
   server.on('GET', '/v1/hostel/rollcalls/b1/2026-12-07', () => ({ status: 200, body: read() }))
   return server
 }

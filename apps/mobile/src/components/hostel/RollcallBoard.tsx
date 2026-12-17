@@ -43,9 +43,14 @@ export interface RollcallBoardProps {
   canEdit: boolean
   /** The server's time now as the phone knows it (ms), stamped on a Submit as recordedAt. */
   nowMs: () => number
+  /**
+   * Whether the night is confirmed closed: the server said so, or the server's clock (once /v1/me has loaded) is past
+   * 06:00. Only then is the draft dropped; `canEdit` alone is also false while the app is still loading.
+   */
+  closed: boolean
 }
 
-export function RollcallBoard({ data, canEdit, nowMs }: RollcallBoardProps) {
+export function RollcallBoard({ data, canEdit, nowMs, closed }: RollcallBoardProps) {
   const n = useT('native')
   const lang = usePrefs((s) => s.language)
   const toast = useToast()
@@ -56,10 +61,11 @@ export function RollcallBoard({ data, canEdit, nowMs }: RollcallBoardProps) {
   const pending = useMemo(() => pendingMarks(waiting, target), [waiting, target])
   const outcomes = useRollcallOutcomes((s) => s.byTarget[target])
   const router = useRouter()
-  // Unsubmitted marks, kept on the phone per school, building and night; shown only while the night is still open.
+  // Unsubmitted marks, kept on the phone per school, building and night. Shown (read-only while the app is still
+  // loading who this is and the server's time) until the night is confirmed closed.
   const draftKey = rollcallDraftKey(target)
   const draft = useRollcallDrafts((s) => s.drafts[draftKey]) ?? NO_MARKS
-  const local = canEdit ? draft : NO_MARKS
+  const local = closed ? NO_MARKS : draft
   const setLocal = useCallback(
     (next: (prev: LocalMarks) => LocalMarks) => {
       const store = useRollcallDrafts.getState()
@@ -68,10 +74,11 @@ export function RollcallBoard({ data, canEdit, nowMs }: RollcallBoardProps) {
     [draftKey],
   )
   const clearDraft = useCallback(() => useRollcallDrafts.getState().clear(draftKey), [draftKey])
-  // A night that has closed (06:00 IST) keeps no draft: nothing of it can be sent any more.
+  // A night confirmed closed (06:00 IST) keeps no draft: nothing of it can be sent any more. Never on a passing state
+  // such as /v1/me still loading.
   useEffect(() => {
-    if (!canEdit && draft !== NO_MARKS) clearDraft()
-  }, [canEdit, draft, clearDraft])
+    if (closed && draft !== NO_MARKS) clearDraft()
+  }, [closed, draft, clearDraft])
   const [leaving, setLeaving] = useState(false)
   const dirty = Object.keys(local).length > 0
   const leave = useCallback(() => (dirty ? setLeaving(true) : router.back()), [dirty, router])
