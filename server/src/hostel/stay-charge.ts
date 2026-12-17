@@ -13,7 +13,7 @@ import { bedCategoryAmount } from './fee-categories'
 
 /**
  * POST /v1/hostel/allotments/:id/charge: the hostel fee of a current stay that was never charged (generation found no
- * category of the same name, or Hostel was off), on the student's account for the year. 409 when the stay has ended,
+ * category of the same name, or Hostel was off; a waived stay included), on the student's account for the year. 409 when the stay has ended,
  * the student has no account yet (generating it charges the fee), or the account already has a live hostel fee. A
  * reason is needed unless the amount is the room's category amount. Returns the ledger entry's id.
  */

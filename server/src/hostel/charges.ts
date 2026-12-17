@@ -3,17 +3,19 @@
 //
 // - Allot: the office charges what the website offered (the room's category amount, due 15 days on) or a different
 //   amount, less or nothing included, with a reason (422 reason_required). A student with no fee account this year yet:
-//   the terms wait on the allotment and generating the account charges them.
+//   the terms wait on the allotment and generating the account charges them. A student whose account already has this
+//   year's hostel fee (left, then back) is offered 0. Only 0 against a positive offer is a waiver; 0 with nothing
+//   offered leaves the stay uncharged (never a silent waiver).
 // - Move: a dearer room charges the difference only, on the new allotment; an equal or cheaper room charges nothing,
 //   and a cheaper one leaves the accountant a note on the account to consider a concession. Nothing is pro-rated or
-//   refunded automatically.
+//   refunded automatically. With no difference charged the new stay keeps the old one's fee state (carryTerms).
 // - Year rollover: each continuing boarder's stay is closed on the new year's first day ('year_end') and opened again in
 //   the same bed ('rollover'); generating the new year's accounts charges it the category amount once. One the
 //   generation couldn't charge is charged from the allotment (chargeStay). Never two live hostel fees on one account.
 // - A retry never charges twice: the request's idempotency key is the ledger entry's id, and the ledger's unique key
 //   allows one charge per allotment (a clash is a 409 that rolls the whole allotment back).
 import { sql } from 'drizzle-orm'
-import { CHEAPER_MOVE_NOTE, HOSTEL_FEE_NAME } from '@shared/hostel'
+import { CHEAPER_MOVE_NOTE, DAY_ONE_WAIVER_REASON, HOSTEL_FEE_NAME } from '@shared/hostel'
 import { audit, type AuditContext } from '../audit/audit'
 import { feeAccountNotes } from '../db/fees-schema'
 import type { SchoolScope } from '../db/school-scope'
@@ -93,9 +95,11 @@ export interface ChargeOutcome {
 /**
  * Charges the hostel fee for an allotment on the student's account for the year: one extra charge named "Hostel fee"
  * that names the allotment, and the allotment marked charged. 422 reason_required when the amount isn't the one
- * offered (less, or nothing, included) and no reason is given. 0 writes no charge (the waiver is kept on the
- * allotment, so generating an account later doesn't charge it). No account this year: the terms are kept on the
- * allotment and charged when the account is generated.
+ * offered (less, or nothing, included) and no reason is given. 0 writes no charge. Only a 0 that waives a positive offer
+ * (with its reason) is kept on the allotment as a waiver, so generating the account later doesn't charge it; with
+ * nothing offered (no category, an equal move, a fee already on the account), 0 keeps nothing: the stay stays
+ * uncharged, so the accountant may charge it and generation charges a category the room gets later (or counts it as
+ * uncharged). No account this year: the terms are kept on the allotment and charged when the account is generated.
  */
 export async function chargeAllotment(
   scope: SchoolScope,
@@ -107,14 +111,13 @@ export async function chargeAllotment(
   requireReason(allotment.offeredPaise, charge)
   const year = await feeYear(scope)
   const accountId = year ? await accountOf(scope, allotment.studentId, year.id) : null
-  if (!accountId || charge.amountPaise === 0) {
-    // Nothing offered (no category) and nothing asked, before the account exists: nothing is kept, so generation
-    // decides (the category, if the room gets one by then; else the stay is counted as uncharged).
-    if (!accountId && charge.amountPaise === 0 && allotment.offeredPaise === null) {
-      return { entryId: null, waiting: true }
-    }
-    await keepTerms(scope, allotment.id, charge)
+  if (charge.amountPaise === 0) {
+    if ((allotment.offeredPaise ?? 0) > 0) await keepTerms(scope, allotment.id, charge)
     return { entryId: null, waiting: !accountId }
+  }
+  if (!accountId) {
+    await keepTerms(scope, allotment.id, charge)
+    return { entryId: null, waiting: true }
   }
   const id = await addExtraCharge(
     scope,
@@ -135,22 +138,44 @@ export async function chargeAllotment(
 }
 
 /**
- * A move before the student's account exists: the new stay's waiting terms add the old stay's (the fee asked for at
- * allotment, plus this move's difference). An old stay with no terms (a rollover's) leaves none on the new one either,
- * so generation charges the new room's category in full. An old stay already charged carries nothing.
+ * A move that charged nothing on the new stay: the new stay takes on the old one's hostel fee, so a move never turns a
+ * fee into a waiver nor a settled stay into an uncharged one.
+ * - old terms waiting (no account yet): the new stay's terms add them (the fee asked for at allotment, plus this move's
+ *   difference);
+ * - old waiver (0): kept, with its reason;
+ * - old stay with nothing kept (a rollover's, or nothing offered): nothing kept on the new one either, so generation
+ *   charges the new room's category in full, or the accountant charges it;
+ * - old day-one upload (fee settled before ZoCampus): the new stay is waived (DAY_ONE_WAIVER_REASON) unless this move
+ *   kept a difference of its own, so generation never charges it;
+ * - old stay charged: nothing carried (the account's live hostel fee covers the new stay).
  */
 export async function carryTerms({ tx }: SchoolScope, fromId: string, toId: string): Promise<void> {
   await tx.execute(sql`
     UPDATE hostel_allotments n
-       SET pending_charge_paise = CASE WHEN o.pending_charge_paise IS NULL THEN NULL
+       SET pending_charge_paise = CASE WHEN o.source = 'upload' THEN COALESCE(n.pending_charge_paise, 0)
+                                       WHEN o.pending_charge_paise IS NULL THEN NULL
                                        ELSE o.pending_charge_paise + COALESCE(n.pending_charge_paise, 0) END,
-           pending_due_on = CASE WHEN o.pending_charge_paise IS NULL THEN NULL
+           pending_due_on = CASE WHEN o.source = 'upload' THEN COALESCE(n.pending_due_on, n.from_date)
+                                 WHEN o.pending_charge_paise IS NULL THEN NULL
                                  WHEN o.pending_charge_paise > 0 THEN o.pending_due_on
                                  ELSE COALESCE(n.pending_due_on, o.pending_due_on) END,
-           pending_reason = CASE WHEN o.pending_charge_paise IS NULL THEN NULL
+           pending_reason = CASE WHEN o.source = 'upload' AND COALESCE(n.pending_charge_paise, 0) = 0
+                                   THEN COALESCE(n.pending_reason, ${DAY_ONE_WAIVER_REASON})
+                                 WHEN o.source = 'upload' THEN n.pending_reason
+                                 WHEN o.pending_charge_paise IS NULL THEN NULL
                                  ELSE COALESCE(n.pending_reason, o.pending_reason) END
       FROM hostel_allotments o
-     WHERE n.id = ${toId} AND o.id = ${fromId} AND NOT o.charged`)
+     WHERE n.id = ${toId} AND o.id = ${fromId} AND NOT o.charged AND NOT n.charged`)
+}
+
+/** Whether the student's fee account this year has a live hostel fee (one per student per year). */
+export async function hostelFeeOnAccount(scope: SchoolScope, studentId: string): Promise<boolean> {
+  const year = await feeYear(scope)
+  if (!year) return false
+  const { rows } = await scope.tx.execute<{ live: boolean }>(sql`
+    SELECT ${liveHostelFeeOn('a')} AS live FROM fee_accounts a
+     WHERE a.student_id = ${studentId} AND a.academic_year_id = ${year.id}`)
+  return rows[0]?.live ?? false
 }
 
 /**

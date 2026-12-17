@@ -510,7 +510,11 @@ GRANT EXECUTE ON FUNCTION reset_training_sandbox(uuid, uuid, text, jsonb, timest
 
 -- ── 4. Extra charges on the ledger (Task 6) ─────────────────────────────────────────────────────────────────────────
 -- New columns are NULL on every existing row, so each new CHECK holds already; every constraint goes in NOT VALID and
--- is validated after, so the ledger is never locked for a full scan while it is being changed.
+-- is validated after. That does not shorten the lock here: the migrator runs each file in one transaction
+-- (src/db/migrator.ts), so the ACCESS EXCLUSIVE lock DROP CONSTRAINT takes on ledger_entries is held through the
+-- VALIDATE scans and the index builds below, until the file commits. Acceptable at today's volume (a few schools, a
+-- small ledger: seconds at most). A future change to the ledger should VALIDATE, and CREATE INDEX CONCURRENTLY, in a
+-- later migration file of its own.
 ALTER TABLE ledger_entries
   ADD COLUMN due_on date,
   ADD COLUMN charge_name text,
@@ -668,4 +672,5 @@ ALTER TABLE hostel_allotments
 -- ── 9. The day-one boarders import (Task 8) ────────────────────────────────────────────────────────────────────────
 ALTER TABLE import_batches DROP CONSTRAINT import_batches_kind_check;
 ALTER TABLE import_batches ADD CONSTRAINT import_batches_kind_check
-  CHECK (kind IN ('students', 'staff', 'opening_balances', 'marks', 'boarders'));
+  CHECK (kind IN ('students', 'staff', 'opening_balances', 'marks', 'boarders')) NOT VALID;
+ALTER TABLE import_batches VALIDATE CONSTRAINT import_batches_kind_check;

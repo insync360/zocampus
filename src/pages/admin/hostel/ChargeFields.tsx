@@ -12,6 +12,8 @@ interface Props {
   offeredPaise: number | null
   /** What the offer is, in words: "Room category amount", "Difference to the dearer room". */
   offerLabel: string
+  /** Said instead of the offer when the offer is 0 for a reason (this year's hostel fee is on the account already). */
+  note?: string | null
   value: ChargeDraft
   onChange: (next: ChargeDraft) => void
   check: ChargeCheck
@@ -23,13 +25,15 @@ interface Props {
  * The hostel fee on an allotment, a move or a stay: the amount (pre-filled with the offer), the due date (15 days from
  * today), and a reason, shown as soon as the amount differs from the offer (the server refuses without one).
  */
-export function ChargeFields({ id, offeredPaise, offerLabel, value, onChange, check, showErrors }: Props) {
+export function ChargeFields({ id, offeredPaise, offerLabel, note, value, onChange, check, showErrors }: Props) {
   const err = showErrors ? check.errors : {}
   return (
     <fieldset className="space-y-3 rounded-control border border-line px-4 py-3.5">
       <legend className="px-1 text-sm font-bold text-ink">Hostel fee</legend>
       <p className="text-sm text-ink2">
-        {offeredPaise === null ? (
+        {note ? (
+          `${note} Charging more needs a reason.`
+        ) : offeredPaise === null ? (
           'This room has no fee category, so nothing is offered. Pick a category on the room, or charge an amount with a reason.'
         ) : (
           <>

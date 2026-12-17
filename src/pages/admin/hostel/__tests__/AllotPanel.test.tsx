@@ -107,6 +107,15 @@ describe('AllotPanel', () => {
     expect(html).toContain('Give a reason for this amount.')
   })
 
+  it("pre-fills 0 and says so when this year's hostel fee is already on the student's account", () => {
+    const draft = chargeDraft(0, '2026-12-17')
+    const html = view({ offered: 0, offerNote: "This year's hostel fee is already on the account.", draft, check: checkCharge(0, draft) })
+    expect(html).toContain("This year's hostel fee is already on the account.")
+    expect(html).not.toContain("The room's yearly hostel fee")
+    expect(html).toMatch(/id="al-amount"[^>]*value="0"/)
+    expect(html).not.toContain('Reason for this amount')
+  })
+
   it("shows the server's bed_taken message", () => {
     const error = allotErrorText({ code: 'bed_taken', message: 'Bed A already has a boarder. Choose another bed.' })
     const html = view({ error })

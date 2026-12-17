@@ -6,7 +6,10 @@ export interface StayFeeFacts {
   /** hostel_allotments.charged */
   charged: boolean
   source: AllotmentSource
-  /** The terms kept on the allotment (charges.ts keepTerms): null when none were kept, 0 when the office waived it. */
+  /**
+   * The terms kept on the allotment (charges.ts keepTerms, carryTerms): null when none were kept, 0 when the office
+   * waived a positive offer (or a moved day-one boarder's, DAY_ONE_WAIVER_REASON).
+   */
   pendingPaise: number | null
   pendingDueOn: string | null
   pendingReason: string | null
@@ -20,7 +23,7 @@ export interface StayFeeFacts {
 }
 
 /**
- * The rules, in order (they follow chargeStay, which refuses all but 'none'):
+ * The rules, in order (they follow chargeStay, which refuses 'charged' and 'waiting'; 'none' and 'waived' may be charged):
  * 1. its own charge stands, or it was charged on another year's account → charged;
  * 2. the account has a live hostel fee for the year (another stay's, say before a move) → charged;
  * 3. its own charge was reversed → none (reversed);

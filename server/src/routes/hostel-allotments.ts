@@ -8,7 +8,8 @@
 //                                                           (a dearer room's difference charged; a cheaper one noted)
 //   POST /hostel/allotments/:id/vacate       hostel.allot   the bed is left on a date, with a reason (audited)
 //   GET  /hostel/students/:id/allotments     hostel.view    the student's stays, newest first; a warden (or staff listed
-//                                                           as one) sees only the stays in their own buildings
+//                                                           as one) sees only the stays in their own buildings;
+//                                                           school-wide readers also get hostelFeeOnAccount
 //   GET  /hostel/beds/:id/allotments         hostel.view    the bed's boarders, newest first; checked on its building
 //
 // Building-scoped checks name the building (authorize(c, action, { buildingId })), as the layout routes do.
@@ -21,6 +22,7 @@ import { feeActor } from '../fees/setup'
 import type { SchoolScope } from '../db/school-scope'
 import { allot, move, vacate, type AllotActor } from '../hostel/allotments'
 import { allotmentsOfBed, allotmentsOfStudent, buildingOfBed } from '../hostel/allotments-read'
+import { hostelFeeOnAccount } from '../hostel/charges'
 import { requireHostelOn } from '../hostel/gate'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, authorizeList, permission, withSchoolFor } from '../http/permission'
@@ -95,8 +97,10 @@ export function hostelAllotmentRoutes() {
     const body = await withSchoolFor(c, async (scope): Promise<ApiAllotmentList> => {
       await requireHostelOn(scope)
       const buildingIds = 'buildingIds' in list ? list.buildingIds : undefined
-      // A warden's view leaves the fees out; school-wide readers get each stay's hostel fee.
-      return { allotments: await allotmentsOfStudent(scope, id, buildingIds, { withFee: !buildingIds }) }
+      // A warden's view leaves the fees out; school-wide readers get each stay's hostel fee, and whether this year's is
+      // on the account already (the allot form then offers 0).
+      const allotments = await allotmentsOfStudent(scope, id, buildingIds, { withFee: !buildingIds })
+      return buildingIds ? { allotments } : { allotments, hostelFeeOnAccount: await hostelFeeOnAccount(scope, id) }
     })
     return c.json(body)
   })

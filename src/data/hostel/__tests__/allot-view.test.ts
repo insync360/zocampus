@@ -7,6 +7,7 @@ import {
   addDaysISO,
   allotErrorText,
   allotOffer,
+  allotOfferFor,
   boardersOf,
   chargeDraft,
   checkCharge,
@@ -107,6 +108,17 @@ describe('what is offered', () => {
     ]
     expect(moveOffer(old60!, old75!)).toBe(1_500_000)
   })
+  it("offers 0, and says why, when this year's hostel fee is already on the student's account (left, then back)", () => {
+    const r60 = room('a', 'c60', [])
+    expect(allotOfferFor(r60, true)).toEqual({ offeredPaise: 0, note: "This year's hostel fee is already on the account." })
+    expect(allotOfferFor(r60, false)).toEqual({ offeredPaise: 6_000_000, note: null })
+    // Not known yet (the student's stays still loading): the room's offer.
+    expect(allotOfferFor(r60, undefined)).toEqual({ offeredPaise: 6_000_000, note: null })
+    expect(allotOfferFor(room('c', null, []), true)).toEqual({ offeredPaise: 0, note: "This year's hostel fee is already on the account." })
+    // The form pre-fills 0, and anything more needs a reason (as the server: 422 reason_required).
+    expect(chargeDraft(allotOfferFor(r60, true).offeredPaise, '2026-12-17').amount).toBe('0')
+    expect(reasonNeeded(0, 6_000_000)).toBe(true)
+  })
   it('pre-fills the offer (0 when none) due in 15 days', () => {
     expect(chargeDraft(6_000_000, '2026-12-17')).toEqual({ amount: '60000', dueOn: '2027-01-01', reason: '' })
     expect(chargeDraft(null, '2026-12-17')).toEqual({ amount: '0', dueOn: '2027-01-01', reason: '' })
@@ -170,7 +182,7 @@ describe('after an allotment', () => {
 })
 
 describe("a stay's hostel fee line", () => {
-  it('offers Charge hostel fee only when no hostel fee is on the account', () => {
+  it('offers Charge hostel fee when no hostel fee is on the account, a waived stay included', () => {
     const states = [
       { state: 'charged' },
       { state: 'waiting', amountPaise: 6_000_000, dueOn: '2027-01-01' },
@@ -182,7 +194,7 @@ describe("a stay's hostel fee line", () => {
     expect(states.map((f) => [f.state, stayFeeView(f).pill.label, stayFeeView(f).canCharge])).toEqual([
       ['charged', 'Charged', false],
       ['waiting', 'Waiting', false],
-      ['waived', 'Waived', false],
+      ['waived', 'Waived', true],
       ['upload', 'Not charged', false],
       ['none', 'Not charged', true],
       ['none', 'Not charged', true],

@@ -356,6 +356,13 @@ export const HOSTEL_FEE_NAME = 'Hostel fee'
 export const CHEAPER_MOVE_NOTE = 'Moved to a cheaper room: consider a concession'
 /** Days from the allotment to the hostel fee's default due date. */
 export const HOSTEL_FEE_DUE_DAYS = 15
+/**
+ * Why a day-one boarder (loaded by the boarders upload, fee settled before ZoCampus) who is moved has no hostel fee on
+ * the new stay: it is kept as a waiver, so generating the account doesn't charge it.
+ */
+export const DAY_ONE_WAIVER_REASON = 'Day-one boarder, fee settled before ZoCampus'
+/** Allotting a student whose account already has this year's hostel fee (left, then back): 0 is offered. */
+export const HOSTEL_FEE_ON_ACCOUNT_TEXT = "This year's hostel fee is already on the account."
 
 /** One allotment, where it was, and when. `to` and `endReason` are null while it is current. */
 export interface ApiAllotment {
@@ -399,6 +406,11 @@ export type StayFeeState = ApiStayFee['state']
 /** GET /v1/hostel/students/:id/allotments and /v1/hostel/beds/:id/allotments: newest first. */
 export interface ApiAllotmentList {
   allotments: ApiAllotment[]
+  /**
+   * A student's list, for school-wide readers: the student's fee account this year already has a live hostel fee, so
+   * allotting them again offers 0 (HOSTEL_FEE_ON_ACCOUNT_TEXT). Absent for a warden and on a bed's list.
+   */
+  hostelFeeOnAccount?: boolean
 }
 
 // ── Hostel fee categories (Task 7) ───────────────────────────────────────────────────────────────────────────────────

@@ -6,6 +6,7 @@ import {
   CHARGE_REASON_MAX,
   HOSTEL_CHARGE_MAX_PAISE,
   HOSTEL_FEE_DUE_DAYS,
+  HOSTEL_FEE_ON_ACCOUNT_TEXT,
   type ApiAllotment,
   type ApiStayFee,
   type ApiHostelBed,
@@ -108,6 +109,18 @@ export function rupeesInput(paise: number): string {
  */
 export function allotOffer(room: Pick<ApiHostelRoom, 'category'>): number | null {
   return room.category?.amountPaise ?? null
+}
+
+/**
+ * What allotting this student offers (as the server's allot): 0 when this year's hostel fee is already on their account
+ * (left, then back the same year; GET /students/:id/allotments hostelFeeOnAccount), with the note saying so; else the
+ * room's category amount. `hostelFeeOnAccount` undefined (not loaded yet): the room's.
+ */
+export function allotOfferFor(
+  room: Pick<ApiHostelRoom, 'category'>,
+  hostelFeeOnAccount: boolean | undefined,
+): { offeredPaise: number | null; note: string | null } {
+  return hostelFeeOnAccount ? { offeredPaise: 0, note: HOSTEL_FEE_ON_ACCOUNT_TEXT } : { offeredPaise: allotOffer(room), note: null }
 }
 
 /** A move offers a dearer room's difference; 0 when it is cheaper or the same, or either room's amount is unknown. */
@@ -229,7 +242,7 @@ export function waitingForAccount(allotment: Pick<ApiAllotment, 'charged' | 'fee
 export interface StayFeeView {
   pill: { variant: 'good' | 'warn' | 'neutral'; label: string }
   text: string
-  /** Only a stay with no hostel fee on the account may be charged (the server refuses the rest). */
+  /** Only a stay with no hostel fee on the account (a waived one included) may be charged (the server refuses the rest). */
   canCharge: boolean
 }
 
@@ -251,7 +264,8 @@ export function stayFeeView(fee: ApiStayFee): StayFeeView {
       return {
         pill: { variant: 'neutral', label: 'Waived' },
         text: fee.reason ? `No hostel fee charged: ${fee.reason}.` : 'No hostel fee charged for this stay.',
-        canCharge: false,
+        // The accountant may still charge it (a waiver given by mistake is never a dead end).
+        canCharge: true,
       }
     case 'upload':
       return { pill: { variant: 'neutral', label: 'Not charged' }, text: 'Loaded from the boarders upload, without a hostel fee.', canCharge: false }

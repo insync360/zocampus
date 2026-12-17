@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import type { ApiHostelLayout } from '@shared/hostel'
 import {
   allotErrorText,
-  allotOffer,
+  allotOfferFor,
   boardersOf,
   chargeDraft,
   checkCharge,
@@ -16,7 +16,7 @@ import {
   type ChargeCheck,
   type ChargeDraft,
 } from '@/data/hostel/view'
-import { useAllot } from '@/data/hostel/hooks'
+import { useAllot, useStudentAllotments } from '@/data/hostel/hooks'
 import { useStudentsListLoader } from '@/data/people/loaders'
 import { apiIdOf, cachedStudents } from '@/data/people/read'
 import { feesToday } from '@/data/fees/counter-read'
@@ -94,11 +94,16 @@ export function AllotForm({ layout, bedId, students, today, onDone }: FormProps)
   const [student, setStudent] = useState<AllotStudent | null>(null)
   const [chosen, setChosen] = useState(bedId ?? '')
   const place = chosen ? findBed(layout, chosen) : null
-  // The server's offer: the room's category this year (resolved by name, as the API charges it).
-  const offered = place ? allotOffer(place.room) : null
-  // The fee opens at the bed's offer, and again whenever another bed is chosen.
-  const [draft, setDraft] = useState<{ bedId: string; value: ChargeDraft }>(() => ({ bedId: chosen, value: chargeDraft(offered, today) }))
-  const value = draft.bedId === chosen ? draft.value : chargeDraft(offered, today)
+  // Whether this year's hostel fee is on the student's account already (left, then back): then 0 is offered.
+  const stays = useStudentAllotments(student?.id)
+  const feeOnAccount = student ? stays.data?.hostelFeeOnAccount : false
+  // The server's offer: the room's category this year (resolved by name, as the API charges it), or 0 (above).
+  const offer = place ? allotOfferFor(place.room, feeOnAccount) : { offeredPaise: null, note: null }
+  const offered = offer.offeredPaise
+  // The fee opens at the offer, and again whenever another bed (or a student with this year's fee) is chosen.
+  const draftKey = `${chosen}:${offer.note ? 'covered' : ''}`
+  const [draft, setDraft] = useState<{ key: string; value: ChargeDraft }>(() => ({ key: draftKey, value: chargeDraft(offered, today) }))
+  const value = draft.key === draftKey ? draft.value : chargeDraft(offered, today)
   const [showErrors, setShowErrors] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -147,12 +152,14 @@ export function AllotForm({ layout, bedId, students, today, onDone }: FormProps)
       }}
       wrongBuilding={wrongBuilding}
       offered={offered}
+      offerNote={offer.note}
       draft={value}
-      onDraft={(next) => setDraft({ bedId: chosen, value: next })}
+      onDraft={(next) => setDraft({ key: draftKey, value: next })}
       check={check}
       showErrors={showErrors}
       error={error}
-      pending={allot.isPending}
+      // Wait for the student's fee state, so the offer sent is the one shown.
+      pending={allot.isPending || (Boolean(student) && stays.isLoading)}
       onSubmit={submit}
       onCancel={onDone}
     />
@@ -172,6 +179,8 @@ export interface AllotFormViewProps {
   onStudent: (s: AllotStudent | null) => void
   wrongBuilding: boolean
   offered: number | null
+  /** Why the offer is 0: this year's hostel fee is already on the student's account. */
+  offerNote?: string | null
   draft: ChargeDraft
   onDraft: (d: ChargeDraft) => void
   check: ChargeCheck
@@ -228,6 +237,7 @@ export function AllotFormView(p: AllotFormViewProps) {
           id="al"
           offeredPaise={p.offered}
           offerLabel="The room's yearly hostel fee"
+          note={p.offerNote ?? null}
           value={p.draft}
           onChange={p.onDraft}
           check={p.check}

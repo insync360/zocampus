@@ -17,11 +17,19 @@
 // fee (`charge`, Task 7, charges.ts) is written in the same transaction: on allot, the amount offered is the room's
 // category amount for the year; on a move, the difference when the new room's category is dearer (a cheaper room
 // charges nothing and leaves the accountant a note). Less than offered, nothing included, needs a reason. A student
-// with no fee account this year yet keeps the terms on the allotment for the account's generation. Any failure, a clash on the ledger's one-charge-per-allotment key
-// included, rolls the whole allotment back.
+// with no fee account this year yet keeps the terms on the allotment for the account's generation. A student whose
+// account already has this year's hostel fee (left, then back) is offered 0. A move that charges nothing keeps the old
+// stay's fee state on the new one. Any failure, a clash on the ledger's one-charge-per-allotment key included, rolls the
+// whole allotment back.
 import { sql } from 'drizzle-orm'
 import type { z } from 'zod'
-import type { allotBody, ApiAllotment, moveBody, vacateBody } from '@shared/hostel'
+import {
+  HOSTEL_FEE_ON_ACCOUNT_TEXT,
+  type allotBody,
+  type ApiAllotment,
+  type moveBody,
+  type vacateBody,
+} from '@shared/hostel'
 import { audit, type AuditContext } from '../audit/audit'
 import { hostelAllotments } from '../db/hostel-schema'
 import type { SchoolScope } from '../db/school-scope'
@@ -31,7 +39,14 @@ import { uuidv7 } from '../lib/uuid'
 import { constraintOf, pgErrorCode } from '../people/common'
 import { feeYear, type FeeActor } from '../fees/setup'
 import { readAllotment, studentNameSql } from './allotments-read'
-import { carryTerms, chargeAllotment, chargeKeptTerms, noteCheaperMove, type ChargeOutcome } from './charges'
+import {
+  carryTerms,
+  chargeAllotment,
+  chargeKeptTerms,
+  hostelFeeOnAccount,
+  noteCheaperMove,
+  type ChargeOutcome,
+} from './charges'
 import { bedCategoryAmount } from './fee-categories'
 import { lockBedForAllot, type BedRow, type BuildingRow, type RoomRow } from './layout'
 
@@ -220,7 +235,14 @@ export async function allot(
   refuseStudent(student, building)
   await refuseTaken(scope, bed, input.studentId, student)
   const from = clock.todayIST()
-  const offeredPaise = await offeredFor(scope, bed.id)
+  // Left and back the same year: this year's hostel fee is on the account already, so nothing more is offered.
+  const covered = await hostelFeeOnAccount(scope, input.studentId)
+  const offeredPaise = covered ? 0 : await offeredFor(scope, bed.id)
+  if (covered && input.charge.amountPaise > 0 && !input.charge.reason?.trim()) {
+    throw new AppError('reason_required', `${HOSTEL_FEE_ON_ACCOUNT_TEXT} Give a reason to charge another.`, {
+      details: { offeredPaise, hostelFeeOnAccount: true },
+    })
+  }
   const id = await insertCurrent(
     scope,
     clock,
@@ -233,7 +255,7 @@ export async function allot(
     bedId: bed.id,
     buildingId: building.id,
     from,
-    charge: chargeAudit(offeredPaise, input.charge, outcome),
+    charge: { ...chargeAudit(offeredPaise, input.charge, outcome), hostelFeeOnAccount: covered },
   })
   return readAllotment(scope, id)
 }
@@ -284,7 +306,8 @@ export async function move(
     },
   )
   const outcome = await chargeIt(scope, clock, target, charge, actor)
-  if (outcome.waiting) await carryTerms(scope, current.id, id)
+  // Nothing charged on the new stay: it keeps the old stay's fee state (terms, waiver, day-one, or nothing).
+  if (!outcome.entryId) await carryTerms(scope, current.id, id)
   if (was !== null && now !== null && now < was) {
     await noteCheaperMove(scope, clock, current.student_id, { audit: actor.audit, fee: await actor.fee(scope) })
   }
