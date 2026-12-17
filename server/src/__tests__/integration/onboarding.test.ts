@@ -241,7 +241,7 @@ describe('POST /api/platform/schools (CBSE, Karnataka, Nursery–10 × 2)', () =
       { kind: 'receipt', financial_year: '2026-27', next_value: 1 },
       { kind: 'tc', financial_year: '2026-27', next_value: 1 },
     ])
-    expect(await count('role_permissions', pilot.schoolId)).toBe(180)
+    expect(await count('role_permissions', pilot.schoolId)).toBe(198) // 11 modules (Hostel added Dec 2026) × 6 roles × 3
     expect(await count('field_permissions', pilot.schoolId)).toBe(24)
   })
 
