@@ -3,23 +3,30 @@
 // offline outbox (src/data/staff/hostel.ts submitRollcall): with no connection the marks stay on the phone, shown as
 // "Not sent yet", and are sent later with the same Idempotency-Key and clientId. Once sent, each boarder shows what the
 // server did with their mark: saved, changed by the office (its corrected mark shown), or not saved (too late).
+// Marks taken and not yet submitted are kept on the phone (src/data/staff/rollcallDrafts.ts) until Submit, so a call,
+// the app being killed or Back never loses them; leaving with some asks first. A write refused for a fixable reason
+// comes back into them, minus the boarders the server named.
 import { useQueryClient } from '@tanstack/react-query'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { SectionList, StyleSheet, View } from 'react-native'
+import { BackHandler, SectionList, StyleSheet, View } from 'react-native'
 import { formatDateLong, formatTime, parseISODate } from '@shared/format'
 import { countMarks, type ApiRollcall, type ApiRollcallBoarder } from '@shared/hostel-rollcall'
 import { usePendingWrites } from '../../data/staff/attendance'
 import { hostelKey, submitRollcall } from '../../data/staff/hostel'
 import {
+  isFixableRefusal,
   markRestPresent,
   marksToSend,
   nextOnTap,
   pendingMarks,
   refusalCode,
+  refusedStudentIds,
   rollcallTarget,
   shownMark,
   type LocalMarks,
 } from '../../data/staff/hostelView'
+import { NO_MARKS, rollcallDraftKey, useRollcallDrafts } from '../../data/staff/rollcallDrafts'
 import { useRollcallOutcomes } from '../../data/staff/rollcallOutbox'
 import { useT } from '../../i18n'
 import { usePrefs } from '../../store/prefs'
@@ -28,7 +35,7 @@ import { Button, Card, Text, useToast } from '../../ui'
 import { OutboxBanner } from '../OutboxBanner'
 import { Pill } from '../Pill'
 import { BoarderRow, MARK_META } from './BoarderRow'
-import { AwaySheet, ConfirmRollcallSheet } from './RollcallSheets'
+import { AwaySheet, ConfirmRollcallSheet, LeaveRollcallSheet } from './RollcallSheets'
 
 export interface RollcallBoardProps {
   data: ApiRollcall
@@ -48,7 +55,37 @@ export function RollcallBoard({ data, canEdit, nowMs }: RollcallBoardProps) {
   const waiting = useMemo(() => queue.filter((i) => i.kind === 'rollcall' && i.target === target), [queue, target])
   const pending = useMemo(() => pendingMarks(waiting, target), [waiting, target])
   const outcomes = useRollcallOutcomes((s) => s.byTarget[target])
-  const [local, setLocal] = useState<LocalMarks>({})
+  const router = useRouter()
+  // Unsubmitted marks, kept on the phone per school, building and night; shown only while the night is still open.
+  const draftKey = rollcallDraftKey(target)
+  const draft = useRollcallDrafts((s) => s.drafts[draftKey]) ?? NO_MARKS
+  const local = canEdit ? draft : NO_MARKS
+  const setLocal = useCallback(
+    (next: (prev: LocalMarks) => LocalMarks) => {
+      const store = useRollcallDrafts.getState()
+      store.set(draftKey, next(store.drafts[draftKey] ?? NO_MARKS))
+    },
+    [draftKey],
+  )
+  const clearDraft = useCallback(() => useRollcallDrafts.getState().clear(draftKey), [draftKey])
+  // A night that has closed (06:00 IST) keeps no draft: nothing of it can be sent any more.
+  useEffect(() => {
+    if (!canEdit && draft !== NO_MARKS) clearDraft()
+  }, [canEdit, draft, clearDraft])
+  const [leaving, setLeaving] = useState(false)
+  const dirty = Object.keys(local).length > 0
+  const leave = useCallback(() => (dirty ? setLeaving(true) : router.back()), [dirty, router])
+  // Android's back button asks the same way, only while this screen is in front.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (!dirty) return false
+        setLeaving(true)
+        return true
+      })
+      return () => sub.remove()
+    }, [dirty]),
+  )
   const [hold, setHold] = useState<ApiRollcallBoarder | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -74,8 +111,9 @@ export function RollcallBoard({ data, canEdit, nowMs }: RollcallBoardProps) {
       const b = byId.get(studentId)
       if (!canEdit || !b || b.onLeave) return
       setLocal((prev) => ({ ...prev, [studentId]: { mark: nextOnTap(shownMark(b, pending, prev).mark) } }))
+      useRollcallOutcomes.getState().clearBoarder(target, studentId)
     },
-    [byId, canEdit, pending],
+    [byId, canEdit, pending, setLocal, target],
   )
   const openHold = useCallback(
     (b: ApiRollcallBoarder) => {
@@ -99,15 +137,29 @@ export function RollcallBoard({ data, canEdit, nowMs }: RollcallBoardProps) {
         label,
       })
       setConfirmOpen(false)
-      // Whatever happened, the marks are no longer edits on screen: waiting, saved, or (refused) the server's.
-      setLocal({})
+      // A fixable refusal put its marks back into the draft (minus the boarders it named): keep them to fix and resend.
+      // Otherwise the marks are no longer edits on screen: waiting, saved, or (refused for good) the server's.
+      const fixable = sent.kind === 'refused' && isFixableRefusal(sent.error)
+      if (!fixable) clearDraft()
       if (sent.kind === 'queued') {
         toast.show(n('hostel.queued'), 'info')
         return
       }
       if (sent.kind === 'refused') {
         const code = refusalCode(sent.error)
-        toast.show(`${n('hostel.notSent', { rollcall: label })} ${n(`hostel.reason.${code}`)}`, 'error')
+        const gone = refusedStudentIds(sent.error)
+          .map((id) => byId.get(id)?.name)
+          .filter(Boolean)
+        toast.show(
+          [
+            n('hostel.notSent', { rollcall: label }),
+            n(`hostel.reason.${code}`),
+            gone.length ? n('hostel.notOnList', { names: gone.join(', ') }) : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          'error',
+        )
       } else {
         const stale = (sent.kind === 'sent' ? (sent.result as { stale?: string[] } | null)?.stale : null) ?? []
         toast.show(
@@ -140,6 +192,7 @@ export function RollcallBoard({ data, canEdit, nowMs }: RollcallBoardProps) {
 
   const header = (
     <View style={styles.stack}>
+      <Button tone="secondary" label={n('hostel.back')} onPress={leave} />
       <View>
         <Text variant="title" accessibilityRole="header">
           {data.buildingName}
@@ -259,8 +312,24 @@ export function RollcallBoard({ data, canEdit, nowMs }: RollcallBoardProps) {
         note={hold ? (shownOf(hold).mark === 'away_permitted' ? shownOf(hold).note : null) : null}
         onClose={() => setHold(null)}
         onSave={(note) => {
-          if (hold) setLocal((prev) => ({ ...prev, [hold.studentId]: { mark: 'away_permitted', note } }))
+          if (hold) {
+            setLocal((prev) => ({ ...prev, [hold.studentId]: { mark: 'away_permitted', note } }))
+            useRollcallOutcomes.getState().clearBoarder(target, hold.studentId)
+          }
           setHold(null)
+        }}
+      />
+      <LeaveRollcallSheet
+        visible={leaving}
+        onStay={() => setLeaving(false)}
+        onLeave={() => {
+          setLeaving(false)
+          router.back()
+        }}
+        onDiscard={() => {
+          clearDraft()
+          setLeaving(false)
+          router.back()
         }}
       />
       <ConfirmRollcallSheet

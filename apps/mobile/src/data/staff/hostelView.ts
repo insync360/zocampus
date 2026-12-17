@@ -140,39 +140,86 @@ export function rollcallDraft(args: {
 
 // ── What the server did ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Why the server refused a whole write. */
-export type RefusalCode = 'rollcall_closed' | 'rollcall_corrected' | 'forbidden' | 'note_required' | 'refused'
+/**
+ * Why the server refused a whole write. Terminal (nothing the warden can do on the phone): rollcall_closed,
+ * rollcall_corrected, forbidden (no longer the warden), refused. Fixable (the marks go back into the draft to resend):
+ * note_required, invalid (400 bad_request or validation_failed: a boarder no longer on the list, a bad time stamp).
+ */
+export type RefusalCode =
+  'rollcall_closed' | 'rollcall_corrected' | 'forbidden' | 'note_required' | 'invalid' | 'refused'
 
 export type BoarderOutcome =
   /** The server took the mark. */
   | { kind: 'applied' }
+  /** The server had this write already (a resend it answered with `replayed`): sent, nothing new applied. */
+  | { kind: 'sent' }
   /** The office corrected this boarder at or after the time it was recorded: the server's (corrected) mark stands. */
   | { kind: 'stale' }
-  /** The whole write was refused: nothing of it was saved. */
-  | { kind: 'refused'; code: RefusalCode }
+  /** The write was refused for a fixable reason: this mark is back in the draft, to check and submit again. */
+  | { kind: 'restored' }
+  /** The write was refused: nothing of it was saved. not_on_list: this boarder was the reason (no longer listed). */
+  | { kind: 'refused'; code: RefusalCode | 'not_on_list' }
 
 export function refusalCode(error: unknown): RefusalCode {
   if (!(error instanceof ApiError)) return 'refused'
   if (error.code === 'rollcall_closed' || error.code === 'rollcall_corrected' || error.code === 'note_required') {
     return error.code
   }
-  return error.status === 403 ? 'forbidden' : 'refused'
+  if (error.status === 403) return 'forbidden'
+  if (error.code === 'bad_request' || error.code === 'validation_failed') return 'invalid'
+  return 'refused'
 }
 
-const studentIdsOf = (body: unknown) => ((body as RollcallMarksInput | undefined)?.marks ?? []).map((m) => m.studentId)
+/** Whether the warden can fix the refused write on the phone and send it again (its marks go back into the draft). */
+export const isFixableRefusal = (error: unknown) => {
+  const code = refusalCode(error)
+  return code === 'note_required' || code === 'invalid'
+}
 
-/** Each sent boarder's outcome from the server's answer: applied, or stale when listed in `stale`. */
-export function outcomesOfWrite(body: unknown, result: Partial<Pick<ApiRollcallWrite, 'stale'>> | null | undefined) {
+/** The boarders a 400 named as not on the night's list (details.studentIds), if any. */
+export function refusedStudentIds(error: unknown): string[] {
+  if (!(error instanceof ApiError)) return []
+  const ids = (error.details as { studentIds?: unknown } | undefined)?.studentIds
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+}
+
+const marksOf = (body: unknown) => (body as RollcallMarksInput | undefined)?.marks ?? []
+const studentIdsOf = (body: unknown) => marksOf(body).map((m) => m.studentId)
+
+/**
+ * Each sent boarder's outcome from the server's answer: applied, or stale when listed in `stale`. A replayed answer
+ * (the server had this write already) says only "sent".
+ */
+export function outcomesOfWrite(
+  body: unknown,
+  result: Partial<Pick<ApiRollcallWrite, 'stale' | 'replayed'>> | null | undefined,
+) {
   const stale = new Set(result?.stale ?? [])
   const out: Record<string, BoarderOutcome> = {}
-  for (const id of studentIdsOf(body)) out[id] = stale.has(id) ? { kind: 'stale' } : { kind: 'applied' }
+  for (const id of studentIdsOf(body)) {
+    out[id] = stale.has(id) ? { kind: 'stale' } : result?.replayed ? { kind: 'sent' } : { kind: 'applied' }
+  }
   return out
 }
 
-/** Each sent boarder's outcome when the whole write was refused. */
+/**
+ * Each sent boarder's outcome when the whole write was refused. Terminal: every mark is refused with the reason.
+ * Fixable: the boarders the server named are refused (not_on_list), an away mark without a note needs one
+ * (note_required), and every other mark is restored to the draft.
+ */
 export function outcomesOfRefusal(body: unknown, error: unknown) {
   const code = refusalCode(error)
   const out: Record<string, BoarderOutcome> = {}
-  for (const id of studentIdsOf(body)) out[id] = { kind: 'refused', code }
+  if (!isFixableRefusal(error)) {
+    for (const id of studentIdsOf(body)) out[id] = { kind: 'refused', code }
+    return out
+  }
+  const named = new Set(refusedStudentIds(error))
+  for (const m of marksOf(body)) {
+    if (named.has(m.studentId)) out[m.studentId] = { kind: 'refused', code: 'not_on_list' }
+    else if (m.mark === 'away_permitted' && !m.note?.trim())
+      out[m.studentId] = { kind: 'refused', code: 'note_required' }
+    else out[m.studentId] = { kind: 'restored' }
+  }
   return out
 }

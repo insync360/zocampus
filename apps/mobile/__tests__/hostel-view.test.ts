@@ -3,15 +3,19 @@
 import { ApiError } from '@shared/api/client'
 import type { ApiRollcallBoarder } from '@shared/hostel-rollcall'
 import type { OutboxItem } from '@shared/outbox'
+import { describeRollcallOutcome } from '../src/components/staff/outboxReports'
+import { usePrefs } from '../src/store/prefs'
 import {
   markRestPresent,
   marksToSend,
   nextOnTap,
+  isFixableRefusal,
   outcomesOfRefusal,
   outcomesOfWrite,
   parseRollcallTarget,
   pendingMarks,
   refusalCode,
+  refusedStudentIds,
   rollcallDraft,
   rollcallTarget,
   shownMark,
@@ -31,6 +35,8 @@ const b = (id: string, over: Partial<ApiRollcallBoarder> = {}): ApiRollcallBoard
   guardian: null,
   ...over,
 })
+
+const rollcallItem = () => item('k', [{ studentId: 's1', mark: 'absent' }])
 
 const item = (key: string, marks: unknown[], target = 'b1:2026-12-07'): OutboxItem => ({
   id: key,
@@ -135,6 +141,49 @@ describe('roll call rules', () => {
     expect(refusalCode(err(409, 'rollcall_corrected'))).toBe('rollcall_corrected')
     expect(refusalCode(err(403, 'forbidden'))).toBe('forbidden')
     expect(refusalCode(err(422, 'note_required'))).toBe('note_required')
-    expect(refusalCode(err(400, 'bad_request'))).toBe('refused')
+    expect(refusalCode(err(400, 'bad_request'))).toBe('invalid')
+    expect(refusalCode(err(429, 'rate_limited'))).toBe('refused')
+  })
+
+  it('a replayed answer is "sent"; a fixable refusal restores all but the named and the note-less', () => {
+    const body = {
+      marks: [
+        { studentId: 's1', mark: 'present' },
+        { studentId: 's2', mark: 'absent' },
+        { studentId: 's3', mark: 'away_permitted' },
+      ],
+    }
+    expect(outcomesOfWrite(body, { stale: ['s2'], replayed: true })).toEqual({
+      s1: { kind: 'sent' },
+      s2: { kind: 'stale' },
+      s3: { kind: 'sent' },
+    })
+    const moved = new ApiError({ status: 400, code: 'bad_request', message: 'x', details: { studentIds: ['s2'] } })
+    expect(isFixableRefusal(moved)).toBe(true)
+    expect(refusedStudentIds(moved)).toEqual(['s2'])
+    expect(outcomesOfRefusal(body, moved)).toEqual({
+      s1: { kind: 'restored' },
+      s2: { kind: 'refused', code: 'not_on_list' },
+      s3: { kind: 'refused', code: 'note_required' },
+    })
+    expect(isFixableRefusal(err(422, 'note_required'))).toBe(true)
+    expect(isFixableRefusal(err(400, 'validation_failed'))).toBe(true)
+    for (const e of [err(409, 'rollcall_closed'), err(409, 'rollcall_corrected'), err(403, 'forbidden')]) {
+      expect(isFixableRefusal(e)).toBe(false)
+    }
+  })
+
+  it("a background refusal is reported in the warden's language, never the server's English", () => {
+    usePrefs.setState({ language: 'hi' })
+    const item = { ...rollcallItem(), label: "Boys' Block" }
+    const text = describeRollcallOutcome({ kind: 'refused', item, error: err(400, 'bad_request') })
+    expect(text).toBe(
+      "हाज़िरी सहेजी नहीं गई: Boys' Block। " +
+        'कुछ निशानों पर ध्यान देना है: नीचे चिह्नित छात्रावासियों को जाँचें और फिर से जमा करें।',
+    )
+    const other = describeRollcallOutcome({ kind: 'refused', item, error: err(429, 'rate_limited') })
+    expect(other).toContain('स्कूल इसे नहीं ले सका')
+    expect(other).not.toContain('rate_limited')
+    usePrefs.setState({ language: 'en' })
   })
 })

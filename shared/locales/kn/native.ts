@@ -184,12 +184,25 @@ const kn: Translation<typeof EN> = {
   'hostel.reason.rollcall_closed': 'ಇದು ಬೆಳಿಗ್ಗೆ 6 ಗಂಟೆಗೆ ಮುಚ್ಚಿದೆ. ಅಡ್ಮಿನ್ ಅವರನ್ನು ಕೇಳಿ.',
   'hostel.reason.rollcall_corrected': 'ಕಚೇರಿ ಆ ರಾತ್ರಿಯನ್ನು ಈಗಾಗಲೇ ತಿದ್ದಿತ್ತು. ಅಡ್ಮಿನ್ ಅವರನ್ನು ಕೇಳಿ.',
   'hostel.reason.forbidden': 'ನೀವು ಈಗ ಈ ಕಟ್ಟಡದ ವಾರ್ಡನ್ ಅಲ್ಲ.',
-  'hostel.reason.note_required': 'ಅನುಮತಿಯೊಂದಿಗೆ ಹೊರಗೆ ಎಂಬುದಕ್ಕೆ ಟಿಪ್ಪಣಿ ಬೇಕು.',
+  'hostel.reason.note_required': 'ಅನುಮತಿಯೊಂದಿಗೆ ಹೊರಗೆ ಎಂಬುದಕ್ಕೆ ಟಿಪ್ಪಣಿ ಬೇಕು. ಅದನ್ನು ಸೇರಿಸಿ ಮತ್ತೆ ಸಲ್ಲಿಸಿ.',
   'hostel.reason.refused': 'ಶಾಲೆ ಇದನ್ನು ಸ್ವೀಕರಿಸಲಾಗಲಿಲ್ಲ. ಕಚೇರಿಯನ್ನು ಕೇಳಿ.',
   'hostel.staleReport': 'ಹಾಜರಾತಿ ಕಳುಹಿಸಲಾಗಿದೆ: {rollcall}. ಕಚೇರಿ ಕೆಲವು ಗುರುತುಗಳನ್ನು ಈಗಾಗಲೇ ಬದಲಿಸಿತ್ತು; ಅವೇ ಉಳಿಯುತ್ತವೆ.',
   'hostel.search': 'ವಸತಿ ವಿದ್ಯಾರ್ಥಿ ಅಥವಾ ಹಾಸಿಗೆ ಹುಡುಕಿ',
   'hostel.searchHint': 'ಹೆಸರು, ಕೊಠಡಿ ಅಥವಾ ಹಾಸಿಗೆ',
   'hostel.searchEmpty': 'ಹುಡುಕಾಟ "{q}": ಯಾವುದೇ ವಸತಿ ವಿದ್ಯಾರ್ಥಿ ಸಿಗಲಿಲ್ಲ.',
+  'hostel.outcome.sent': 'ಕಳುಹಿಸಲಾಗಿದೆ',
+  'hostel.outcome.restored': 'ಕಳುಹಿಸಿಲ್ಲ: ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಸಲ್ಲಿಸಿ',
+  'hostel.outcome.not_on_list': 'ಕಳುಹಿಸಿಲ್ಲ: ಈಗ ಈ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ',
+  'hostel.outcome.invalid': 'ಕಳುಹಿಸಿಲ್ಲ: ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಸಲ್ಲಿಸಿ',
+  'hostel.reason.invalid':
+    'ಕೆಲವು ಗುರುತುಗಳನ್ನು ಗಮನಿಸಬೇಕು: ಕೆಳಗೆ ಗುರುತಿಸಿದ ವಸತಿ ವಿದ್ಯಾರ್ಥಿಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಸಲ್ಲಿಸಿ.',
+  'hostel.notOnList': 'ಈಗ ಈ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ: {names}.',
+  'hostel.back': 'ಹಾಸ್ಟೆಲ್‌ಗೆ ಹಿಂತಿರುಗಿ',
+  'hostel.leave.title': 'ಸಲ್ಲಿಸದೆ ಹೊರಡುವುದೇ?',
+  'hostel.leave.desc': 'ನಿಮ್ಮ ಗುರುತುಗಳು ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಯುತ್ತವೆ, ಆದರೆ ನೀವು ಸಲ್ಲಿಸುವವರೆಗೆ ಶಾಲೆಗೆ ತಲುಪುವುದಿಲ್ಲ.',
+  'hostel.leave.stay': 'ಗುರುತಿಸುವುದನ್ನು ಮುಂದುವರಿಸಿ',
+  'hostel.leave.go': 'ಹೊರಡಿ, ಗುರುತುಗಳನ್ನು ಉಳಿಸಿ',
+  'hostel.leave.discard': 'ನನ್ನ ಗುರುತುಗಳನ್ನು ತೆಗೆದುಹಾಕಿ',
 }
 
 export default kn

@@ -21,7 +21,10 @@ export const MARK_META: Record<RollcallMark | 'unmarked', { color: string; tint:
 
 export const markWord = (mark: RollcallMark | null, n: TFunction) => n(MARK_META[mark ?? 'unmarked'].key)
 
-/** The line under a boarder about their last sent mark: waiting, saved, changed by the office, or not saved. */
+/**
+ * The line under a boarder about their last sent mark: waiting, saved, sent (a replay), changed by the office, not saved,
+ * or put back to check and submit again.
+ */
 export function outcomeText(
   shown: ShownMark,
   serverMark: RollcallMark | null,
@@ -29,8 +32,15 @@ export function outcomeText(
   n: TFunction,
 ): { text: string; tone: 'ink3' | 'good' | 'warn' | 'bad' } | null {
   if (shown.source === 'pending') return { text: n('hostel.notSentYet'), tone: 'warn' }
-  if (shown.source === 'local' || !outcome) return null
+  if (!outcome) return null
+  // A mark put back after a fixable refusal (or one that needs its note) is an edit again, with what to do about it.
+  if (outcome.kind === 'restored') return { text: n('hostel.outcome.restored'), tone: 'warn' }
+  if (outcome.kind === 'refused' && (outcome.code === 'note_required' || outcome.code === 'not_on_list')) {
+    return { text: n(`hostel.outcome.${outcome.code}`), tone: 'bad' }
+  }
+  if (shown.source === 'local') return null
   if (outcome.kind === 'applied') return { text: n('hostel.outcome.applied'), tone: 'good' }
+  if (outcome.kind === 'sent') return { text: n('hostel.outcome.sent'), tone: 'ink3' }
   if (outcome.kind === 'stale')
     return { text: n('hostel.outcome.stale', { mark: markWord(serverMark, n) }), tone: 'warn' }
   return { text: n(`hostel.outcome.${outcome.code}`), tone: 'bad' }

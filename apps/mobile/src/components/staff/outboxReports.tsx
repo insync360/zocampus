@@ -82,14 +82,9 @@ export function describeRollcallOutcome(outcome: DrainOutcome<OutboxItem>): stri
     return stale.length ? n('hostel.staleReport', { rollcall }) : null
   }
   if (outcome.kind !== 'refused' && outcome.kind !== 'expired') return null
+  // Always in the warden's language (the server's message is English): one sentence per reason.
   const code = outcome.kind === 'refused' ? refusalCode(outcome.error) : 'refused'
-  const why =
-    code === 'refused'
-      ? outcome.kind === 'refused' && outcome.error instanceof ApiError && outcome.error.message
-        ? outcome.error.message
-        : ''
-      : n(`hostel.reason.${code}`)
-  return [n('hostel.notSent', { rollcall }), why].filter(Boolean).join(' ')
+  return `${n('hostel.notSent', { rollcall })} ${n(`hostel.reason.${code}`)}`
 }
 
 interface Report {

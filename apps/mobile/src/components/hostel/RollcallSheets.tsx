@@ -1,5 +1,6 @@
 // The roll call's sheets: "Away with permission" with its note (required, as the server's note_required), and the
-// confirm before Submit with the absentees (their parents are told) and how many are still not marked.
+// confirm before Submit with the absentees (their parents are told) and how many are still not marked; and the
+// question before leaving with marks not yet submitted.
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { ROLLCALL_NOTE_MAX, type ApiRollcallBoarder } from '@shared/hostel-rollcall'
@@ -92,6 +93,28 @@ export function ConfirmRollcallSheet(props: {
         ) : null}
         <Button label={n('hostel.submit')} loading={props.saving} onPress={props.onSubmit} />
         <Button tone="secondary" label={c('back')} onPress={props.onClose} />
+      </View>
+    </Sheet>
+  )
+}
+
+/** Leaving with marks not submitted: they stay on this phone, but the school doesn't have them yet. */
+export function LeaveRollcallSheet(props: {
+  visible: boolean
+  onStay: () => void
+  onLeave: () => void
+  onDiscard: () => void
+}) {
+  const n = useT('native')
+  return (
+    <Sheet visible={props.visible} onClose={props.onStay} title={n('hostel.leave.title')}>
+      <View style={styles.body}>
+        <Text variant="body" tone="ink2">
+          {n('hostel.leave.desc')}
+        </Text>
+        <Button label={n('hostel.leave.stay')} onPress={props.onStay} />
+        <Button tone="secondary" label={n('hostel.leave.go')} onPress={props.onLeave} />
+        <Button tone="destructive" label={n('hostel.leave.discard')} onPress={props.onDiscard} />
       </View>
     </Sheet>
   )

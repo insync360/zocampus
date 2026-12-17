@@ -183,12 +183,25 @@ const te: Translation<typeof EN> = {
   'hostel.reason.rollcall_closed': 'ఇది ఉదయం 6 గంటలకు ముగిసింది. అడ్మిన్‌ను అడగండి.',
   'hostel.reason.rollcall_corrected': 'ఆఫీసు ఆ రాత్రిని ఇప్పటికే సరిదిద్దింది. అడ్మిన్‌ను అడగండి.',
   'hostel.reason.forbidden': 'మీరు ఇప్పుడు ఈ భవనానికి వార్డెన్ కాదు.',
-  'hostel.reason.note_required': 'అనుమతితో బయట కోసం నోట్ కావాలి.',
+  'hostel.reason.note_required': 'అనుమతితో బయట కోసం నోట్ కావాలి. దాన్ని జోడించి మళ్లీ సమర్పించండి.',
   'hostel.reason.refused': 'పాఠశాల దీన్ని తీసుకోలేకపోయింది. ఆఫీసును అడగండి.',
   'hostel.staleReport': 'హాజరు పంపారు: {rollcall}. ఆఫీసు కొన్ని గుర్తులను ఇప్పటికే మార్చింది; అవే ఉంటాయి.',
   'hostel.search': 'హాస్టల్ విద్యార్థి లేదా మంచం వెతకండి',
   'hostel.searchHint': 'పేరు, గది లేదా మంచం',
   'hostel.searchEmpty': 'వెతుకులాట "{q}": ఏ హాస్టల్ విద్యార్థీ దొరకలేదు.',
+  'hostel.outcome.sent': 'పంపారు',
+  'hostel.outcome.restored': 'పంపలేదు: సరిచూసి మళ్లీ సమర్పించండి',
+  'hostel.outcome.not_on_list': 'పంపలేదు: ఇప్పుడు ఈ జాబితాలో లేరు',
+  'hostel.outcome.invalid': 'పంపలేదు: సరిచూసి మళ్లీ సమర్పించండి',
+  'hostel.reason.invalid':
+    'కొన్ని గుర్తులను సరిచూడాలి: కింద గుర్తించిన హాస్టల్ విద్యార్థులను సరిచూసి మళ్లీ సమర్పించండి.',
+  'hostel.notOnList': 'ఇప్పుడు ఈ జాబితాలో లేరు: {names}.',
+  'hostel.back': 'హాస్టల్‌కు తిరిగి వెళ్లండి',
+  'hostel.leave.title': 'సమర్పించకుండా వెళ్లాలా?',
+  'hostel.leave.desc': 'మీ గుర్తులు ఈ ఫోన్‌లో ఉంటాయి, కానీ మీరు సమర్పించే వరకు పాఠశాలకు చేరవు.',
+  'hostel.leave.stay': 'గుర్తించడం కొనసాగించండి',
+  'hostel.leave.go': 'వెళ్లండి, గుర్తులు ఉంచండి',
+  'hostel.leave.discard': 'నా గుర్తులు తీసివేయండి',
 }
 
 export default te

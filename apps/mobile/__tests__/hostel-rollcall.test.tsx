@@ -3,128 +3,29 @@
 // rollcall_closed) is shown on the boarder and never as saved; a mark the office had corrected shows the office's
 // mark; a boarder on leave can't be marked; "Away with permission" needs a note.
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
-import type { ReactElement } from 'react'
-import type { ApiRollcall, ApiRollcallBoarder } from '@shared/hostel-rollcall'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 import RollcallScreen from '../app/(staff)/hostel/rollcall/[buildingId]'
-import { clearTokens, saveTokens } from '../src/api/tokens'
-import { flushOutbox, OUTBOX_STORAGE_KEY, resetOutboxForTests, useOutboxState } from '../src/data/staff/outbox'
-import { usePrefs } from '../src/store/prefs'
-import { RoleProvider, ToastProvider } from '../src/ui'
-import { appTokens, fail, fakeServer } from './helpers/fakeServer'
-import { newClient } from './helpers/laneAScreen'
+import { flushOutbox, OUTBOX_STORAGE_KEY, resetOutboxForTests } from '../src/data/staff/outbox'
+import { fail } from './helpers/fakeServer'
+import {
+  label,
+  NOW,
+  renderScreen,
+  rollcall,
+  row,
+  signedIn,
+  signedInWarden,
+  submitAll,
+  type SavedItem,
+} from './helpers/hostelFixtures'
 
 jest.setTimeout(40_000)
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => ({ buildingId: 'b1', night: '2026-12-07' }),
+  useFocusEffect: () => undefined,
 }))
-
-const AARAMBH = { subdomain: 'aarambh', name: 'Aarambh Public School' }
-/** 9:30 PM IST on 7 December 2026: inside the night's window. */
-const NOW = '2026-12-07T16:00:00.000Z'
-
-const boarder = (id: string, name: string, over: Partial<ApiRollcallBoarder> = {}): ApiRollcallBoarder => ({
-  studentId: id,
-  name,
-  classLabel: '8-A',
-  roomNumber: '101',
-  bedLabel: 'A',
-  mark: null,
-  note: null,
-  onLeave: false,
-  guardian: null,
-  ...over,
-})
-
-function rollcall(
-  over: Partial<ApiRollcall> = {},
-  marks: Record<string, ApiRollcallBoarder['mark']> = {},
-): ApiRollcall {
-  const b = (x: ApiRollcallBoarder) => ({ ...x, mark: marks[x.studentId] ?? x.mark })
-  return {
-    buildingId: 'b1',
-    buildingName: "Boys' Block",
-    night: '2026-12-07',
-    status: 'not_taken',
-    submittedAt: null,
-    submittedByName: null,
-    wardenCanEdit: true,
-    corrected: false,
-    floors: [
-      {
-        floorId: 'f0',
-        name: 'Ground floor',
-        boarders: [
-          b(boarder('stu-1', 'Aarav K', { guardian: { name: 'Suresh K', phone: '+919876543210' } })),
-          b(boarder('stu-2', 'Kiara K', { bedLabel: 'B', onLeave: true, mark: 'on_leave' })),
-        ],
-      },
-      { floorId: 'f1', name: 'First floor', boarders: [b(boarder('stu-3', 'Dev K', { roomNumber: '201' }))] },
-    ],
-    ...over,
-  }
-}
-
-async function signedInWarden(read: () => ApiRollcall = () => rollcall()) {
-  resetOutboxForTests()
-  await AsyncStorage.clear()
-  await clearTokens()
-  usePrefs.setState({ language: 'en', school: AARAMBH, role: 'warden', roles: ['warden'], selectedChildId: null })
-  await saveTokens(appTokens(1, 'warden'))
-  const server = fakeServer()
-  globalThis.fetch = server.fetch as unknown as typeof fetch
-  server.on('GET', '/v1/me', () => ({
-    status: 200,
-    body: {
-      user: { id: 'u-ramu', name: 'Ramu Gowda', phone: null, email: null },
-      school: AARAMBH,
-      roles: [{ role: 'warden', scope: 'own_hostel' }],
-      activeRole: 'warden',
-      staff: { id: 'st-ramu', employeeId: 'W1', name: 'Ramu Gowda', designation: 'Warden' },
-      children: [],
-      permissions: { scope: 'own_hostel', modules: {}, fields: {}, actions: [] },
-      session: { method: 'password', expiresAt: '2027-12-05T00:00:00Z', idleExpiresAt: '2027-06-05T00:00:00Z' },
-      today: '2026-12-07',
-      now: NOW,
-      hostelBuildingIds: ['b1'],
-    },
-  }))
-  server.on('GET', '/v1/hostel/rollcalls/b1/2026-12-07', () => ({ status: 200, body: read() }))
-  return server
-}
-
-async function renderScreen(el: ReactElement) {
-  const client = newClient()
-  return render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <RoleProvider role="warden">{el}</RoleProvider>
-      </ToastProvider>
-    </QueryClientProvider>,
-  )
-}
-
-const row = (name: string) => screen.findByRole('button', { name: new RegExp(`^Roll call for ${name}:`) })
-const label = async (name: string) => (await row(name)).props.accessibilityLabel as string
-const signedIn = () => waitFor(() => expect(useOutboxState.getState().identity).toMatchObject({ userId: 'u-ramu' }))
-/** The confirm sheet's Submit (the footer's has the same name and opens the sheet). */
-async function submitAll() {
-  await fireEvent.press((await screen.findAllByRole('button', { name: 'Submit roll call' }))[0]!)
-  await screen.findByText(/Absent \(|Nobody is absent/)
-  const buttons = screen.getAllByRole('button', { name: 'Submit roll call' })
-  await act(async () => fireEvent.press(buttons[buttons.length - 1]!))
-}
-
-interface SavedItem {
-  kind: string
-  target: string
-  idempotencyKey: string
-  ttlMs?: number | null
-  body: { marks: unknown[]; submit: boolean; clientId: string; recordedAt: string }
-}
 
 afterEach(() => resetOutboxForTests())
 
