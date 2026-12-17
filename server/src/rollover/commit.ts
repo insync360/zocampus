@@ -21,7 +21,7 @@ import type { ApiRolloverCommit, ApiRolloverPreflight, ApiRolloverSummary, PlanS
 import type { SchoolScope } from '../db/school-scope'
 import { generateAccounts, lockAccounts } from '../fees/accounts'
 import { ensureLeaveTypes } from '../hr/common'
-import { carryBoarders } from '../hostel/charges'
+import { carryBoarders } from '../hostel/rollover'
 import { vacateLeavers } from '../hostel/vacate-hook'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'

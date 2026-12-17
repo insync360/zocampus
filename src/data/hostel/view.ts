@@ -7,6 +7,10 @@ import {
   HOSTEL_CHARGE_MAX_PAISE,
   HOSTEL_FEE_DUE_DAYS,
   HOSTEL_FEE_ON_ACCOUNT_TEXT,
+  moveOfferOf,
+  PREVIOUS_YEAR_FEE_REASON,
+  stayChargeOfferOf,
+  stayHoldsYearFee,
   type ApiAllotment,
   type ApiStayFee,
   type ApiHostelBed,
@@ -123,10 +127,25 @@ export function allotOfferFor(
   return hostelFeeOnAccount ? { offeredPaise: 0, note: HOSTEL_FEE_ON_ACCOUNT_TEXT } : { offeredPaise: allotOffer(room), note: null }
 }
 
-/** A move offers a dearer room's difference; 0 when it is cheaper or the same, or either room's amount is unknown. */
-export function moveOffer(from: Pick<ApiHostelRoom, 'category'>, to: Pick<ApiHostelRoom, 'category'>): number {
-  const [was, now] = [allotOffer(from), allotOffer(to)]
-  return was !== null && now !== null ? Math.max(0, now - was) : 0
+/**
+ * What a move offers, as the server's move (moveOfferOf, shared): a dearer room's difference when the stay holds this
+ * year's fee (0 when cheaper, the same, or either room's amount is unknown); the new room in full when it holds none
+ * (its fee reads 'none'). `fee` undefined (not loaded): the difference.
+ */
+export function moveOffer(from: Pick<ApiHostelRoom, 'category'>, to: Pick<ApiHostelRoom, 'category'>, fee?: ApiStayFee): number {
+  return moveOfferOf(allotOffer(from), allotOffer(to), fee)
+}
+
+/** Whether a move prices the difference (the stay holds this year's fee), as the server's move. */
+export const moveByDifference = (fee: ApiStayFee | undefined): boolean => !fee || stayHoldsYearFee(fee)
+
+/**
+ * What "Charge hostel fee" offers on a stay, as the server's charge route: 0, with the note saying why, when it is
+ * waived as charged on last year's account; else the room's category amount.
+ */
+export function stayChargeOffer(fee: ApiStayFee | undefined, room: Pick<ApiHostelRoom, 'category'>): { offeredPaise: number | null; note: string | null } {
+  const offeredPaise = stayChargeOfferOf(fee, allotOffer(room))
+  return { offeredPaise, note: offeredPaise === 0 && fee?.state === 'waived' ? `${PREVIOUS_YEAR_FEE_REASON}.` : null }
 }
 
 /** How many rooms have each of this year's categories (by the server's resolution). */

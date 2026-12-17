@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import type { ApiAllotment, ApiHostelLayout, ApiHostelRoom } from '@shared/hostel'
 import { formatDate, parseISODate } from '@/lib/format'
 import { useBedAllotments, useChargeStay } from '@/data/hostel/hooks'
-import { allotErrorText, allotOffer, chargeDraft, checkCharge, findBed, placeText, stayFeeView, type ChargeDraft } from '@/data/hostel/view'
+import { allotErrorText, chargeDraft, checkCharge, findBed, placeText, stayChargeOffer, stayFeeView, type ChargeDraft } from '@/data/hostel/view'
 import { feesToday } from '@/data/fees/counter-read'
 import { Dialog, SidePanel, Skeleton, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -90,7 +90,7 @@ function BoarderBody({ layout, bedId, canAllot, canFees, onMove, onVacate }: Omi
 
       {canAllot && (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => onMove({ allotmentId: boarder.allotmentId, bedId, name: boarder.name })}>Move</Button>
+          <Button onClick={() => onMove({ allotmentId: boarder.allotmentId, bedId, name: boarder.name, fee: current?.fee })}>Move</Button>
           <Button
             variant="outline"
             onClick={() => onVacate({ allotmentId: boarder.allotmentId, name: boarder.name, bedLabel: place.bed.label, from: current?.from ?? null })}
@@ -163,8 +163,9 @@ function StayChargeDialog({ open, onClose, stay, offeredRoom }: { open: boolean;
 function StayChargeForm({ stay, room, onDone }: { stay: ApiAllotment; room: Pick<ApiHostelRoom, 'category'>; onDone: () => void }) {
   const charge = useChargeStay()
   const today = feesToday()
-  // The server's offer: the room's category this year (resolved by name, as stay-charge checks it).
-  const offered = allotOffer(room)
+  // The server's offer: the room's category this year (resolved by name, as stay-charge checks it); 0 for a stay waived
+  // as charged on last year's account.
+  const { offeredPaise: offered, note } = stayChargeOffer(stay.fee, room)
   const [draft, setDraft] = useState<ChargeDraft | null>(null)
   const value = draft ?? chargeDraft(offered, today)
   const check = checkCharge(offered, value, 1)
@@ -192,7 +193,7 @@ function StayChargeForm({ stay, room, onDone }: { stay: ApiAllotment; room: Pick
         )
       }}
     >
-      <ChargeFields id="sc" offeredPaise={offered} offerLabel="The room's yearly hostel fee" value={value} onChange={setDraft} check={check} showErrors={showErrors} />
+      <ChargeFields id="sc" offeredPaise={offered} offerLabel="The room's yearly hostel fee" note={note} value={value} onChange={setDraft} check={check} showErrors={showErrors} />
       {error && (
         <p role="alert" className="rounded-control bg-bad/10 px-3 py-2 text-sm text-bad">
           {error}

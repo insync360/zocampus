@@ -363,6 +363,35 @@ export const HOSTEL_FEE_DUE_DAYS = 15
 export const DAY_ONE_WAIVER_REASON = 'Day-one boarder, fee settled before ZoCampus'
 /** Allotting a student whose account already has this year's hostel fee (left, then back): 0 is offered. */
 export const HOSTEL_FEE_ON_ACCOUNT_TEXT = "This year's hostel fee is already on the account."
+/**
+ * Why a new boarder of the new year (allotted after it began, before the rollover, so charged on last year's account)
+ * who is moved has no hostel fee on the new stay: that charge is this year's. Kept as a waiver, so generation skips the
+ * stay and charging it again is offered 0 (any amount needs a reason).
+ */
+export const PREVIOUS_YEAR_FEE_REASON = "Hostel fee charged on the previous year's account"
+
+/**
+ * Whether a stay's fee state already holds this year's hostel fee (charged, terms waiting, waived, day-one upload). Not
+ * when it reads 'none' (generation couldn't charge it, or its charge was reversed) or waits with no terms kept.
+ */
+export function stayHoldsYearFee(fee: ApiStayFee): boolean {
+  return !(fee.state === 'none' || (fee.state === 'waiting' && fee.amountPaise === null))
+}
+
+/**
+ * What a move offers (server and website alike), from the rooms' category amounts this year (null: none) and the old
+ * stay's fee: a stay that holds this year's fee is offered a dearer room's difference only (0 when cheaper, equal or
+ * either unknown); one that holds none is offered the new room's amount in full (0 with no category).
+ */
+export function moveOfferOf(was: number | null, now: number | null, fee: ApiStayFee | undefined): number {
+  if (fee && !stayHoldsYearFee(fee)) return now ?? 0
+  return was !== null && now !== null ? Math.max(0, now - was) : 0
+}
+
+/** "Charge hostel fee" on a stay: 0 is offered when it is waived as charged on last year's account, else the room's. */
+export function stayChargeOfferOf(fee: ApiStayFee | undefined, roomPaise: number | null): number | null {
+  return fee?.state === 'waived' && fee.reason === PREVIOUS_YEAR_FEE_REASON ? 0 : roomPaise
+}
 
 /** One allotment, where it was, and when. `to` and `endReason` are null while it is current. */
 export interface ApiAllotment {

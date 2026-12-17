@@ -8,14 +8,18 @@
 //   offered leaves the stay uncharged (never a silent waiver).
 // - Move: a dearer room charges the difference only, on the new allotment; an equal or cheaper room charges nothing,
 //   and a cheaper one leaves the accountant a note on the account to consider a concession. Nothing is pro-rated or
-//   refunded automatically. With no difference charged the new stay keeps the old one's fee state (carryTerms).
+//   refunded automatically. With no difference charged the new stay keeps the old one's fee state (carryTerms). An old
+//   stay that holds no fee this year ('none': generation couldn't charge it) is offered the new room in full instead.
+// - A new boarder allotted after the new year began, before the rollover, is charged on last year's account, and that
+//   charge is this year's: once moved, the new stay is waived with PREVIOUS_YEAR_FEE_REASON (carryTerms, or the
+//   rollover's waiveNewYearBoarders), so it is never charged a second fee for the same stay without a reason.
 // - Year rollover: each continuing boarder's stay is closed on the new year's first day ('year_end') and opened again in
-//   the same bed ('rollover'); generating the new year's accounts charges it the category amount once. One the
+//   the same bed ('rollover', rollover.ts); generating the new year's accounts charges it the category amount once. One the
 //   generation couldn't charge is charged from the allotment (chargeStay). Never two live hostel fees on one account.
 // - A retry never charges twice: the request's idempotency key is the ledger entry's id, and the ledger's unique key
 //   allows one charge per allotment (a clash is a 409 that rolls the whole allotment back).
 import { sql } from 'drizzle-orm'
-import { CHEAPER_MOVE_NOTE, DAY_ONE_WAIVER_REASON, HOSTEL_FEE_NAME } from '@shared/hostel'
+import { CHEAPER_MOVE_NOTE, DAY_ONE_WAIVER_REASON, HOSTEL_FEE_NAME, PREVIOUS_YEAR_FEE_REASON } from '@shared/hostel'
 import { audit, type AuditContext } from '../audit/audit'
 import { feeAccountNotes } from '../db/fees-schema'
 import type { SchoolScope } from '../db/school-scope'
@@ -143,29 +147,50 @@ export async function chargeAllotment(
  * - old terms waiting (no account yet): the new stay's terms add them (the fee asked for at allotment, plus this move's
  *   difference);
  * - old waiver (0): kept, with its reason;
- * - old stay with nothing kept (a rollover's, or nothing offered): nothing kept on the new one either, so generation
- *   charges the new room's category in full, or the accountant charges it;
+ * - old stay with nothing kept (a rollover's, or nothing offered): the new stay keeps only what this move kept;
  * - old day-one upload (fee settled before ZoCampus): the new stay is waived (DAY_ONE_WAIVER_REASON) unless this move
  *   kept a difference of its own, so generation never charges it;
- * - old stay charged: nothing carried (the account's live hostel fee covers the new stay).
+ * - old stay charged this year: nothing carried (the account's live hostel fee covers the new stay);
+ * - old stay charged on another year's account (a new boarder allotted after the new year began, before the rollover:
+ *   that charge is this year's), with no live hostel fee on this year's account and nothing kept by this move: the new
+ *   stay is waived (PREVIOUS_YEAR_FEE_REASON), so generation skips it and charging it again needs a reason.
+ * Only for a stay that holds this year's fee (move: stayHoldsYearFee); one that holds none was offered the new room in
+ * full, and keeps only what the move decided.
  */
-export async function carryTerms({ tx }: SchoolScope, fromId: string, toId: string): Promise<void> {
+export async function carryTerms(scope: SchoolScope, fromId: string, toId: string): Promise<void> {
+  const { tx } = scope
   await tx.execute(sql`
     UPDATE hostel_allotments n
        SET pending_charge_paise = CASE WHEN o.source = 'upload' THEN COALESCE(n.pending_charge_paise, 0)
-                                       WHEN o.pending_charge_paise IS NULL THEN NULL
+                                       WHEN o.pending_charge_paise IS NULL THEN n.pending_charge_paise
                                        ELSE o.pending_charge_paise + COALESCE(n.pending_charge_paise, 0) END,
            pending_due_on = CASE WHEN o.source = 'upload' THEN COALESCE(n.pending_due_on, n.from_date)
-                                 WHEN o.pending_charge_paise IS NULL THEN NULL
+                                 WHEN o.pending_charge_paise IS NULL THEN n.pending_due_on
                                  WHEN o.pending_charge_paise > 0 THEN o.pending_due_on
                                  ELSE COALESCE(n.pending_due_on, o.pending_due_on) END,
            pending_reason = CASE WHEN o.source = 'upload' AND COALESCE(n.pending_charge_paise, 0) = 0
                                    THEN COALESCE(n.pending_reason, ${DAY_ONE_WAIVER_REASON})
                                  WHEN o.source = 'upload' THEN n.pending_reason
-                                 WHEN o.pending_charge_paise IS NULL THEN NULL
+                                 WHEN o.pending_charge_paise IS NULL THEN n.pending_reason
                                  ELSE COALESCE(n.pending_reason, o.pending_reason) END
       FROM hostel_allotments o
      WHERE n.id = ${toId} AND o.id = ${fromId} AND NOT o.charged AND NOT n.charged`)
+  const year = await feeYear(scope)
+  if (!year) return
+  await tx.execute(sql`
+    UPDATE hostel_allotments n
+       SET pending_charge_paise = 0, pending_due_on = n.from_date, pending_reason = ${PREVIOUS_YEAR_FEE_REASON}
+      FROM hostel_allotments o
+     WHERE n.id = ${toId} AND o.id = ${fromId} AND o.charged AND NOT n.charged AND n.pending_charge_paise IS NULL
+       AND EXISTS (SELECT 1 FROM ledger_entries l
+                     JOIN fee_accounts la ON la.school_id = l.school_id AND la.id = l.account_id
+                    WHERE l.school_id = o.school_id AND l.hostel_allotment_id = o.id AND l.entry_type = 'extra_charge'
+                      AND la.academic_year_id <> ${year.id}
+                      AND NOT EXISTS (SELECT 1 FROM ledger_entries r
+                                       WHERE r.school_id = l.school_id AND r.reverses_entry_id = l.id))
+       AND NOT EXISTS (SELECT 1 FROM fee_accounts a
+                        WHERE a.school_id = n.school_id AND a.student_id = n.student_id
+                          AND a.academic_year_id = ${year.id} AND ${liveHostelFeeOn('a')})`)
 }
 
 /** Whether the student's fee account this year has a live hostel fee (one per student per year). */
@@ -313,50 +338,4 @@ export async function chargeNewBoarders(
     charged += 1
   }
   return { charged, uncharged: rows.length - charged }
-}
-
-/**
- * The year rollover: each continuing boarder whose run of stays (a stay and the ones it was moved from) began before
- * `on` (the new year's first day) has the current stay end that day, or the day it began if later, with 'year_end',
- * and a new stay in the same bed starts then ('rollover', not yet charged, so generation charges the new year's fee in
- * full), one audit entry each. A boarder moved after `on` is carried too: the move's difference stays on last year's
- * account. Only a new boarder, whose first stay began on or after `on` (allotted after the new year started, before
- * the commit), is left as is: that stay already has the new year's charge. Students with no bed are left alone.
- */
-export async function carryBoarders(
-  scope: SchoolScope,
-  studentIds: readonly string[],
-  on: string,
-  actor: { userId: string; now: Date },
-): Promise<number> {
-  if (studentIds.length === 0) return 0
-  const { rows } = await scope.tx.execute<{ id: string; student_id: string; bed_id: string; to_date: string }>(sql`
-    WITH RECURSIVE run AS (
-      SELECT h.id AS current_id, h.student_id, h.from_date FROM hostel_allotments h
-       WHERE h.student_id = ANY(${uuidArray(studentIds)}) AND h.to_date IS NULL
-      UNION
-      SELECT run.current_id, p.student_id, p.from_date FROM run
-        JOIN hostel_allotments p ON p.student_id = run.student_id AND p.end_reason = 'moved'
-                                AND p.to_date = run.from_date
-    )
-    UPDATE hostel_allotments SET to_date = GREATEST(from_date, ${on}::date), end_reason = 'year_end'
-     WHERE id IN (SELECT current_id FROM run GROUP BY current_id HAVING min(from_date) < ${on}::date)
-    RETURNING id, student_id, bed_id, to_date::text AS to_date`)
-  for (const row of rows) {
-    const id = uuidv7(actor.now.getTime())
-    await scope.tx.execute(sql`
-      INSERT INTO hostel_allotments (id, school_id, student_id, bed_id, from_date, source, charged, created_by,
-                                     created_at)
-      VALUES (${id}, ${scope.schoolId}, ${row.student_id}, ${row.bed_id}, ${row.to_date}::date, 'rollover', false,
-              ${actor.userId}, ${actor.now})`)
-    await audit(
-      scope,
-      { actorId: actor.userId },
-      'hostel_allotment.carry',
-      { type: 'hostel_allotment', id },
-      { allotmentId: row.id, to: null },
-      { allotmentId: id, bedId: row.bed_id, from: row.to_date, endedOn: row.to_date },
-    )
-  }
-  return rows.length
 }

@@ -2,7 +2,7 @@
 // (server/src/hostel/charges.ts requireReason, allotments.ts move's offer) so the website asks for a reason exactly when
 // the API would refuse without one.
 import { describe, expect, it } from 'vitest'
-import type { ApiHostelBuilding, ApiHostelFeeCategory, ApiHostelLayout, ApiHostelRoom } from '@shared/hostel'
+import { PREVIOUS_YEAR_FEE_REASON, type ApiHostelBuilding, type ApiHostelFeeCategory, type ApiHostelLayout, type ApiHostelRoom } from '@shared/hostel'
 import {
   addDaysISO,
   allotErrorText,
@@ -14,6 +14,7 @@ import {
   findBed,
   freeBeds,
   hostelDueOn,
+  moveByDifference,
   moveOffer,
   moveTargets,
   parseRupees,
@@ -21,6 +22,7 @@ import {
   reasonNeeded,
   roomsByCategory,
   rupeesInput,
+  stayChargeOffer,
   stayFeeView,
   waitingForAccount,
 } from '../view'
@@ -107,6 +109,38 @@ describe('what is offered', () => {
       { ...r75, feeCategoryId: 'old-75' },
     ]
     expect(moveOffer(old60!, old75!)).toBe(1_500_000)
+  })
+  it('a stay with no hostel fee this year is offered the new room in full (as the server: R2)', () => {
+    const [r60, r75, none] = [room('a', 'c60', []), room('b', 'c75', []), room('c', null, [])]
+    const unpaid = { state: 'none', reversed: false } as const
+    expect(moveOffer(r60, r75, unpaid)).toBe(7_500_000)
+    expect(moveOffer(r75, r60, unpaid)).toBe(6_000_000)
+    expect(moveOffer(none, r75, unpaid)).toBe(7_500_000)
+    expect(moveOffer(r60, none, unpaid)).toBe(0)
+    expect(moveOffer(r60, r75, { state: 'none', reversed: true })).toBe(7_500_000)
+    expect(moveOffer(r60, r75, { state: 'waiting', amountPaise: null, dueOn: null })).toBe(7_500_000)
+    expect(moveByDifference(unpaid)).toBe(false)
+    // Holding this year's fee (charged, terms waiting, waived, day-one): the difference.
+    for (const fee of [
+      { state: 'charged' },
+      { state: 'waiting', amountPaise: 6_000_000, dueOn: '2026-12-01' },
+      { state: 'waived', reason: PREVIOUS_YEAR_FEE_REASON },
+      { state: 'upload' },
+    ] as const) {
+      expect(moveOffer(r60, r75, fee)).toBe(1_500_000)
+      expect(moveByDifference(fee)).toBe(true)
+    }
+    expect(moveByDifference(undefined)).toBe(true)
+  })
+  it('charging a stay waived as charged on last year’s account offers 0 and says why (as the server: R1)', () => {
+    const r60 = room('a', 'c60', [])
+    expect(stayChargeOffer({ state: 'waived', reason: PREVIOUS_YEAR_FEE_REASON }, r60)).toEqual({
+      offeredPaise: 0,
+      note: `${PREVIOUS_YEAR_FEE_REASON}.`,
+    })
+    expect(stayChargeOffer({ state: 'waived', reason: 'Staff ward' }, r60)).toEqual({ offeredPaise: 6_000_000, note: null })
+    expect(stayChargeOffer({ state: 'none', reversed: false }, r60)).toEqual({ offeredPaise: 6_000_000, note: null })
+    expect(reasonNeeded(stayChargeOffer({ state: 'waived', reason: PREVIOUS_YEAR_FEE_REASON }, r60).offeredPaise, 6_000_000)).toBe(true)
   })
   it("offers 0, and says why, when this year's hostel fee is already on the student's account (left, then back)", () => {
     const r60 = room('a', 'c60', [])

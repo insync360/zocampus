@@ -1,7 +1,7 @@
 // The hostel fee charged from the allotment (Hostel, Task 7, review fix round 1, I3): a current stay generation could
 // not charge (Hostel off, or no category of the same name that year) is charged by the accountant, once.
 import { sql } from 'drizzle-orm'
-import { HOSTEL_FEE_NAME } from '@shared/hostel'
+import { HOSTEL_FEE_NAME, PREVIOUS_YEAR_FEE_REASON } from '@shared/hostel'
 import { audit, type AuditContext } from '../audit/audit'
 import type { SchoolScope } from '../db/school-scope'
 import { addExtraCharge } from '../fees/extra-charges'
@@ -15,7 +15,8 @@ import { bedCategoryAmount } from './fee-categories'
  * POST /v1/hostel/allotments/:id/charge: the hostel fee of a current stay that was never charged (generation found no
  * category of the same name, or Hostel was off; a waived stay included), on the student's account for the year. 409 when the stay has ended,
  * the student has no account yet (generating it charges the fee), or the account already has a live hostel fee. A
- * reason is needed unless the amount is the room's category amount. Returns the ledger entry's id.
+ * reason is needed unless the amount is the room's category amount; a stay waived as charged on last year's account
+ * (PREVIOUS_YEAR_FEE_REASON) is offered 0, so any amount needs one. Returns the ledger entry's id.
  */
 export async function chargeStay(
   scope: SchoolScope,
@@ -31,8 +32,10 @@ export async function chargeStay(
     charged: boolean
     once: boolean
     live_own: boolean
+    covered: boolean
   }>(sql`
     SELECT student_id, bed_id, to_date IS NOT NULL AS ended, charged,
+           COALESCE(pending_charge_paise = 0 AND pending_reason = ${PREVIOUS_YEAR_FEE_REASON}, false) AS covered,
            EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = h.school_id AND l.hostel_allotment_id = h.id
                       AND l.entry_type = 'extra_charge') AS once,
            EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = h.school_id AND l.hostel_allotment_id = h.id
@@ -59,7 +62,13 @@ export async function chargeStay(
   const { rows: live } = await scope.tx.execute<{ live: boolean }>(sql`
     SELECT ${liveHostelFeeOn('a')} AS live FROM fee_accounts a WHERE a.id = ${accountId} FOR UPDATE OF a`)
   if (live[0]?.live) throw new AppError('conflict', 'This student already has a hostel fee for the year.')
-  const offeredPaise = await bedCategoryAmount(scope, stay.bed_id, year.id)
+  // Waived as charged on last year's account (that charge is this year's): 0 is offered, any amount needs a reason.
+  const offeredPaise = stay.covered ? 0 : await bedCategoryAmount(scope, stay.bed_id, year.id)
+  if (stay.covered && charge.amountPaise > 0 && !charge.reason?.trim()) {
+    throw new AppError('reason_required', `${PREVIOUS_YEAR_FEE_REASON}. Give a reason to charge another.`, {
+      details: { offeredPaise },
+    })
+  }
   requireReason(offeredPaise, charge)
   const entryId = await addExtraCharge(
     scope,

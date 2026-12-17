@@ -16,7 +16,8 @@
 // Nothing is overwritten: a move ends the old allotment ("moved") and starts a new one; a vacate ends it. The hostel
 // fee (`charge`, Task 7, charges.ts) is written in the same transaction: on allot, the amount offered is the room's
 // category amount for the year; on a move, the difference when the new room's category is dearer (a cheaper room
-// charges nothing and leaves the accountant a note). Less than offered, nothing included, needs a reason. A student
+// charges nothing and leaves the accountant a note), or the new room's amount in full when the old stay holds no fee
+// this year (moveOfferOf). Less than offered, nothing included, needs a reason. A student
 // with no fee account this year yet keeps the terms on the allotment for the account's generation. A student whose
 // account already has this year's hostel fee (left, then back) is offered 0. A move that charges nothing keeps the old
 // stay's fee state on the new one. Any failure, a clash on the ledger's one-charge-per-allotment key included, rolls the
@@ -25,6 +26,8 @@ import { sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import {
   HOSTEL_FEE_ON_ACCOUNT_TEXT,
+  moveOfferOf,
+  stayHoldsYearFee,
   type allotBody,
   type ApiAllotment,
   type moveBody,
@@ -280,8 +283,6 @@ export async function move(
   await refuseTaken(scope, bed, current.student_id, student, current.id)
   const today = clock.todayIST()
   const [was, now] = [await offeredFor(scope, current.bed_id), await offeredFor(scope, bed.id)]
-  // Only a dearer room's difference is offered; with either category unknown, nothing is.
-  const offeredPaise = was !== null && now !== null ? Math.max(0, now - was) : 0
   const { rows } = await scope.tx.execute<{ to_date: string }>(sql`
     UPDATE hostel_allotments SET to_date = GREATEST(from_date, ${today}::date), end_reason = 'moved'
      WHERE id = ${current.id} RETURNING to_date::text AS to_date`)
@@ -291,8 +292,7 @@ export async function move(
     { studentId: current.student_id, bed, from: today, createdBy: actor.audit.actorId },
     student.name,
   )
-  const target = { id, studentId: current.student_id, offeredPaise }
-  // No charge given is charging nothing: a reason is needed when a dearer room's difference was offered.
+  // No charge given is charging nothing: a reason is needed when something was offered.
   const charge = input.charge ?? { amountPaise: 0, dueOn: today }
   // Terms the old stay kept before the account existed are charged now that it does (before this move's difference).
   const keptEntryId = await chargeKeptTerms(
@@ -305,10 +305,16 @@ export async function move(
       idempotencyKey: actor.idempotencyKey,
     },
   )
+  // The old stay holds this year's fee: only a dearer room's difference is offered (nothing with either category
+  // unknown). It holds none (generation couldn't charge it, or its charge was reversed): the new room in full.
+  const oldFee = (await readAllotment(scope, current.id)).fee
+  const holds = !oldFee || stayHoldsYearFee(oldFee)
+  const offeredPaise = moveOfferOf(was, now, oldFee)
+  const target = { id, studentId: current.student_id, offeredPaise }
   const outcome = await chargeIt(scope, clock, target, charge, actor)
-  // Nothing charged on the new stay: it keeps the old stay's fee state (terms, waiver, day-one, or nothing).
-  if (!outcome.entryId) await carryTerms(scope, current.id, id)
-  if (was !== null && now !== null && now < was) {
+  // Nothing charged on the new stay: it keeps the old stay's fee state (terms, waiver, day-one, last year's charge).
+  if (!outcome.entryId && holds) await carryTerms(scope, current.id, id)
+  if (holds && was !== null && now !== null && now < was) {
     await noteCheaperMove(scope, clock, current.student_id, { audit: actor.audit, fee: await actor.fee(scope) })
   }
   await audit(

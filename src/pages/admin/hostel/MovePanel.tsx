@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import type { ApiHostelLayout } from '@shared/hostel'
+import type { ApiHostelLayout, ApiStayFee } from '@shared/hostel'
 import {
   allotErrorText,
   allotOffer,
   chargeDraft,
   checkCharge,
   findBed,
+  moveByDifference,
   moveOffer,
   moveTargets,
   placeText,
@@ -26,6 +27,8 @@ export interface MoveTarget {
   allotmentId: string
   bedId: string
   name: string
+  /** The stay's hostel fee as the server reads it (the offer follows it); undefined while it loads. */
+  fee?: ApiStayFee
 }
 
 /** Move a boarder to another free bed from today. A dearer room's difference is offered as the hostel fee. */
@@ -48,8 +51,10 @@ function MoveForm({ layout, target, today, onDone }: { layout: ApiHostelLayout; 
   const options = moveTargets(layout, target.bedId)
   const [bedId, setBedId] = useState('')
   const to = options.find((o) => o.bed.id === bedId) ?? null
-  // The server's offer: the rooms' categories this year (resolved by name, as the API charges it).
-  const offered = from && to ? moveOffer(from.room, to.room) : 0
+  // The server's offer: the rooms' categories this year (resolved by name, as the API charges it), and whether the
+  // stay holds this year's fee (the difference) or none (the new room in full).
+  const byDifference = moveByDifference(target.fee)
+  const offered = from && to ? moveOffer(from.room, to.room, target.fee) : 0
   const [draft, setDraft] = useState<{ bedId: string; value: ChargeDraft }>({ bedId: '', value: chargeDraft(0, today) })
   const value = draft.bedId === bedId ? draft.value : chargeDraft(offered, today)
   const check = checkCharge(offered, value)
@@ -58,7 +63,7 @@ function MoveForm({ layout, target, today, onDone }: { layout: ApiHostelLayout; 
   // A cheaper room: nothing is refunded; the accountant sees a note on the account.
   const was = from ? allotOffer(from.room) : null
   const now = to ? allotOffer(to.room) : null
-  const cheaper = was !== null && now !== null && now < was
+  const cheaper = byDifference && was !== null && now !== null && now < was
 
   function submit(ev: FormEvent) {
     ev.preventDefault()
@@ -116,7 +121,7 @@ function MoveForm({ layout, target, today, onDone }: { layout: ApiHostelLayout; 
           <ChargeFields
             id="mv"
             offeredPaise={offered}
-            offerLabel="The dearer room's difference for the year"
+            offerLabel={byDifference ? "The dearer room's difference for the year" : "The new room's yearly hostel fee (none is on the account yet)"}
             value={value}
             onChange={(next) => setDraft({ bedId, value: next })}
             check={check}
