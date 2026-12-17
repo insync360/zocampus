@@ -24,6 +24,7 @@ import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
 import { loadTimetableFixture } from './timetable-fixture'
+import { loadHostelFixture } from './hostel-fixture'
 import { createTestSchema, type TestDatabase } from '../test-db'
 import { crossSchoolLeaks, noSchoolLeaks, policyGaps, type LeakContext } from './leak-checks'
 
@@ -75,6 +76,9 @@ beforeAll(async () => {
   const supportUser = await supportFixtureUser(db.pool)
   await loadSupportFixture(db.pool, a.schoolId, supportUser, authA.userId)
   await loadSupportFixture(db.pool, b.schoolId, supportUser, authB.userId)
+  // After the fees fixture: the hostel fixture's account note goes on a fee account.
+  await loadHostelFixture(db.pool, a.schoolId)
+  await loadHostelFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 
