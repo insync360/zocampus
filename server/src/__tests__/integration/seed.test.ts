@@ -1360,3 +1360,88 @@ describe('admissions field visits sample (native app Phase 4; local only, src/db
     }
   }, 60_000)
 })
+
+describe('hostel demo sample (Hostel Task 13; local only, src/db/seed/hostel-demo.ts)', () => {
+  const rows = async (schoolId: string) =>
+    (
+      await db.pool.query(
+        `SELECT
+           (SELECT array_agg(id::text ORDER BY id) FROM hostel_buildings WHERE school_id = $1) AS buildings,
+           (SELECT array_agg(id::text ORDER BY id) FROM hostel_beds WHERE school_id = $1) AS beds,
+           (SELECT array_agg(id::text ORDER BY id) FROM hostel_allotments WHERE school_id = $1) AS allotments,
+           (SELECT array_agg(id::text ORDER BY id) FROM hostel_fee_categories WHERE school_id = $1) AS categories,
+           (SELECT count(*)::int FROM hostel_wardens WHERE school_id = $1) AS wardens,
+           (SELECT count(*)::int FROM hostel_rollcalls WHERE school_id = $1) AS rollcalls,
+           (SELECT count(*)::int FROM hostel_rollcall_marks WHERE school_id = $1) AS marks,
+           (SELECT count(*)::int FROM ledger_entries WHERE school_id = $1) AS ledger,
+           (SELECT count(*)::int FROM notifications WHERE school_id = $1) AS notifications,
+           (SELECT count(*)::int FROM user_roles WHERE school_id = $1) AS roles`,
+        [schoolId],
+      )
+    ).rows[0]
+
+  it('Aarambh: two buildings, the beds of the layout, boarders matched by gender, one roll call, no money and no notices', async () => {
+    const { seedHostelDemo } = await import('../../db/seed/hostel-demo')
+    const { HOSTEL_DEMO_BUILDINGS, demoBedCount } = await import('../../db/seed/hostel-demo-data')
+    // Self-contained: the loads are idempotent, so this also runs alone.
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW })
+    const schoolId = schoolIdFor('aarambh')
+    const bId = schoolIdFor('test-school-b')
+    const otherBefore = await rows(bId)
+    const ledgerBefore = (await rows(schoolId)).ledger
+
+    await seedHostelDemo(app(), { schoolId, now: NOW })
+    const first = await rows(schoolId)
+    expect(first.buildings).toHaveLength(2)
+    expect(first.beds).toHaveLength(demoBedCount(HOSTEL_DEMO_BUILDINGS))
+    expect(first.categories).toHaveLength(2)
+    expect(first.wardens).toBe(1)
+    expect(first.rollcalls).toBe(1)
+    // The seeded stays are the day-one upload's (charged = false): the ledger and the notices are untouched.
+    expect(first.ledger).toBe(ledgerBefore)
+    expect(first.notifications).toBe(0)
+    expect(first.allotments.length).toBeGreaterThanOrEqual(65)
+    expect(first.allotments.length).toBeLessThanOrEqual(75)
+
+    const { rows: bad } = await db.pool.query(
+      `SELECT 'two on a bed' AS problem FROM hostel_allotments WHERE school_id = $1 AND to_date IS NULL
+        GROUP BY bed_id HAVING count(*) > 1
+       UNION ALL
+       SELECT 'wrong gender' FROM hostel_allotments a
+         JOIN students s ON s.id = a.student_id JOIN hostel_beds bd ON bd.id = a.bed_id
+         JOIN hostel_rooms r ON r.id = bd.room_id JOIN hostel_floors f ON f.id = r.floor_id
+         JOIN hostel_buildings b ON b.id = f.building_id
+        WHERE a.school_id = $1 AND NOT ((b.gender = 'boys' AND s.gender = 'M') OR (b.gender = 'girls' AND s.gender = 'F'))
+       UNION ALL
+       SELECT 'not upload or charged' FROM hostel_allotments WHERE school_id = $1 AND (source <> 'upload' OR charged)`,
+      [schoolId],
+    )
+    expect(bad).toEqual([])
+
+    // Last night: submitted, two absentees and one away with permission and a note; the rest present.
+    const { rows: marks } = await db.pool.query(
+      `SELECT m.mark, m.note FROM hostel_rollcall_marks m JOIN hostel_rollcalls c ON c.id = m.rollcall_id
+        WHERE m.school_id = $1 AND c.status = 'submitted' AND c.night = '2026-10-02'`,
+      [schoolId],
+    )
+    const count = (mark: string) => marks.filter((m) => m.mark === mark).length
+    expect([count('absent'), count('away_permitted')]).toEqual([2, 1])
+    expect(marks.find((m) => m.mark === 'away_permitted')!.note).toBeTruthy()
+    expect(count('present')).toBe(marks.length - 3)
+
+    // The warden of Block A can sign in as a warden.
+    const { rows: wardens } = await db.pool.query(
+      `SELECT b.name, r.role FROM hostel_wardens w JOIN hostel_buildings b ON b.id = w.building_id
+         JOIN staff s ON s.id = w.staff_id JOIN user_roles r ON r.user_id = s.user_id AND r.school_id = w.school_id
+        WHERE w.school_id = $1`,
+      [schoolId],
+    )
+    expect(wardens).toEqual([{ name: 'Boys Block A', role: 'warden' }])
+
+    // Re-seeding changes nothing: the same rows, the same ids.
+    await seedHostelDemo(app(), { schoolId, now: NOW })
+    expect(await rows(schoolId)).toEqual(first)
+    expect(await rows(bId)).toEqual(otherBefore)
+  }, 60_000)
+})

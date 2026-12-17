@@ -12,6 +12,7 @@
 // (anywhere else it stops the seed: a real environment's first owner comes from scripts/ops/create-platform-owner.sh).
 // DEMO_PLATFORM_PASSWORD also adds, locally, the Usage & cost demo (./usage-demo.ts): a paying "Pilot School One", made-up
 // messages for two months and last month's bills; and the Admissions field visits sample (./admissions-demo.ts) there.
+// The demo school also gets the hostel sample (./hostel-demo.ts), under the same local-only gate.
 // Re-running is safe (upserts on stable ids). --reset deletes each seeded school's rows and loads them again in one
 // transaction (the schools row and the append-only audit_log stay): the demo school's reset (PLAT-8).
 import { fileURLToPath } from 'node:url'
@@ -33,6 +34,7 @@ import { seedSettings, type SeedSettings } from './seed-settings'
 import { ensureEnvValues, newLocalPassword, seedSupportDemo } from './support-demo'
 import { PILOT_SCHOOL_KEY, seedUsageDemo, usageDemoAllowed } from './usage-demo'
 import { seedAdmissionsDemo } from './admissions-demo'
+import { seedHostelDemo } from './hostel-demo'
 import { seedBillingDemo } from './billing-demo'
 import { seedPlatformUser, seedSchoolUsers } from './users'
 
@@ -141,6 +143,20 @@ async function main() {
         const people = demoUsers(data, staffPassword)
         await seedSchoolUsers(app, schoolId, people, { hasher })
         log.info({ school: data.school.name, people: people.length }, 'demo sign-ins ready')
+      }
+      // Hostel (Dec 2026): the demo school gets two buildings, about 70 boarders, a warden for Block A and last night's
+      // roll call (./hostel-demo). A developer's machine only, like the usage demo: never staging or production.
+      if (
+        data.school.isDemo &&
+        usageDemoAllowed({ nodeEnv: process.env.NODE_ENV, onRds: rows.length > 0, remote: settings.remote })
+      ) {
+        const hostel = await seedHostelDemo(app, {
+          schoolId,
+          now: systemClock.now(),
+          hasher,
+          staffPassword: demo ? staffPassword : undefined,
+        })
+        log.info({ school: data.school.name, ...hostel }, 'hostel demo ready (Boys Block A, Girls Block B, a warden)')
       }
       // Online payment (Prompt 19): the demo school pays through the simulated gateway, wherever that is allowed
       // (never real production). Test School B has none: its parents pay at the counter.
